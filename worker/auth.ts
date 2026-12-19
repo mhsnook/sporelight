@@ -37,7 +37,8 @@ export function authOptions(env: Env) {
     account: { modelName: MODELS.account },
     verification: { modelName: MODELS.verification },
     // In memory, a count lasts only as long as one isolate, so it is kept in D1.
-    rateLimit: { enabled: true, storage: 'database', modelName: MODELS.rateLimit },
+    // /get-session is left out: every page load reads it, and one refused read shows a signed-in person as signed out.
+    rateLimit: { enabled: true, storage: 'database', modelName: MODELS.rateLimit, customRules: { '/get-session': false } },
     advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
     plugins: [
       admin({ roles: ROLE_RIGHTS, defaultRole: 'member', adminRoles: ['editor'] }),
