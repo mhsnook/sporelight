@@ -911,3 +911,26 @@ describe('0024_review_based_on', () => {
     expect(() => db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('x', '${NEWS_READER_ID}', 'kept', 'other', 'mixed', 'clear', 'missing', 't', 't')`)).toThrow(/FOREIGN KEY/)
   })
 })
+
+describe('0025_reviews_stopped', () => {
+  const db = database('0025')
+  db.exec(`
+    INSERT INTO deciders (id, slug, name, sort_name) VALUES ('ann', 'ann', 'Ann', 'Ann');
+    INSERT INTO bodies (id, slug, name) VALUES ('b', 'b', 'Body');
+    INSERT INTO questions (id, slug, body_id, kind, title, short_title) VALUES ('q', 'q', 'b', 'position', 'Q?', 'Q');
+    INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('a', 'ann', 'says', '2026-11-01', 'Yes.', 't');
+    INSERT INTO auth_users (id, name, email, emailVerified, createdAt, updatedAt, banned) VALUES ('mia', '', 'mia@example.org', 1, 't', 't', 1);
+    INSERT INTO people (id, kind, display_name, role, deactivated_at, created_at) VALUES ('mia', 'person', 'Mia', 'member', '2026-12-01T00:00:00.000Z', 't');
+    INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at) VALUES ('r', 'mia', 'a', 'q', 'support', 'clear', 't', 't');
+  `)
+  apply(db, '0025_reviews_stopped.sql')
+
+  it('keeps every review counting, a deactivated person’s included, until an editor chooses otherwise', () => {
+    expect(all(db, `SELECT id, deactivated_at, reviews_stopped_at FROM people ORDER BY id`)).toEqual([
+      { id: EDITORS_ID, deactivated_at: '2026-11-26T00:00:00.000Z', reviews_stopped_at: null },
+      { id: 'mia', deactivated_at: '2026-12-01T00:00:00.000Z', reviews_stopped_at: null },
+      { id: NEWS_READER_ID, deactivated_at: null, reviews_stopped_at: null },
+    ])
+    expect(count(db, 'reviews')).toBe(1)
+  })
+})

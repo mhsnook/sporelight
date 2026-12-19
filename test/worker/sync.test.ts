@@ -133,7 +133,7 @@ describe('writes through the party endpoint', () => {
   })
 
   it('lets no one, an editor included, add or change a person through the room, so nobody makes themselves an editor', async () => {
-    const added = [{ channel: 'people', ops: [{ type: 'insert', value: { id: 'made-up', kind: 'person', display_name: 'Nobody', role: 'editor', deactivated_at: null, created_at: '2026-11-20T12:00:00.000Z' } }] }]
+    const added = [{ channel: 'people', ops: [{ type: 'insert', value: { id: 'made-up', kind: 'person', display_name: 'Nobody', role: 'editor', deactivated_at: null, reviews_stopped_at: null, created_at: '2026-11-20T12:00:00.000Z' } }] }]
     const promoted = [{ channel: 'people', ops: [{ type: 'update', value: { id: member.personId, role: 'editor' } }] }]
     for (const batches of [added, promoted]) {
       expect((await partyWrite(batches)).status).toBe(401)

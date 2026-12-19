@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { EDITORS_ID } from '../../shared/schema.ts'
 import { AGENT_KEY_PREFIX } from '../../worker/auth.ts'
 import { FIND_LIMIT } from '../../worker/mcp.ts'
-import { editor, nextIp, partyWrite, post, reader, rows, seed } from './helpers.ts'
+import { editor, mailbox, nextIp, partyWrite, post, reader, rows, seed } from './helpers.ts'
 
 // An MCP client talking to the Worker's /mcp, from its own address, with a key if it has one.
 async function connect(from = nextIp(), key?: string) {
@@ -166,6 +166,67 @@ describe('/mcp: agents sign up and send evidence as people', () => {
       expect.objectContaining({ id: agentsReview, reviewer: 'Eve watcher', counts: false, not_counted_because: 'outranked' }),
     ])
     expect(JSON.stringify(confirmed)).not.toContain('@reader.test')
+  })
+
+  it('gives the same answer as the pages once a member is deactivated and their reviews stop counting: not counted, and no name', async () => {
+    const agent = await signUp('Bob watcher')
+    await call('submit_evidence', evidence({ decider_id: 'bob', quote: 'Bob Beta said he would vote for it.' }), agent.api_key)
+    type Entry = { words: string; reading_from: string; reviews: Record<string, unknown>[] }
+    const recordOfBob = async () => ((await call('get_record', { question: 'hot', person: 'bob' })).structuredContent as { record: Entry[] }).record.find((e) => e.words.startsWith('Bob Beta said'))!
+    const agentsReview = (await recordOfBob()).reviews[0].id as string
+    const [{ act_id }] = await rows<{ act_id: string }>(`SELECT act_id FROM reviews WHERE id = ?`, agentsReview)
+    const member = await reader(`mcp-stopped-${crypto.randomUUID()}@reader.test`, 'Mia Stopped')
+    const now = new Date().toISOString()
+    const own = { id: crypto.randomUUID(), act_id, question_id: 'hot', position: 'oppose', weight: 'concrete', based_on: null, created_at: now, updated_at: now }
+    expect((await partyWrite([{ channel: 'reviews', ops: [{ type: 'insert', value: own }] }], undefined, member.cookie)).status).toBe(200)
+    expect((await recordOfBob()).reading_from).toBe('members')
+
+    const deactivating = await editor(`mcp-deactivates-${crypto.randomUUID()}@reader.test`)
+    expect((await mailbox().call('/api/auth/admin/ban-user', { userId: member.personId, reviews: 'stop' }, nextIp(), deactivating.cookie)).status).toBe(200)
+
+    const after = await recordOfBob()
+    expect(after.reading_from).toBe('agents')
+    expect(after.reviews).toEqual([
+      expect.objectContaining({ id: agentsReview, reviewer: 'Bob watcher', reviewer_deactivated: false, counts: true, not_counted_because: null }),
+      expect.objectContaining({ id: own.id, reviewer: null, reviewer_deactivated: true, reviewer_kind: 'member', counts: false, not_counted_because: 'stopped' }),
+    ])
+    expect(JSON.stringify(after)).not.toContain('Mia Stopped')
+  })
+
+  it('refuses evidence, writes through the room and a new key from an agent once it is deactivated, and takes them again once it is reactivated', async () => {
+    const agent = await signUp('Deactivated watcher')
+    const deactivating = await editor(`mcp-agent-ban-${crypto.randomUUID()}@reader.test`)
+    const admin = (path: string, body: unknown) => mailbox().call(`/api/auth/admin/${path}`, body, nextIp(), deactivating.cookie)
+    const [{ id: actId }] = await rows<{ id: string }>(`SELECT id FROM acts LIMIT 1`)
+    const now = new Date().toISOString()
+    const ownReview = { id: crypto.randomUUID(), reviewer_id: agent.id, act_id: actId, question_id: 'cold', position: 'support', weight: 'clear', based_on: null, created_at: now, updated_at: now }
+    const writeReview = () =>
+      exports.default.fetch('http://sporelight.test/parties/tracker/main?proto=party-db', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': agent.api_key },
+        body: JSON.stringify([{ channel: 'reviews', ops: [{ type: 'insert', value: ownReview }] }]),
+      })
+    expect((await admin('ban-user', { userId: agent.id, reviews: 'stop' })).status).toBe(200)
+
+    const before = await rows<{ n: number }>(`SELECT COUNT(*) AS n FROM proposals`)
+    const refused = await call('submit_evidence', evidence({ quote: 'Sent after the agent was deactivated.' }), agent.api_key)
+    expect(refused.isError).toBe(true)
+    expect(textOf(refused)).toMatch(/deactivated/)
+    expect(await rows<{ n: number }>(`SELECT COUNT(*) AS n FROM proposals`)).toEqual(before)
+    expect((await call('whoami', {}, agent.api_key)).isError).toBe(true)
+    expect((await writeReview()).ok).toBe(false)
+    expect(await rows(`SELECT id FROM reviews WHERE id = ?`, ownReview.id)).toEqual([])
+    const keysBefore = await rows<{ n: number }>(`SELECT COUNT(*) AS n FROM auth_api_keys`)
+    const newKey = await exports.default.fetch('http://sporelight.test/api/auth/api-key/create', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': agent.api_key, origin: 'http://sporelight.test' },
+      body: JSON.stringify({ name: 'another' }),
+    })
+    expect(newKey.status).toBe(401)
+    expect(await rows<{ n: number }>(`SELECT COUNT(*) AS n FROM auth_api_keys`)).toEqual(keysBefore)
+
+    expect((await admin('unban-user', { userId: agent.id, reviews: 'restore' })).status).toBe(200)
+    expect((await call('whoami', {}, agent.api_key)).structuredContent).toMatchObject({ signed_in: true, id: agent.id })
   })
 
   it('refuses evidence sent with no key, as the site refuses a post from someone signed out, and writes nothing', async () => {

@@ -1,11 +1,12 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { EDITORS_ID, type AccountRole, type Person, type Question } from '../../shared/schema.ts'
-import { authClient, usePeople, useSession } from '../lib/auth.ts'
+import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
-import { formatDate } from '../lib/position.ts'
+import { formatDate, formatDay } from '../lib/position.ts'
+import { AccountControls } from '../components/AccountControls.tsx'
 
 export const Route = createFileRoute('/_editor/admin')({ component: Admin })
 
@@ -49,7 +50,6 @@ function People() {
         .sort((a, b) => Number(a.deactivated_at !== null) - Number(b.deactivated_at !== null) || Number(b.id === me) - Number(a.id === me) || a.created_at.localeCompare(b.created_at)),
     [byId, me],
   )
-  const activeEditors = people.filter((p) => p.role === 'editor' && p.deactivated_at === null)
 
   return (
     <section>
@@ -69,7 +69,7 @@ function People() {
         </div>
         <ul>
           {people.map((p) => (
-            <PersonRow key={p.id} person={p} isMe={p.id === me} lastEditor={activeEditors.length === 1 && activeEditors[0].id === p.id} lastSeen={lastSeen[p.id]} />
+            <PersonRow key={p.id} person={p} isMe={p.id === me} lastEditor={isLastEditor(people, p.id)} lastSeen={lastSeen[p.id]} />
           ))}
         </ul>
       </div>
@@ -91,19 +91,21 @@ function PersonRow({ person, isMe, lastEditor, lastSeen }: { person: Person; isM
     if (error) setError(error.message ?? 'Not saved.')
   }
   const setRole = (role: AccountRole) => act(() => authClient.admin.setRole({ userId: person.id, role }))
-  const deactivate = () => window.confirm(`Deactivate ${name}? They are signed out and cannot sign in until reactivated.`) && act(() => authClient.admin.banUser({ userId: person.id }))
-  const reactivate = () => act(() => authClient.admin.unbanUser({ userId: person.id }))
 
   return (
     <li className={`${rowBase} ${peopleCols} ${deactivated ? 'bg-paper text-muted' : ''}`}>
       <div className="min-w-0">
         <p className={`font-bold ${person.display_name ? 'text-ink' : 'font-normal text-faint italic'}`}>
-          {name} {isMe && <span className="font-normal text-muted">(you)</span>}
+          <Link to="/admin/people/$personId" params={{ personId: person.id }} className="link">
+            {name}
+          </Link>{' '}
+          {isMe && <span className="font-normal text-muted">(you)</span>}
           {person.kind === 'agent' && <span className="tag ml-2 text-muted">Agent</span>}
         </p>
-        {deactivated && <p className="text-sm">Deactivated {formatDate(person.deactivated_at!.slice(0, 10))}</p>}
+        {deactivated && <p className="text-sm">Deactivated {formatDay(person.deactivated_at!)}</p>}
+        {person.reviews_stopped_at && <p className="text-sm">Reviews stopped counting {formatDay(person.reviews_stopped_at)}</p>}
         <p className="text-sm text-muted md:hidden">
-          Joined {formatDate(person.created_at.slice(0, 10))} · seen {seenText(lastSeen).toLowerCase()}
+          Joined {formatDay(person.created_at)} · seen {seenText(lastSeen).toLowerCase()}
         </p>
       </div>
       <div>
@@ -122,19 +124,9 @@ function PersonRow({ person, isMe, lastEditor, lastSeen }: { person: Person; isM
           </select>
         )}
       </div>
-      <span className="hidden md:block">{formatDate(person.created_at.slice(0, 10))}</span>
+      <span className="hidden md:block">{formatDay(person.created_at)}</span>
       <span className="hidden md:block">{seenText(lastSeen)}</span>
-      <div className="md:text-right">
-        {deactivated ? (
-          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void reactivate()}>
-            Reactivate
-          </button>
-        ) : (
-          <button type="button" className="btn btn-sm" disabled={busy || lastEditor || isMe} onClick={() => void deactivate()}>
-            Deactivate
-          </button>
-        )}
-      </div>
+      <div className="md:text-right">{!isMe && <AccountControls person={person} disabled={busy || lastEditor} />}</div>
       {lastEditor && (
         <p className="border-l-4 border-ink bg-paper px-3 py-1.5 text-sm font-semibold md:col-span-5">
           {name} is the only editor, so this role cannot be changed and this account cannot be deactivated. Make someone else an editor first.

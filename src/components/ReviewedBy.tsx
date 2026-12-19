@@ -25,14 +25,15 @@ export function ReviewedBy({ actId, questionId, className = '' }: { actId: strin
 }
 
 function ReviewerItem({ row, people }: { row: ReviewerRow; people: ReadonlyMap<string, ReviewerPerson> }) {
-  const { name, is } = reviewerOf(row, people)
+  const { name, deactivated, is } = reviewerOf(row, people)
+  const stopped = row.notCounted?.why === 'stopped'
   return (
     <li className={row.notCounted ? 'text-muted' : ''}>
       <p className="flex flex-wrap items-baseline gap-x-2">
-        {name ? <span className="font-semibold">{name}</span> : <span className="text-faint italic">No name yet</span>}
+        {name ? <span className="font-semibold">{name}</span> : <span className="text-faint italic">{deactivated ? 'A deactivated account' : 'No name yet'}</span>}
         <span className="text-xs text-muted">{is ?? 'no account on file, so counted with the agents'}</span>
       </p>
-      <p className="first-letter:uppercase">
+      <p className={`first-letter:uppercase ${stopped ? 'line-through' : ''}`}>
         {row.via && row.position ? `On ${row.via.short_title}: ${answersLabel(row.review)}, which counts here as ${DIRECTION_LABEL[row.position]}` : answersLabel(row)}
       </p>
       {row.confirms && <p className="text-xs text-muted">{confirmsLine(row.confirms, people)}</p>}

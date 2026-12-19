@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { eq, useLiveQuery } from '@tanstack/react-db'
-import { pairId, type Decider, type Question } from '../../shared/schema.ts'
+import { nameHidden, pairId, type Decider, type Question } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { postAsReader, useIsEditor, useSignedIn } from '../lib/auth.ts'
 import { askForName } from './NameDialog.tsx'
@@ -25,7 +25,7 @@ export function Discussion({ question, decider }: { question: Question; decider:
         .where(({ c }) => eq(c.thread_id, threadId))
         .leftJoin({ p: db.people }, ({ c, p }) => eq(c.person_id, p.id))
         .orderBy(({ c }) => c.created_at, 'asc')
-        .select(({ c, p }) => ({ id: c.id, body: c.body, created_at: c.created_at, display_name: p?.display_name })),
+        .select(({ c, p }) => ({ id: c.id, body: c.body, created_at: c.created_at, person_id: c.person_id, display_name: p?.display_name, deactivated_at: p?.deactivated_at })),
     [threadId],
   )
   const { person, peopleReady } = useSignedIn()
@@ -78,7 +78,11 @@ export function Discussion({ question, decider }: { question: Question; decider:
         {data.map((c) => (
           <li key={c.id} className="rounded-xl border-2 border-ink bg-surface p-3">
             <p className="mb-1 flex flex-wrap items-baseline gap-2 text-xs text-muted">
-              <span className="text-sm font-semibold text-ink">{c.display_name}</span>
+              {nameHidden({ id: c.person_id, deactivated_at: c.deactivated_at ?? null }) ? (
+                <span className="text-sm text-faint italic">A deactivated account</span>
+              ) : (
+                <span className="text-sm font-semibold text-ink">{c.display_name}</span>
+              )}
               <time dateTime={c.created_at}>{timeFmt.format(new Date(c.created_at))}</time>
               {editor && (
                 <span className="editor-inline ml-auto">

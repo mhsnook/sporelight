@@ -11,7 +11,7 @@ export type Answers = { position: Direction; weight: Weight } | { position: null
 // does. None while every review there says nothing, or when the reviewer's
 // own review is the only one.
 export function reviewToConfirm(reviews: TieredReview[], reviewerId: string): Review | null {
-  const others = reviews.filter((r) => r.review.reviewer_id !== reviewerId)
+  const others = reviews.filter((r) => r.review.reviewer_id !== reviewerId && !r.stopped)
   const summary = summarize(others.map(({ review, tier }) => ({ tier, position: review.position, weight: review.weight })))
   if (!summary) return null
   const newestInTier = others
