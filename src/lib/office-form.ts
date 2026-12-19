@@ -1,6 +1,7 @@
-import { CERTAINTIES, isWebAddress, sourceUrl, type Certainty, type Decider, type Office, type OfficeHolder, type QuestionOffice, type Source } from '../../shared/schema.ts'
+import { CERTAINTIES, isWebAddress, neverHeld, sourceUrl, type Certainty, type Decider, type Office, type OfficeHolder, type QuestionOffice, type Source } from '../../shared/schema.ts'
 import type { Write } from './review-plan.ts'
 import { changedFields, dateProblems, orNull, textField } from './form-input.ts'
+import { countPhrases } from './position.ts'
 
 // What the office form holds once read. The body is chosen when the office is made and not changed after.
 export type OfficeInput = {
@@ -47,7 +48,7 @@ export function officeDependents(office: Pick<Office, 'id'>, rows: { officeHolde
     [rows.officeHolders.filter((h) => h.office_id === office.id).length, 'holder', 'holders'],
     [rows.questionOffices.filter((l) => l.office_id === office.id).length, 'ask put to it', 'asks put to it'],
   ]
-  return counts.filter(([n]) => n > 0).map(([n, one, many]) => (n === 1 ? `1 ${one}` : `${n} ${many}`))
+  return countPhrases(counts)
 }
 
 // What the holding form holds once read. The office and the person are chosen when it is made and not changed after.
@@ -146,7 +147,7 @@ export const endHolding = (holder: OfficeHolder, on: string): Write => ({ on: 'o
 // Where a holding stands on a day, in a few words.
 export function holdingLabel(holder: Pick<OfficeHolder, 'starts_on' | 'ends_on' | 'certainty'>, day: string, formatDay: (day: string) => string): string {
   if (holder.ends_on !== null && holder.ends_on <= day) {
-    return holder.starts_on !== null && holder.ends_on <= holder.starts_on ? `never took it up; ended ${formatDay(holder.ends_on)}` : `held it until ${formatDay(holder.ends_on)}`
+    return neverHeld(holder) ? `never took it up; ended ${formatDay(holder.ends_on)}` : `held it until ${formatDay(holder.ends_on)}`
   }
   if (holder.starts_on !== null && holder.starts_on > day) {
     const from = formatDay(holder.starts_on)
