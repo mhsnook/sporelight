@@ -1,7 +1,7 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { EDITORS_ID } from '../../shared/schema.ts'
-import { LAST_EDITOR } from '../../worker/auth.ts'
+import { LAST_EDITOR, SAY_WHICH_REVIEWS } from '../../worker/auth.ts'
 import { askForCode, codeIn, mailbox, nextIp, partySocket, partyWrite, post, reader, rows, seed, until } from './helpers.ts'
 
 const mail = mailbox()
@@ -10,6 +10,7 @@ const setup = (cookie?: string) => post('/api/setup', {}, undefined, undefined, 
 const needed = async () => ((await (await exports.default.fetch('http://sporelight.test/api/setup')).json()) as { needed: boolean }).needed
 const roleOf = async (id: string) => (await rows<{ role: string; banned: number }>(`SELECT role, banned FROM auth_users WHERE id = ?`, id))[0]
 const publicRow = async (id: string) => (await rows<{ role: string; deactivated_at: string | null }>(`SELECT role, deactivated_at FROM people WHERE id = ?`, id))[0]
+const stoppedAt = async (id: string) => (await rows<{ reviews_stopped_at: string | null; deactivated_at: string | null }>(`SELECT reviews_stopped_at, deactivated_at FROM people WHERE id = ?`, id))[0]
 const newBody = (id: string) => [{ channel: 'bodies', ops: [{ type: 'insert', value: { id, slug: id, name: id, jurisdiction: null, description: null, is_demo: false, sort: 9, next_term_on: null, next_term_label: null } }] }]
 
 let first: Awaited<ReturnType<typeof reader>>
@@ -130,7 +131,7 @@ describe('deactivating a person', () => {
   it('ends their sessions, refuses their sign-in and writes, and marks the public row', async () => {
     const someone = await reader('deactivated@reader.test', 'Gone Soon')
     expect((await someone.send('/api/comments', { question_id: 'hot', decider_id: 'ann', body: 'Before.' })).status).toBe(200)
-    expect((await admin('ban-user', { userId: someone.personId }, first.cookie)).status).toBe(200)
+    expect((await admin('ban-user', { userId: someone.personId, reviews: 'keep' }, first.cookie)).status).toBe(200)
 
     expect(await publicRow(someone.personId)).toEqual({ role: 'member', deactivated_at: expect.any(String) })
     expect(await rows(`SELECT id FROM auth_sessions WHERE "userId" = ?`, someone.personId)).toEqual([])
@@ -149,7 +150,71 @@ describe('deactivating a person', () => {
 
   it('refuses a member deactivating anyone', async () => {
     const someone = await reader('would-ban@reader.test')
-    expect((await admin('ban-user', { userId: first.personId }, someone.cookie)).status).toBe(403)
+    expect((await admin('ban-user', { userId: first.personId, reviews: 'stop' }, someone.cookie)).status).toBe(403)
     expect(await roleOf(first.personId)).toEqual({ role: 'editor', banned: 0 })
+    expect(await stoppedAt(first.personId)).toEqual({ reviews_stopped_at: null, deactivated_at: null })
+  })
+
+  it('refuses to deactivate someone unless the editor says whether their reviews keep counting', async () => {
+    const someone = await reader('undecided@reader.test')
+    for (const reviews of [undefined, 'maybe']) {
+      const res = await admin('ban-user', { userId: someone.personId, reviews }, first.cookie)
+      expect(res.status).toBe(400)
+      expect(((await res.json()) as { message: string }).message).toBe(SAY_WHICH_REVIEWS)
+    }
+    expect(await roleOf(someone.personId)).toEqual({ role: 'member', banned: 0 })
+    expect((await admin('unban-user', { userId: someone.personId, reviews: 'maybe' }, first.cookie)).status).toBe(400)
+  })
+
+  it('keeps their reviews counting when the editor says so, and leaves an earlier stop in place', async () => {
+    const someone = await reader('kept@reader.test')
+    expect((await admin('ban-user', { userId: someone.personId, reviews: 'keep' }, first.cookie)).status).toBe(200)
+    expect(await stoppedAt(someone.personId)).toEqual({ reviews_stopped_at: null, deactivated_at: expect.any(String) })
+    expect((await admin('unban-user', { userId: someone.personId }, first.cookie)).status).toBe(200)
+    expect(await stoppedAt(someone.personId)).toEqual({ reviews_stopped_at: null, deactivated_at: null })
+  })
+
+  it('stops their reviews counting from the time they are deactivated, in the same write, and closes their socket', async () => {
+    const someone = await reader('stopped@reader.test')
+    const socket = await partySocket(undefined, someone.cookie)
+    await until(() => socket.channels().has('bodies'))
+    const watcher = await partySocket()
+    await until(() => watcher.channels().has('people'))
+    const seen = watcher.frames.length
+    const sentSince = () => watcher.frames.slice(seen).filter((f) => f.channel === 'people').flatMap((f) => f.ops).filter((op) => op.value.id === someone.personId)
+    expect((await admin('ban-user', { userId: someone.personId, reviews: 'stop' }, first.cookie)).status).toBe(200)
+    const row = await stoppedAt(someone.personId)
+    expect(row.deactivated_at).toEqual(expect.any(String))
+    expect(row.reviews_stopped_at).toBe(row.deactivated_at)
+    await until(() => socket.closedWith() !== null)
+    expect(socket.closedWith()).toBe(4001)
+    // One update to the public row, carrying both, so no browser sees them deactivated with their reviews still counting.
+    await until(() => sentSince().length > 0)
+    expect(sentSince()).toEqual([{ type: 'update', value: expect.objectContaining({ deactivated_at: row.deactivated_at, reviews_stopped_at: row.deactivated_at }) }])
+  })
+
+  it('restores their reviews when the editor reactivating them says so, and otherwise leaves them stopped', async () => {
+    const restored = await reader('restored@reader.test')
+    const left = await reader('left-stopped@reader.test')
+    for (const someone of [restored, left]) expect((await admin('ban-user', { userId: someone.personId, reviews: 'stop' }, first.cookie)).status).toBe(200)
+    const stop = (await stoppedAt(left.personId)).reviews_stopped_at
+
+    expect((await admin('unban-user', { userId: restored.personId, reviews: 'restore' }, first.cookie)).status).toBe(200)
+    expect(await stoppedAt(restored.personId)).toEqual({ reviews_stopped_at: null, deactivated_at: null })
+
+    expect((await admin('unban-user', { userId: left.personId, reviews: 'leave' }, first.cookie)).status).toBe(200)
+    expect(await stoppedAt(left.personId)).toEqual({ reviews_stopped_at: stop, deactivated_at: null })
+  })
+
+  it('stops an agent’s reviews the same way', async () => {
+    const agentId = 'agent-stopped'
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO auth_users (id, name, email, emailVerified, createdAt, updatedAt, isAnonymous, role) VALUES (?, 'Agent', 'agent-stopped@agents.sporelight.invalid', 0, 't', 't', 1, 'member')`).bind(agentId),
+      env.DB.prepare(`INSERT INTO people (id, kind, display_name, created_at) VALUES (?, 'agent', 'Agent', 't')`).bind(agentId),
+    ])
+    expect((await admin('ban-user', { userId: agentId, reviews: 'stop' }, first.cookie)).status).toBe(200)
+    const row = await stoppedAt(agentId)
+    expect(row.reviews_stopped_at).toBe(row.deactivated_at)
+    expect(row.reviews_stopped_at).not.toBeNull()
   })
 })

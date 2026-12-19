@@ -475,9 +475,14 @@ export const personSchema = z.object({
   display_name: z.string().nullable(),
   role: z.enum(ACCOUNT_ROLES),
   deactivated_at: z.string().nullable(),
+  // Their reviews written up to this time do not count, nor any of theirs while they are deactivated since then. See `stoppedReviews`.
+  reviews_stopped_at: z.string().nullable(),
   created_at: z.string(),
 })
 export type Person = z.infer<typeof personSchema>
+
+// A deactivated account's name is not shown to the public. The editors' retired shared identity is deactivated and keeps its name.
+export const nameHidden = (person: Pick<Person, 'id' | 'deactivated_at'>) => person.deactivated_at != null && person.id !== EDITORS_ID
 
 export const displayNameSchema = z.string().trim().min(1).max(60)
 

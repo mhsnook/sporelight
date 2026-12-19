@@ -33,10 +33,15 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
   const reports = useLiveQuery((q) => q.from({ row: db.reports }))
   const reviews = useLiveQuery((q) => q.from({ row: db.reviews }))
   const sameActs = useLiveQuery((q) => q.from({ row: db.same_acts }))
-  const people = useLiveQuery((q) => q.from({ row: db.people }).select(({ row }) => ({ id: row.id, role: row.role, kind: row.kind, display_name: row.display_name })))
-  // Keyed on everyone's tier, so a new display name or a deactivation does not rebuild the tracker.
-  const tierKey = people.data.map((p) => `${p.id}:${p.role}:${p.kind}`).sort().join(' ')
-  const reviewers = useMemo(() => people.data.map(({ id, role, kind }) => ({ id, role, kind })), [tierKey])
+  const people = useLiveQuery((q) =>
+    q.from({ row: db.people }).select(({ row }) => ({ id: row.id, role: row.role, kind: row.kind, display_name: row.display_name, deactivated_at: row.deactivated_at, reviews_stopped_at: row.reviews_stopped_at })),
+  )
+  // Keyed on what decides how each person's reviews count, so a new display name does not rebuild the tracker.
+  const countingKey = people.data.map((p) => `${p.id}:${p.role}:${p.kind}:${p.deactivated_at}:${p.reviews_stopped_at}`).sort().join(' ')
+  const reviewers = useMemo(
+    () => people.data.map(({ id, role, kind, deactivated_at, reviews_stopped_at }) => ({ id, role, kind, deactivated_at, reviews_stopped_at })),
+    [countingKey],
+  )
   // Names are kept beside the tracker, for the list of who reviewed an act.
   const peopleById = useMemo(() => new Map(people.data.map((p) => [p.id, p])), [people.data])
 

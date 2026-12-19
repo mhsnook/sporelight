@@ -11,3 +11,11 @@ export const ROLE_RIGHTS = {
   member: defaultAc.newRole({ user: [], session: [] }),
   editor: defaultAc.newRole({ user: ['set-role', 'ban'], session: [] }),
 } satisfies Record<AccountRole, unknown>
+
+// What an editor chooses for someone's reviews when deactivating them, and when
+// reactivating them. Sent beside the user id to Better Auth's ban and unban
+// routes, which ignore it; the Worker's hooks read it.
+export const ON_DEACTIVATE = ['keep', 'stop'] as const
+export const ON_REACTIVATE = ['restore', 'leave'] as const
+export type ReviewsOnDeactivate = (typeof ON_DEACTIVATE)[number]
+export type ReviewsOnReactivate = (typeof ON_REACTIVATE)[number]

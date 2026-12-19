@@ -1,6 +1,6 @@
 import type { Act, Decider, Office, OfficeHolder, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
 import { EDITORS_ID, NEWS_READER_ID, pairId } from '../../shared/schema.ts'
-import { buildTracker, type TrackerData } from './build-tracker.ts'
+import { buildTracker, type Reviewer, type TrackerData } from './build-tracker.ts'
 import { claimOf, type Claim } from './claims.ts'
 
 // Row builders for tests: each takes the fields a test cares about and fills in the rest.
@@ -61,6 +61,8 @@ export const item = (id: string, proposalId: string, deciderId: string, question
   ...over,
 })
 
+export const reviewer = (id: string, role: Reviewer['role'] = 'member', kind: Reviewer['kind'] = 'person', over: Partial<Reviewer> = {}): Reviewer => ({ id, role, kind, deactivated_at: null, reviews_stopped_at: null, ...over })
+
 export const data = (over: Partial<TrackerData>): TrackerData => ({
   bodies: [{ id: 'body', slug: 'body', name: 'Body', jurisdiction: null, description: null, is_demo: false, sort: 0, next_term_on: null, next_term_label: null }],
   deciders: [],
@@ -79,7 +81,7 @@ export const data = (over: Partial<TrackerData>): TrackerData => ({
   reports: [],
   reviews: [],
   sameActs: [],
-  people: [{ id: EDITORS_ID, role: 'editor', kind: 'person' }],
+  people: [reviewer(EDITORS_ID, 'editor', 'person')],
   ...over,
 })
 
@@ -119,5 +121,5 @@ export const claimed = (
 ): Claim => {
   const row = item(id, proposalId, deciderId, questionId, { ...(act_id !== undefined && { act_id }), ...(sort !== undefined && { sort }), ...(excerpt !== undefined && { excerpt }) })
   const from = proposal(proposalId, 'article', { submitted_by: NEWS_READER_ID, status: sent.verdict && sent.verdict !== 'waiting' ? 'reviewed' : 'pending' })
-  return claimOf(track({ ...incoming(row, from, sent), people: [{ id: EDITORS_ID, role: 'editor', kind: 'person' }, { id: NEWS_READER_ID, role: 'member', kind: 'agent' }] }), from, row)
+  return claimOf(track({ ...incoming(row, from, sent), people: [reviewer(EDITORS_ID, 'editor', 'person'), reviewer(NEWS_READER_ID, 'member', 'agent')] }), from, row)
 }

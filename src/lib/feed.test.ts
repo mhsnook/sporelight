@@ -3,7 +3,7 @@ import { EDITORS_ID, NEWS_READER_ID, type Direction } from '../../shared/schema.
 import type { TrackerData } from './build-tracker.ts'
 import type { Claim } from './claims.ts'
 import { buildStories, buildWaiting, feedPage, mergeFeed, pageHolding, questionFamily } from './feed.ts'
-import { act, data, decider, incoming, item, onFile, proposal, question, review, report, role, seat, setPosition, source, track } from './fixtures.ts'
+import { act, data, decider, incoming, item, onFile, proposal, question, review, reviewer, report, role, seat, setPosition, source, track } from './fixtures.ts'
 
 const at = (day: string, time = '12:00') => `${day}T${time}:00.000Z`
 
@@ -178,7 +178,7 @@ describe('what is waiting for review', () => {
   const items = [...brought.map((b) => b.item), item('bare-lead', 'lead', 'cy', 'elsewhere', { act_id: null, excerpt: 'Cy was named.' }), item('unknown-person', 'from-reader', 'nobody', 'policy')]
   const withWaiting = (base: TrackerData) => {
     const rows = onFile(...brought.map((b) => b.rows))
-    return track({ ...base, acts: [...base.acts, ...rows.acts], reports: [...base.reports, ...rows.reports], reviews: [...base.reviews, ...rows.reviews], people: [{ id: EDITORS_ID, role: 'editor', kind: 'person' }, { id: NEWS_READER_ID, role: 'member', kind: 'agent' }] })
+    return track({ ...base, acts: [...base.acts, ...rows.acts], reports: [...base.reports, ...rows.reports], reviews: [...base.reviews, ...rows.reviews], people: [reviewer(EDITORS_ID, 'editor', 'person'), reviewer(NEWS_READER_ID, 'member', 'agent')] })
   }
   const waitingTracker = withWaiting(trackerData)
   const waiting = buildWaiting(waitingTracker, proposals, items)

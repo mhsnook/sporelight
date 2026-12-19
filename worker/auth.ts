@@ -6,7 +6,7 @@ import { anonymous } from 'better-auth/plugins/anonymous'
 import { emailOTP } from 'better-auth/plugins/email-otp'
 import { waitUntil } from 'cloudflare:workers'
 import { getServerByName } from 'partyserver'
-import { ROLE_RIGHTS, roleOf } from '../shared/account-roles.ts'
+import { ON_DEACTIVATE, ON_REACTIVATE, ROLE_RIGHTS, roleOf } from '../shared/account-roles.ts'
 import { SIGN_IN_CODE_MINUTES, type AccountRole, type Person } from '../shared/schema.ts'
 import type { Tracker } from './tracker.ts'
 
@@ -22,6 +22,7 @@ const MODELS = {
 } as const
 
 export const LAST_EDITOR = 'This is the only editor who can act. Make someone else an editor first.'
+export const SAY_WHICH_REVIEWS = 'Say whether their reviews keep counting: reviews is keep or stop.'
 
 // The prefix every agent's key starts with, so a leaked one is easy to recognise.
 export const AGENT_KEY_PREFIX = 'sporelight_'
@@ -69,17 +70,27 @@ export function authOptions(env: Env) {
     // as well, for two such requests at once.
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        const body = ctx.body as { userId?: unknown; role?: unknown } | undefined
+        const body = ctx.body as { userId?: unknown; role?: unknown; reviews?: unknown } | undefined
         if (ctx.path === '/admin/set-role') {
           // Better Auth takes a list of roles too, and would count 'editor,member' as an editor where the room counts a member.
           if (body?.role !== 'member' && body?.role !== 'editor') throw new APIError('BAD_REQUEST', { message: 'A role is member or editor.' })
           if (body.role === 'editor' && typeof body.userId === 'string' && (await isAgent(env, body.userId))) throw new APIError('BAD_REQUEST', { message: 'An agent cannot be an editor.' })
         }
+        if (ctx.path === '/admin/ban-user' && !isOneOf(ON_DEACTIVATE, body?.reviews)) throw new APIError('BAD_REQUEST', { message: SAY_WHICH_REVIEWS })
+        if (ctx.path === '/admin/unban-user' && body?.reviews !== undefined && !isOneOf(ON_REACTIVATE, body.reviews)) throw new APIError('BAD_REQUEST', { message: 'reviews is restore or leave.' })
         const demoting = (ctx.path === '/admin/set-role' && body?.role !== 'editor') || ctx.path === '/admin/ban-user' || ctx.path === '/admin/remove-user'
         if (!demoting || typeof body?.userId !== 'string' || !(await isLastEditor(env, body.userId))) return
         // Someone who may not make the change is left to Better Auth to refuse.
         const caller = await getSessionFromCtx<{ role?: string | null }>(ctx)
         if (caller && roleOf(caller.user) === 'editor') throw new APIError('BAD_REQUEST', { message: LAST_EDITOR })
+      }),
+      // Copies a deactivation or reactivation that went through, with the editor's choice for the person's reviews, which only the request carries.
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/admin/ban-user' && ctx.path !== '/admin/unban-user') return
+        const user = (ctx.context.returned as { user?: { id: string; role?: string | null; banned?: boolean | null } } | undefined)?.user
+        if (!user) return
+        const { reviews } = ctx.body as { reviews?: string }
+        await (await room(env)).syncAccount(user.id, roleOf(user), user.banned === true, reviews === 'stop' || reviews === 'restore' ? reviews : null)
       }),
     },
     databaseHooks: {
@@ -90,7 +101,9 @@ export function authOptions(env: Env) {
           },
         },
         update: {
-          after: async (user: { id: string; role?: string | null; banned?: boolean | null }) => {
+          after: async (user: { id: string; role?: string | null; banned?: boolean | null }, ctx: { path?: string } | null) => {
+            // The request's after hook copies these, with the choice for the person's reviews; copying here too would write the row twice.
+            if (ctx?.path === '/admin/ban-user' || ctx?.path === '/admin/unban-user') return
             await (await room(env)).syncAccount(user.id, roleOf(user), user.banned === true)
           },
         },
@@ -121,6 +134,8 @@ async function sendCode(env: Env, email: string, code: string) {
     console.error('sign-in code not sent', e)
   }
 }
+
+const isOneOf = <T extends string>(choices: readonly T[], value: unknown): value is T => choices.includes(value as T)
 
 async function isAgent(env: Env, userId: string): Promise<boolean> {
   return (await env.DB.prepare(`SELECT 1 FROM auth_users WHERE id = ? AND "isAnonymous" = 1`).bind(userId).first()) !== null
@@ -185,8 +200,15 @@ async function sessionOf(req: Request, env: Env) {
     if (statusCode === 401 || statusCode === 403) throw new KeyRefused(401, `The key in x-api-key was refused: ${body?.message ?? 'it is not valid'}`)
     throw e
   }
+  if (session && isBanned(session.user)) {
+    if (req.headers.has('x-api-key')) throw new KeyRefused(401, 'The key in x-api-key was refused: this account is deactivated.')
+    return null
+  }
   return session
 }
+
+// Better Auth's API key plugin makes a session from a key without checking a ban, so a deactivated agent's key would still act for it. Every session read checks this.
+export const isBanned = (user: { banned?: boolean | null }) => user.banned === true
 
 // Who sent this request and their role, read from the session alone.
 export async function signedInAccount(req: Request, env: Env): Promise<{ id: string; role: AccountRole } | null> {

@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { EDITORS_ID, NEWS_READER_ID, type Review } from '../../shared/schema.ts'
 import type { Reviewer } from './build-tracker.ts'
-import { act, decider, question, review, track } from './fixtures.ts'
+import { act, decider, question, review, reviewer, track } from './fixtures.ts'
 import { confirmsLine, notCountedLine, readingFromLine, reviewedByLine, reviewerOf, type ReviewerPerson } from './reviewers.ts'
 
 const policy = question('policy')
 const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support', sort: 1 })
 
 const reviewers: Reviewer[] = [
-  { id: EDITORS_ID, role: 'editor', kind: 'person' },
-  { id: 'ed', role: 'editor', kind: 'person' },
-  { id: 'ana', role: 'member', kind: 'person' },
-  { id: 'ben', role: 'member', kind: 'person' },
-  { id: 'unnamed', role: 'member', kind: 'person' },
-  { id: NEWS_READER_ID, role: 'member', kind: 'agent' },
+  reviewer(EDITORS_ID, 'editor', 'person'),
+  reviewer('ed', 'editor', 'person'),
+  reviewer('ana', 'member', 'person'),
+  reviewer('ben', 'member', 'person'),
+  reviewer('unnamed', 'member', 'person'),
+  reviewer(NEWS_READER_ID, 'member', 'agent'),
 ]
 const names = new Map<string, ReviewerPerson>(
   [
@@ -23,7 +23,7 @@ const names = new Map<string, ReviewerPerson>(
     ['ben', 'Ben Ola'],
     ['unnamed', null],
     [NEWS_READER_ID, 'News reader'],
-  ].map(([id, display_name]) => [id!, { id: id!, display_name }]),
+  ].map(([id, display_name]) => [id!, { id: id!, display_name, deactivated_at: null }]),
 )
 
 // A review written at a moment, so the list's order by time can be checked.
@@ -99,15 +99,15 @@ describe('whose reviews a reading comes from', () => {
     const unknown = of.rows.find((r) => r.review.reviewer_id === 'nobody-on-file')!
     expect(unknown.tier).toBe('agent')
     expect(unknown.notCounted).toEqual({ why: 'outranked', by: 'person' })
-    expect(reviewerOf(unknown, names)).toEqual({ name: 'Unknown reviewer', is: null })
+    expect(reviewerOf(unknown, names)).toEqual({ name: 'Unknown reviewer', deactivated: false, is: null })
   })
 
   it('shows a reviewer with no display name without one, and never anything but the display name', () => {
     const of = reviewersOf([review('a', 'policy', 'support', 'clear', 'unnamed'), review('a', 'policy', 'support', 'clear', 'ana')])!
     // Same moment, so they are listed by review id.
     expect(of.rows.map((r) => reviewerOf(r, names))).toEqual([
-      { name: 'Ana Ruiz', is: 'member' },
-      { name: null, is: 'member' },
+      { name: 'Ana Ruiz', deactivated: false, is: 'member' },
+      { name: null, deactivated: false, is: 'member' },
     ])
     const confirming = reviewersOf([{ ...review('a', 'policy', 'support', 'clear', 'unnamed'), id: 'by-unnamed' }, { ...review('a', 'policy', 'support', 'clear', 'ana'), based_on: 'by-unnamed' }])!
     expect(confirmsLine(confirming.rows.find((r) => r.confirms)!.confirms!, names)).toBe('Made by confirming the review of someone with no name yet.')
@@ -159,5 +159,46 @@ describe('whose reviews a reading comes from', () => {
     })
     expect(tracker.reviewersOf('a', 'policy')!.rows.map((r) => r.review.reviewer_id)).toEqual(['ana'])
     expect(tracker.reviewersOf('a-again', 'policy')).toEqual(tracker.reviewersOf('a', 'policy'))
+  })
+
+  describe('a review whose author was deactivated', () => {
+    const DEACTIVATED = '2026-11-20T12:00:00.000Z'
+    const stopped = [...reviewers.filter((r) => r.id !== 'ben'), reviewer('ben', 'member', 'person', { deactivated_at: DEACTIVATED, reviews_stopped_at: DEACTIVATED })]
+    const people = new Map(names).set('ben', { id: 'ben', display_name: 'Ben Ola', deactivated_at: DEACTIVATED })
+    const listOf = (reviews: Review[], who = stopped) => track({ deciders: [decider('sato')], questions: [policy, bill], acts: [act('a', 'sato')], reviews, people: who }).reviewersOf('a', 'policy')!
+
+    it('lists a stopped review as not counted, says why, and shows the account without its name', () => {
+      const of = listOf([at(review('a', 'policy', 'support', 'clear', 'ana'), 1), at(review('a', 'policy', 'oppose', 'concrete', 'ben'), 2)])
+      expect(of.rows.map((r) => [r.review.reviewer_id, r.notCounted])).toEqual([
+        ['ana', null],
+        ['ben', { why: 'stopped' }],
+      ])
+      expect(reviewedByLine(of)).toBe('Reviewed by a member · 1 more not counted')
+      expect(notCountedLine(of.rows[1].notCounted!)).toBe('Stopped counting when an editor deactivated this account.')
+      expect(reviewerOf(of.rows[1], people)).toEqual({ name: null, deactivated: true, is: 'member' })
+    })
+
+    it('does not say a stopped review’s group has not reviewed the act', () => {
+      const of = listOf([at(review('a', 'policy', 'support', 'clear', NEWS_READER_ID), 1), at(review('a', 'policy', 'oppose', 'concrete', 'ben'), 2)])
+      expect(of.from).toBe('agent')
+      expect(readingFromLine(of)).toBe('No editor’s or member’s review counts here, so the reading shown comes from the news reader’s review.')
+      const stoppedEditor = [...stopped.filter((r) => r.id !== 'ed'), reviewer('ed', 'editor', 'person', { deactivated_at: DEACTIVATED, reviews_stopped_at: DEACTIVATED })]
+      const fromMembers = listOf([at(review('a', 'policy', 'support', 'clear', 'ana'), 1), at(review('a', 'policy', 'oppose', 'concrete', 'ed'), 2)], stoppedEditor)
+      expect(readingFromLine(fromMembers)).toBe('No editor’s review counts here, so the reading shown comes from a member’s review.')
+    })
+
+    it('hides the name of a deactivated reviewer whose reviews still count, and never the editors’ retired shared account', () => {
+      const stillCounting = [...reviewers.filter((r) => r.id !== 'ben'), reviewer('ben', 'member', 'person', { deactivated_at: DEACTIVATED })]
+      const of = listOf([at(review('a', 'policy', 'oppose', 'concrete', 'ben'), 2)], stillCounting)
+      expect(of.rows[0].notCounted).toBeNull()
+      expect(reviewerOf(of.rows[0], people)).toEqual({ name: null, deactivated: true, is: 'member' })
+      const retired = new Map(people).set(EDITORS_ID, { id: EDITORS_ID, display_name: 'Editors', deactivated_at: '2026-11-26T00:00:00.000Z' })
+      expect(reviewerOf(listOf([review('a', 'policy', 'support', 'clear', EDITORS_ID)]).rows[0], retired).name).toBe('Editors')
+    })
+
+    it('does not name a deactivated account whose review another confirmed', () => {
+      const of = listOf([{ ...at(review('a', 'policy', 'support', 'clear', 'ben'), 1), id: 'by-ben' }, { ...at(review('a', 'policy', 'support', 'clear', 'ana'), 2), based_on: 'by-ben' }])
+      expect(confirmsLine(of.rows.find((r) => r.confirms)!.confirms!, people)).toBe('Made by confirming the review of a deactivated account.')
+    })
   })
 })

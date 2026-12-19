@@ -1,9 +1,9 @@
-import { EDITORS_ID, NEWS_READER_ID, type Person, type Review } from '../../shared/schema.ts'
-import type { ReviewerTier } from '../../shared/standing.ts'
+import { EDITORS_ID, NEWS_READER_ID, nameHidden, type Person, type Review } from '../../shared/schema.ts'
+import { REVIEWER_TIERS, type ReviewerTier } from '../../shared/standing.ts'
 import type { NotCounted, ReviewerRow, Reviewers } from './build-tracker.ts'
 import { DIRECTION_LABEL, WEIGHT_LABEL } from './position.ts'
 
-export type ReviewerPerson = Pick<Person, 'id' | 'display_name'>
+export type ReviewerPerson = Pick<Person, 'id' | 'display_name' | 'deactivated_at'>
 
 // What a review says, as the review forms word it.
 export const answersLabel = (r: Pick<Review, 'position' | 'weight'>) => (r.position && r.weight ? `${DIRECTION_LABEL[r.position]} · ${WEIGHT_LABEL[r.weight]}` : 'says nothing on this question')
@@ -50,22 +50,25 @@ export function readingFromLine(reviewers: Reviewers): string {
   const whose = only === NEWS_READER_ID ? 'the news reader’s' : only === EDITORS_ID ? 'the editors’' : OWNER[reviewers.from][only ? 0 : 1]
   const what = counting(reviewers).length === 1 ? `${whose} review` : `${whose} reviews, averaged`
   if (reviewers.from === 'editor') return `The reading shown comes from ${what}.`
-  if (reviewers.from === 'person') return `No editor has reviewed this yet, so the reading shown comes from ${what}.`
-  return `No editor or member has reviewed this yet, so the reading shown comes from ${what}.`
+  const stoppedAbove = reviewers.rows.some((r) => r.notCounted?.why === 'stopped' && REVIEWER_TIERS.indexOf(r.tier) < REVIEWER_TIERS.indexOf(reviewers.from))
+  if (reviewers.from === 'person') return `${stoppedAbove ? 'No editor’s review counts here' : 'No editor has reviewed this yet'}, so the reading shown comes from ${what}.`
+  return `${stoppedAbove ? 'No editor’s or member’s review counts here' : 'No editor or member has reviewed this yet'}, so the reading shown comes from ${what}.`
 }
 
 export const ORDER_NOTE = 'Editors’ reviews count first, then those of signed-in members, then those of the news reader and other agents. Within the group that counts, each reviewer counts once.'
 
 export function notCountedLine(notCounted: NotCounted): string {
+  if (notCounted.why === 'stopped') return 'Stopped counting when an editor deactivated this account.'
   if (notCounted.why === 'said_nothing') return 'Says the act says nothing on this question. Others in the same group gave a reading, so this review is left out of their average.'
   return `Does not count while ${notCounted.by === 'editor' ? 'editors' : 'members'} have reviewed it.`
 }
 
-// A reviewer as the list shows them. `name` is null for someone who has not chosen one; `is` is null for a reviewer with no row on file.
-export function reviewerOf(row: Pick<ReviewerRow, 'review' | 'tier'>, people: ReadonlyMap<string, ReviewerPerson>): { name: string | null; is: string | null } {
+// A reviewer as the list shows them. `name` is null for someone who has not chosen one, and for a deactivated account, whose name is not shown; `is` is null for a reviewer with no row on file.
+export function reviewerOf(row: Pick<ReviewerRow, 'review' | 'tier'>, people: ReadonlyMap<string, ReviewerPerson>): { name: string | null; deactivated: boolean; is: string | null } {
   const person = people.get(row.review.reviewer_id)
-  if (!person) return { name: 'Unknown reviewer', is: null }
-  return { name: person.display_name, is: row.review.reviewer_id === EDITORS_ID ? 'the editors’ shared account, from before each signed in by name' : TIER_LABEL[row.tier] }
+  if (!person) return { name: 'Unknown reviewer', deactivated: false, is: null }
+  const deactivated = nameHidden(person)
+  return { name: deactivated ? null : person.display_name, deactivated, is: row.review.reviewer_id === EDITORS_ID ? 'the editors’ shared account, from before each signed in by name' : TIER_LABEL[row.tier] }
 }
 
 // Points a review made by confirming another at the review it confirmed.
@@ -73,6 +76,7 @@ export function confirmsLine(confirms: NonNullable<ReviewerRow['confirms']>, peo
   if (!confirms.review) return 'Made by confirming a review that has since been removed.'
   const person = people.get(confirms.review.reviewer_id)
   if (!person) return 'Made by confirming the review of an unknown reviewer.'
+  if (nameHidden(person)) return 'Made by confirming the review of a deactivated account.'
   if (!person.display_name) return 'Made by confirming the review of someone with no name yet.'
   return `Made by confirming ${person.display_name}’s review.`
 }

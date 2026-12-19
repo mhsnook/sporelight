@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { EDITORS_ID, NEWS_READER_ID, type Review } from '../../shared/schema.ts'
 import type { TieredReview } from './build-tracker.ts'
-import { act, decider, question, review, track } from './fixtures.ts'
+import { act, decider, question, review, reviewer, track } from './fixtures.ts'
 import { newReview, reviewToConfirm } from './own-review.ts'
 
 const at = (r: Review, updated_at: string): Review => ({ ...r, updated_at })
-const tiered = (tier: TieredReview['tier'], r: Review): TieredReview => ({ tier, review: r })
+const tiered = (tier: TieredReview['tier'], r: Review, stopped = false): TieredReview => ({ tier, review: r, stopped })
 
 describe('reviewToConfirm', () => {
   it('copies the newest review in the tier the reading comes from that agrees with the reading', () => {
@@ -42,7 +42,7 @@ describe('reviewsOn', () => {
       deciders: [decider('ann')],
       questions: [question('q')],
       acts: [act('a', 'ann'), act('b', 'ann')],
-      people: [{ id: NEWS_READER_ID, kind: 'agent', role: 'member' }, { id: 'cy', kind: 'person', role: 'member' }],
+      people: [reviewer(NEWS_READER_ID, 'member', 'agent'), reviewer('cy', 'member', 'person')],
       reviews: [review('a', 'q', 'support', 'clear', NEWS_READER_ID), review('b', 'q', 'mixed', 'clear', 'cy')],
       sameActs: [{ act_id: 'a', same_as_id: 'b', marked_by: 'cy', marked_at: 't' }],
     })
@@ -57,7 +57,7 @@ describe('reviewsOn', () => {
 describe('saidNothingOn', () => {
   const policy = question('policy')
   const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
-  const people = [{ id: NEWS_READER_ID, kind: 'agent' as const, role: 'member' as const }, { id: 'cy', kind: 'person' as const, role: 'member' as const }, { id: EDITORS_ID, kind: 'person' as const, role: 'editor' as const }]
+  const people = [reviewer(NEWS_READER_ID, 'member', 'agent'), reviewer('cy', 'member', 'person'), reviewer(EDITORS_ID, 'editor', 'person')]
   const nothing = (actId: string, questionId: string, reviewerId: string) => ({ ...review(actId, questionId, 'support', 'clear', reviewerId), position: null, weight: null })
   const t = track({
     deciders: [decider('ann')],
@@ -87,7 +87,7 @@ describe('a member saying an act says nothing on the question its reading was im
   it('takes it off the record there, below their own tier, and lists it as said to say nothing', () => {
     const policy = question('policy')
     const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
-    const people = [{ id: NEWS_READER_ID, kind: 'agent' as const, role: 'member' as const }, { id: 'cy', kind: 'person' as const, role: 'member' as const }]
+    const people = [reviewer(NEWS_READER_ID, 'member', 'agent'), reviewer('cy', 'member', 'person')]
     const rows = { deciders: [decider('ann')], questions: [policy, bill], acts: [act('x', 'ann')], people }
     const implied = review('x', 'bill', 'support', 'concrete', NEWS_READER_ID)
     expect(track({ ...rows, reviews: [implied] }).recordFor(policy, 'ann').map((e) => e.via?.id)).toEqual(['bill'])
@@ -101,7 +101,7 @@ describe('a member saying an act says nothing on the sub-question it was implied
   it('takes it off the parent too, since the agent’s review it was implied from no longer counts there', () => {
     const policy = question('policy')
     const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
-    const people = [{ id: NEWS_READER_ID, kind: 'agent' as const, role: 'member' as const }, { id: 'cy', kind: 'person' as const, role: 'member' as const }]
+    const people = [reviewer(NEWS_READER_ID, 'member', 'agent'), reviewer('cy', 'member', 'person')]
     const t = track({
       deciders: [decider('ann')],
       questions: [policy, bill],
