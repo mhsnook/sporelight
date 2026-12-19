@@ -34,6 +34,12 @@ export function usePeople() {
   return { byId, isReady }
 }
 
+// Whether this person is the only editor who can act, who cannot be made a member or deactivated.
+export function isLastEditor(people: Iterable<Person>, personId: string) {
+  const activeEditors = [...people].filter((p) => p.role === 'editor' && p.deactivated_at === null)
+  return activeEditors.length === 1 && activeEditors[0].id === personId
+}
+
 // Whether someone is signed in in this browser, without loading anyone's row.
 export function useSession() {
   const session = authClient.useSession()

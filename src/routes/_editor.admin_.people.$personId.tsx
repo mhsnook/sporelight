@@ -1,18 +1,16 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { EDITORS_ID } from '../../shared/schema.ts'
-import { usePeople, useSession } from '../lib/auth.ts'
-import { formatDate, sourceLabel } from '../lib/position.ts'
-import type { PostedReview } from '../lib/posted.ts'
+import { isLastEditor, usePeople, useSession } from '../lib/auth.ts'
+import { formatDay as day, sourceLabel } from '../lib/position.ts'
+import type { ReviewStanding } from '../lib/posted.ts'
 import { answersLabel, notCountedLine } from '../lib/reviewers.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { AccountControls, usePosted } from '../components/AccountControls.tsx'
 
 export const Route = createFileRoute('/_editor/admin_/people/$personId')({ component: PersonPosts })
 
-const day = (at: string) => formatDate(at.slice(0, 10))
-
-function standingText(standing: PostedReview['standing']) {
+function standingText(standing: ReviewStanding) {
   if (standing.counts) return 'Counts toward the reading'
   if (standing.why === 'no_reading') return 'The act shows no reading on this question'
   return notCountedLine(standing.why)
@@ -27,8 +25,6 @@ function PersonPosts() {
   const person = byId.get(personId)
   if (!peopleReady) return <Syncing />
   if (!person) return <NotFound what="person" />
-  const activeEditors = [...byId.values()].filter((p) => p.role === 'editor' && p.deactivated_at === null)
-  const lastEditor = activeEditors.length === 1 && activeEditors[0].id === person.id
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -45,7 +41,7 @@ function PersonPosts() {
           {person.deactivated_at && ` · deactivated ${day(person.deactivated_at)}`}
         </p>
         {person.reviews_stopped_at && <p className="font-semibold">Their reviews written by {day(person.reviews_stopped_at)} do not count{person.deactivated_at ? ', nor any of theirs while they stay deactivated' : ''}.</p>}
-        {person.id !== EDITORS_ID && person.id !== me && <AccountControls person={person} disabled={lastEditor} />}
+        {person.id !== EDITORS_ID && person.id !== me && <AccountControls person={person} disabled={isLastEditor(byId.values(), person.id)} />}
       </div>
 
       {!ready ? (

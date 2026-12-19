@@ -97,6 +97,8 @@ export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 
 export const countPhrases = (counts: [number, string, string][]) => counts.filter(([n]) => n > 0).map(([n, one, many]) => plural(n, one, many))
 
 export const formatDate = (iso: string) => dateFmt.format(new Date(iso))
+// The day of a stored time, as UTC, which is the day the database records it on.
+export const formatDay = (at: string) => formatDate(at.slice(0, 10))
 // An act's date, or that it has not been found yet.
 export const actDate = (occurredOn: string | null) => (occurredOn ? formatDate(occurredOn) : 'Date not found')
 

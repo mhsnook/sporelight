@@ -711,6 +711,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     reviewBy,
     reviewsOn,
     reviewersOf,
+    isStopped,
     saidNothingOn,
     editorsVerdict,
     deciderById,

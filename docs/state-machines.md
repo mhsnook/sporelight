@@ -333,7 +333,7 @@ Governs what one identity says an act shows on one question.
 - A member can review any act on any question. With no review from a higher tier on that pair, it becomes a reading there (section 11) and so a standing for the act's person on that question (section 13). The page offers the control only on a record entry or a "says nothing" entry (`src/routes/q.$slug.$decider.tsx:171`, `src/routes/q.$slug.$decider.tsx:188`), but the access rule is the only server check. Confirmed for the access rule as declared.
 - A member can choose any weight, including concrete, for any act kind (`src/components/OwnReview.tsx:131-137`). See section 12.
 - No page lets an editor change or remove their own published review. `OwnReview` returns nothing for an editor (`src/components/OwnReview.tsx:36`) and a reviewed card is read-only (`src/routes/_editor.news.review.tsx:364`). The only route is a later card that reports the same act, where `review()` updates the editor's existing row (`src/lib/review-plan.ts:136-140`).
-- Whether an agent's API key gives it a session in the sync room, and so direct review writes, is not verified. The room's `auth` passes the request headers to Better Auth (`worker/tracker.ts:45-48`).
+- Whether an agent's API key gives it a session in the sync room, and so direct review writes, is not verified. The room's `auth` passes the request headers to Better Auth and refuses a session whose account is deactivated (`Tracker.auth` in `worker/tracker.ts`); a deactivated agent's write is refused, tested (`test/worker/mcp.test.ts`).
 
 **Interactions.** The only input to section 11. Written by section 16's intake and by section 31's publish.
 
@@ -341,31 +341,37 @@ Governs what one identity says an act shows on one question.
 
 Governs what an act shows on a question, and whether the editors have checked it.
 
-**Where.** Not stored (the `readings` table was dropped at `migrations/0021_reviews.sql:49`). `reviewerTiers` (`src/lib/build-tracker.ts:161-164`), `readingsFrom` (`src/lib/build-tracker.ts:171-198`), `summarize` (`shared/standing.ts:116-127`), `REVIEWER_TIERS` (`shared/standing.ts:102`), `editorsVerdict` (`src/lib/build-tracker.ts:223-226`), `saidNothingOn` (`src/lib/build-tracker.ts:332-342`), `reviewToConfirm` (`src/lib/own-review.ts:13-22`).
+**Where.** Not stored (the `readings` table was dropped at `migrations/0021_reviews.sql:49`). `stoppedReviews` and `readingGroups` (`src/lib/build-tracker.ts`), `reviewerTiers` (`src/lib/build-tracker.ts:161-164`), `readingsFrom` (`src/lib/build-tracker.ts:171-198`), `summarize` (`shared/standing.ts:116-127`), `REVIEWER_TIERS` (`shared/standing.ts:102`), `editorsVerdict` (`src/lib/build-tracker.ts:223-226`), `saidNothingOn` (`src/lib/build-tracker.ts:332-342`), `reviewToConfirm` (`src/lib/own-review.ts:13-22`).
 
 **States.** All derived.
 - Per reviewer: a tier, from their `people` row as it is now: `editor` if `role = 'editor'`, otherwise their `kind` (`person` or `agent`). A reviewer with no row counts as the lowest tier.
+- Per review: stopped or not, from its author's `people.reviews_stopped_at` and `deactivated_at` (`stoppedReviews`). A review is stopped when `updated_at <= reviews_stopped_at`, and every review by its author is stopped while `deactivated_at` is set and not after `reviews_stopped_at`.
 - Per act and question: no reading, or a reading with a position (five values), a weight, and `via_question_id` when everything it rests on was implied from a sub-question.
 - Editors' verdict per act and question: `waiting` (no editor-tier review), `published` (some editor-tier review gives a position), `turned_down` (every editor-tier review says nothing).
 - `checked` on a record entry: the verdict is `published` on the question, or on the sub-question it came through (`src/lib/build-tracker.ts:310`).
 
 **Rules, in order.**
+0. Leave out stopped reviews. They stay in the act's list of reviews, marked `stopped`, and decide nothing below.
 1. Take the first tier that has any review: editor, then person, then agent.
 2. If every review in that tier says nothing, there is no reading, whatever a lower tier says.
 3. Otherwise average the positions given on a scale from -2 to +2, halves rounding toward mixed, and average the weights, rounding down.
 4. A review of `support` on a sub-question whose `implies_on_parent` is set also counts on the parent as that implied direction, by the same reviewer, if its weight is clear or concrete, the reviewer is in the top tier present on the sub-question, and the reviewer has not reviewed the act on the parent directly (`src/lib/build-tracker.ts:180-188`).
 
-**Transitions.** Any change to a review (section 10), a same-act mark (section 9), a question's `implies_on_parent` (section 7), or a reviewer's `people.role` (section 24).
+**Transitions.** Any change to a review (section 10), a same-act mark (section 9), a question's `implies_on_parent` (section 7), or a reviewer's `people.role`, `deactivated_at` or `reviews_stopped_at` (section 24).
 
 **Invariants.**
 - A reviewer's tier is the tier they had when they reviewed. **Not held.** The tier is read from the current row.
 - Within the top tier, "says nothing" loses to any position: reviews with no position are dropped before averaging (`shared/standing.ts:120`), and `editorsVerdict` is `published` if any editor review has a position.
-- Deactivation does not change a tier: `reviewerTiers` does not read `deactivated_at`. This is how the retired `editors` identity still counts (`migrations/0023_editor_roles.sql:27`).
+- Deactivation does not change a tier: `reviewerTiers` does not read `deactivated_at`. This is how the retired `editors` identity still counts (`migrations/0023_editor_roles.sql:27`). Whether a deactivated person's reviews count is `reviews_stopped_at`, set only when the editor chooses to stop them.
+- A stopped review counts toward no reading in any tier, does not make an editors' verdict, does not carry up from a sub-question, and is not offered to confirm. Tested (`src/lib/build-tracker.test.ts`, "reviews an editor stopped when deactivating their author").
 
 **Gaps.**
 - Making a member an editor turns every review they ever wrote into an editors' review. Their own pending submissions read as `published`, appear in `/news` and the Atom feed as checked, and outrank other members' reviews, with no card reviewed. Confirmed (`src/lib/build-tracker.ts:162`, `src/lib/build-tracker.ts:216-226`, `src/lib/feed.ts:91`).
 - Making an editor a member does the reverse: everything they published reads as not checked and leaves the published feed, while the proposals stay `reviewed`. Confirmed by the same lines.
 - Two editors' reviews of one act on one question are averaged. If one published and one dismissed, the published reading stands unchanged. Confirmed.
+- The stop compares against `reviews.updated_at`, which the author's browser sets. A reactivated person whose reviews were left stopped makes an old review count again by changing it. While they stay deactivated, a forward-dated review is still stopped.
+- An act whose only reviews are stopped has no reading, so its list of reviews (`reviewersOf`) is empty and the stopped review is shown only on `/admin/people/<id>`.
+- Stopping an editor's reviews sets the verdict on what they published back to `waiting`, while the proposals stay `reviewed` (section 16).
 - Only `support` on a sub-question carries up. A review of `oppose` on a measure says nothing on the parent, whatever `implies_on_parent` is.
 - The verdict is computed in one function and read by the record's "not checked" tag, the published feed, the waiting list, the queue's tags and the intake repeat rule, so those agree with each other. They can disagree with `proposals.status` (section 16).
 - The database allows `lean_oppose` in `questions.implies_on_parent` (`migrations/0007_act_nature.sql:38`); the schema allows only the four directions (`shared/schema.ts:184`). A row holding it would produce an implied reading no review can give.
@@ -743,7 +749,7 @@ Governs what appears in `/news` and the Atom feed, as a published story or a wai
 
 Governs who is a member, who is an editor, who can sign in, and how the first editor is made.
 
-**Where.** Better Auth: `auth_users.role`, `banned`, `banReason`, `banExpires` (`migrations/0023_editor_roles.sql:6-12`). Public copy: `people.role`, `people.deactivated_at` (`migrations/0023_editor_roles.sql:25-26`), `people.kind` (`migrations/0020_agents.sql:17`). View `active_editors` (`migrations/0023_editor_roles.sql:39`), triggers (`migrations/0023_editor_roles.sql:44-57`). `roleOf` (`shared/account-roles.ts:5`), `ROLE_RIGHTS` (`shared/account-roles.ts:10-13`). The admin plugin and its hook (`worker/auth.ts:43`, `worker/auth.ts:70-82`), database hooks (`worker/auth.ts:84-97`), `grantFirstEditor` (`worker/auth.ts:144-151`), `hasActiveEditor` (`worker/auth.ts:135-137`), `handleSetup` (`worker/index.ts:40-51`), `addPerson` and `syncAccount` (`worker/tracker.ts:226-244`), `signedInAccount` and `signedInPerson` (`worker/auth.ts:191-211`). The page: `src/routes/_editor.admin.tsx:80-150`.
+**Where.** Better Auth: `auth_users.role`, `banned`, `banReason`, `banExpires` (`migrations/0023_editor_roles.sql:6-12`). Public copy: `people.role`, `people.deactivated_at` (`migrations/0023_editor_roles.sql:25-26`), `people.reviews_stopped_at` (`migrations/0025_reviews_stopped.sql`), `people.kind` (`migrations/0020_agents.sql:17`). View `active_editors` (`migrations/0023_editor_roles.sql:39`), triggers (`migrations/0023_editor_roles.sql:44-57`). `roleOf` (`shared/account-roles.ts:5`), `ROLE_RIGHTS` (`shared/account-roles.ts:10-13`). The admin plugin and its hook (`worker/auth.ts:43`, `worker/auth.ts:70-82`), database hooks (`worker/auth.ts:84-97`), `grantFirstEditor` (`worker/auth.ts:144-151`), `hasActiveEditor` (`worker/auth.ts:135-137`), `handleSetup` (`worker/index.ts:40-51`), `addPerson` and `syncAccount` (`worker/tracker.ts:226-244`), `signedInAccount` and `signedInPerson` (`worker/auth.ts:191-211`). The request hooks that read the choice for the person's reviews (`hooks.before` and `hooks.after` in `worker/auth.ts`). The pages: `src/routes/_editor.admin.tsx`, `src/routes/_editor.admin_.people.$personId.tsx`, `src/components/AccountControls.tsx`.
 
 **States.** Two stores hold the same two facts.
 
@@ -751,6 +757,7 @@ Governs who is a member, who is an editor, who can sign in, and how the first ed
 | --- | --- | --- |
 | role | `auth_users.role`; anything but exactly `editor` is a member | `people.role` in member, editor |
 | active or deactivated | `auth_users.banned` | `people.deactivated_at` null or a time |
+| reviews stopped | not kept; the choice comes with the request | `people.reviews_stopped_at` null or a time |
 
 Derived: "an editor who can act" (role editor and not banned). The retired `editors` identity is an editor who is banned.
 
@@ -762,22 +769,26 @@ Derived: "an editor who can act" (role editor and not banned). The retired `edit
 | member → editor | `/admin` role select | editor | Better Auth's admin rights; the hook refuses a role that is not one of the two, and an agent (`worker/auth.ts:74-75`) |
 | no editor → first editor | `POST /api/setup` | a signed-in person, not an agent | one SQL statement (`worker/auth.ts:146`); `FIRST_EDITOR_EMAIL` if set |
 | editor → member | `/admin` | editor | hook (`worker/auth.ts:77-81`) and trigger refuse the last editor who can act |
-| active → deactivated | `/admin` Deactivate (a ban with no expiry) | editor | same |
-| deactivated → active | Reactivate | editor | Better Auth |
-| any change → public copy | the `user.update.after` hook calls `syncAccount`, which also closes the person's sockets | the Worker | — |
+| active → deactivated | `/admin` Deactivate (a ban with no expiry), choosing `keep` or `stop` for their reviews | editor | same; `hooks.before` refuses a ban without a choice. `stop` sets `reviews_stopped_at` to the deactivation time; `keep` leaves it as it was |
+| deactivated → active | Reactivate, choosing `restore` or `leave` when their reviews were stopped | editor | Better Auth; `restore` clears `reviews_stopped_at`, `leave` keeps it |
+| ban or unban → public copy | the request's `hooks.after` calls `syncAccount` with the choice, one write, which also closes the person's sockets | the Worker | tested (`test/worker/roles.test.ts`) |
+| any other change → public copy | the `user.update.after` hook calls `syncAccount` | the Worker | — |
 
 **Invariants.**
 - At least one editor who can act, once there is one. Three layers: the page disables the control (`src/routes/_editor.admin.tsx:52`, `src/routes/_editor.admin.tsx:117`), the hook refuses with a reason, the trigger refuses inside the write. Tested (`test/worker/roles.test.ts:114-122`, `scripts/migrations.test.ts:819`).
 - Only one person becomes the first editor. One statement; tested (`test/worker/roles.test.ts:35`).
 - An agent is never an editor. The hook and `/api/setup` (`worker/index.ts:43`); no database rule.
 - `people.role` and `people.deactivated_at` equal the Better Auth values. Kept by hooks only. Nobody writes `people` through the sync room (`shared/schema.ts:570`, tested at `test/worker/sync.test.ts:119`).
-- The Worker and the sync room read the role from the session, never from the public copy (`worker/auth.ts:191-194`, `worker/tracker.ts:45-48`). The public copy is read for display and for reviewer tiers (section 11).
+- The Worker and the sync room read the role from the session, never from the public copy (`worker/auth.ts:191-194`, `worker/tracker.ts:45-48`). The public copy is read for display, for reviewer tiers and for stopped reviews (section 11).
+- A deactivated account has no session anywhere, including through an agent's API key, which Better Auth's plugin does not check against a ban. `sessionOf` and `Tracker.auth` check `banned` (`isBanned` in `worker/auth.ts`). Tested (`test/worker/mcp.test.ts`).
+- A deactivated person's display name is not shown: comments, the list of reviewers, and `get_record` show "A deactivated account" or null (`nameHidden` in `shared/schema.ts`). The retired `editors` identity keeps its name. The name is still in the synced `people` row.
 
 **Gaps.**
 - `addPerson` always writes `role: 'member'` (`worker/tracker.ts:227`), and `syncAccount` returns without writing when the person has no public row (`worker/tracker.ts:240`). If the row is missing when a role is granted and is added later by the fallback in `signedInPerson` (`worker/auth.ts:209`), the copy says member while Better Auth says editor. The person can act as an editor everywhere, and their reviews count in the member tier. Confirmed as a code path; it needs the first `addPerson` to have failed.
 - `handleSetup` grants the role with raw SQL, which runs no Better Auth hook, then calls `syncAccount` itself (`worker/index.ts:44-49`). If that call fails, a second `POST /api/setup` answers 409 and nothing copies the role. Confirmed as a code path.
-- Whether a ban can expire is not verified; the page sends no expiry (`src/routes/_editor.admin.tsx:94`).
-- Deactivating someone does not change how their reviews count (section 11).
+- Whether a ban can expire is not verified; the page sends no expiry (`src/components/AccountControls.tsx`).
+- The choice for the reviews travels as an extra field, `reviews`, in the admin plugin's ban and unban requests. The plugin ignores it, and the database hook cannot see it because the endpoint strips unknown fields, so the request hooks carry it. A ban made any other way (Better Auth's own API without the Worker's hooks) would skip the choice.
+- Reviews can be stopped or restored only by deactivating or reactivating.
 
 **Interactions.** Section 11 reads `people.role`. Section 28 reconnects sockets on a change. Section 33 drives the first-editor transition.
 
@@ -829,7 +840,7 @@ Governs how an agent gets an identity and proves it.
 **Gaps.**
 - The four steps are not a transaction and have no cleanup. A failure after the first leaves an account with no key, and possibly no name. Confirmed by reading; no `try` around them.
 - Sign-up needs no email and is limited only per address, so one caller can make many agents, each of whose submissions counts at once (section 13).
-- No tool or page revokes a key; an editor can deactivate the agent's account (section 24).
+- No tool or page revokes a key; an editor can deactivate the agent's account, after which the key is refused (section 24).
 
 **Interactions.** An agent's submissions go through section 16 as a reader's. Its reviews count in the lowest tier (section 11).
 
@@ -898,7 +909,7 @@ Governs a comment on one person and question.
 
 **Invariants.** A comment has a person (`migrations/0019_signed_in_contributors.sql:7`). The thread id is `question_id:decider_id`, built by the Worker; the question and the person must each exist (`worker/tracker.ts:255-260`), but not together on a roster.
 
-**Gaps.** Removal is optimistic with no error shown if it fails (`src/components/Discussion.tsx:86`). A member cannot remove their own comment.
+**Gaps.** Removal is optimistic with no error shown if it fails (`src/components/Discussion.tsx:86`). A member cannot remove their own comment. A deactivated person's comments stay, shown as from "A deactivated account" (section 24).
 
 **Interactions.** Counted by the role dependents check (section 2).
 

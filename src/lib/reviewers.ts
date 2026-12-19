@@ -50,7 +50,8 @@ export function readingFromLine(reviewers: Reviewers): string {
   const whose = only === NEWS_READER_ID ? 'the news reader’s' : only === EDITORS_ID ? 'the editors’' : OWNER[reviewers.from][only ? 0 : 1]
   const what = counting(reviewers).length === 1 ? `${whose} review` : `${whose} reviews, averaged`
   if (reviewers.from === 'editor') return `The reading shown comes from ${what}.`
-  const stoppedAbove = reviewers.rows.some((r) => r.notCounted?.why === 'stopped' && REVIEWER_TIERS.indexOf(r.tier) < REVIEWER_TIERS.indexOf(reviewers.from))
+  // A review in a tier above the one the reading comes from can only be there because it was stopped.
+  const stoppedAbove = reviewers.rows.some((r) => REVIEWER_TIERS.indexOf(r.tier) < REVIEWER_TIERS.indexOf(reviewers.from))
   if (reviewers.from === 'person') return `${stoppedAbove ? 'No editor’s review counts here' : 'No editor has reviewed this yet'}, so the reading shown comes from ${what}.`
   return `${stoppedAbove ? 'No editor’s or member’s review counts here' : 'No editor or member has reviewed this yet'}, so the reading shown comes from ${what}.`
 }

@@ -589,3 +589,7 @@ export const allCollections = [
 ] as const
 
 export const pairId = (questionId: string, deciderId: string) => `${questionId}:${deciderId}`
+export function pairOf(pair: string) {
+  const split = pair.indexOf(':')
+  return { questionId: pair.slice(0, split), deciderId: pair.slice(split + 1) }
+}
