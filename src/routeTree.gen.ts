@@ -16,6 +16,7 @@ import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as QuestionsRouteImport } from './routes/questions'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as EditorAdminRouteImport } from './routes/_editor.admin'
+import { Route as PSlugRouteImport } from './routes/p.$slug'
 import { Route as EditorBodiesIndexRouteImport } from './routes/_editor.bodies.index'
 import { Route as EditorBodiesNewRouteImport } from './routes/_editor.bodies.new'
 import { Route as EditorNewsReviewRouteImport } from './routes/_editor.news.review'
@@ -66,6 +67,11 @@ const EditorAdminRoute = EditorAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
   getParentRoute: () => EditorRoute,
+} as any)
+const PSlugRoute = PSlugRouteImport.update({
+  id: '/p/$slug',
+  path: '/p/$slug',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const EditorBodiesIndexRoute = EditorBodiesIndexRouteImport.update({
   id: '/bodies/',
@@ -156,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/admin': typeof EditorAdminRoute
+  '/p/$slug': typeof PSlugRoute
   '/bodies/new': typeof EditorBodiesNewRoute
   '/news/review': typeof EditorNewsReviewRoute
   '/news/runs': typeof EditorNewsRunsRoute
@@ -180,6 +187,7 @@ export interface FileRoutesByTo {
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/admin': typeof EditorAdminRoute
+  '/p/$slug': typeof PSlugRoute
   '/bodies/new': typeof EditorBodiesNewRoute
   '/news/review': typeof EditorNewsReviewRoute
   '/news/runs': typeof EditorNewsRunsRoute
@@ -206,6 +214,7 @@ export interface FileRoutesById {
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/_editor/admin': typeof EditorAdminRoute
+  '/p/$slug': typeof PSlugRoute
   '/_editor/bodies/new': typeof EditorBodiesNewRoute
   '/_editor/news/review': typeof EditorNewsReviewRoute
   '/_editor/news/runs': typeof EditorNewsRunsRoute
@@ -232,6 +241,7 @@ export interface FileRouteTypes {
     | '/questions'
     | '/setup'
     | '/admin'
+    | '/p/$slug'
     | '/bodies/new'
     | '/news/review'
     | '/news/runs'
@@ -256,6 +266,7 @@ export interface FileRouteTypes {
     | '/questions'
     | '/setup'
     | '/admin'
+    | '/p/$slug'
     | '/bodies/new'
     | '/news/review'
     | '/news/runs'
@@ -281,6 +292,7 @@ export interface FileRouteTypes {
     | '/questions'
     | '/setup'
     | '/_editor/admin'
+    | '/p/$slug'
     | '/_editor/bodies/new'
     | '/_editor/news/review'
     | '/_editor/news/runs'
@@ -306,6 +318,7 @@ export interface RootRouteChildren {
   ProfileRoute: typeof ProfileRoute
   QuestionsRoute: typeof QuestionsRoute
   SetupRoute: typeof SetupRoute
+  PSlugRoute: typeof PSlugRoute
   QSlugDeciderRoute: typeof QSlugDeciderRoute
   QSlugIndexRoute: typeof QSlugIndexRoute
 }
@@ -360,6 +373,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin'
       preLoaderRoute: typeof EditorAdminRouteImport
       parentRoute: typeof EditorRoute
+    }
+    '/p/$slug': {
+      id: '/p/$slug'
+      path: '/p/$slug'
+      fullPath: '/p/$slug'
+      preLoaderRoute: typeof PSlugRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_editor/bodies/': {
       id: '/_editor/bodies/'
@@ -522,6 +542,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProfileRoute: ProfileRoute,
   QuestionsRoute: QuestionsRoute,
   SetupRoute: SetupRoute,
+  PSlugRoute: PSlugRoute,
   QSlugDeciderRoute: QSlugDeciderRoute,
   QSlugIndexRoute: QSlugIndexRoute,
 }
