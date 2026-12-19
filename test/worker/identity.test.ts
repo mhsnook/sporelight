@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers'
+import { env, exports } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { askForCode, codeIn, cookieFrom, type Frame, mailbox, nextIp, partySocket, post, postAs, proposal, reader, rows, seed, signIn, until, noOutsidePages } from './helpers.ts'
 
@@ -70,6 +70,15 @@ describe('signing in with a code sent by email', () => {
     for (let i = 0; i < 5; i++) statuses.push((await askForCode(mail, 'flood@reader.test', from)).status)
     expect(statuses.slice(0, 3)).toEqual([200, 200, 200])
     expect(statuses.slice(3)).toEqual([429, 429])
+  })
+
+  it('answers every read of the session from one address, however many come in a row', async () => {
+    const from = nextIp()
+    const statuses = new Set<number>()
+    for (let i = 0; i < 101; i++) {
+      statuses.add((await exports.default.fetch('http://sporelight.test/api/auth/get-session', { headers: { 'cf-connecting-ip': from } })).status)
+    }
+    expect([...statuses]).toEqual([200])
   })
 
   it('signs out, after which the cookie no longer names anyone', async () => {
