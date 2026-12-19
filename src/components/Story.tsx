@@ -5,6 +5,7 @@ import type { Story, StoryItem, WaitingStory } from '../lib/feed.ts'
 import { KIND_LABEL, SPECTRUM, STANDING_COLOR, timeAgo, actDate, formatDate, hostOf, publishedLine, sourceLabel, standingLabel } from '../lib/position.ts'
 import { Token } from './bits.tsx'
 import { ActWords, ArchivedCopy, UncheckedTag, WeightTag } from './RecordItem.tsx'
+import { ReviewedBy } from './ReviewedBy.tsx'
 
 // Replies shown before a reader opens the rest of a story.
 const FOLDED = 3
@@ -53,8 +54,8 @@ function PersonLink({ slug, decider, hash, className, children }: { slug: string
   )
 }
 
-// What one reading, published or claimed, shows on one question. `lead` goes first: a token, or "Claimed:".
-export function ReadingLine({ decider, position, question, via, weight, lead, checked = true }: { decider: StoryItem['decider']; position: Position; question: Question; via?: Question; weight: Weight | null; lead: ReactNode; checked?: boolean }) {
+// What one reading, published or claimed, shows on one question. `lead` goes first: a token, or "Claimed:". `children` go last.
+export function ReadingLine({ decider, position, question, via, weight, lead, checked = true, children }: { decider: StoryItem['decider']; position: Position; question: Question; via?: Question; weight: Weight | null; lead: ReactNode; checked?: boolean; children?: ReactNode }) {
   return (
     <li className="flex flex-wrap items-center gap-x-1.5">
       {lead}
@@ -74,6 +75,7 @@ export function ReadingLine({ decider, position, question, via, weight, lead, ch
           <UncheckedTag />
         </span>
       )}
+      {children}
     </li>
   )
 }
@@ -168,7 +170,9 @@ export function StoryCard({ story }: { story: Story }) {
                     via={via}
                     weight={reading.weight}
                     lead={<Token standing={reading.position} className="size-3" />}
-                  />
+                  >
+                    <ReviewedBy actId={item.act.id} questionId={reading.question_id} className="open:basis-full" />
+                  </ReadingLine>
                 ))}
               </ul>
             </div>
