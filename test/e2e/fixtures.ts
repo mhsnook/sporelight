@@ -59,6 +59,15 @@ export async function signInWithCode(page: Page, email: string, { name, askedFor
     console.log('session:', await page.evaluate(() => fetch('/api/auth/get-session').then((r) => `${r.status} ${r.ok}`)))
     console.log('session storage:', await page.evaluate(() => JSON.stringify({ ...sessionStorage })))
     console.log('dialogs:', await page.locator('dialog[open]').allInnerTexts())
+    console.log(
+      'browser people:',
+      await page.evaluate(async () => {
+        const { db } = (await import('/src/lib/db.ts' as string)) as { db: { people: { size: number; status: string; toArray: { id: string; display_name: string | null; created_at: string }[] } } }
+        const session = await fetch('/api/auth/get-session').then((r) => r.json() as Promise<{ user?: { id: string } } | null>)
+        const rows = db.people.toArray
+        return JSON.stringify({ size: db.people.size, status: db.people.status, me: session?.user?.id, hasMe: rows.some((r) => r.id === session?.user?.id), newest: [...rows].sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, 3).map((r) => r.id) })
+      }),
+    )
     throw e
   }
   if (name) {
