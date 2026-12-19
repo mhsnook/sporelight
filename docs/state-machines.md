@@ -780,7 +780,7 @@ Derived: "an editor who can act" (role editor and not banned). The retired `edit
 - An agent is never an editor. The hook and `/api/setup` (`worker/index.ts:43`); no database rule.
 - `people.role` and `people.deactivated_at` equal the Better Auth values. Kept by hooks only. Nobody writes `people` through the sync room (`shared/schema.ts:570`, tested at `test/worker/sync.test.ts:119`).
 - The Worker and the sync room read the role from the session, never from the public copy (`worker/auth.ts:191-194`, `worker/tracker.ts:45-48`). The public copy is read for display, for reviewer tiers and for stopped reviews (section 11).
-- A deactivated account has no session anywhere, including through an agent's API key, which Better Auth's plugin does not check against a ban. `sessionOf` and `Tracker.auth` check `banned` (`isBanned` in `worker/auth.ts`). Tested (`test/worker/mcp.test.ts`).
+- A deactivated account has no session anywhere, including through an agent's API key, which Better Auth's plugin does not check against a ban. `sessionOf` and `Tracker.auth` check `banned` (`isBanned` in `worker/auth.ts`), and `route` in `worker/index.ts` reads the session of any key sent to Better Auth's own routes first, so a deactivated agent cannot make a new key there. Tested (`test/worker/mcp.test.ts`).
 - A deactivated person's display name is not shown: comments, the list of reviewers, and `get_record` show "A deactivated account" or null (`nameHidden` in `shared/schema.ts`). The retired `editors` identity keeps its name. The name is still in the synced `people` row.
 
 **Gaps.**

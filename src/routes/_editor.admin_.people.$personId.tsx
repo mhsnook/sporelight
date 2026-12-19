@@ -40,7 +40,7 @@ function PersonPosts() {
           {person.role === 'editor' ? 'Editor' : 'Member'} · joined {day(person.created_at)}
           {person.deactivated_at && ` · deactivated ${day(person.deactivated_at)}`}
         </p>
-        {person.reviews_stopped_at && <p className="font-semibold">Their reviews written by {day(person.reviews_stopped_at)} do not count{person.deactivated_at ? ', nor any of theirs while they stay deactivated' : ''}.</p>}
+        {person.reviews_stopped_at && <p className="font-semibold">Their reviews written by {day(person.reviews_stopped_at)} do not count{person.deactivated_at && person.deactivated_at <= person.reviews_stopped_at ? ', nor any of theirs while they stay deactivated' : ''}.</p>}
         {person.id !== EDITORS_ID && person.id !== me && <AccountControls person={person} disabled={isLastEditor(byId.values(), person.id)} />}
       </div>
 

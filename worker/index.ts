@@ -162,6 +162,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (url.pathname.startsWith('/api/auth/')) {
     // Each code sent is an email from our domain, so sending one counts as a post.
     if (url.pathname === '/api/auth/email-otp/send-verification-otp' && (await overLimit(req, env))) return tooMany()
+    // Better Auth's own routes would act for a deactivated agent's key; this throws KeyRefused for one.
+    if (req.headers.has('x-api-key')) await signedInAccount(req, env)
     return auth(env).handler(req)
   }
   if (url.pathname === '/api/me/name' && req.method === 'POST') return handleDisplayName(req, env)
