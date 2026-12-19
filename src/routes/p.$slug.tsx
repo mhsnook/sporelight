@@ -8,6 +8,7 @@ import { CertaintyTag, FootingTag, NotFound, SeatLine, StandingPill, Syncing, To
 import { AskStatus } from '../components/Asks.tsx'
 import { TermToggle } from '../components/QuestionHeader.tsx'
 import { ActDateAndKind, ActWords, SourceList } from '../components/RecordItem.tsx'
+import { ReviewedBy } from '../components/ReviewedBy.tsx'
 import { ReadingLine } from '../components/Story.tsx'
 import type { SiteSearch } from './__root.tsx'
 
@@ -171,7 +172,9 @@ function LatestActs({ decider }: { decider: Decider }) {
                     weight={e.reading.weight}
                     checked={e.checked}
                     lead={<Token standing={e.reading.position} className="size-3" />}
-                  />
+                  >
+                    <ReviewedBy actId={act.id} questionId={e.reading.question_id} className="open:basis-full" />
+                  </ReadingLine>
                 ))}
               </ul>
               <SourceList reports={entries[0].reports} />

@@ -9,7 +9,7 @@ test.afterEach(async () => {
   cleanup = undefined
 })
 
-test("an act's short line says whose reviews its reading comes from, and opens to every review, at desktop and phone width", async ({ page, request }) => {
+test("an act's short line says whose reviews its reading comes from, opens to every review at desktop and phone width, and shows on the person's own page", async ({ page, request }) => {
   const stamp = Date.now()
   const actId = `act-reviewers-${stamp}`
   const words = `Nobody should pay to cross the harbour. (${stamp})`
@@ -63,6 +63,11 @@ test("an act's short line says whose reviews its reading comes from, and opens t
   await expect(rows.nth(2)).toBeVisible()
   expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true)
   await onRecord.screenshot({ path: 'test-results/reviewers-phone.png' })
+
+  await page.goto('/p/bartholomew-sato')
+  await page.getByRole('button', { name: /^Show all/ }).click()
+  const onPersonPage = page.getByRole('listitem').filter({ hasText: words }).getByTestId('reviewed-by')
+  await expect(onPersonPage.locator('summary')).toHaveText('Reviewed by 2 members · 1 more not counted')
 })
 
 test("a story's reading line says which editor reviewed it, and opens to the review", async ({ page, request }) => {
