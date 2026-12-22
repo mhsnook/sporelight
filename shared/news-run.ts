@@ -25,7 +25,7 @@ export type NewsStep =
   | { kind: 'searched'; question: string; query: string; hits: number; named: number }
   | { kind: 'reading'; question: string; url: string; title: string | null }
   | { kind: 'read'; question: string; url: string; title: string | null; outcome: ReadOutcome; queued: number; detail: string | null }
-  // The run carries on searching and queues what it finds as leads, without reading the articles.
+  // The run carries on searching. The articles it finds from here on are left for the next run: none is read and none is queued.
   | { kind: 'stopped_reading'; reason: string }
   | { kind: 'stopped'; reason: string }
 

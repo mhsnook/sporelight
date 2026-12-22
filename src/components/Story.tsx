@@ -273,8 +273,8 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
             <p className="font-bold">Can you review this?</p>
             <p>
               {story.source && `${publishedLine(story.source)}. `}
-              {ORIGIN[story.proposal.origin]} on {formatDate(story.proposal.created_at)}. No editor has checked it yet, and it does not count toward anyone’s position until one
-              does. Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.
+              {ORIGIN[story.proposal.origin]} on {formatDate(story.proposal.created_at)}. No editor has checked it yet. It counts toward positions now, as the reading
+              of whoever sent it, marked as not checked. Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.
             </p>
             <p className="flex flex-wrap gap-x-4 gap-y-1">
               {story.source?.url && (

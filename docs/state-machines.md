@@ -655,7 +655,7 @@ Per search hit that names one to three people on the roster: skip if already han
 
 **Gaps.**
 - Nothing stops two runs at once: the cron and an editor, or two editors. Each checks `alreadyHandled` before reading and both can read the same article; the second `propose` is then dropped as a repeat only if it starts after the first committed. Confirmed that there is no lock; the outcome is suspected.
-- After a model call fails, later hits are deferred and nothing is queued for them (`worker/news.ts:154-158`). Two texts say otherwise: the comment at `shared/news-run.ts:28` and the run page's line "Articles found after this are queued as leads" (`src/components/NewsSearch.tsx:124`). Confirmed.
+- After a model call fails, later hits are deferred and nothing is queued for them (`worker/news.ts`). The run page says they are left for the next run.
 - A run id the browser sends twice would fail the first insert quietly, attach steps to the earlier run where their sequence numbers are free, and overwrite its outcome. The id is checked for shape only (`worker/index.ts:34`).
 - The roster query takes everyone with any role in the question's bodies and ignores the question's chamber (`worker/news.ts:32-41`); `rosterOf` in the browser applies the chamber (`src/lib/build-tracker.ts:386-389`). The reading context then lets every person passed in be read on the root question (`worker/reader.ts:87-88`). Confirmed.
 - A skipped scheduled run needs an editor's review to resume. If the only waiting automated proposals are ones no editor will review, the search stays off; an editor's manual run still works.
@@ -1132,7 +1132,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
 9. **A failed model call, and what the page says happened.** Confirmed.
    1. A model call fails. `modelDown` is set and that one article is queued as a lead.
    2. Every later hit in the run is deferred (`worker/news.ts:154-158`), and nothing is queued for them.
-   3. The run page says "Articles found after this are queued as leads" (`src/components/NewsSearch.tsx:124`).
+   3. The run page says "Articles found after this are left for the next run" (`src/components/NewsSearch.tsx`).
 
 10. **A removed archive address is never looked for again.** Confirmed.
     1. The pass archives a source: `archive_attempts.outcome = 'archived'`, no `next_try_at`.

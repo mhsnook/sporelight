@@ -121,7 +121,7 @@ const questionOf = (row: TraceRow | undefined) => (row && (row.kind === 'search'
 
 function rowText(row: TraceRow) {
   if (row.kind === 'stopped' || row.kind === 'stopped_reading') {
-    return row.kind === 'stopped' ? { lead: 'Stopped', rest: row.reason } : { lead: 'Stopped reading articles', rest: `${row.reason} Articles found after this are queued as leads.` }
+    return row.kind === 'stopped' ? { lead: 'Stopped', rest: row.reason } : { lead: 'Stopped reading articles', rest: `${row.reason} Articles found after this are left for the next run.` }
   }
   if (row.kind === 'search') return { lead: `Searched for ${row.query}`, rest: `${plural(row.hits, 'result', 'results')}, ${row.named} naming someone on the roster` }
   const rest = {
