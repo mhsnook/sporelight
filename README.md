@@ -152,13 +152,15 @@ pnpm seed:build && wrangler d1 execute DB --remote --file seed/out/us-states.sql
 
 Production deploys from git. Cloudflare Workers Builds watches the `main` branch of this repo, runs the Vite build, and deploys the Worker. Every other branch gets a [Preview](https://developers.cloudflare.com/workers/previews/) from `wrangler preview`.
 
-A build can apply database migrations before it deploys. In the Cloudflare dashboard, under the Worker's Settings > Builds:
+Every build applies the database migrations in `migrations/` before it deploys. A build for `main` applies them to the production database, then deploys. A build for any other branch applies that branch's migrations to the database Previews share, then makes its Preview. Nobody runs a migration by hand. Seeding is never automatic.
 
-- set the deploy command to `pnpm run deploy:ci`;
-- set the preview command to `pnpm run preview:ci`;
-- give the build's API token the D1 Edit permission. The token Cloudflare generates for builds does not include it.
+This is set in the Cloudflare dashboard, under the Worker's Settings > Builds:
 
-Until that is done, apply migrations by hand before pushing a schema change: `pnpm db:migrate:remote` for production and `pnpm db:migrate:preview` for Previews. Seeding is never automatic.
+- the deploy command is `pnpm run deploy:ci`;
+- the preview command is `pnpm run preview:ci`;
+- the build's API token has the D1 Edit permission. The token Cloudflare generates for builds does not include it.
+
+`pnpm db:migrate:remote` and `pnpm db:migrate:preview` do the same by hand, for a deployment whose builds are not set up this way.
 
 One-time setup, from a machine with `wrangler login`:
 
@@ -188,7 +190,7 @@ Better Auth's tables are the `auth_` tables in `migrations/0014_reader_identity.
 
 A Preview takes only the bindings in the `previews` block of `wrangler.jsonc`. All Previews share one database, `sporelight-preview`, so nothing posted or approved on a preview URL reaches production. Each Preview gets its own sync room.
 
-Set the preview database up once. All Previews share it, so a migration on one branch reaches every Preview:
+Because the database is shared, a migration on one branch reaches every Preview as soon as that branch is pushed. Set the preview database up once:
 
 ```sh
 pnpm db:migrate:preview
