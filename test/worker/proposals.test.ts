@@ -3,7 +3,7 @@ import { getServerByName } from 'partyserver'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { NEWS_READER_ID, type ProposalDraft } from '../../shared/schema.ts'
 import type { Tracker } from '../../worker/tracker.ts'
-import { postAs, proposal, reader, rows, seed, noOutsidePages, claims, editorsSay } from './helpers.ts'
+import { editor, post, postAs, proposal, reader, rows, seed, noOutsidePages, claims, editorsSay } from './helpers.ts'
 
 const tracker = () => getServerByName<Env, Tracker>(env.Tracker, 'main')
 // What the Worker answers a proposal it queued, and one it already had.
@@ -23,6 +23,17 @@ let personId = ''
 beforeAll(async () => {
   noOutsidePages()
   await seed()
+  await env.DB.batch(
+    [
+      `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, is_hot, status, chamber, archived_at) VALUES
+        ('shelved', 'shelved', 'congress', NULL, 'position', 'Shelved question?', 'Shelved Topic', 0, 'open', NULL, '2026-06-01T00:00:00.000Z'),
+        ('under-closed', 'under-closed', 'congress', 'closed', 'position', 'A step under a closed question?', 'Step Under Closed', 0, 'open', NULL, NULL),
+        ('upper-only', 'upper-only', 'congress', NULL, 'position', 'Upper chamber question?', 'Upper Only', 0, 'open', 'Upper', NULL),
+        ('ask-bob', 'ask-bob', 'congress', 'hot', 'position', 'Will the chair schedule it?', 'Schedule It', 0, 'open', NULL, NULL)`,
+      `INSERT INTO question_deciders (id, question_id, decider_id, role_label) VALUES ('ask-bob:bob', 'ask-bob', 'bob', 'Chair')`,
+      `INSERT INTO question_bodies (id, question_id, body_id) VALUES ('qb-ask-bob-senate', 'ask-bob', 'senate')`,
+    ].map((sql) => env.DB.prepare(sql)),
+  )
   const signedIn = await reader('proposer@reader.test')
   send = signedIn.send
   personId = signedIn.personId
@@ -173,7 +184,7 @@ describe('POST /api/proposals: duplicates from the same source', () => {
 
   it('does not block another person or another question, and reuses the source', async () => {
     expect(await submit({ decider_id: 'eve' })).toEqual(QUEUED)
-    expect(await submit({ decider_id: 'bob', question_id: 'cold' })).toEqual(QUEUED)
+    expect(await submit({ decider_id: 'eve', question_id: 'cold' })).toEqual(QUEUED)
     expect(await rows(`SELECT id FROM sources WHERE url = ?`, url)).toHaveLength(1)
   })
 
@@ -311,6 +322,110 @@ describe('Tracker.propose', () => {
     expect(result).toEqual({ ok: false, status: 400, error: 'Unknown question or decider.' })
     expect(await totals()).toEqual(before)
     expect(await count('proposal_mentions WHERE decider_id = \'no-such-person\'')).toBe(0)
+  })
+})
+
+describe('Tracker.propose: calls that arrive together', () => {
+  const lead = (url: string, quote = 'Ann Alpha said something.'): ProposalDraft => ({ source: { url, title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'ann', kind: 'says', occurred_on: null, quote, reading: null }] })
+  const itemsFrom = (url: string) => rows(`SELECT i.id FROM proposal_items i JOIN proposals p ON p.id = i.proposal_id JOIN sources s ON s.id = p.source_id WHERE s.url = ?`, url)
+  const queuedBy = (results: Awaited<ReturnType<Tracker['propose']>>[]) => results.map((r) => (r.ok ? r.queued : r.error))
+
+  it('queues a lead once when three calls propose it from a source already on file', async () => {
+    const url = 'https://news.example/together-known'
+    const room = await tracker()
+    await room.catalogue({ url, title: null })
+    const results = await Promise.all([room.propose(lead(url), 'news_search'), room.propose(lead(url), 'news_search'), room.propose(lead(url), 'news_search')])
+    expect(queuedBy(results)).toEqual([1, 0, 0])
+    expect(await itemsFrom(url)).toHaveLength(1)
+  })
+
+  it('queues a lead once when three calls propose it from a new source', async () => {
+    const url = 'https://news.example/together-new'
+    const room = await tracker()
+    const results = await Promise.all([room.propose(lead(url), 'news_search'), room.propose(lead(url), 'news_search'), room.propose(lead(url), 'news_search')])
+    expect(queuedBy(results)).toEqual([1, 0, 0])
+    expect(await rows(`SELECT id FROM sources WHERE url = ?`, url)).toHaveLength(1)
+    expect(await itemsFrom(url)).toHaveLength(1)
+  })
+
+  it('writes one act when a model reading and the same reading arrive together', async () => {
+    const url = 'https://news.example/together-model'
+    const room = await tracker()
+    await room.catalogue({ url, title: null })
+    const reading: ProposalDraft = { source: { url, title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'eve', kind: 'says', occurred_on: null, quote: 'Eve Epsilon said she backs it.', reading: 'support' }] }
+    expect(queuedBy(await Promise.all([room.propose(reading, 'model'), room.propose(reading, 'model')]))).toEqual([1, 0])
+    expect(await rows(`SELECT a.id FROM acts a JOIN reports r ON r.act_id = a.id JOIN sources s ON s.id = r.source_id WHERE s.url = ?`, url)).toHaveLength(1)
+  })
+
+  it('answers one of two posts of the same evidence at once as a duplicate', async () => {
+    const sent = proposal({ decider_id: 'fay', source_url: 'https://news.example/together-posted' })
+    const answers = await Promise.all([send('/api/proposals', sent), send('/api/proposals', sent)].map(async (res) => (await res).json()))
+    expect(answers).toEqual(expect.arrayContaining([QUEUED, DUPLICATE]))
+  })
+
+  it('still runs a call queued behind one that threw', async () => {
+    const room = await tracker()
+    const unknownMention: ProposalDraft = { ...lead('https://news.example/together-threw'), mentions: [{ decider_id: 'no-such-person', words: 'Named in passing.' }] }
+    const [refused, queued] = await Promise.all([room.propose(unknownMention, 'model'), room.propose(lead('https://news.example/together-after'), 'news_search')])
+    expect(refused).toMatchObject({ ok: false, status: 400 })
+    expect(queued).toMatchObject({ ok: true, queued: 1 })
+  })
+})
+
+describe('evidence on a question that is closed or not put to the person', () => {
+  const NOT_PUT_TO_DAN = { error: '"Hot Topic" is not put to Dan Delta.' }
+
+  it.each([
+    ['someone with no seat in any body the question is put to', { decider_id: 'dan' }, NOT_PUT_TO_DAN],
+    ['someone whose seat is in another body', { decider_id: 'cara' }, { error: '"Hot Topic" is not put to Cara Gamma.' }],
+    ['someone seated outside the chamber the question names', { question_id: 'upper-only' }, { error: '"Upper Only" is not put to Ann Alpha.' }],
+    ['someone an ask does not name', { question_id: 'ask-bob' }, { error: '"Schedule It" is not put to Ann Alpha.' }],
+    ['a question that has closed', { question_id: 'closed' }, { error: '"Closed Topic" is closed, so nothing more is added to its record.' }],
+    ['an archived question', { question_id: 'shelved' }, { error: '"Shelved Topic" is closed, so nothing more is added to its record.' }],
+    ['an open step under a closed question', { question_id: 'under-closed' }, { error: '"Step Under Closed" is closed, so nothing more is added to its record.' }],
+  ])('refuses a member’s evidence for %s and writes nothing', async (_, over, error) => {
+    const before = await totals()
+    const res = await send('/api/proposals', proposal({ ...over, source_url: `https://news.example/refused-${crypto.randomUUID()}` }))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual(error)
+    expect(await totals()).toEqual(before)
+  })
+
+  it.each([
+    ['a question whose closing date lies ahead', { question_id: 'closing' }],
+    ['the person an ask names', { question_id: 'ask-bob', decider_id: 'bob' }],
+    ['someone seated in a second body the question is put to', { decider_id: 'bob' }],
+  ])('takes a member’s evidence for %s', async (_, over) => {
+    const res = await send('/api/proposals', proposal({ ...over, source_url: `https://news.example/taken-${crypto.randomUUID()}` }))
+    expect(await res.json()).toEqual(QUEUED)
+  })
+
+  it('refuses an editor’s evidence the same way', async () => {
+    const { send: sendAsEditor } = await editor('refused-editor@reader.test')
+    const res = await sendAsEditor('/api/proposals', proposal({ decider_id: 'dan', source_url: 'https://news.example/refused-editor' }))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual(NOT_PUT_TO_DAN)
+  })
+
+  it('refuses a signed-out reader before looking at the evidence', async () => {
+    const res = await post('/api/proposals', proposal({ decider_id: 'dan', source_url: 'https://news.example/refused-signed-out' }))
+    expect(res.status).toBe(401)
+  })
+
+  it('leaves out of a model’s reading the acts that cannot be taken and queues the rest', async () => {
+    const url = 'https://news.example/refused-model'
+    const act = (over: Partial<ProposalDraft['items'][number]>) => ({ question_id: 'hot', decider_id: 'ann', kind: 'says' as const, occurred_on: null, quote: 'Some words from the article.', reading: 'support' as const, ...over })
+    const result = await (await tracker()).propose({ source: { url, title: null }, note: null, items: [act({ decider_id: 'dan' }), act({}), act({ question_id: 'closed' })] }, 'model')
+    expect(result).toMatchObject({ ok: true, queued: 1 })
+    expect((await claims()).filter((c) => c.url === url).map((c) => [c.question_id, c.decider_id])).toEqual([['hot', 'ann']])
+  })
+
+  it('queues nothing and keeps the source when no act in a model’s reading can be taken', async () => {
+    const url = 'https://news.example/refused-model-all'
+    const result = await (await tracker()).propose({ source: { url, title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'dan', kind: 'says', occurred_on: null, quote: 'Dan Delta said something.', reading: 'support' }] }, 'model')
+    expect(result).toMatchObject({ ok: true, queued: 0, proposal_id: null })
+    expect(await rows(`SELECT id FROM sources WHERE url = ?`, url)).toHaveLength(1)
+    expect(await rows(`SELECT id FROM acts WHERE decider_id = 'dan'`)).toEqual([])
   })
 })
 

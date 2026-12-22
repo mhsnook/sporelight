@@ -34,7 +34,9 @@ export async function loadRecord(db: D1Database, tables: ReadonlySet<string> = A
   }
 }
 
-type Built = { seq: number; day: string; tracker: Tracker<Person> }
+export type RecordTracker = Tracker<Person>
+
+type Built = { seq: number; day: string; tracker: RecordTracker }
 const built = new WeakMap<D1Database, Built>()
 
 // The record built as the pages build it, kept in this isolate between requests

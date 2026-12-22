@@ -511,7 +511,7 @@ Governs one suggested set of changes from one source, from arrival to an editor'
 
 | Transition | Trigger | Who | Enforced |
 | --- | --- | --- | --- |
-| none → pending | a post to `/api/proposals`, MCP `submit_evidence`, or the news search | member, agent, the Worker (cron or an editor's run) | the Worker: session required, input schema, 6 posts a minute per address (`worker/index.ts:104-113`), at most 500 pending (`worker/tracker.ts:73-76`), dedup (section 17) |
+| none → pending | a post to `/api/proposals`, MCP `submit_evidence`, or the news search | member, agent, the Worker (cron or an editor's run) | the Worker: session required, input schema, 6 posts a minute per address (`worker/index.ts:104-113`), at most 500 pending (`worker/tracker.ts:73-76`), dedup (section 17), the question open and put to the person |
 | pending → reviewed | Publish or Dismiss on a card | editor | sync room (editor role). Nothing checks that the status was pending. |
 | reviewed → pending | no page does it | — | the sync room would accept it from an editor |
 
@@ -521,9 +521,9 @@ Governs one suggested set of changes from one source, from arrival to an editor'
 - A proposal's source exists. Foreign key. The queue still handles a missing one (`src/routes/_editor.news.review.tsx:190`).
 
 **Gaps.**
-- `propose` reads the pending count, the source and the earlier items, then commits, with awaits between (`worker/tracker.ts:73-99`). Only a clash on the source's URL is retried (`worker/tracker.ts:165`). Two identical submissions arriving together can both pass the count and the dedup. Whether the Durable Object runs two `propose` calls interleaved is not verified. Suspected.
+- `propose` and `catalogue` run one at a time in the room (`inTurn`, `worker/tracker.ts`), so the pending count, the repeat rule and the commit of one call finish before the next call reads. An editor's write through the room can still land between a call's read and its commit.
 - Two editors can publish the same pending card. See the interactions section at the end.
-- The reader's input is checked for shape only. `propose` does not check that the question is open, is not archived, or is put to the person; an unknown id is refused by the foreign key (`worker/tracker.ts:166`). Confirmed.
+- `propose` refuses an item whose question is closed or archived, or sits under one that is, or is not put to the person (`refusalOf`, `worker/tracker.ts`; `isPutTo`, `src/lib/build-tracker.ts`). Someone who typed it in is told why; the search's and the model's items are left out and the rest queued. The day is the Worker's UTC date.
 
 **Interactions.** Creates rows of sections 8, 10, 17 and 18 in one commit. Section 20's skip rule reads `status`, `origin` and `reviewed_at`.
 
@@ -1098,7 +1098,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
    1. An agent calls `sign_up` (no email, limited per address) and gets a key.
    2. It calls `submit_evidence` with `kind: does`, any quote of ten characters, any URL, today's date, for any person and any question id that exists.
    3. `propose` gives it concrete weight (`worker/tracker.ts:123`). With no editor or member review of that new act, the agent tier decides its reading. As the most recent concrete act it decides the standing (`shared/standing.ts:83-88`); `onRecord` is true, so footing reads "On the record".
-   4. It stays so until an editor dismisses the card. `propose` did not check that the question is put to that person or is open.
+   4. It stays so until an editor dismisses the card. `propose` takes it only for a person the question is put to, on a question that is open.
 
 4. **Two editors publish the same card.** Suspected: the code allows it and it was not run.
    1. Both have the card open. Editor A publishes support; editor B, a moment later and before A's change arrives, dismisses.

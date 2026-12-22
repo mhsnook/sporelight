@@ -569,6 +569,11 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     return tenures.filter((t) => t.holder.decider_id === deciderId && asked.has(t.office.id))
   }
 
+  // Whether an act by this person can bear on the question: they have a claim,
+  // past or to come, on a seat it is put to, and an ask is theirs by name or
+  // through an office they have held or will hold.
+  const isPutTo = (question: Question, deciderId: string) => claimsOn(question, deciderId).length > 0 && (appliesTo(question, deciderId) || tenuresOn(question, deciderId).length > 0)
+
   // The roles someone holds on the day viewed that count in this body: its own
   // offices, and any role they hold at large.
   const tenuresHeldBy = (deciderId: string, bodyId: string): Tenure[] =>
@@ -730,6 +735,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     asksOf,
     isAsk,
     appliesTo,
+    isPutTo,
     tenuresOn,
     tenuresHeldBy,
     bodyById,

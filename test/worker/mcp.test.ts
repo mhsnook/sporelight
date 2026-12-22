@@ -136,6 +136,18 @@ describe('/mcp: agents sign up and send evidence as people', () => {
     expect(await rows(`SELECT reviewer_id, position FROM reviews WHERE act_id IN (SELECT act_id FROM proposal_items WHERE proposal_id = ?)`, proposalId)).toEqual([{ reviewer_id: agent.id, position: 'support' }])
   })
 
+  it('refuses an agent’s evidence for someone the question is not put to, or on a closed question, and writes nothing', async () => {
+    const agent = await signUp('Out of scope bot')
+    const notPutTo = await call('submit_evidence', evidence({ decider_id: 'dan' }), agent.api_key)
+    expect(notPutTo.isError).toBe(true)
+    expect(textOf(notPutTo)).toBe('"Hot Topic" is not put to Dan Delta.')
+    const closed = await call('submit_evidence', evidence({ question_id: 'closed' }), agent.api_key)
+    expect(closed.isError).toBe(true)
+    expect(textOf(closed)).toBe('"Closed Topic" is closed, so nothing more is added to its record.')
+    expect(await rows(`SELECT id FROM proposals WHERE submitted_by = ?`, agent.id)).toEqual([])
+    expect(await rows(`SELECT id FROM reviews WHERE reviewer_id = ?`, agent.id)).toEqual([])
+  })
+
   it('returns what an agent sent in the record at once, marked as not checked by an editor', async () => {
     const agent = await signUp('Fay watcher')
     await call('submit_evidence', evidence({ decider_id: 'fay', quote: 'Fay Zeta said she backs it.' }), agent.api_key)
