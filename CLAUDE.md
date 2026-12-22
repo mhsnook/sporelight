@@ -11,7 +11,7 @@ The README describes what the app is and how to run it. This file is how changes
 ## Pull requests
 
 - One theme per pull request. PRs are squash-merged, so the PR description becomes the commit message on `main`. Put the reasoning there.
-- Start the description with anything the owner has to do before merging: dashboard steps, migrations on both databases (`pnpm db:migrate:remote`, `pnpm db:migrate:preview`), secrets.
+- Start the description with anything the owner has to do before merging: dashboard steps, secrets. Migrations apply themselves when a branch builds, so they are not on that list; name a new migration and what it changes.
 - Say what was run and what passed, and name what has never run for real (anything that needs Cloudflare credentials, a real model, or a real news site).
 - An agent's GitHub token cannot push changes to `.github/workflows/`. Leave those to the owner and say so.
 
@@ -34,7 +34,7 @@ The README describes what the app is and how to run it. This file is how changes
 - Unreviewed proposals are public. Text the public should not see goes in a table whose reads need a signed-in person, never in a column of a synced public table.
 - Email addresses live only in Better Auth's `auth_` tables, which no collection serves. The public sees a person through `people`.
 - Roles and deactivation are Better Auth's admin plugin. The sync room's `auth` hook reads the session and passes the role on as `claims.roles`; access rules name `{ roles: ['editor'] }` for what only editors may write, and `'authed'` means anyone signed in. `people.role` is a copy for pages to show; never check permissions against it.
-- A schema change is a new file in `migrations/`. Previews share one database, so a migration on one branch reaches every Preview.
+- A schema change is a new file in `migrations/`. Every build applies migrations before it deploys: a push to any branch migrates the database all Previews share, and a merge to `main` migrates production. Previews from other branches, and production until its deploy finishes, run older code against the new schema, so a migration must leave the code already deployed working.
 
 ## The news search and the article reader
 
