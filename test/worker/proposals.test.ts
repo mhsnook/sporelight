@@ -400,6 +400,20 @@ describe('evidence on a question that is closed or not put to the person', () =>
     expect(await res.json()).toEqual(QUEUED)
   })
 
+  it('takes evidence for someone added by a write that skipped the sync log, after the record was built', async () => {
+    expect(await (await send('/api/proposals', proposal({ source_url: 'https://news.example/before-seeding' }))).json()).toEqual(QUEUED)
+    await (await tracker()).catalogue({ url: 'https://news.example/builds-the-record', title: null })
+    expect((await send('/api/proposals', proposal({ decider_id: 'gus', source_url: 'https://news.example/unseeded' }))).status).toBe(400)
+    await env.DB.batch(
+      [
+        `INSERT INTO deciders (id, slug, name, sort_name) VALUES ('gus', 'gus-eta', 'Gus Eta', 'Eta, Gus')`,
+        `INSERT INTO seats (id, body_id, label) VALUES ('s-gus', 'congress', 'Seat 4')`,
+        `INSERT INTO roles (id, seat_id, decider_id) VALUES ('r-gus', 's-gus', 'gus')`,
+      ].map((sql) => env.DB.prepare(sql)),
+    )
+    expect(await (await send('/api/proposals', proposal({ decider_id: 'gus', source_url: 'https://news.example/seeded' }))).json()).toEqual(QUEUED)
+  })
+
   it('refuses an editor’s evidence the same way', async () => {
     const { send: sendAsEditor } = await editor('refused-editor@reader.test')
     const res = await sendAsEditor('/api/proposals', proposal({ decider_id: 'dan', source_url: 'https://news.example/refused-editor' }))

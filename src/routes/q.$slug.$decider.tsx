@@ -61,7 +61,7 @@ function DeciderOnQuestion() {
     .filter((c) => c !== undefined)
   const outOfScope = question.chamber && question.chamber !== seat.chamber
   const saidNothing = tracker.saidNothingOn(question, decider.id)
-  const takesEvidence = takesEvidenceOn(question, root, today())
+  const takesEvidence = takesEvidenceOn(question, root, today()) && tracker.isPutTo(question, decider.id)
 
   return (
     <div className="space-y-8">
