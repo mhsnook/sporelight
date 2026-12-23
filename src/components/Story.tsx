@@ -1,3 +1,4 @@
+import { today } from '../lib/tracker.tsx'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Decider, Position, Proposal, Question, SetPosition, Source, Weight } from '../../shared/schema.ts'
@@ -109,7 +110,7 @@ function Folded<T>({ items, render }: { items: T[]; render: (item: T) => ReactNo
 
 // The source's publish date, the first date on a story, and how long ago that was.
 export function Published({ source, className = '' }: { source: Pick<Source, 'published_on' | 'published_on_from'>; className?: string }) {
-  const age = timeAgo(source.published_on)
+  const age = timeAgo(source.published_on, today())
   return (
     <span className={className} data-testid="published">
       <span className="font-bold text-ink">{publishedLine(source)}</span>

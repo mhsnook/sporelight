@@ -456,6 +456,35 @@ export const usualWeight = (kind: ActKind): Weight => (kind === 'says' ? 'clear'
 export const isOpenOn = (question: Pick<Question, 'status' | 'closed_on'>, day: string) =>
   question.status === 'open' || (question.closed_on !== null && question.closed_on > day)
 
+// Site-wide settings, in one row.
+export const SITE_ID = 'site'
+export const DEFAULT_TIME_ZONE = 'UTC'
+
+export function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const siteSchema = z.object({
+  id: z.literal(SITE_ID),
+  // An IANA name such as America/New_York. The site's day turns over at midnight there.
+  time_zone: z.string().refine(isTimeZone, 'Not a time zone.'),
+})
+export type Site = z.infer<typeof siteSchema>
+
+// The calendar day at a moment in a time zone, as YYYY-MM-DD. The room does not
+// check what an editor writes, so a zone this runtime does not know reads as UTC.
+export function dayIn(timeZone: string, at: Date = new Date()): string {
+  const zone = isTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE
+  const parts = new Intl.DateTimeFormat('en', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at)
+  const part = (type: string) => parts.find((p) => p.type === type)!.value
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
 // Two links to one page should find one source, so the part after # is dropped.
 export function sourceUrl(url: string): string {
   const hash = url.indexOf('#')
@@ -574,6 +603,9 @@ export const commentsCollection = definePartyCollection({
 // display name. Nobody, editors included, writes one through the room.
 export const peopleCollection = definePartyCollection({ name: 'people', key: 'id', schema: personSchema, access: { read: 'public' } })
 
+// The migration adds the one row. Editors change it; nobody adds or removes one.
+export const siteCollection = definePartyCollection({ name: 'site', key: 'id', schema: siteSchema, access: { read: 'public', update: editors } })
+
 export const proposalContextsCollection = definePartyCollection({ name: 'proposal_contexts', key: 'id', schema: proposalContextSchema, access: reviewerReads })
 export const proposalMentionsCollection = definePartyCollection({ name: 'proposal_mentions', key: 'id', schema: proposalMentionSchema, access: reviewerReads })
 
@@ -586,6 +618,7 @@ export const allCollections = [
   proposalMentionsCollection,
   commentsCollection,
   peopleCollection,
+  siteCollection,
 ] as const
 
 export const pairId = (questionId: string, deciderId: string) => `${questionId}:${deciderId}`

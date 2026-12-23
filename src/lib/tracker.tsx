@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { useSearch } from '@tanstack/react-router'
-import type { Body, Question } from '../../shared/schema.ts'
+import { DEFAULT_TIME_ZONE, dayIn, type Body, type Question } from '../../shared/schema.ts'
 import { useLiveQuery } from '@tanstack/react-db'
 import { db } from './db.ts'
 import { buildTracker, type Tracker } from './build-tracker.ts'
@@ -8,7 +8,13 @@ import type { ReviewerPerson } from './reviewers.ts'
 
 export { isHeld, type Contender, type Listing, type PutTo, type RelatedQuestion, type HeldSeat, type KeyPerson, type RecordEntry, type SeatRow, type Tenure, type Tracker } from './build-tracker.ts'
 
-export const today = () => new Date().toISOString().slice(0, 10)
+// Kept here, outside React, so `today` and `dayOf` are plain functions. TrackerProvider sets it as it renders, before any page reads a day.
+let siteTimeZone = DEFAULT_TIME_ZONE
+
+// Today on the site's calendar.
+export const today = () => dayIn(siteTimeZone)
+// The day on the site's calendar that a moment falls on.
+export const dayOf = (at: string) => dayIn(siteTimeZone, new Date(at))
 
 const TrackerContext = createContext<{ tracker: Tracker; isReady: boolean; people: ReadonlyMap<string, ReviewerPerson> } | null>(null)
 
@@ -36,6 +42,8 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
   const people = useLiveQuery((q) =>
     q.from({ row: db.people }).select(({ row }) => ({ id: row.id, role: row.role, kind: row.kind, display_name: row.display_name, deactivated_at: row.deactivated_at, reviews_stopped_at: row.reviews_stopped_at })),
   )
+  const site = useLiveQuery((q) => q.from({ row: db.site }))
+  siteTimeZone = site.data[0]?.time_zone ?? DEFAULT_TIME_ZONE
   // Keyed on what decides how each person's reviews count, so a new display name does not rebuild the tracker.
   const countingKey = people.data.map((p) => `${p.id}:${p.role}:${p.kind}:${p.deactivated_at}:${p.reviews_stopped_at}`).sort().join(' ')
   const reviewers = useMemo(
@@ -70,7 +78,7 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
       }, day),
     [bodies.data, deciders.data, seats.data, roles.data, questions.data, questionBodies.data, questionDeciders.data, offices.data, officeHolders.data, questionOffices.data, questionRelations.data, setPositions.data, sources.data, acts.data, reports.data, reviews.data, sameActs.data, reviewers, day],
   )
-  const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, sameActs, people].every((q) => q.isReady)
+  const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, sameActs, people, site].every((q) => q.isReady)
 
   return <TrackerContext value={{ tracker, isReady, people: peopleById }}>{children}</TrackerContext>
 }

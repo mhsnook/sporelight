@@ -58,3 +58,23 @@ test('an editor archives a question from /admin, which leaves /questions while i
   await expect(editor.getByRole('heading', { name: /Archived/ })).toHaveCount(0)
   await editor.context().close()
 })
+
+test('an editor changes the site’s time zone on /admin, the day shown follows it, and it is kept', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  await editor.goto('/admin')
+  const zone = editor.getByLabel('Time zone')
+  const dayThere = editor.getByText(/^The site's day turns over at midnight/)
+  await expect(zone).toHaveValue('UTC')
+
+  // The two zones are 25 hours apart, so they are never on the same day.
+  await zone.selectOption('Pacific/Kiritimati')
+  const ahead = await dayThere.textContent()
+  await zone.selectOption('Pacific/Pago_Pago')
+  await expect(dayThere).not.toHaveText(ahead!)
+
+  await editor.reload()
+  await expect(zone).toHaveValue('Pacific/Pago_Pago')
+  await zone.selectOption('UTC')
+  await expect(zone).toHaveValue('UTC')
+  await editor.context().close()
+})

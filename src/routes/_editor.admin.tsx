@@ -1,10 +1,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
-import { EDITORS_ID, type AccountRole, type Person, type Question } from '../../shared/schema.ts'
+import { useLiveQuery } from '@tanstack/react-db'
+import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, type AccountRole, type Person, type Question } from '../../shared/schema.ts'
 import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
-import { today, useTracker } from '../lib/tracker.tsx'
+import { dayOf, today, useTracker } from '../lib/tracker.tsx'
 import { formatDate, formatDay } from '../lib/position.ts'
 import { AccountControls } from '../components/AccountControls.tsx'
 
@@ -16,6 +17,7 @@ function Admin() {
       <h1 className="h-page">Admin</h1>
       <People />
       <Questions />
+      <SiteTimeZone />
     </div>
   )
 }
@@ -28,7 +30,7 @@ const headBase = 'hidden gap-x-4 border-b-2 border-ink px-4 py-2 font-mono text-
 
 function seenText(at: string | undefined) {
   if (!at) return 'Not recorded'
-  const day = new Date(at).toISOString().slice(0, 10)
+  const day = dayOf(at)
   return day === today() ? 'Today' : formatDate(day)
 }
 
@@ -194,6 +196,44 @@ function QuestionList({ questions }: { questions: Question[] }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+// Every zone this browser knows. UTC is not in that list on every browser.
+const TIME_ZONES = [...new Set([DEFAULT_TIME_ZONE, ...Intl.supportedValuesOf('timeZone')])]
+
+function SiteTimeZone() {
+  const { data } = useLiveQuery((q) => q.from({ row: db.site }))
+  const [error, setError] = useState<string | null>(null)
+  const timeZone = data[0]?.time_zone ?? DEFAULT_TIME_ZONE
+  function save(zone: string) {
+    setError(null)
+    db.site.update(SITE_ID, (s) => void (s.time_zone = zone)).isPersisted.promise.catch((err: unknown) => setError(`Not saved: ${errorText(err)}`))
+  }
+  return (
+    <section>
+      <h2 className="mb-3 text-2xl font-extrabold">Time zone</h2>
+      <div className="card space-y-3 p-4">
+        <p className="text-sm text-muted">
+          The site's day turns over at midnight in this time zone. That day decides who holds a seat, whether a question has closed, and the dates forms start with. It is {formatDate(today())} there now.
+        </p>
+        <div>
+          <label className="label" htmlFor="site-time-zone">
+            Time zone
+          </label>
+          <select id="site-time-zone" className="field" value={timeZone} onChange={(e) => save(e.target.value)}>
+            {(TIME_ZONES.includes(timeZone) ? TIME_ZONES : [timeZone, ...TIME_ZONES]).map((zone) => (
+              <option key={zone}>{zone}</option>
+            ))}
+          </select>
+        </div>
+        {error && (
+          <p role="status" className="text-sm text-oppose">
+            {error}
+          </p>
+        )}
+      </div>
+    </section>
   )
 }
 

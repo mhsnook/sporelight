@@ -8,6 +8,7 @@ import { handleMcp } from './mcp.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
 import { atomResponse } from './feed.ts'
 import { dryRunArticle, listRuns, NEWS_CRON, runNewsSearch, runWithSteps, type Submitter } from './news.ts'
+import { siteDay } from './record.ts'
 import type { Tracker } from './tracker.ts'
 
 export { Tracker } from './tracker.ts'
@@ -141,7 +142,7 @@ async function handleProposal(req: Request, env: Env, ctx: ExecutionContext): Pr
 }
 
 async function dateReaderSource(env: Env, url: string) {
-  const published = await fetchPublishedOn(url, new Date().toISOString().slice(0, 10)).catch(() => null)
+  const published = await fetchPublishedOn(url, await siteDay(env.DB)).catch(() => null)
   if (published) await (await tracker(env)).notePublishedOn(url, published)
 }
 

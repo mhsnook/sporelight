@@ -1,5 +1,5 @@
 import { D1Adapter } from 'party-db/server'
-import { peopleCollection, publicCollections, type Person } from '../shared/schema.ts'
+import { DEFAULT_TIME_ZONE, SITE_ID, dayIn, peopleCollection, publicCollections, type Person } from '../shared/schema.ts'
 import { buildTracker, type Tracker, type TrackerData } from '../src/lib/build-tracker.ts'
 
 const ALL_TABLES = new Set(publicCollections.map((c) => c.name))
@@ -33,6 +33,14 @@ export async function loadRecord(db: D1Database, tables: ReadonlySet<string> = A
     people: of<Person>('people'),
   }
 }
+
+export async function siteTimeZone(db: D1Database): Promise<string> {
+  const row = await db.prepare(`SELECT time_zone FROM site WHERE id = ?`).bind(SITE_ID).first<{ time_zone: string }>()
+  return row?.time_zone ?? DEFAULT_TIME_ZONE
+}
+
+// Today on the site's calendar.
+export const siteDay = async (db: D1Database, at: Date = new Date()) => dayIn(await siteTimeZone(db), at)
 
 type Built = { seq: number; day: string; tracker: Tracker<Person> }
 const built = new WeakMap<D1Database, Built>()

@@ -145,6 +145,38 @@ describe('writes through the party endpoint', () => {
   })
 })
 
+describe('the site’s time zone in the sync room', () => {
+  const zoneNow = async () => (await rows<{ time_zone: string }>(`SELECT time_zone FROM site`)).map((r) => r.time_zone)
+  const setZone = (time_zone: string) => [{ channel: 'site', ops: [{ type: 'update', value: { id: 'site', time_zone } }] }]
+
+  it('starts on UTC, and sends the row to a signed-out reader', async () => {
+    expect(await zoneNow()).toEqual(['UTC'])
+    const reader = await partySocket()
+    await until(() => reader.channels().has('site'))
+    expect(rowsOn(reader.frames, 'site')).toEqual([{ id: 'site', time_zone: 'UTC' }])
+    reader.close()
+  })
+
+  it('refuses a change from a signed-out reader and from a member, and takes an editor’s', async () => {
+    expect((await partyWrite(setZone('America/New_York'))).status).toBe(401)
+    expect((await partyWrite(setZone('America/New_York'), undefined, member.cookie)).status).toBe(403)
+    expect(await zoneNow()).toEqual(['UTC'])
+    expect((await partyWrite(setZone('America/New_York'), undefined, editorOne.cookie)).status).toBe(200)
+    expect(await zoneNow()).toEqual(['America/New_York'])
+    expect((await partyWrite(setZone('UTC'), undefined, editorOne.cookie)).status).toBe(200)
+  })
+
+  it('lets no one, an editor included, add a second row or delete the one there is', async () => {
+    const added = [{ channel: 'site', ops: [{ type: 'insert', value: { id: 'other', time_zone: 'UTC' } }] }]
+    const removed = [{ channel: 'site', ops: [{ type: 'delete', value: { id: 'site' } }] }]
+    for (const batches of [added, removed]) {
+      expect((await partyWrite(batches, undefined, member.cookie)).status).toBe(403)
+      expect((await partyWrite(batches, undefined, editorOne.cookie)).status).toBe(403)
+    }
+    expect(await rows(`SELECT id FROM site`)).toEqual([{ id: 'site' }])
+  })
+})
+
 describe('what a socket is sent', () => {
   // Subscribes to each signed-in-only table and waits for every answer. A
   // refused subscribe is answered with an empty reset, so the client's load
