@@ -1,8 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import type { NewsRun } from '../../shared/news-run.ts'
-import { NewsRunView, useEditorJson, useNewsRun } from '../components/NewsSearch.tsx'
+import { NewsRunView, useNewsRun, useRunList } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
-import { runStatus, runSummary, startedAt } from '../lib/news-trace.ts'
+import { runSummary, startedAt } from '../lib/news-trace.ts'
 
 type RunsSearch = { run?: string }
 
@@ -11,11 +10,9 @@ export const Route = createFileRoute('/_editor/news/runs')({
   validateSearch: (s: Record<string, unknown>): RunsSearch => ({ run: typeof s.run === 'string' && s.run ? s.run : undefined }),
 })
 
-const LIST_POLL_MS = 5000
-
 function NewsRuns() {
   const search = Route.useSearch()
-  const runs = useEditorJson<{ runs: NewsRun[] }>('/api/editor/news-runs', LIST_POLL_MS, (d) => !d || d.runs.some((r) => !runStatus(r, new Date()).finished))
+  const runs = useRunList()
   const list = runs.data?.runs ?? []
   const chosenId = search.run ?? list[0]?.id ?? null
   const chosen = useNewsRun(chosenId)

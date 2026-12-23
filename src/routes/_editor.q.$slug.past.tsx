@@ -1,11 +1,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
-import { MAX_PAST_MONTHS, monthsBetween, pastSearchSchema, type NewsRun } from '../../shared/news-run.ts'
-import type { Question } from '../../shared/schema.ts'
-import { StartedRun, useEditorJson, useStartedRun } from '../components/NewsSearch.tsx'
+import { memo, useState } from 'react'
+import { MAX_PAST_MONTHS, pastMonths, pastSearchSchema, type NewsRun } from '../../shared/news-run.ts'
+import { takesEvidenceOn, type Question } from '../../shared/schema.ts'
+import { StartedRun, useRunList, useStartedRun } from '../components/NewsSearch.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
-import { pastLine, runStatus, runSummary, startedAt } from '../lib/news-trace.ts'
+import { pastLine, runSummary, startedAt } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
 
@@ -17,14 +17,19 @@ function PastCoverage() {
   if (!isReady) return <Syncing />
   const question = tracker.questionBySlug.get(slug)
   if (!question) return <NotFound what="question" />
-  return <PastSearchPage key={question.id} question={question} bodyName={tracker.bodyById.get(question.body_id)?.name ?? ''} />
+  return (
+    <PastSearchPage
+      key={question.id}
+      question={question}
+      bodyName={tracker.bodyById.get(question.body_id)?.name ?? ''}
+      takesEvidence={takesEvidenceOn(question, tracker.rootOf(question))}
+    />
+  )
 }
-
-const LIST_POLL_MS = 5000
 
 type Asked = { terms: string; from: string; to: string; site: string }
 
-function PastSearchPage({ question, bodyName }: { question: Question; bodyName: string }) {
+function PastSearchPage({ question, bodyName, takesEvidence }: { question: Question; bodyName: string; takesEvidence: boolean }) {
   const day = today()
   const [asked, setAsked] = useState<Asked>({
     terms: `"${question.short_title}" ${bodyName}`.trim(),
@@ -34,15 +39,10 @@ function PastSearchPage({ question, bodyName }: { question: Question; bodyName: 
   })
   const [problems, setProblems] = useState<string[]>([])
   const started = useStartedRun('/api/editor/past-search', 'The search')
-  const earlier = useEditorJson<{ runs: NewsRun[] }>(
-    `/api/editor/news-runs?past_of=${encodeURIComponent(question.id)}`,
-    LIST_POLL_MS,
-    // A run just started is listed once the Worker has recorded it, which can be after the list was first read.
-    (d) => !d || d.runs.some((r) => !runStatus(r, new Date()).finished) || (started.runId !== null && !started.wasRefused && !d.runs.some((r) => r.id === started.runId)),
-    started.runId,
-  )
+  // The list is read again when a run starts and when it ends, since it is recorded a moment after it is asked for.
+  const earlier = useRunList(question.id, `${started.runId} ${started.ended}`)
   const set = (field: keyof Asked) => (e: { target: { value: string } }) => setAsked({ ...asked, [field]: e.target.value })
-  const searches = monthsBetween(asked.from, asked.to < day ? asked.to : day).length
+  const searches = pastMonths(asked, day).length
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -72,7 +72,7 @@ function PastSearchPage({ question, bodyName }: { question: Question; bodyName: 
         </p>
       </div>
 
-      {question.archived_at ? (
+      {!takesEvidence ? (
         <p className="card p-4 font-bold">This question is archived, so nothing more is added to its record.</p>
       ) : (
         <form onSubmit={submit} className="card space-y-4 p-4 sm:p-6" aria-label="Search past coverage">
@@ -114,39 +114,47 @@ function PastSearchPage({ question, bodyName }: { question: Question; bodyName: 
 
       <StartedRun started={started} />
 
-      <section aria-labelledby="earlier-searches" className="card space-y-3 p-4 sm:p-6">
-        <h2 id="earlier-searches" className="text-lg font-extrabold">
-          Searches made for this question
-        </h2>
-        {earlier.failure && <p className="font-bold">{earlier.failure}</p>}
-        {!earlier.data ? (
-          !earlier.failure && <Syncing />
-        ) : earlier.data.runs.length === 0 ? (
-          <p className="text-sm text-muted">None yet.</p>
-        ) : (
-          <ul className="divide-y divide-line border-y border-line">
-            {earlier.data.runs.map(
-              (run) =>
-                run.past && (
-                  <li key={run.id} className="space-y-1 py-2 text-sm">
-                    <p className="font-bold">{pastLine(run.past).replace(/^Past coverage: /, '')}</p>
-                    <p className="text-muted">
-                      {startedAt(run)} · {runSummary(run, new Date())}
-                    </p>
-                    <p className="flex flex-wrap gap-4">
-                      <Link to="/news/runs" search={{ run: run.id }} className="link">
-                        Steps <span className="sr-only">of the search started {startedAt(run)}</span>
-                      </Link>
-                      <button type="button" className="link cursor-pointer" onClick={() => setAsked({ terms: run.past!.terms, from: run.past!.from, to: run.past!.to, site: run.past!.site ?? '' })}>
-                        Fill in the form with this search <span className="sr-only">started {startedAt(run)}</span>
-                      </button>
-                    </p>
-                  </li>
-                ),
-            )}
-          </ul>
-        )}
-      </section>
+      <EarlierSearches runs={earlier.data?.runs} failure={earlier.failure} onRefill={setAsked} />
     </div>
   )
 }
+
+const EarlierSearches = memo(function EarlierSearches({ runs, failure, onRefill }: { runs: NewsRun[] | undefined; failure: string | null; onRefill: (asked: Asked) => void }) {
+  return (
+    <section aria-labelledby="earlier-searches" className="card space-y-3 p-4 sm:p-6">
+      <h2 id="earlier-searches" className="text-lg font-extrabold">
+        Searches made for this question
+      </h2>
+      {failure && <p className="font-bold">{failure}</p>}
+      {!runs ? (
+        !failure && <Syncing />
+      ) : runs.length === 0 ? (
+        <p className="text-sm text-muted">None yet.</p>
+      ) : (
+        <ul className="divide-y divide-line border-y border-line">
+          {runs.map((run) => {
+            const { past } = run
+            if (!past) return null
+            const started = startedAt(run)
+            return (
+              <li key={run.id} className="space-y-1 py-2 text-sm">
+                <p className="font-bold">{pastLine(past)}</p>
+                <p className="text-muted">
+                  {started} · {runSummary(run, new Date())}
+                </p>
+                <p className="flex flex-wrap gap-4">
+                  <Link to="/news/runs" search={{ run: run.id }} className="link">
+                    Steps <span className="sr-only">of the search started {started}</span>
+                  </Link>
+                  <button type="button" className="link cursor-pointer" onClick={() => onRefill({ terms: past.terms, from: past.from, to: past.to, site: past.site ?? '' })}>
+                    Fill in the form with this search <span className="sr-only">started {started}</span>
+                  </button>
+                </p>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+})

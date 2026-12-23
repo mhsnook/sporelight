@@ -51,6 +51,18 @@ export function useNewsRun(runId: string | null) {
   return useEditorJson<RunWithSteps>(runId && `/api/editor/news-runs/${runId}`, POLL_MS, (d) => !runStatus(d?.run ?? null, new Date()).finished)
 }
 
+const LIST_POLL_MS = 5000
+
+// The latest runs, read again while any of them is unfinished and whenever `reloadKey` changes.
+// With a question, only the searches of past coverage made for it.
+export const useRunList = (pastOfQuestion: string | null = null, reloadKey: string | null = null) =>
+  useEditorJson<{ runs: NewsRun[] }>(
+    `/api/editor/news-runs${pastOfQuestion ? `?past_of=${encodeURIComponent(pastOfQuestion)}` : ''}`,
+    LIST_POLL_MS,
+    (d) => !d || d.runs.some((r) => !runStatus(r, new Date()).finished),
+    reloadKey,
+  )
+
 const refusalIn = async (res: Response) => ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error
 
 // Starts a run at an editor endpoint, under an id chosen here so its steps can be followed while the request is still open.
@@ -75,7 +87,7 @@ export function useStartedRun(path: string, what: string) {
     }
   }
 
-  return { runId, run, steps: data?.steps ?? [], failure: startFailure ?? failure, ended, running: runId !== null && !ended, wasRefused: startFailure !== null, start, close: () => setRunId(null) }
+  return { runId, run, steps: data?.steps ?? [], failure: startFailure ?? failure, ended, running: runId !== null && !ended, start, close: () => setRunId(null) }
 }
 
 // The run a page started, with a link to it among every run and, once it has ended, a way to put it away.
@@ -172,7 +184,7 @@ export function NewsRunView({ run, steps, failure, actions }: { run: NewsRun | n
         <h2 className="text-lg font-black">{status.heading}</h2>
         {actions && <span className="flex gap-4 text-sm font-semibold">{actions}</span>}
       </div>
-      {run?.past && <p className="mt-1 text-sm text-muted">{pastLine(run.past)}</p>}
+      {run?.past && <p className="mt-1 text-sm text-muted">Past coverage: {pastLine(run.past)}</p>}
       <ProgressBar
         label="Searches done"
         done={totals.searchesDone}

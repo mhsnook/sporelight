@@ -1,5 +1,5 @@
-// A news search run as it is recorded, and the steps it records as it goes.
-// The Worker writes both; the editor's pages read them.
+// A news search run as it is recorded, the steps it records as it goes, and
+// what an editor gives to start a search of past coverage.
 
 import { z } from 'zod'
 
@@ -38,25 +38,14 @@ export const RUN_ID = /^[0-9a-f-]{36}$/
 export const MAX_PAST_MONTHS = 12
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+const monthNumber = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1
 
-// The months from one day to another, each as its first day, earliest first.
-// Nothing unless both are dates: the schema's checks run even on a day that did not parse.
-export function monthsBetween(from: string, to: string): string[] {
-  const months: string[] = []
-  if (!ISO_DAY.test(from) || !ISO_DAY.test(to)) return months
-  let year = Number(from.slice(0, 4))
-  let month = Number(from.slice(5, 7))
-  for (;;) {
-    const firstDay = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`
-    if (!(firstDay <= to)) return months
-    months.push(firstDay)
-    if (month === 12) year++
-    month = (month % 12) + 1
-  }
-}
+// How many months a range of days touches. Nothing unless both are dates:
+// the schema's checks run even on a day that did not parse.
+export const monthSpan = (from: string, to: string) => (ISO_DAY.test(from) && ISO_DAY.test(to) ? Math.max(0, monthNumber(to) - monthNumber(from) + 1) : 0)
 
 // A site as an editor may give it: a host name, or the address of any page on it.
-function hostOf(text: string): string | null {
+function siteHost(text: string): string | null {
   try {
     const host = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`).hostname.toLowerCase().replace(/^www\./, '')
     return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) ? host : null
@@ -66,7 +55,7 @@ function hostOf(text: string): string | null {
 }
 
 export const isOnSite = (url: string, site: string) => {
-  const host = hostOf(url)
+  const host = siteHost(url)
   return host !== null && (host === site || host.endsWith(`.${site}`))
 }
 
@@ -81,15 +70,26 @@ export const pastSearchSchema = z
     to: z.iso.date('Give the last day as a date.'),
     site: z
       .string()
-      .trim()
       .nullish()
-      .transform((text) => text || null),
+      .transform((given, ctx) => {
+        const text = given?.trim()
+        if (!text) return null
+        const host = siteHost(text)
+        if (!host) ctx.addIssue({ code: 'custom', message: 'Give the site as a host name, such as example.com, or the address of a page on it.' })
+        return host
+      }),
   })
-  .refine((search) => search.site === null || hostOf(search.site) !== null, { path: ['site'], message: 'Give the site as a host name, such as example.com, or the address of a page on it.' })
   .refine((search) => !ISO_DAY.test(search.from) || !ISO_DAY.test(search.to) || search.from <= search.to, { path: ['to'], message: 'The last day is before the first.' })
-  .refine((search) => monthsBetween(search.from, search.to).length <= MAX_PAST_MONTHS, {
+  .refine((search) => monthSpan(search.from, search.to) <= MAX_PAST_MONTHS, {
     path: ['to'],
     message: `One run covers at most ${MAX_PAST_MONTHS} months. Search a longer stretch as several runs.`,
   })
-  .transform((search) => ({ ...search, site: search.site && hostOf(search.site) }))
 export type PastSearch = z.infer<typeof pastSearchSchema>
+
+// The months a search of past coverage searches, each as its first day, earliest first.
+// A month that has not begun is not searched.
+export function pastMonths(search: Pick<PastSearch, 'from' | 'to'>, today: string): string[] {
+  const first = monthNumber(search.from)
+  const span = Math.min(monthSpan(search.from, search.to < today ? search.to : today), MAX_PAST_MONTHS)
+  return Array.from({ length: span }, (_, i) => `${String(Math.floor((first + i) / 12)).padStart(4, '0')}-${String(((first + i) % 12) + 1).padStart(2, '0')}-01`)
+}

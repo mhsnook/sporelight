@@ -1,4 +1,3 @@
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { env, exports } from 'cloudflare:workers'
 import { getServerByName } from 'partyserver'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -8,14 +7,14 @@ import { MAX_READS_PER_RUN, searchNews, searchPast } from '../../worker/news.ts'
 import { readingContext } from '../../worker/reader.ts'
 import type { Tracker } from '../../worker/tracker.ts'
 import { MAX_PAST_MONTHS, type NewsRun, type NewsStep, type PastSearch } from '../../shared/news-run.ts'
-import { claims, editor, nextIp, page, reader, rows, seed, stubbedReading } from './helpers.ts'
+import { claims, editor, mcpClient, page, reader, rows, seed, stubbedReading } from './helpers.ts'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
 const TODAY = NOW.toISOString().slice(0, 10)
 
 // `closed` lapsed in 2020, so the news search leaves it alone. Under it, a step
 // that lapsed with it. `closed-upper` is put to the upper chamber only, where
-// nobody seeded sits. `shelved` is archived.
+// nobody seeded sits. `shelved` is archived, and `shelved-step` sits under it.
 beforeAll(async () => {
   await seed()
   await env.DB.batch(
@@ -23,7 +22,8 @@ beforeAll(async () => {
       `INSERT INTO questions (id, slug, body_id, parent_id, chamber, kind, title, short_title, is_hot, status, closed_on, archived_at) VALUES
         ('closed-step', 'closed-step', 'congress', 'closed', NULL, 'formal_act', 'Did they vote for the closed bill?', 'Closed bill vote', 0, 'lapsed', '2020-01-01', NULL),
         ('closed-upper', 'closed-upper', 'congress', NULL, 'upper', 'position', 'Closed upper question?', 'Upper Topic', 0, 'lapsed', '2020-01-01', NULL),
-        ('shelved', 'shelved', 'congress', NULL, NULL, 'position', 'Shelved question?', 'Shelved Topic', 0, 'lapsed', '2020-01-01', '2021-01-01T00:00:00Z')`,
+        ('shelved', 'shelved', 'congress', NULL, NULL, 'position', 'Shelved question?', 'Shelved Topic', 0, 'lapsed', '2020-01-01', '2021-01-01T00:00:00Z'),
+        ('shelved-step', 'shelved-step', 'congress', 'shelved', NULL, 'position', 'A step of the shelved question?', 'Shelved step', 0, 'lapsed', '2020-01-01', NULL)`,
     ].map((sql) => env.DB.prepare(sql)),
   )
 })
@@ -165,14 +165,7 @@ describe('/api/editor/past-search', () => {
   })
 
   async function agentKey(name: string) {
-    const client = new Client({ name: 'test-agent', version: '0.0.0' })
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL('https://sporelight.test/mcp'), {
-        fetch: (url, init) => exports.default.fetch(new Request(url, init)),
-        requestInit: { headers: { 'cf-connecting-ip': nextIp() } },
-      }),
-    )
-    const signedUp = (await client.callTool({ name: 'sign_up', arguments: { name } })) as { structuredContent: { api_key: string } }
+    const signedUp = (await (await mcpClient()).callTool({ name: 'sign_up', arguments: { name } })) as { structuredContent: { api_key: string } }
     return signedUp.structuredContent.api_key
   }
 
@@ -202,6 +195,7 @@ describe('/api/editor/past-search', () => {
     ['a run id that is not a UUID', { run_id: '../other' }, 400, 'Expected a run_id that is a UUID.'],
     ['a question that does not exist', { question_id: 'no-such-question' }, 404, 'Unknown question.'],
     ['an archived question', { question_id: 'shelved' }, 400, '"Shelved Topic" is archived, so nothing more is added to its record.'],
+    ['a question under an archived one', { question_id: 'shelved-step' }, 400, '"Shelved step" is archived, so nothing more is added to its record.'],
   ])('refuses %s, without searching or recording a run', async (_, over, status, error) => {
     const websearch = vi.spyOn(env.AI, 'websearch')
     const before = await runCount()

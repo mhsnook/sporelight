@@ -1,3 +1,4 @@
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { env, exports } from 'cloudflare:workers'
 import { getServerByName } from 'partyserver'
 import { vi } from 'vitest'
@@ -241,4 +242,15 @@ export async function editorsSay(itemId: string, position: 'support' | null) {
   )
     .bind(crypto.randomUUID(), i.act_id, i.question_id, position, position && 'clear')
     .run()
+}
+
+// An MCP client talking to the Worker's /mcp, from its own address, with a key if it has one.
+export async function mcpClient(from = nextIp(), key?: string) {
+  const client = new Client({ name: 'test-agent', version: '0.0.0' })
+  const transport = new StreamableHTTPClientTransport(new URL('https://sporelight.test/mcp'), {
+    fetch: (url, init) => exports.default.fetch(new Request(url, init)),
+    requestInit: { headers: { 'cf-connecting-ip': from, ...(key ? { 'x-api-key': key } : {}) } },
+  })
+  await client.connect(transport)
+  return client
 }

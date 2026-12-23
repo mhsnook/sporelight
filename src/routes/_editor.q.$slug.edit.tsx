@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import type { Question } from '../../shared/schema.ts'
+import { takesEvidenceOn, type Question } from '../../shared/schema.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
@@ -55,7 +55,7 @@ function EditQuestion() {
       {!parent && <SubQuestions question={question} />}
       {!parent && <Linked question={question} />}
 
-      {!question.archived_at && (
+      {takesEvidenceOn(question, tracker.rootOf(question)) && (
         <section aria-labelledby="past-coverage" className="card space-y-3 p-4 sm:p-6">
           <div>
             <h2 id="past-coverage" className="text-lg font-extrabold">

@@ -1,20 +1,37 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_PAST_MONTHS, isOnSite, monthsBetween, pastSearchSchema } from './news-run.ts'
+import { issueText } from './schema.ts'
+import { MAX_PAST_MONTHS, isOnSite, monthSpan, pastMonths, pastSearchSchema } from './news-run.ts'
 
 const asked = (over: Record<string, unknown> = {}) => ({ question_id: 'q', terms: 'Tank Conservation Amendment Bill', from: '2025-08-10', to: '2026-02-18', ...over })
 const problem = (over: Record<string, unknown>) => {
   const parsed = pastSearchSchema.safeParse(asked(over))
-  return parsed.success ? null : `${parsed.error.issues[0].path.join('.')}: ${parsed.error.issues[0].message}`
+  return parsed.success ? null : issueText(parsed.error)
 }
 
-describe('monthsBetween', () => {
+describe('pastMonths', () => {
+  const TODAY = '2026-12-23'
+
   it('lists each month the range touches, across a year end', () => {
-    expect(monthsBetween('2025-11-20', '2026-02-01')).toEqual(['2025-11-01', '2025-12-01', '2026-01-01', '2026-02-01'])
-    expect(monthsBetween('2026-02-03', '2026-02-18')).toEqual(['2026-02-01'])
+    expect(pastMonths({ from: '2025-11-20', to: '2026-02-01' }, TODAY)).toEqual(['2025-11-01', '2025-12-01', '2026-01-01', '2026-02-01'])
+    expect(pastMonths({ from: '2026-02-03', to: '2026-02-18' }, TODAY)).toEqual(['2026-02-01'])
   })
 
-  it('lists nothing when the range ends before it starts', () => {
-    expect(monthsBetween('2026-03-01', '2026-02-18')).toEqual([])
+  it('stops at the month today is in', () => {
+    expect(pastMonths({ from: '2026-11-05', to: '2027-03-01' }, TODAY)).toEqual(['2026-11-01', '2026-12-01'])
+    expect(pastMonths({ from: '2027-01-01', to: '2027-03-01' }, TODAY)).toEqual([])
+  })
+
+  it('lists nothing when the range ends before it starts, or a day is not a date', () => {
+    expect(pastMonths({ from: '2026-03-01', to: '2026-02-18' }, TODAY)).toEqual([])
+    expect(pastMonths({ from: '', to: '2026-02-18' }, TODAY)).toEqual([])
+  })
+})
+
+describe('monthSpan', () => {
+  it('counts the months a range touches without listing them', () => {
+    expect(monthSpan('2025-11-20', '2026-02-01')).toBe(4)
+    expect(monthSpan('0001-01-01', '9999-12-31')).toBe(9999 * 12)
+    expect(monthSpan('2026-03-01', '2026-02-18')).toBe(0)
   })
 })
 

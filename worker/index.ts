@@ -1,13 +1,13 @@
 import { getServerByName, routePartykitRequest } from 'partyserver'
 import { ARCHIVE_CRON, archiveNow, archiveSources, type Archiver } from './archive.ts'
-import { commentInputSchema, displayNameSchema, proposalInputSchema, sourceUrl, type AccountRole, type Person } from '../shared/schema.ts'
-import { RUN_ID, pastSearchSchema } from '../shared/news-run.ts'
+import { commentInputSchema, displayNameSchema, issueText, proposalInputSchema, sourceUrl, type AccountRole, type Person } from '../shared/schema.ts'
+import { RUN_ID } from '../shared/news-run.ts'
 import { fetchPublishedOn } from './article.ts'
 import { auth, grantFirstEditor, hasActiveEditor, KeyRefused, signedInAccount, signedInPerson } from './auth.ts'
 import { handleMcp } from './mcp.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
 import { atomResponse } from './feed.ts'
-import { dryRunArticle, listRuns, NEWS_CRON, pastQueries, questionToSearch, runNewsSearch, runPastSearch, runWithSteps, type Submitter } from './news.ts'
+import { dryRunArticle, listRuns, NEWS_CRON, planPastSearch, runNewsSearch, runPastSearch, runWithSteps, type Submitter } from './news.ts'
 import type { Tracker } from './tracker.ts'
 
 export { Tracker } from './tracker.ts'
@@ -26,38 +26,35 @@ const roomForLongRun = (env: Env): Submitter & Archiver => ({
   setArchiveUrl: async (...args) => (await tracker(env)).setArchiveUrl(...args),
 })
 
-const notARunId = () => Response.json({ error: 'Expected a run_id that is a UUID.' }, { status: 400 })
-const isRunId = (given: unknown): given is string | undefined => given === undefined || (typeof given === 'string' && RUN_ID.test(given))
+// What an editor's browser sent to start a run, or the refusal. The browser
+// names the run, so it can follow the run's steps while the request stays open.
+async function runRequest(req: Request): Promise<{ asked: unknown; runId: string | undefined } | Response> {
+  const asked = (await req.json().catch(() => null)) as { run_id?: unknown } | null
+  const runId = asked?.run_id
+  if (runId === undefined || (typeof runId === 'string' && RUN_ID.test(runId))) return { asked, runId }
+  return Response.json({ error: 'Expected a run_id that is a UUID.' }, { status: 400 })
+}
 
-// The editor's browser names the run, so it can follow the run's steps while
-// this request stays open. The request is what keeps the Worker running.
-async function startNewsSearch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const body = (await req.json().catch(() => null)) as { run_id?: unknown } | null
-  const runId = body?.run_id
-  if (!isRunId(runId)) return notARunId()
-  const run = runNewsSearch(env, roomForLongRun(env), 'editor', new Date(), runId)
+// The request is what keeps the Worker running.
+async function answerWhenRun(run: Promise<unknown>, ctx: ExecutionContext): Promise<Response> {
   ctx.waitUntil(run.catch(() => {}))
   return Response.json(await run)
 }
 
+async function startNewsSearch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const sent = await runRequest(req)
+  if (sent instanceof Response) return sent
+  return answerWhenRun(runNewsSearch(env, roomForLongRun(env), 'editor', new Date(), sent.runId), ctx)
+}
+
 // A search of past coverage for one question, open or closed. Nothing is searched for a request that is refused.
 async function startPastSearch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const body = (await req.json().catch(() => null)) as { run_id?: unknown } | null
-  const runId = body?.run_id
-  if (!isRunId(runId)) return notARunId()
-  const parsed = pastSearchSchema.safeParse(body)
-  if (!parsed.success) {
-    const first = parsed.error.issues[0]
-    return Response.json({ error: `${first.path.join('.')}: ${first.message}` }, { status: 400 })
-  }
+  const sent = await runRequest(req)
+  if (sent instanceof Response) return sent
   const now = new Date()
-  if (pastQueries(parsed.data, now.toISOString().slice(0, 10)).length === 0) return Response.json({ error: 'from: The first day is after today.' }, { status: 400 })
-  const question = await questionToSearch(env.DB, parsed.data.question_id)
-  if (!question) return Response.json({ error: 'Unknown question.' }, { status: 404 })
-  if (question.archived) return Response.json({ error: `"${question.short_title}" is archived, so nothing more is added to its record.` }, { status: 400 })
-  const run = runPastSearch(env, roomForLongRun(env), question, parsed.data, now, runId)
-  ctx.waitUntil(run.catch(() => {}))
-  return Response.json(await run)
+  const planned = await planPastSearch(env.DB, sent.asked, now.toISOString().slice(0, 10))
+  if (!planned.ok) return Response.json({ error: planned.error }, { status: planned.status })
+  return answerWhenRun(runPastSearch(env, roomForLongRun(env), planned.question, planned.search, now, sent.runId), ctx)
 }
 
 async function handleSetup(req: Request, env: Env): Promise<Response> {
@@ -139,10 +136,7 @@ async function handleComment(req: Request, env: Env): Promise<Response> {
   const posted = await readerPost(req, env)
   if (posted instanceof Response) return posted
   const parsed = commentInputSchema.safeParse(posted.body)
-  if (!parsed.success) {
-    const first = parsed.error.issues[0]
-    return Response.json({ error: `${first.path.join('.')}: ${first.message}` }, { status: 400 })
-  }
+  if (!parsed.success) return Response.json({ error: issueText(parsed.error) }, { status: 400 })
   const result = await (await tracker(env)).comment(parsed.data, posted.person)
   return result.ok ? Response.json({ ok: true }) : Response.json({ error: result.error }, { status: result.status })
 }
@@ -151,10 +145,7 @@ async function handleProposal(req: Request, env: Env, ctx: ExecutionContext): Pr
   const posted = await readerPost(req, env)
   if (posted instanceof Response) return posted
   const parsed = proposalInputSchema.safeParse(posted.body)
-  if (!parsed.success) {
-    const first = parsed.error.issues[0]
-    return Response.json({ error: `${first.path.join('.')}: ${first.message}` }, { status: 400 })
-  }
+  if (!parsed.success) return Response.json({ error: issueText(parsed.error) }, { status: 400 })
   const { source_url, source_title, submitter_note, ...item } = parsed.data
   const result = await (await tracker(env)).propose({ source: { url: source_url, title: source_title }, note: submitter_note, items: [item] }, 'reader', posted.person.id)
   if (result.ok && result.undated) ctx.waitUntil(dateReaderSource(env, source_url))

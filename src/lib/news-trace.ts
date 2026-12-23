@@ -71,7 +71,7 @@ export function runStatus(run: NewsRun | null, now: Date): RunStatus {
 }
 
 // What a search of past coverage searched for, in a line.
-export const pastLine = (past: PastSearch) => `Past coverage: ${past.terms}, ${formatDate(past.from)} to ${formatDate(past.to)}${past.site ? `, on ${past.site}` : ''}`
+export const pastLine = (past: PastSearch) => `${past.terms}, ${formatDate(past.from)} to ${formatDate(past.to)}${past.site ? `, on ${past.site}` : ''}`
 
 // What a run added up to, in a few words, for a list of runs.
 export function runSummary(run: NewsRun, now: Date): string {
@@ -83,4 +83,5 @@ export function runSummary(run: NewsRun, now: Date): string {
   return `${sum('read')} read · ${sum('queued')} queued${failed ? ` · ${failed} not queued` : ''}${deferred ? ` · ${deferred} left to read` : ''}${error ? ' · stopped early' : ''}`
 }
 
-export const startedAt = (run: NewsRun) => new Date(run.started_at).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
+const startedFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
+export const startedAt = (run: NewsRun) => startedFormat.format(new Date(run.started_at))

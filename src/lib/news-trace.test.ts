@@ -88,7 +88,7 @@ describe('pastLine', () => {
   const past = { question_id: 'q', terms: 'Tank Conservation Amendment Bill', from: '2025-08-01', to: '2026-02-18', site: null }
 
   it('gives the words and the range, and the site when there is one', () => {
-    expect(pastLine(past)).toBe(`Past coverage: Tank Conservation Amendment Bill, ${formatDate(past.from)} to ${formatDate(past.to)}`)
+    expect(pastLine(past)).toBe(`Tank Conservation Amendment Bill, ${formatDate(past.from)} to ${formatDate(past.to)}`)
     expect(pastLine({ ...past, site: 'news.example' })).toMatch(/, on news\.example$/)
   })
 })

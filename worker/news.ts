@@ -1,8 +1,8 @@
 import { fetchArticle } from './article.ts'
 import { hitPublished, leadFromHit, peopleInHit, rosterMatcher, type RosterEntry, type SearchHit } from './leads.ts'
 import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
-import { sourceUrl, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
-import { isOnSite, monthsBetween, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
+import { issueText, sourceUrl, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
+import { isOnSite, pastMonths, pastSearchSchema, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
 import type { SubmitResult } from './tracker.ts'
 
 const PROVIDER = 'exa'
@@ -59,10 +59,9 @@ export async function readOneArticle(
   people: RosterEntry[],
   today: string,
   query: string | null,
-  text?: string,
-  pastCoverage = false,
+  { articleText, pastCoverage = false }: { articleText?: string; pastCoverage?: boolean } = {},
 ): Promise<ArticleOutcome> {
-  let body = text
+  let body = articleText
   let pageDated: FoundPublishedOn | null = null
   if (body === undefined) {
     const fetched = await fetchArticle(env, given.url, today)
@@ -106,24 +105,25 @@ function recordRead(db: D1Database, sourceId: string, questionId: string, now: D
 const droppedDetail = (dropped: Dropped[]) => (dropped.length ? dropped.map((d) => `${d.act.person_id} on ${d.act.question_id}: "${d.act.quote.slice(0, 120)}" ${d.why}`).join('\n') : null)
 
 // What a run has done so far, across the questions it searches.
-type RunSoFar = { report: NewsReport; reads: number; modelDown: boolean; deferred: Set<string>; tried: Set<string> }
-
-// Every query of a question returns many of the same hits. A hit tried this
-// run and left unrecorded is not tried again until the next run.
-const newRun = (): RunSoFar => ({ report: { questions: [], deferred: 0 }, reads: 0, modelDown: false, deferred: new Set(), tried: new Set() })
-
-type SearchOptions = {
-  // Only results on this site are read.
-  site?: string | null
-  // The articles may be from before a question closed or a person left: see `readingContext`.
-  pastCoverage?: boolean
+type RunSoFar = {
+  report: NewsReport
+  reads: number
+  modelDown: boolean
+  deferred: Set<string>
+  // Every query of a question returns many of the same hits. A hit tried this
+  // run and left unrecorded is not tried again until the next run.
+  tried: Set<string>
 }
+
+const newRun = (): RunSoFar => ({ report: { questions: [], deferred: 0 }, reads: 0, modelDown: false, deferred: new Set(), tried: new Set() })
 
 // Makes one question's searches. Each hit that names someone on the roster is
 // fetched and read by a model, which queues the acts the article records, each
 // with words checked against the article text. An article the model finds
 // nothing in queues nothing. One that cannot be fetched or read falls back to
 // a lead with the search excerpt. Answers false when the run has to stop.
+// For a search of past coverage, only results on its site are read, and the
+// articles may be from before a question closed or a person left: see `readingContext`.
 async function searchQuestion(
   env: Env,
   tracker: Submitter,
@@ -132,7 +132,7 @@ async function searchQuestion(
   run: RunSoFar,
   question: SearchedQuestion,
   queries: string[],
-  { site = null, pastCoverage = false }: SearchOptions = {},
+  past: PastSearch | null = null,
 ): Promise<boolean> {
   const today = now.toISOString().slice(0, 10)
   const { report } = run
@@ -154,6 +154,7 @@ async function searchQuestion(
       return stop(`Web search failed (${detail})`)
     }
     const found = ((await response.json()) as { items: SearchHit[] }).items
+    const site = past?.site
     const items = site ? found.filter((hit) => isOnSite(hit.url, site)) : found
     tally.hits += items.length
     const named = items.map((hit) => ({ hit, people: peopleInHit(hit, match) })).filter((h) => h.people.length > 0)
@@ -175,7 +176,7 @@ async function searchQuestion(
       const finished = (outcome: ReadOutcome, queued: number, detail: string | null) =>
         onStep({ kind: 'read', question: question.short_title, url, title: article.title, outcome, queued, detail })
       onStep({ kind: 'reading', question: question.short_title, url, title: article.title })
-      const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, query, undefined, pastCoverage)
+      const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, query, { pastCoverage: past !== null })
       let draft: ProposalDraft | null
       let origin: Proposal['origin']
       if (result.outcome === 'acts') {
@@ -251,23 +252,30 @@ export async function searchNews(env: Env, tracker: Submitter, now: Date = new D
   return run.report
 }
 
-// The question a search of past coverage is for, whatever its status, or null if there is none.
-// `archived` when it or the question it sits under is archived, which takes no more evidence.
-export function questionToSearch(db: D1Database, questionId: string) {
-  return db
+type PlannedPastSearch = { ok: true; question: SearchedQuestion; search: PastSearch } | { ok: false; status: 400 | 404; error: string }
+
+// Checks what was asked for a search of past coverage: the question it is for,
+// whatever its status, and the search to make, or why it is refused.
+export async function planPastSearch(db: D1Database, asked: unknown, today: string): Promise<PlannedPastSearch> {
+  const parsed = pastSearchSchema.safeParse(asked)
+  if (!parsed.success) return { ok: false, status: 400, error: issueText(parsed.error) }
+  const search = parsed.data
+  if (pastMonths(search, today).length === 0) return { ok: false, status: 400, error: 'from: The first day is after today.' }
+  const question = await db
     .prepare(
-      `SELECT q.id, q.short_title, q.body_id,
-         q.archived_at IS NOT NULL OR EXISTS (SELECT 1 FROM questions p WHERE p.id = q.parent_id AND p.archived_at IS NOT NULL) AS archived
-       FROM questions q WHERE q.id = ?`,
+      `SELECT q.id, q.short_title, q.body_id, q.archived_at, root.archived_at AS root_archived_at
+       FROM questions q JOIN questions root ON root.id = COALESCE(q.parent_id, q.id) WHERE q.id = ?`,
     )
-    .bind(questionId)
-    .first<SearchedQuestion & { archived: number }>()
+    .bind(search.question_id)
+    .first<SearchedQuestion & { archived_at: string | null; root_archived_at: string | null }>()
+  if (!question) return { ok: false, status: 404, error: 'Unknown question.' }
+  if (!takesEvidenceOn(question, { archived_at: question.root_archived_at })) return { ok: false, status: 400, error: takesNoEvidence(question) }
+  return { ok: true, question: { id: question.id, short_title: question.short_title, body_id: question.body_id }, search }
 }
 
-// One search for each month of the range, named in the query, since the search
-// provider takes no dates. A month that has not begun is not searched.
-export const pastQueries = (search: PastSearch, today: string) =>
-  monthsBetween(search.from, search.to < today ? search.to : today).map((month) => `${search.terms} ${monthNamed(new Date(`${month}T00:00:00Z`))}${search.site ? ` ${search.site}` : ''}`)
+// One search for each month of the range, named in the query, since the search provider takes no dates.
+const pastQueries = (search: PastSearch, today: string) =>
+  pastMonths(search, today).map((month) => `${search.terms} ${monthNamed(new Date(`${month}T00:00:00Z`))}${search.site ? ` ${search.site}` : ''}`)
 
 // Searches past coverage for one question an editor chose, open or closed,
 // with the same reading, checks and limits as the news search. A run reads
@@ -284,7 +292,7 @@ export async function searchPast(
   const queries = pastQueries(search, now.toISOString().slice(0, 10))
   const run = newRun()
   onStep({ kind: 'plan', questions: [question.short_title], queriesPerQuestion: queries.length, maxReads: MAX_READS_PER_RUN, past: search })
-  await searchQuestion(env, tracker, now, onStep, run, question, queries, { site: search.site, pastCoverage: true })
+  await searchQuestion(env, tracker, now, onStep, run, question, queries, search)
   return run.report
 }
 
@@ -307,7 +315,7 @@ export async function dryRunArticle(env: Env, url: string, questionId: string, n
     .map((id) => byId.get(id)!)
   const article = { chars: fetched.text.length, truncated: fetched.truncated, opening: fetched.text.slice(0, 600) }
   if (people.length === 0) return { outcome: 'no_people' as const, model: MODEL, article }
-  const result = await readOneArticle(env, { url: sourceUrl(url), title: null, published: fetched.published }, question.id, people, today, null, fetched.text)
+  const result = await readOneArticle(env, { url: sourceUrl(url), title: null, published: fetched.published }, question.id, people, today, null, { articleText: fetched.text })
   return { ...result, model: MODEL, article, people: people.map((p) => p.name) }
 }
 
@@ -373,7 +381,7 @@ const runOf = (row: RunRow): NewsRun => ({ ...row, past: row.past ? (JSON.parse(
 // question, only the searches of past coverage made for it.
 export async function listRuns(db: D1Database, pastOfQuestion: string | null = null): Promise<NewsRun[]> {
   const rows = await db
-    .prepare(`${RUN_ROWS} WHERE ?1 IS NULL OR json_extract(p.step, '$.past.question_id') = ?1 ORDER BY r.started_at DESC LIMIT ?2`)
+    .prepare(`${RUN_ROWS} WHERE ?1 IS NULL OR (r.started_by = 'editor' AND json_extract(p.step, '$.past.question_id') = ?1) ORDER BY r.started_at DESC LIMIT ?2`)
     .bind(pastOfQuestion, RUNS_LISTED)
     .all<RunRow>()
   return rows.results.map(runOf)
