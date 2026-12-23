@@ -34,13 +34,16 @@ export async function loadRecord(db: D1Database, tables: ReadonlySet<string> = A
   }
 }
 
-type Built = { seq: number; day: string; tracker: Tracker<Person> }
+export type RecordTracker = Tracker<Person>
+
+type Built = { seq: number; day: string; tracker: RecordTracker }
 const built = new WeakMap<D1Database, Built>()
 
 // The record built as the pages build it, kept in this isolate between requests
 // and rebuilt only when party-db's log has moved on, or the day has. Writes that
 // skip the log, such as `pnpm db:seed`, are not seen until the next logged write.
-export async function currentTracker(db: D1Database, day: string): Promise<Tracker<Person>> {
+// `reread` builds it again whatever the log says, for a caller that found a row missing.
+export async function currentTracker(db: D1Database, day: string, reread = false): Promise<Tracker<Person>> {
   // party-db makes _oplog on its first start; until then nothing is kept.
   const seq = await db
     .prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM _oplog`)
@@ -48,7 +51,7 @@ export async function currentTracker(db: D1Database, day: string): Promise<Track
     .then((row) => row?.seq ?? null)
     .catch(() => null)
   const kept = built.get(db)
-  if (seq !== null && kept && kept.seq === seq && kept.day === day) return kept.tracker
+  if (!reread && seq !== null && kept && kept.seq === seq && kept.day === day) return kept.tracker
   const tracker = buildTracker(await loadRecord(db), day)
   if (seq !== null) built.set(db, { seq, day, tracker })
   return tracker

@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
-import type { Certainty } from '../../shared/schema.ts'
+import { takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
 import { FOOTING_HINT } from '../../shared/standing.ts'
 import { useTracker, useViewedBody, type Tenure } from '../lib/tracker.tsx'
 import { FootingTag, NotFound, SeatLine, StandingPill, Syncing } from '../components/bits.tsx'
@@ -61,6 +61,7 @@ function DeciderOnQuestion() {
     .filter((c) => c !== undefined)
   const outOfScope = question.chamber && question.chamber !== seat.chamber
   const saidNothing = tracker.saidNothingOn(question, decider.id)
+  const takesEvidence = takesEvidenceOn(question, root) && tracker.isPutTo(question, decider.id)
 
   return (
     <div className="space-y-8">
@@ -150,7 +151,7 @@ function DeciderOnQuestion() {
         <section>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-semibold">The record</h2>
-            {signedIn ? (
+            {!takesEvidence ? null : signedIn ? (
               <button type="button" className="btn" onClick={() => setAdding(true)}>
                 Add to the record
               </button>
@@ -162,7 +163,7 @@ function DeciderOnQuestion() {
           </div>
           {me.record.length === 0 ? (
             <p className="rounded-lg border border-dashed border-line p-6 text-center text-muted">
-              Nothing on file. If {decider.name} has spoken about this, add it to the record.
+              Nothing on file.{takesEvidence && ` If ${decider.name} has spoken about this, add it to the record.`}
             </p>
           ) : (
             <ol className="space-y-3">

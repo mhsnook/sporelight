@@ -5,6 +5,7 @@ import {
   sourceUrl,
   pairId,
   replacesPublishedOn,
+  takesEvidenceOn,
   usualWeight,
   type Act,
   type Comment,
@@ -23,8 +24,8 @@ import {
 } from '../shared/schema.ts'
 import { roleOf } from '../shared/account-roles.ts'
 import { auth, isBanned } from './auth.ts'
-import { alreadyProposed, type Proposed } from './leads.ts'
-import { currentTracker } from './record.ts'
+import { alreadyProposed, isAutomated, type Proposed } from './leads.ts'
+import { currentTracker, type RecordTracker } from './record.ts'
 import { claimOf } from '../src/lib/claims.ts'
 
 const MAX_PENDING = 500
@@ -37,6 +38,18 @@ export type SubmitResult = { ok: true; queued: number; proposal_id: string | nul
 // The write that gives a source on file a found date, if that date outranks the one it has.
 const datingOf = (known: Pick<Source, 'id' | 'published_on_from'>, published: FoundPublishedOn) =>
   replacesPublishedOn(published.from, known) ? [{ channel: 'sources', ops: [{ type: 'update' as const, value: { id: known.id, published_on: published.on, published_on_from: published.from } }] }] : []
+
+const UNKNOWN = 'Unknown question or decider.'
+
+// Why an item cannot be taken, or null.
+function refusalOf(tracker: RecordTracker, item: Pick<ProposalItem, 'question_id' | 'decider_id'>): string | null {
+  const question = tracker.questionById.get(item.question_id)
+  const decider = tracker.deciderById.get(item.decider_id)
+  if (!question || !decider) return UNKNOWN
+  if (!takesEvidenceOn(question, tracker.rootOf(question))) return `"${question.short_title}" is archived, so nothing more is added to its record.`
+  if (!tracker.isPutTo(question, decider.id)) return `"${question.short_title}" is not put to ${decider.name}.`
+  return null
+}
 
 export class Tracker extends PartyDbServer<Env> {
   collections = [...allCollections]
@@ -64,24 +77,49 @@ export class Tracker extends PartyDbServer<Env> {
     return new D1Adapter(this.env.DB, this.collections, { oplogRetention: this.oplogRetention })
   }
 
+  private intake: Promise<unknown> = Promise.resolve()
+
+  // Runs `write` after every earlier one has finished. propose and catalogue
+  // read what is on file and then commit, and party-db orders only the commit.
+  private inTurn<T>(write: () => Promise<T>): Promise<T> {
+    const run = this.intake.then(write, write)
+    this.intake = run.catch(() => {})
+    return run
+  }
+
   // What comes in enters here rather than through CRUD so readers never need
   // write access to the room. Each item with a reading is written as an act,
   // its report in the source and the sender's review of it; a search lead,
   // which names a person and no act, only as an item.
-  async propose(draft: ProposalDraft, origin: Proposal['origin'], submittedBy: string = NEWS_READER_ID, isRetry = false): Promise<SubmitResult> {
+  propose(draft: ProposalDraft, origin: Proposal['origin'], submittedBy: string = NEWS_READER_ID): Promise<SubmitResult> {
+    return this.inTurn(() => this.proposeInTurn(draft, origin, submittedBy))
+  }
+
+  private async proposeInTurn(draft: ProposalDraft, origin: Proposal['origin'], submittedBy: string, isRetry = false): Promise<SubmitResult> {
     const db = this.env.DB
     const pending = await db.prepare(`SELECT COUNT(*) AS n FROM proposals WHERE status = 'pending'`).first<{ n: number }>()
     if ((pending?.n ?? 0) >= MAX_PENDING) {
       return { ok: false, status: 429, error: 'The review queue is full right now. Please try again later.' }
     }
 
+    const now = new Date().toISOString()
+    let tracker = await currentTracker(db, now.slice(0, 10))
+    let refusals = draft.items.map((item) => refusalOf(tracker, item))
+    // The kept record misses rows written past party-db's log, such as a seed.
+    if (refusals.includes(UNKNOWN)) {
+      tracker = await currentTracker(db, now.slice(0, 10), true)
+      refusals = draft.items.map((item) => refusalOf(tracker, item))
+    }
+    // Someone who typed an item in is told why it was refused. The search and the model send many at once, and theirs are left out.
+    const refused = refusals.find((why) => why !== null)
+    if (refused && !isAutomated(origin)) return { ok: false, status: 400, error: refused }
+    let items = draft.items.filter((_, i) => refusals[i] === null)
+
     const url = sourceUrl(draft.source.url)
     const known = await this.sourceAt(url)
     const published = draft.source.published ?? null
     const dated = known && published ? datingOf(known, published) : []
     const undated = replacesPublishedOn('page', { published_on_from: known && !dated.length ? known.published_on_from : (published?.from ?? null) })
-    const now = new Date().toISOString()
-    let items = draft.items
     if (known) {
       const earlier = await db
         .prepare(
@@ -89,14 +127,13 @@ export class Tracker extends PartyDbServer<Env> {
         )
         .bind(known.id)
         .all<ProposalItem & { submitted_by: string | null; proposal_status: Proposal['status'] }>()
-      const tracker = await currentTracker(db, now.slice(0, 10))
       const seen: Proposed[] = earlier.results.map(({ submitted_by, proposal_status, ...item }) => {
         const claim = claimOf(tracker, { source_id: known.id, submitted_by, status: proposal_status }, item)
         return { question_id: item.question_id, decider_id: item.decider_id, turnedDown: claim.verdict === 'turned_down', quote: item.act_id ? claim.quote : (item.excerpt ?? '') }
       })
       items = items.filter((i) => !alreadyProposed(seen, i, origin))
     }
-    if (items.length === 0) return { ok: true, queued: 0, proposal_id: null, source_id: await this.catalogue(draft.source), undated }
+    if (items.length === 0) return { ok: true, queued: 0, proposal_id: null, source_id: await this.catalogueInTurn(draft.source), undated }
 
     const source: Source = {
       id: known?.id ?? crypto.randomUUID(),
@@ -162,8 +199,8 @@ export class Tracker extends PartyDbServer<Env> {
       const message = String(e)
       // Someone else added this URL between the lookup and the commit. The
       // second pass finds their source.
-      if (message.includes('UNIQUE') && !isRetry) return this.propose(draft, origin, submittedBy, true)
-      if (message.includes('FOREIGN KEY')) return { ok: false, status: 400, error: 'Unknown question or decider.' }
+      if (message.includes('UNIQUE') && !isRetry) return this.proposeInTurn(draft, origin, submittedBy, true)
+      if (message.includes('FOREIGN KEY')) return { ok: false, status: 400, error: UNKNOWN }
       throw e
     }
   }
@@ -180,7 +217,11 @@ export class Tracker extends PartyDbServer<Env> {
 
   // An article read with nothing to queue is still kept as a source, so it is
   // known what was read and when it was published. Returns the source's id.
-  async catalogue(found: ProposalDraft['source'], isRetry = false): Promise<string> {
+  catalogue(found: ProposalDraft['source']): Promise<string> {
+    return this.inTurn(() => this.catalogueInTurn(found))
+  }
+
+  private async catalogueInTurn(found: ProposalDraft['source'], isRetry = false): Promise<string> {
     const url = sourceUrl(found.url)
     const published = found.published ?? null
     const known = await this.sourceAt(url)
@@ -206,7 +247,7 @@ export class Tracker extends PartyDbServer<Env> {
       return source.id
     } catch (e) {
       // Someone else added this URL between the lookup and the commit.
-      if (String(e).includes('UNIQUE') && !isRetry) return this.catalogue(found, true)
+      if (String(e).includes('UNIQUE') && !isRetry) return this.catalogueInTurn(found, true)
       throw e
     }
   }
