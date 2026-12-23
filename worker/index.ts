@@ -52,7 +52,8 @@ async function startPastSearch(req: Request, env: Env, ctx: ExecutionContext): P
   const sent = await runRequest(req)
   if (sent instanceof Response) return sent
   const now = new Date()
-  const planned = await planPastSearch(env.DB, sent.asked, now.toISOString().slice(0, 10))
+  // A 500 tells the page the run was recorded and holds its own outcome, so a check that failed before the run began answers 503.
+  const planned = await planPastSearch(env.DB, sent.asked, now.toISOString().slice(0, 10)).catch((e: unknown) => ({ ok: false as const, status: 503, error: `The search could not be checked: ${String(e).slice(0, 200)}` }))
   if (!planned.ok) return Response.json({ error: planned.error }, { status: planned.status })
   return answerWhenRun(runPastSearch(env, roomForLongRun(env), planned.question, planned.search, now, sent.runId), ctx)
 }

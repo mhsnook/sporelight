@@ -32,12 +32,19 @@ function queriesFor(question: HotQuestion, now: Date): string[] {
   return [`${topic} statement ${month}`, `${topic} announces support`, `${topic} opposes`, `${topic} cosponsor OR endorses OR votes`]
 }
 
+// Everyone who can be read on a question: those with a seat, at any time, in a body it is put to.
+// For an ask, only those it is put to by name or through an office, as the tracker takes evidence.
 function roster(db: D1Database, question: { id: string; body_id: string }) {
   return db
     .prepare(
       `SELECT DISTINCT d.id, d.name, d.sort_name
        FROM roles r JOIN seats s ON s.id = r.seat_id JOIN deciders d ON d.id = r.decider_id
-       WHERE s.body_id = ?1 OR s.body_id IN (SELECT body_id FROM question_bodies WHERE question_id = ?2)`,
+       WHERE (s.body_id = ?1 OR s.body_id IN (SELECT body_id FROM question_bodies WHERE question_id = ?2))
+         AND (
+           (NOT EXISTS (SELECT 1 FROM question_deciders l WHERE l.question_id = ?2) AND NOT EXISTS (SELECT 1 FROM question_offices l WHERE l.question_id = ?2))
+           OR d.id IN (SELECT l.decider_id FROM question_deciders l WHERE l.question_id = ?2)
+           OR d.id IN (SELECT h.decider_id FROM question_offices l JOIN office_holders h ON h.office_id = l.office_id WHERE l.question_id = ?2)
+         )`,
     )
     .bind(question.body_id, question.id)
     .all<RosterEntry>()

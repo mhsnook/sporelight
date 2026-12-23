@@ -204,7 +204,7 @@ The news search and the article reader route through the AI Gateway named `spore
 
 ## News search
 
-Once a day (14:17 UTC) the Worker runs four searches for each question marked as in the news. A result is followed up when its title or excerpt names one to three people on that body's roster.
+Once a day (14:17 UTC) the Worker runs four searches for each question marked as in the news. A result is followed up when its title or excerpt names one to three people on that body's roster. For an ask, the roster is the people it is put to, by name or through an office.
 
 The daily run is skipped while the queue is unattended: when leads it queued earlier are still waiting and no editor has reviewed one in the last day. The next run after a review goes ahead. "Search the news now" in `/news/review` always runs.
 

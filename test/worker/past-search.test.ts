@@ -15,6 +15,7 @@ const TODAY = NOW.toISOString().slice(0, 10)
 // `closed` lapsed in 2020, so the news search leaves it alone. Under it, a step
 // that lapsed with it. `closed-upper` is put to the upper chamber only, where
 // nobody seeded sits. `shelved` is archived, and `shelved-step` sits under it.
+// `closed-ask` is put to Eve alone.
 beforeAll(async () => {
   await seed()
   await env.DB.batch(
@@ -23,7 +24,9 @@ beforeAll(async () => {
         ('closed-step', 'closed-step', 'congress', 'closed', NULL, 'formal_act', 'Did they vote for the closed bill?', 'Closed bill vote', 0, 'lapsed', '2020-01-01', NULL),
         ('closed-upper', 'closed-upper', 'congress', NULL, 'upper', 'position', 'Closed upper question?', 'Upper Topic', 0, 'lapsed', '2020-01-01', NULL),
         ('shelved', 'shelved', 'congress', NULL, NULL, 'position', 'Shelved question?', 'Shelved Topic', 0, 'lapsed', '2020-01-01', '2021-01-01T00:00:00Z'),
-        ('shelved-step', 'shelved-step', 'congress', 'shelved', NULL, 'position', 'A step of the shelved question?', 'Shelved step', 0, 'lapsed', '2020-01-01', NULL)`,
+        ('shelved-step', 'shelved-step', 'congress', 'shelved', NULL, 'position', 'A step of the shelved question?', 'Shelved step', 0, 'lapsed', '2020-01-01', NULL),
+        ('closed-ask', 'closed-ask', 'congress', 'closed', NULL, 'position', 'Will Eve bring the closed bill to the floor?', 'Closed ask', 0, 'lapsed', '2020-01-01', NULL)`,
+      `INSERT INTO question_deciders (id, question_id, decider_id) VALUES ('qd-closed-ask-eve', 'closed-ask', 'eve')`,
     ].map((sql) => env.DB.prepare(sql)),
   )
 })
@@ -126,6 +129,24 @@ describe('searchPast', () => {
     expect(await rows(`SELECT r.outcome FROM article_reads r JOIN sources s ON s.id = r.source_id WHERE s.url = ?`, url)).toEqual([{ outcome: 'no_acts' }])
   })
 
+  it('reads an ask only for the people it is put to', async () => {
+    const [aboutAnn, aboutEve] = ['https://news.example/past-ask-ann', 'https://news.example/past-ask-eve']
+    const eveSaid = 'Eve Epsilon said: “I will bring this bill to the floor before the session ends.”'
+    const s = stubbedReading({
+      search: () => [hit(aboutAnn), { ...hit(aboutEve), title: 'Eve Epsilon on the closed bill', description: 'Rep. Epsilon spoke about the bill this week.' }],
+      pages: { [aboutEve]: page(eveSaid, PUBLISHED) },
+      answer: () => ({ acts: [act({ person_id: 'eve', question_id: 'closed-ask', quote: 'I will bring this bill to the floor before the session ends' })] }),
+    })
+    const steps: NewsStep[] = []
+    const ask = { id: 'closed-ask', short_title: 'Closed ask', body_id: 'congress' }
+    const report = await searchPast(s.env, await tracker(), ask, asked({ question_id: 'closed-ask' }), NOW, (step) => steps.push(step))
+
+    expect(steps).toContainEqual(expect.objectContaining({ kind: 'searched', hits: 2, named: 1 }))
+    expect(s.fetcher.mock.calls.map(([input]) => String(input instanceof Request ? input.url : input))).toEqual([aboutEve])
+    expect(report.questions).toEqual([{ question: 'Closed ask', hits: 2, read: 1, queued: 1, failed: 0 }])
+    expect((await claimsAt(aboutEve)).map((c) => [c.question_id, c.decider_id])).toEqual([['closed-ask', 'eve']])
+  })
+
   it('gives the model a sub-question that has closed, which reading for the news search leaves out', async () => {
     const url = 'https://news.example/past-step'
     const s = stubbedReading({ search: () => [hit(url)], pages: { [url]: page(said, PUBLISHED) }, answer: () => ({ acts: [] }) })
@@ -202,6 +223,30 @@ describe('/api/editor/past-search', () => {
     const res = await send({ ...asked(), ...over }, { cookie: editorCookie })
     expect(res.status).toBe(status)
     expect(await res.json()).toEqual({ error })
+    expect(websearch).not.toHaveBeenCalled()
+    expect(await runCount()).toBe(before)
+  })
+
+  it('answers 503, and records no run, when the question cannot be looked up', async () => {
+    const websearch = vi.spyOn(env.AI, 'websearch')
+    const before = await runCount()
+    const lookupFails = new Proxy(env.DB, {
+      get(db, key) {
+        if (key !== 'prepare') return Reflect.get(db, key)
+        return (sql: string) => {
+          if (sql.includes('JOIN questions root')) throw new Error('D1 is not answering')
+          return db.prepare(sql)
+        }
+      },
+    })
+    const res = await worker.fetch(
+      new Request(`http://sporelight.test${PATH}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: editorCookie }, body: JSON.stringify(asked()) }) as Request<unknown, IncomingRequestCfProperties>,
+      { ...env, DB: lookupFails } as unknown as Env,
+      { waitUntil: () => {} } as unknown as ExecutionContext,
+    )
+
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: expect.stringContaining('The search could not be checked') })
     expect(websearch).not.toHaveBeenCalled()
     expect(await runCount()).toBe(before)
   })
