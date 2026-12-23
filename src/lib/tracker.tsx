@@ -6,7 +6,7 @@ import { db } from './db.ts'
 import { buildTracker, type Tracker } from './build-tracker.ts'
 import type { ReviewerPerson } from './reviewers.ts'
 
-export { isHeld, type Contender, type Listing, type PutTo, type RelatedQuestion, type HeldSeat, type KeyPerson, type RecordEntry, type SeatRow, type Tenure, type Tracker } from './build-tracker.ts'
+export { isHeld, type Contender, type Listing, type PutTo, type NearbyQuestion, type NearbyStanding, type RelatedQuestion, type HeldSeat, type KeyPerson, type RecordEntry, type SeatRow, type Tenure, type Tracker } from './build-tracker.ts'
 
 // TrackerProvider sets this as it renders, so `today` is right in an event handler and in a component that reads
 // useTracker. A component that reads neither renders once before the zone arrives and not again: give it `timeZone`

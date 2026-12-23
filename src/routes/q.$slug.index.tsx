@@ -2,9 +2,9 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import type { Body, Question, Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
-import { isHeld, useTracker, useViewedBody, type HeldSeat } from '../lib/tracker.tsx'
+import { isHeld, useTracker, useViewedBody, type HeldSeat, type NearbyStanding } from '../lib/tracker.tsx'
 import { SPECTRUM, STANDINGS, STANDING_BG, claimTag, formatDate, standingLabel, type Standing } from '../lib/position.ts'
-import { CertaintyTag, FootingTag, NotFound, StandingDot, StandingPill, Syncing, tally } from '../components/bits.tsx'
+import { CertaintyTag, FootingTag, NotFound, StandingDot, StandingPill, Syncing, Token, tally } from '../components/bits.tsx'
 import { Hemicycle } from '../components/Hemicycle.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { AskStatus, CloseQuestion, ClosedNote, KeyPeople } from '../components/Asks.tsx'
@@ -36,6 +36,12 @@ function Board() {
   const { body } = useViewedBody(question)
   const everySeat = useMemo(() => (question && body ? tracker.board(question, body.id) : []), [tracker, question, body])
   const rows = useMemo(() => everySeat.filter(isHeld), [everySeat])
+  // By seat, for holders with no record on this question who have one on a question near it.
+  const nearbyBySeat = useMemo(() => {
+    if (!question || !body) return new Map<string, NearbyStanding[]>()
+    const unknown = rows.filter((r) => r.incumbent.standing === 'unknown')
+    return new Map(unknown.map((r) => [r.seat.id, tracker.nearbyStandings(question, r.incumbent.decider.id, body.id)] as const).filter(([, standings]) => standings.length > 0))
+  }, [tracker, question, body, rows])
   // Seats nobody certainly or likely holds on the day viewed, but someone may.
   const undecided = everySeat.filter((r) => !r.incumbent && r.alternates.length > 0)
   // Seats nobody holds or may hold on the day viewed. Someone may be due to.
@@ -73,9 +79,12 @@ function Board() {
   const counts = tally(scoped.map((r) => r.incumbent.standing))
   // Seats in no chamber are drawn together under the body's name, beside any named chambers.
   const charts = chamber ? [chamber] : [...chambers, ...(rows.some((r) => r.seat.chamber === null) ? [null] : [])]
+  const hasNearby = (r: HeldSeat) => nearbyBySeat.has(r.seat.id)
   const groups = STANDINGS.map((standing) => ({
     standing,
-    rows: visible.filter((r) => r.incumbent.standing === standing).sort((a, b) => a.incumbent.decider.sort_name.localeCompare(b.incumbent.decider.sort_name)),
+    rows: visible
+      .filter((r) => r.incumbent.standing === standing)
+      .sort((a, b) => Number(hasNearby(b)) - Number(hasNearby(a)) || a.incumbent.decider.sort_name.localeCompare(b.incumbent.decider.sort_name)),
   })).filter((g) => g.rows.length > 0)
 
   return (
@@ -209,9 +218,10 @@ function Board() {
               {standingLabel(group.standing, question)}
               <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
             </h2>
+            {group.rows.some(hasNearby) && <p className="mb-3 text-sm text-muted">People with a record on a related question are listed first.</p>}
             <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {shown.map((row) => (
-                <SeatCard key={row.seat.id} row={row} question={question} />
+                <SeatCard key={row.seat.id} row={row} question={question} nearby={nearbyBySeat.get(row.seat.id) ?? []} />
               ))}
             </ul>
             {shown.length < group.rows.length && (
@@ -299,7 +309,7 @@ function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolea
   )
 }
 
-function SeatCard({ row, question }: { row: HeldSeat; question: Question }) {
+function SeatCard({ row, question, nearby }: { row: HeldSeat; question: Question; nearby: NearbyStanding[] }) {
   const { tracker } = useTracker()
   const inc = row.incumbent
   return (
@@ -318,6 +328,12 @@ function SeatCard({ row, question }: { row: HeldSeat; question: Question }) {
           {inc.role.affiliation && ` · ${inc.role.affiliation}`}
           {!row.seat.is_voting && ' · non-voting'}
         </span>
+        {nearby.map(({ question: other, standing }) => (
+          <span key={other.id} className="mt-1 flex items-center gap-1.5 text-xs">
+            <Token standing={standing} className="size-2.5" />
+            {other.short_title}: {standingLabel(standing, other)}
+          </span>
+        ))}
       </Link>
       {row.alternates.length > 0 && (
         <p className="border-t border-line py-1.5 pr-3 pl-4 text-xs text-muted">

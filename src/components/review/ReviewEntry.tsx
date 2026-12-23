@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, WEIGHTS, type Direction, type Position, type Proposal, type PublishedOnFrom, type Question, type Source } from '../../../shared/schema.ts'
-import { useTracker } from '../../lib/tracker.tsx'
+import { useTracker, type NearbyQuestion } from '../../lib/tracker.tsx'
 import { cameInOf } from '../../lib/claims.ts'
 import { commit } from '../../lib/review.ts'
 import { questionInserts, relatedQuestionRows } from '../../lib/question-form.ts'
-import { dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook, type RelatedChoice } from '../../lib/review-form.ts'
+import { dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
 import { DIRECTION_LABEL, KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, formatDate, hostOf, sourceLabel, standingLabel, type Standing } from '../../lib/position.ts'
 import { Token } from '../bits.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
@@ -31,7 +31,7 @@ const OFFER_FROM: Record<PublishedOnFrom, string> = {
   editor: 'the source’s date',
 }
 
-const RELATED_BADGE: Record<RelatedChoice['kind'], string> = {
+const RELATED_BADGE: Record<NearbyQuestion['kind'], string> = {
   smaller_step: 'Smaller step',
   fuller_proposal: 'Fuller proposal',
   main_question: 'Main question',
@@ -198,7 +198,7 @@ export function ReviewEntry({
 
   const setRelated = (questionId: string, reading: Direction | null) => onChange({ related: { ...entry.related, [questionId]: reading } })
 
-  const relatedRow = (choice: RelatedChoice, looks: 'solid' | 'dashed') => {
+  const relatedRow = (choice: NearbyQuestion, looks: 'solid' | 'dashed') => {
     const value = entry.related[choice.question.id] ?? null
     const picking = looks === 'solid' || value !== null || choice.question.id in entry.related
     const buttons = <DirectionButtons small withNone value={value} onPick={(d) => setRelated(choice.question.id, d)} label={`${choice.question.short_title}: which way it points`} />

@@ -41,6 +41,11 @@ export type Listing = { standing: Standing; calculated: Standing; set: SetPositi
 // Another question an act on this one may also be read on.
 export type RelatedQuestion = { question: Question; kind: 'smaller_step' | 'fuller_proposal' | 'related' }
 
+// A question near another one: in its family, or linked to it.
+export type NearbyQuestion = RelatedQuestion | { question: Question; kind: 'main_question' | 'measure' | 'ask' }
+
+export type NearbyStanding = { question: Question; standing: Standing }
+
 export type Contender = Listing & {
   decider: Decider
   role: Role
@@ -636,6 +641,31 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     return theirs.filter((k, i) => theirs.findIndex((other) => other.ask.id === k.ask.id) === i)
   }
 
+  // The questions near this one that are put to this person, open or closed:
+  // the rest of its family, then the questions linked to it.
+  function nearbyFor(question: Question, deciderId: string, bodyId?: string): NearbyQuestion[] {
+    const root = rootOf(question)
+    const role = roleIn(root, deciderId, bodyId)
+    const chamber = role && seatById.get(role.seat_id)?.chamber
+    const family: NearbyQuestion[] = [
+      { question: root, kind: 'main_question' },
+      ...(measuresOf.get(root.id) ?? []).filter((m) => !m.chamber || m.chamber === chamber).map((m) => ({ question: m, kind: 'measure' as const })),
+      ...asksFor(root, deciderId, bodyId).map((k) => ({ question: k.ask, kind: 'ask' as const })),
+    ]
+    const seen = new Set([question.id])
+    return [...family, ...relatedTo(root), ...relatedTo(question)].filter((c) => {
+      if (seen.has(c.question.id) || !appliesTo(c.question, deciderId)) return false
+      seen.add(c.question.id)
+      return true
+    })
+  }
+
+  const nearbyStandings = (question: Question, deciderId: string, bodyId?: string): NearbyStanding[] =>
+    nearbyFor(question, deciderId, bodyId)
+      .filter((c) => c.question.archived_at === null)
+      .map((c) => ({ question: c.question, standing: standingFor(c.question, deciderId) }))
+      .filter((n) => n.standing !== 'unknown')
+
   // Every question put to one person, across bodies. Each is listed once,
   // under the body of the seat that puts it to them, as `claimsOn` picks it.
   // Archived questions are left out, as they are from the lists of questions.
@@ -757,6 +787,8 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     rootOf,
     rosterOf,
     relatedTo,
+    nearbyFor,
+    nearbyStandings,
     isOpen,
     contender,
     board,

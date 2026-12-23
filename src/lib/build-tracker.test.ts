@@ -456,6 +456,54 @@ describe('a seat or office whose holder is not settled', () => {
   })
 })
 
+describe('where someone stands on the questions related to one', () => {
+  const tracker = track({
+    deciders: [decider('ann'), decider('bob'), decider('cy')],
+    seats: [seat('s1'), seat('s2'), seat('s3')],
+    roles: [role('s1', 'ann'), role('s2', 'bob'), role('s3', 'cy')],
+    questions: [
+      question('commons'),
+      question('quarries', { parent_id: 'commons', sort: 1 }),
+      question('tanks', { parent_id: 'commons', sort: 2, status: 'resolved', closed_on: '2026-02-18' }),
+      question('hearing', { parent_id: 'commons', sort: 3 }),
+      question('wetlands'),
+      question('shelved', { archived_at: '2026-01-01T00:00:00.000Z' }),
+    ],
+    questionDeciders: [link('hearing', 'bob')],
+    questionRelations: [relation('commons', 'wetlands', 'related'), relation('commons', 'shelved', 'related', 1)],
+    acts: [act('ann-on-tanks', 'ann'), act('ann-on-wetlands', 'ann'), act('ann-on-shelved', 'ann'), act('bob-at-hearing', 'bob'), act('cy-on-quarries', 'cy')],
+    reviews: [
+      review('ann-on-tanks', 'tanks', 'support'),
+      review('ann-on-wetlands', 'wetlands', 'oppose'),
+      review('ann-on-shelved', 'shelved', 'support'),
+      review('bob-at-hearing', 'hearing', 'lean_support'),
+      review('cy-on-quarries', 'quarries', 'support'),
+    ],
+  })
+  const nearby = (questionId: string, deciderId: string) => tracker.nearbyStandings(tracker.questionById.get(questionId)!, deciderId).map((r) => [r.question.id, r.standing])
+
+  it('lists their standing on a closed measure beside this one and on a linked question', () => {
+    expect(nearby('quarries', 'ann')).toEqual([
+      ['tanks', 'support'],
+      ['wetlands', 'oppose'],
+    ])
+  })
+
+  it('lists the measures under a main question, and an ask put to them', () => {
+    expect(nearby('commons', 'ann')).toEqual([
+      ['tanks', 'support'],
+      ['wetlands', 'oppose'],
+    ])
+    expect(nearby('quarries', 'bob')).toEqual([['hearing', 'lean_support']])
+  })
+
+  it('leaves out the question itself, an archived question, questions they have no record on, and an ask put to someone else', () => {
+    expect(nearby('quarries', 'cy')).toEqual([])
+    expect(nearby('tanks', 'cy')).toEqual([['quarries', 'support']])
+    expect(nearby('tanks', 'ann')).toEqual([['wetlands', 'oppose']])
+  })
+})
+
 describe('one kind of claim on a seat', () => {
   const policy = question('policy')
   const ELECTION = '2027-05-04'

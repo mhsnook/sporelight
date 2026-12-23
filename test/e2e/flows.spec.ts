@@ -109,6 +109,28 @@ test("a member's seat is lit in the colour of where their record leaves them whe
   await expect.poll(async () => (await dots(figure)).filter((d) => d.lit).map((d) => d.standing)).toEqual([member.position])
 })
 
+test('people with no record on a question are listed first when they have one on a related question, with where they stand there', async ({ page }) => {
+  const seatCards = (group: Locator) => group.locator('> ul > li')
+  const cardOf = (name: string) => seatCards(page.locator('section')).filter({ has: page.getByRole('link', { name }) })
+
+  // The fare-free ferry is linked to the berth fee as a related issue. Brennan has a record on the ferry and none on the fee.
+  await page.goto('/q/free-ferry')
+  const onFerry = cardOf('Odalys Brennan')
+  const ferryStanding = (await onFerry.locator('xpath=ancestor::section[1]/h2').textContent())!.replace(/\d+$/, '').trim()
+  expect(ferryStanding).not.toBe('No record yet')
+  // Her record on the ordinance under the ferry is not repeated where she already has a standing.
+  await expect(onFerry).not.toContainText('Ordinance 26-114:')
+
+  await page.goto('/q/berth-fee')
+  const noRecord = page.locator('section').filter({ has: page.getByRole('heading', { name: /^No record yet/ }) })
+  await expect(noRecord).toContainText('People with a record on a related question are listed first.')
+  await expect(seatCards(noRecord).filter({ has: page.getByRole('link', { name: 'Odalys Brennan' }) })).toContainText(`Fare-free ferry: ${ferryStanding}`)
+
+  const hasRelated = (await seatCards(noRecord).allTextContents()).map((card) => card.includes('Fare-free ferry:'))
+  expect(hasRelated).toContain(true)
+  expect(hasRelated).toEqual([...hasRelated].sort((a, b) => Number(b) - Number(a)))
+})
+
 test('a question with its own threshold puts the line there, not at a majority', async ({ page }) => {
   const [question] = query<{ kind: 'formal_act'; act_label: string | null; threshold: number }>(`SELECT kind, act_label, threshold FROM questions WHERE slug = 'equal-rights-amendment'`)
   await page.goto('/q/equal-rights-amendment')
