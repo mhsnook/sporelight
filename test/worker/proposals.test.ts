@@ -372,7 +372,7 @@ describe('Tracker.propose: calls that arrive together', () => {
   })
 })
 
-describe('evidence on a question that is closed or not put to the person', () => {
+describe('evidence on a question that is archived or not put to the person', () => {
   const NOT_PUT_TO_DAN = { error: '"Hot Topic" is not put to Dan Delta.' }
 
   it.each([
@@ -380,9 +380,7 @@ describe('evidence on a question that is closed or not put to the person', () =>
     ['someone whose seat is in another body', { decider_id: 'cara' }, { error: '"Hot Topic" is not put to Cara Gamma.' }],
     ['someone seated outside the chamber the question names', { question_id: 'upper-only' }, { error: '"Upper Only" is not put to Ann Alpha.' }],
     ['someone an ask does not name', { question_id: 'ask-bob' }, { error: '"Schedule It" is not put to Ann Alpha.' }],
-    ['a question that has closed', { question_id: 'closed' }, { error: '"Closed Topic" is closed, so nothing more is added to its record.' }],
-    ['an archived question', { question_id: 'shelved' }, { error: '"Shelved Topic" is closed, so nothing more is added to its record.' }],
-    ['an open step under a closed question', { question_id: 'under-closed' }, { error: '"Step Under Closed" is closed, so nothing more is added to its record.' }],
+    ['an archived question', { question_id: 'shelved' }, { error: '"Shelved Topic" is archived, so nothing more is added to its record.' }],
   ])('refuses a member’s evidence for %s and writes nothing', async (_, over, error) => {
     const before = await totals()
     const res = await send('/api/proposals', proposal({ ...over, source_url: `https://news.example/refused-${crypto.randomUUID()}` }))
@@ -393,6 +391,8 @@ describe('evidence on a question that is closed or not put to the person', () =>
 
   it.each([
     ['a question whose closing date lies ahead', { question_id: 'closing' }],
+    ['a question that has closed', { question_id: 'closed' }],
+    ['an open step under a closed question', { question_id: 'under-closed' }],
     ['the person an ask names', { question_id: 'ask-bob', decider_id: 'bob' }],
     ['someone seated in a second body the question is put to', { decider_id: 'bob' }],
   ])('takes a member’s evidence for %s', async (_, over) => {
@@ -429,7 +429,7 @@ describe('evidence on a question that is closed or not put to the person', () =>
   it('leaves out of a model’s reading the acts that cannot be taken and queues the rest', async () => {
     const url = 'https://news.example/refused-model'
     const act = (over: Partial<ProposalDraft['items'][number]>) => ({ question_id: 'hot', decider_id: 'ann', kind: 'says' as const, occurred_on: null, quote: 'Some words from the article.', reading: 'support' as const, ...over })
-    const result = await (await tracker()).propose({ source: { url, title: null }, note: null, items: [act({ decider_id: 'dan' }), act({}), act({ question_id: 'closed' })] }, 'model')
+    const result = await (await tracker()).propose({ source: { url, title: null }, note: null, items: [act({ decider_id: 'dan' }), act({}), act({ question_id: 'shelved' })] }, 'model')
     expect(result).toMatchObject({ ok: true, queued: 1 })
     expect((await claims()).filter((c) => c.url === url).map((c) => [c.question_id, c.decider_id])).toEqual([['hot', 'ann']])
   })

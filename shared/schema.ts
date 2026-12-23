@@ -456,9 +456,9 @@ export const usualWeight = (kind: ActKind): Weight => (kind === 'says' ? 'clear'
 export const isOpenOn = (question: Pick<Question, 'status' | 'closed_on'>, day: string) =>
   question.status === 'open' || (question.closed_on !== null && question.closed_on > day)
 
-// Whether evidence is taken on a question on a day. A sub-question is closed with the question it sits under.
-export const takesEvidenceOn = (question: Pick<Question, 'status' | 'closed_on' | 'archived_at'>, root: Pick<Question, 'status' | 'closed_on' | 'archived_at'>, day: string) =>
-  [question, root].every((q) => q.archived_at === null && isOpenOn(q, day))
+// Whether evidence is taken on a question. A closed question still takes it: an act found late belongs on the
+// record under its own date, and closing only stops the news search. An archived one, or one under it, does not.
+export const takesEvidenceOn = (question: Pick<Question, 'archived_at'>, root: Pick<Question, 'archived_at'>) => question.archived_at === null && root.archived_at === null
 
 // Two links to one page should find one source, so the part after # is dropped.
 export function sourceUrl(url: string): string {

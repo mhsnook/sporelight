@@ -46,7 +46,7 @@ function refusalOf(tracker: RecordTracker, item: Pick<ProposalItem, 'question_id
   const question = tracker.questionById.get(item.question_id)
   const decider = tracker.deciderById.get(item.decider_id)
   if (!question || !decider) return UNKNOWN
-  if (!takesEvidenceOn(question, tracker.rootOf(question), tracker.asOf)) return `"${question.short_title}" is closed, so nothing more is added to its record.`
+  if (!takesEvidenceOn(question, tracker.rootOf(question))) return `"${question.short_title}" is archived, so nothing more is added to its record.`
   if (!tracker.isPutTo(question, decider.id)) return `"${question.short_title}" is not put to ${decider.name}.`
   return null
 }
