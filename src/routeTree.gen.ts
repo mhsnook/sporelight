@@ -36,6 +36,7 @@ import { Route as EditorAdminPeoplePersonIdRouteImport } from './routes/_editor.
 import { Route as EditorBodiesSlugIndexRouteImport } from './routes/_editor.bodies.$slug.index'
 import { Route as EditorOfficesOfficeIdIndexRouteImport } from './routes/_editor.offices.$officeId.index'
 import { Route as EditorQSlugEditRouteImport } from './routes/_editor.q.$slug.edit'
+import { Route as EditorQSlugPastRouteImport } from './routes/_editor.q.$slug.past'
 import { Route as EditorBodiesSlugSeatsNewRouteImport } from './routes/_editor.bodies.$slug.seats.new'
 import { Route as EditorOfficesOfficeIdHoldersNewRouteImport } from './routes/_editor.offices.$officeId.holders.new'
 
@@ -175,6 +176,11 @@ const EditorQSlugEditRoute = EditorQSlugEditRouteImport.update({
   path: '/q/$slug/edit',
   getParentRoute: () => EditorRoute,
 } as any)
+const EditorQSlugPastRoute = EditorQSlugPastRouteImport.update({
+  id: '/q/$slug/past',
+  path: '/q/$slug/past',
+  getParentRoute: () => EditorRoute,
+} as any)
 const EditorBodiesSlugSeatsNewRoute =
   EditorBodiesSlugSeatsNewRouteImport.update({
     id: '/bodies/$slug/seats/new',
@@ -213,6 +219,7 @@ export interface FileRoutesByFullPath {
   '/q/$slug/': typeof QSlugIndexRoute
   '/admin/people/$personId': typeof EditorAdminPeoplePersonIdRoute
   '/q/$slug/edit': typeof EditorQSlugEditRoute
+  '/q/$slug/past': typeof EditorQSlugPastRoute
   '/bodies/$slug/': typeof EditorBodiesSlugIndexRoute
   '/offices/$officeId/': typeof EditorOfficesOfficeIdIndexRoute
   '/bodies/$slug/seats/new': typeof EditorBodiesSlugSeatsNewRoute
@@ -243,6 +250,7 @@ export interface FileRoutesByTo {
   '/q/$slug': typeof QSlugIndexRoute
   '/admin/people/$personId': typeof EditorAdminPeoplePersonIdRoute
   '/q/$slug/edit': typeof EditorQSlugEditRoute
+  '/q/$slug/past': typeof EditorQSlugPastRoute
   '/bodies/$slug': typeof EditorBodiesSlugIndexRoute
   '/offices/$officeId': typeof EditorOfficesOfficeIdIndexRoute
   '/bodies/$slug/seats/new': typeof EditorBodiesSlugSeatsNewRoute
@@ -275,6 +283,7 @@ export interface FileRoutesById {
   '/q/$slug/': typeof QSlugIndexRoute
   '/_editor/admin_/people/$personId': typeof EditorAdminPeoplePersonIdRoute
   '/_editor/q/$slug/edit': typeof EditorQSlugEditRoute
+  '/_editor/q/$slug/past': typeof EditorQSlugPastRoute
   '/_editor/bodies/$slug/': typeof EditorBodiesSlugIndexRoute
   '/_editor/offices/$officeId/': typeof EditorOfficesOfficeIdIndexRoute
   '/_editor/bodies/$slug/seats/new': typeof EditorBodiesSlugSeatsNewRoute
@@ -307,6 +316,7 @@ export interface FileRouteTypes {
     | '/q/$slug/'
     | '/admin/people/$personId'
     | '/q/$slug/edit'
+    | '/q/$slug/past'
     | '/bodies/$slug/'
     | '/offices/$officeId/'
     | '/bodies/$slug/seats/new'
@@ -337,6 +347,7 @@ export interface FileRouteTypes {
     | '/q/$slug'
     | '/admin/people/$personId'
     | '/q/$slug/edit'
+    | '/q/$slug/past'
     | '/bodies/$slug'
     | '/offices/$officeId'
     | '/bodies/$slug/seats/new'
@@ -368,6 +379,7 @@ export interface FileRouteTypes {
     | '/q/$slug/'
     | '/_editor/admin_/people/$personId'
     | '/_editor/q/$slug/edit'
+    | '/_editor/q/$slug/past'
     | '/_editor/bodies/$slug/'
     | '/_editor/offices/$officeId/'
     | '/_editor/bodies/$slug/seats/new'
@@ -577,6 +589,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorQSlugEditRouteImport
       parentRoute: typeof EditorRoute
     }
+    '/_editor/q/$slug/past': {
+      id: '/_editor/q/$slug/past'
+      path: '/q/$slug/past'
+      fullPath: '/q/$slug/past'
+      preLoaderRoute: typeof EditorQSlugPastRouteImport
+      parentRoute: typeof EditorRoute
+    }
     '/_editor/bodies/$slug/seats/new': {
       id: '/_editor/bodies/$slug/seats/new'
       path: '/bodies/$slug/seats/new'
@@ -611,6 +630,7 @@ interface EditorRouteChildren {
   EditorPeopleIndexRoute: typeof EditorPeopleIndexRoute
   EditorAdminPeoplePersonIdRoute: typeof EditorAdminPeoplePersonIdRoute
   EditorQSlugEditRoute: typeof EditorQSlugEditRoute
+  EditorQSlugPastRoute: typeof EditorQSlugPastRoute
   EditorBodiesSlugIndexRoute: typeof EditorBodiesSlugIndexRoute
   EditorOfficesOfficeIdIndexRoute: typeof EditorOfficesOfficeIdIndexRoute
   EditorBodiesSlugSeatsNewRoute: typeof EditorBodiesSlugSeatsNewRoute
@@ -634,6 +654,7 @@ const EditorRouteChildren: EditorRouteChildren = {
   EditorPeopleIndexRoute: EditorPeopleIndexRoute,
   EditorAdminPeoplePersonIdRoute: EditorAdminPeoplePersonIdRoute,
   EditorQSlugEditRoute: EditorQSlugEditRoute,
+  EditorQSlugPastRoute: EditorQSlugPastRoute,
   EditorBodiesSlugIndexRoute: EditorBodiesSlugIndexRoute,
   EditorOfficesOfficeIdIndexRoute: EditorOfficesOfficeIdIndexRoute,
   EditorBodiesSlugSeatsNewRoute: EditorBodiesSlugSeatsNewRoute,

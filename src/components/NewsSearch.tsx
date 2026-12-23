@@ -1,21 +1,23 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { NewsRun, NewsStep, ReadOutcome } from '../../shared/news-run.ts'
-import { runStatus, traceOf, traceTotals, type TraceRow } from '../lib/news-trace.ts'
+import { pastLine, runStatus, traceOf, traceTotals, type TraceRow } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
 import { ProgressBar } from './bits.tsx'
 
 const POLL_MS = 1500
 
 // Fetches an editor endpoint, and again every `pollMs` for as long as `stillChanging` says the answer may change.
-// A 404 counts as not there yet.
-export function useEditorJson<T>(path: string | null, pollMs: number, stillChanging: (data: T | undefined) => boolean) {
+// A 404 counts as not there yet. A change of `reloadKey` fetches again and keeps what is shown meanwhile.
+export function useEditorJson<T>(path: string | null, pollMs: number, stillChanging: (data: T | undefined) => boolean, reloadKey: string | null = null) {
   const [data, setData] = useState<T>()
   const [failure, setFailure] = useState<string | null>(null)
   const changing = useRef(stillChanging)
   changing.current = stillChanging
+  const shownPath = useRef(path)
   useEffect(() => {
-    setData(undefined)
+    if (shownPath.current !== path) setData(undefined)
+    shownPath.current = path
     setFailure(null)
     if (!path) return
     let stopped = false
@@ -39,7 +41,7 @@ export function useEditorJson<T>(path: string | null, pollMs: number, stillChang
       stopped = true
       clearTimeout(timer)
     }
-  }, [path, pollMs])
+  }, [path, pollMs, reloadKey])
   return { data, failure }
 }
 
@@ -49,56 +51,86 @@ export function useNewsRun(runId: string | null) {
   return useEditorJson<RunWithSteps>(runId && `/api/editor/news-runs/${runId}`, POLL_MS, (d) => !runStatus(d?.run ?? null, new Date()).finished)
 }
 
-// The button that starts a run, beside `children`, and the run it started below, on a row of its own.
-export function NewsSearch({ children }: { children: ReactNode }) {
+const LIST_POLL_MS = 5000
+
+// The latest runs, read again while any of them is unfinished and whenever `reloadKey` changes.
+// With a question, only the searches of past coverage made for it.
+export const useRunList = (pastOfQuestion: string | null = null, reloadKey: string | null = null) =>
+  useEditorJson<{ runs: NewsRun[] }>(
+    `/api/editor/news-runs${pastOfQuestion ? `?past_of=${encodeURIComponent(pastOfQuestion)}` : ''}`,
+    LIST_POLL_MS,
+    (d) => !d || d.runs.some((r) => !runStatus(r, new Date()).finished),
+    reloadKey,
+  )
+
+const refusalIn = async (res: Response) => ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error
+
+// Starts a run at an editor endpoint, under an id chosen here so its steps can be followed while the request is still open.
+// `what` names the search in the message shown when it could not be started.
+export function useStartedRun(path: string, what: string) {
   const [runId, setRunId] = useState<string | null>(null)
   const [startFailure, setStartFailure] = useState<string | null>(null)
   const { data, failure } = useNewsRun(runId)
-  const status = runStatus(data?.run ?? null, new Date())
-  const running = runId !== null && !status.finished && !startFailure
+  const run = data?.run ?? null
+  const ended = runStatus(run, new Date()).finished || startFailure !== null
 
-  async function start() {
+  async function start(asked: Record<string, unknown> = {}) {
     const id = crypto.randomUUID()
     setStartFailure(null)
     setRunId(id)
-    const res = await fetch('/api/editor/news-search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ run_id: id }) }).catch(
-      (err: unknown) => err,
-    )
+    const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...asked, run_id: id }) }).catch((err: unknown) => err)
     // The run records its own outcome. Only a request that never reached it needs saying here.
-    if (!(res instanceof Response)) setStartFailure(`The news search could not be started: ${String(res)}`)
-    else if (!res.ok && res.status !== 500) setStartFailure(`The news search could not be started (${res.status}).`)
+    if (!(res instanceof Response)) setStartFailure(`${what} could not be started: ${String(res)}`)
+    else if (!res.ok && res.status !== 500) {
+      const refusal = await refusalIn(res)
+      setStartFailure(`${what} could not be started (${res.status}${typeof refusal === 'string' ? `: ${refusal}` : ''}).`)
+    }
   }
 
+  return { runId, run, steps: data?.steps ?? [], failure: startFailure ?? failure, ended, running: runId !== null && !ended, start, close: () => setRunId(null) }
+}
+
+// The run a page started, with a link to it among every run and, once it has ended, a way to put it away.
+export function StartedRun({ started }: { started: ReturnType<typeof useStartedRun> }) {
+  if (!started.runId) return null
+  return (
+    <NewsRunView
+      run={started.run}
+      steps={started.steps}
+      failure={started.failure}
+      actions={
+        <>
+          <Link to="/news/runs" search={{ run: started.runId }} className="link">
+            Every run
+          </Link>
+          {started.ended && (
+            <button type="button" className="link cursor-pointer" onClick={started.close}>
+              Close
+            </button>
+          )}
+        </>
+      }
+    />
+  )
+}
+
+// The button that starts a run, beside `children`, and the run it started below, on a row of its own.
+export function NewsSearch({ children }: { children: ReactNode }) {
+  const started = useStartedRun('/api/editor/news-search', 'The news search')
   return (
     <>
       <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-        <button type="button" className="btn btn-sm" onClick={start} disabled={running} title="Searches the news for questions marked as in the news">
-          {running ? 'Searching…' : 'Search the news now'}
+        <button type="button" className="btn btn-sm" onClick={() => started.start()} disabled={started.running} title="Searches the news for questions marked as in the news">
+          {started.running ? 'Searching…' : 'Search the news now'}
         </button>
         <Link to="/news/runs" className="link text-sm font-semibold">
           Past runs
         </Link>
         {children}
       </div>
-      {runId && (
+      {started.runId && (
         <div className="basis-full">
-          <NewsRunView
-            run={data?.run ?? null}
-            steps={data?.steps ?? []}
-            failure={startFailure ?? failure}
-            actions={
-              <>
-                <Link to="/news/runs" search={{ run: runId }} className="link">
-                  Every run
-                </Link>
-                {(status.finished || startFailure) && (
-                  <button type="button" className="link cursor-pointer" onClick={() => setRunId(null)}>
-                    Close
-                  </button>
-                )}
-              </>
-            }
-          />
+          <StartedRun started={started} />
         </div>
       )}
     </>
@@ -152,6 +184,7 @@ export function NewsRunView({ run, steps, failure, actions }: { run: NewsRun | n
         <h2 className="text-lg font-black">{status.heading}</h2>
         {actions && <span className="flex gap-4 text-sm font-semibold">{actions}</span>}
       </div>
+      {run?.past && <p className="mt-1 text-sm text-muted">Past coverage: {pastLine(run.past)}</p>}
       <ProgressBar
         label="Searches done"
         done={totals.searchesDone}

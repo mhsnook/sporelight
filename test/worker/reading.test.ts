@@ -10,7 +10,7 @@ import { MODEL } from '../../worker/reader.ts'
 import type { Tracker } from '../../worker/tracker.ts'
 import type { NewsStep } from '../../shared/news-run.ts'
 import type { Proposal, ProposalDraft } from '../../shared/schema.ts'
-import { claims, proposal, rows, seed, until, reader } from './helpers.ts'
+import { claims, FILLER, page, proposal, rows, seed, stubbedReading, until, reader } from './helpers.ts'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
 const TODAY = NOW.toISOString().slice(0, 10)
@@ -40,10 +40,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const FILLER = ' The committee met for several hours and heard from witnesses on both sides of the debate.'.repeat(4)
-// Three paragraphs once converted to text: the title, the body and the filler.
-const page = (body: string, head = '') => `<html><head><title>T</title>${head}</head>\n<body><article><p>${body}</p>\n<p>${FILLER}</p></article></body></html>`
-
 type Act = Record<string, unknown>
 const act = (overrides: Act = {}): Act => ({
   person_id: 'ann',
@@ -59,25 +55,9 @@ const act = (overrides: Act = {}): Act => ({
 
 // A run of the news search in which the search returns `hits` for the hot
 // question only, every page in `pages` can be fetched, and the model answers
-// `answer(prompt)`. An answer that lists acts names nobody as only named
-// unless it says so.
-function stubbed({ hits, pages, answer }: { hits: SearchHit[]; pages: Record<string, string | number>; answer: (prompt: string) => unknown }) {
-  const websearch = vi.fn(async ({ query }: { query: string }) => Response.json({ items: query.includes('"Hot Topic"') ? hits : [] }))
-  const toMarkdown = vi.fn(async (doc: { blob: Blob }) => ({ format: 'text', data: (await doc.blob.text()).replace(/<[^>]+>/g, ' ') }))
-  const run = vi.fn(async (_model: string, inputs: { messages: { content: string }[] }) => {
-    const given = answer(inputs.messages[1].content)
-    if (given instanceof Error) throw given
-    const reply = typeof given === 'object' && given !== null && 'acts' in given ? { named_only: [], ...given } : given
-    return { choices: [{ message: { role: 'assistant', content: typeof reply === 'string' ? reply : JSON.stringify(reply) } }] }
-  })
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const url = String(input instanceof Request ? input.url : input)
-    const found = pages[url]
-    if (found === undefined) throw new Error(`unexpected fetch of ${url}`)
-    return typeof found === 'number' ? new Response('no', { status: found }) : new Response(found, { headers: { 'content-type': 'text/html; charset=utf-8' } })
-  })
-  return { env: { ...env, AI: { websearch, toMarkdown, run } } as unknown as Env, websearch, toMarkdown, run, fetcher }
-}
+// `answer(prompt)`.
+const stubbed = ({ hits, pages, answer }: { hits: SearchHit[]; pages: Record<string, string | number>; answer: (prompt: string) => unknown }) =>
+  stubbedReading({ search: (query) => (query.includes('"Hot Topic"') ? hits : []), pages, answer })
 
 const hit = (url: string, title = 'Ann Alpha on the plan'): SearchHit => ({ url, title, description: 'Rep. Alpha spoke about the plan this week.', lastModifiedDate: '2026-11-17T09:00:00Z' })
 

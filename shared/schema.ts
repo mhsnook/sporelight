@@ -495,6 +495,10 @@ export const latestDayAnywhere = (at: Date = new Date()) => dayIn('Pacific/Kirit
 // Whether evidence is taken on a question. A closed question still takes it: an act found late belongs on the
 // record under its own date, and closing only stops the news search. An archived one, or one under it, does not.
 export const takesEvidenceOn = (question: Pick<Question, 'archived_at'>, root: Pick<Question, 'archived_at'>) => question.archived_at === null && root.archived_at === null
+export const takesNoEvidence = (question: Pick<Question, 'short_title'>) => `"${question.short_title}" is archived, so nothing more is added to its record.`
+
+// The first thing wrong with what was sent, as a refusal names it.
+export const issueText = (error: z.ZodError) => `${error.issues[0].path.join('.')}: ${error.issues[0].message}`
 
 // Two links to one page should find one source, so the part after # is dropped.
 export function sourceUrl(url: string): string {

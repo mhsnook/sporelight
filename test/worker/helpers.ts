@@ -1,7 +1,9 @@
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { env, exports } from 'cloudflare:workers'
 import { getServerByName } from 'partyserver'
 import { vi } from 'vitest'
 import worker from '../../worker/index.ts'
+import type { SearchHit } from '../../worker/leads.ts'
 import type { Tracker } from '../../worker/tracker.ts'
 import { EDITORS_ID, type Proposal, type ProposalItem } from '../../shared/schema.ts'
 import { buildTracker } from '../../src/lib/build-tracker.ts'
@@ -42,6 +44,31 @@ export async function seed() {
 // A reader's submission fetches its page for the publish date after answering.
 // Files that post one without testing that answer every outside fetch with 404.
 export const noOutsidePages = () => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('not found', { status: 404 }))
+
+export const FILLER = ' The committee met for several hours and heard from witnesses on both sides of the debate.'.repeat(4)
+// Three paragraphs once converted to text: the title, the body and the filler.
+export const page = (body: string, head = '') => `<html><head><title>T</title>${head}</head>\n<body><article><p>${body}</p>\n<p>${FILLER}</p></article></body></html>`
+
+// An env in which a search for `query` returns `search(query)`, every page in
+// `pages` can be fetched, and the model answers `answer(prompt)`. An answer
+// that lists acts names nobody as only named unless it says so.
+export function stubbedReading({ search, pages, answer }: { search: (query: string) => SearchHit[]; pages: Record<string, string | number>; answer: (prompt: string) => unknown }) {
+  const websearch = vi.fn(async ({ query }: { query: string }) => Response.json({ items: search(query) }))
+  const toMarkdown = vi.fn(async (doc: { blob: Blob }) => ({ format: 'text', data: (await doc.blob.text()).replace(/<[^>]+>/g, ' ') }))
+  const run = vi.fn(async (_model: string, inputs: { messages: { content: string }[] }) => {
+    const given = answer(inputs.messages[1].content)
+    if (given instanceof Error) throw given
+    const reply = typeof given === 'object' && given !== null && 'acts' in given ? { named_only: [], ...given } : given
+    return { choices: [{ message: { role: 'assistant', content: typeof reply === 'string' ? reply : JSON.stringify(reply) } }] }
+  })
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = String(input instanceof Request ? input.url : input)
+    const found = pages[url]
+    if (found === undefined) throw new Error(`unexpected fetch of ${url}`)
+    return typeof found === 'number' ? new Response('no', { status: found }) : new Response(found, { headers: { 'content-type': 'text/html; charset=utf-8' } })
+  })
+  return { env: { ...env, AI: { websearch, toMarkdown, run } } as unknown as Env, websearch, toMarkdown, run, fetcher }
+}
 
 let ip = 0
 export const nextIp = () => `10.0.${Math.floor(++ip / 250)}.${ip % 250}`
@@ -218,4 +245,15 @@ export async function editorsSay(itemId: string, position: 'support' | null) {
   )
     .bind(crypto.randomUUID(), i.act_id, i.question_id, position, position && 'clear')
     .run()
+}
+
+// An MCP client talking to the Worker's /mcp, from its own address, with a key if it has one.
+export async function mcpClient(from = nextIp(), key?: string) {
+  const client = new Client({ name: 'test-agent', version: '0.0.0' })
+  const transport = new StreamableHTTPClientTransport(new URL('https://sporelight.test/mcp'), {
+    fetch: (url, init) => exports.default.fetch(new Request(url, init)),
+    requestInit: { headers: { 'cf-connecting-ip': from, ...(key ? { 'x-api-key': key } : {}) } },
+  })
+  await client.connect(transport)
+  return client
 }

@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import type { Question } from '../../shared/schema.ts'
+import { takesEvidenceOn, type Question } from '../../shared/schema.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
@@ -54,6 +54,20 @@ function EditQuestion() {
 
       {!parent && <SubQuestions question={question} />}
       {!parent && <Linked question={question} />}
+
+      {takesEvidenceOn(question, tracker.rootOf(question)) && (
+        <section aria-labelledby="past-coverage" className="card space-y-3 p-4 sm:p-6">
+          <div>
+            <h2 id="past-coverage" className="text-lg font-extrabold">
+              Past coverage
+            </h2>
+            <p className="text-sm text-muted">Search the news from an earlier stretch of time for this {noun}, open or closed. What is found goes to the review queue.</p>
+          </div>
+          <Link to="/q/$slug/past" params={{ slug: question.slug }} className="btn btn-sm">
+            Search past coverage
+          </Link>
+        </section>
+      )}
     </div>
   )
 }

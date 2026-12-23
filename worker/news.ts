@@ -1,8 +1,8 @@
 import { fetchArticle } from './article.ts'
 import { hitPublished, leadFromHit, peopleInHit, rosterMatcher, type RosterEntry, type SearchHit } from './leads.ts'
 import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
-import { dayIn, latestDayAnywhere, sourceUrl, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
-import type { NewsReport, NewsRun, NewsStep, ReadOutcome, RunOutcome, RunStarter } from '../shared/news-run.ts'
+import { dayIn, issueText, latestDayAnywhere, sourceUrl, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
+import { isOnSite, pastMonths, pastSearchSchema, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
 import { siteDay, siteTimeZone } from './record.ts'
 import type { SubmitResult } from './tracker.ts'
 
@@ -17,24 +17,34 @@ export const MAX_READS_PER_RUN = 15
 // Must match an entry in wrangler.jsonc.
 export const NEWS_CRON = '17 14 * * *'
 
-type HotQuestion = { id: string; short_title: string; body_id: string; body_name: string }
+export type SearchedQuestion = { id: string; short_title: string; body_id: string }
+type HotQuestion = SearchedQuestion & { body_name: string }
 
 export type Submitter = {
   propose(draft: ProposalDraft, origin: Proposal['origin']): Promise<SubmitResult>
   catalogue(source: ProposalDraft['source']): Promise<string>
 }
 
+const monthNamed = (day: Date, timeZone = 'UTC') => day.toLocaleString('en', { month: 'long', year: 'numeric', timeZone })
+
 function queriesFor(question: HotQuestion, month: string): string[] {
   const topic = `"${question.short_title}" ${question.body_name}`
   return [`${topic} statement ${month}`, `${topic} announces support`, `${topic} opposes`, `${topic} cosponsor OR endorses OR votes`]
 }
 
+// Everyone who can be read on a question: those with a seat, at any time, in a body it is put to.
+// For an ask, only those it is put to by name or through an office, as the tracker takes evidence.
 function roster(db: D1Database, question: { id: string; body_id: string }) {
   return db
     .prepare(
       `SELECT DISTINCT d.id, d.name, d.sort_name
        FROM roles r JOIN seats s ON s.id = r.seat_id JOIN deciders d ON d.id = r.decider_id
-       WHERE s.body_id = ?1 OR s.body_id IN (SELECT body_id FROM question_bodies WHERE question_id = ?2)`,
+       WHERE (s.body_id = ?1 OR s.body_id IN (SELECT body_id FROM question_bodies WHERE question_id = ?2))
+         AND (
+           (NOT EXISTS (SELECT 1 FROM question_deciders l WHERE l.question_id = ?2) AND NOT EXISTS (SELECT 1 FROM question_offices l WHERE l.question_id = ?2))
+           OR d.id IN (SELECT l.decider_id FROM question_deciders l WHERE l.question_id = ?2)
+           OR d.id IN (SELECT h.decider_id FROM question_offices l JOIN office_holders h ON h.office_id = l.office_id WHERE l.question_id = ?2)
+         )`,
     )
     .bind(question.body_id, question.id)
     .all<RosterEntry>()
@@ -57,9 +67,9 @@ export async function readOneArticle(
   today: string,
   latestDay: string,
   query: string | null,
-  text?: string,
+  { articleText, pastCoverage = false }: { articleText?: string; pastCoverage?: boolean } = {},
 ): Promise<ArticleOutcome> {
-  let body = text
+  let body = articleText
   let pageDated: FoundPublishedOn | null = null
   if (body === undefined) {
     const fetched = await fetchArticle(env, given.url, latestDay)
@@ -68,7 +78,7 @@ export async function readOneArticle(
     body = fetched.text
   }
   const article = { ...given, published: pageDated ?? given.published }
-  const context = await readingContext(env.DB, questionId, people, today)
+  const context = await readingContext(env.DB, questionId, people, today, pastCoverage)
   if (!context) return { outcome: 'not_read', reason: 'The question no longer exists.', unread: 'model_failed', published: pageDated }
   const reading = await readArticle(env, context, { ...article, text: body }, today)
   if (!reading.ok) return { outcome: 'not_read', reason: reading.reason, unread: 'model_failed', modelCallFailed: reading.callFailed, published: pageDated }
@@ -102,17 +112,141 @@ function recordRead(db: D1Database, sourceId: string, questionId: string, now: D
 
 const droppedDetail = (dropped: Dropped[]) => (dropped.length ? dropped.map((d) => `${d.act.person_id} on ${d.act.question_id}: "${d.act.quote.slice(0, 120)}" ${d.why}`).join('\n') : null)
 
-// Searches the news for each question marked as in the news. Each hit that
-// names someone on the roster is fetched and read by a model, which queues the
-// acts the article records, each with words checked against the article text.
-// An article the model finds nothing in queues nothing. One that cannot be
-// fetched or read falls back to a lead with the search excerpt. Nothing here
-// is published without review.
+// What a run has done so far, across the questions it searches.
+type RunSoFar = {
+  report: NewsReport
+  reads: number
+  modelDown: boolean
+  deferred: Set<string>
+  // Every query of a question returns many of the same hits. A hit tried this
+  // run and left unrecorded is not tried again until the next run.
+  tried: Set<string>
+}
+
+const newRun = (): RunSoFar => ({ report: { questions: [], deferred: 0 }, reads: 0, modelDown: false, deferred: new Set(), tried: new Set() })
+
+// Makes one question's searches. Each hit that names someone on the roster is
+// fetched and read by a model, which queues the acts the article records, each
+// with words checked against the article text. An article the model finds
+// nothing in queues nothing. One that cannot be fetched or read falls back to
+// a lead with the search excerpt. Answers false when the run has to stop.
+// For a search of past coverage, only results on its site are read, and the
+// articles may be from before a question closed or a person left: see `readingContext`.
+async function searchQuestion(
+  env: Env,
+  tracker: Submitter,
+  now: Date,
+  onStep: (step: NewsStep) => void,
+  run: RunSoFar,
+  question: SearchedQuestion,
+  queries: string[],
+  past: PastSearch | null = null,
+): Promise<boolean> {
+  const today = await siteDay(env.DB, now)
+  const latestDay = latestDayAnywhere(now)
+  const { report } = run
+  const members = (await roster(env.DB, question)).results
+  const byId = new Map(members.map((m) => [m.id, m]))
+  const match = rosterMatcher(members)
+  const tally = { question: question.short_title, hits: 0, read: 0, queued: 0, failed: 0 }
+  const stop = (error: string) => {
+    report.error = error
+    report.questions.push(tally)
+    onStep({ kind: 'stopped', reason: error })
+    return false
+  }
+
+  for (const query of queries) {
+    const response = await env.AI.websearch({ gatewayId: env.AI_GATEWAY, provider: PROVIDER, query, limit: RESULTS_PER_QUERY }).catch((e: unknown) => e)
+    if (!(response instanceof Response) || !response.ok) {
+      const detail = response instanceof Response ? `${response.status}: ${(await response.text()).slice(0, 200)}` : String(response).slice(0, 200)
+      return stop(`Web search failed (${detail})`)
+    }
+    const found = ((await response.json()) as { items: SearchHit[] }).items
+    const site = past?.site
+    const items = site ? found.filter((hit) => isOnSite(hit.url, site)) : found
+    tally.hits += items.length
+    const named = items.map((hit) => ({ hit, people: peopleInHit(hit, match) })).filter((h) => h.people.length > 0)
+    onStep({ kind: 'searched', question: question.short_title, query, hits: items.length, named: named.length })
+    for (const { hit, people } of named) {
+      const url = sourceUrl(hit.url)
+      const key = `${url} ${question.id}`
+      if (run.tried.has(key) || (await alreadyHandled(env.DB, url, question.id))) continue
+      if (run.reads >= MAX_READS_PER_RUN || run.modelDown) {
+        run.deferred.add(key)
+        report.deferred = run.deferred.size
+        continue
+      }
+      run.reads++
+      tally.read++
+      run.tried.add(key)
+
+      const article: ArticleRef = { url, title: hit.title || null, published: hitPublished(hit) }
+      const finished = (outcome: ReadOutcome, queued: number, detail: string | null) =>
+        onStep({ kind: 'read', question: question.short_title, url, title: article.title, outcome, queued, detail })
+      onStep({ kind: 'reading', question: question.short_title, url, title: article.title })
+      const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, latestDay, query, { pastCoverage: past !== null })
+      let draft: ProposalDraft | null
+      let origin: Proposal['origin']
+      if (result.outcome === 'acts') {
+        draft = result.draft
+        origin = 'model'
+      } else if (result.outcome === 'no_acts') {
+        const catalogued = await tracker.catalogue({ url, title: article.title, published: result.published }).catch((e: unknown) => new Error(String(e).slice(0, 200)))
+        // Not recorded, so the next run reads it again.
+        if (catalogued instanceof Error) {
+          tally.failed++
+          finished('failed', 0, catalogued.message)
+          continue
+        }
+        await recordRead(env.DB, catalogued, question.id, now, 'no_acts', MODEL, droppedDetail(result.dropped))
+        finished('nothing', 0, null)
+        continue
+      } else {
+        if (result.modelCallFailed) {
+          run.modelDown = true
+          report.error = `Stopped reading articles: ${result.reason}`
+          onStep({ kind: 'stopped_reading', reason: result.reason })
+        }
+        draft = leadFromHit(hit, question.id, query, match, { unread: result.unread, why: `The article was not read: ${result.reason}` }, result.published ?? undefined)
+        origin = 'news_search'
+      }
+      if (!draft) {
+        finished('nothing', 0, result.outcome === 'not_read' ? result.reason : null)
+        continue
+      }
+      const submitted = await tracker.propose(draft, origin).catch((e: unknown): SubmitResult => ({ ok: false, status: 500, error: String(e).slice(0, 200) }))
+      if (!submitted.ok && submitted.status === 429) return stop(submitted.error)
+      // Not recorded, so the next run reads it again.
+      if (!submitted.ok) {
+        tally.failed++
+        finished('failed', 0, submitted.error)
+        continue
+      }
+      tally.queued += submitted.queued
+      if (result.outcome !== 'acts') {
+        await recordRead(env.DB, submitted.source_id, question.id, now, 'not_read', null, result.reason)
+        finished('lead', submitted.queued, result.reason)
+      } else if (submitted.queued > 0) {
+        await recordRead(env.DB, submitted.source_id, question.id, now, 'queued', MODEL, droppedDetail(result.dropped))
+        finished('queued', submitted.queued, null)
+      } else {
+        const alreadyProposed = 'Nothing found could be queued: each act was already proposed from this source, or its question is archived or not put to that person.'
+        await recordRead(env.DB, submitted.source_id, question.id, now, 'no_acts', MODEL, alreadyProposed)
+        finished('nothing', 0, alreadyProposed)
+      }
+    }
+  }
+  report.questions.push(tally)
+  return true
+}
+
+// Searches the news for each question marked as in the news and still open.
+// Nothing found is published without review.
 export async function searchNews(env: Env, tracker: Submitter, now: Date = new Date(), onStep: (step: NewsStep) => void = () => {}): Promise<NewsReport> {
   const timeZone = await siteTimeZone(env.DB)
   const today = dayIn(timeZone, now)
-  const month = now.toLocaleString('en', { month: 'long', year: 'numeric', timeZone })
-  const latestDay = latestDayAnywhere(now)
+  const month = monthNamed(now, timeZone)
   const hot = await env.DB.prepare(
     `SELECT q.id, q.short_title, q.body_id, b.name AS body_name
      FROM questions q JOIN bodies b ON b.id = q.body_id
@@ -121,108 +255,56 @@ export async function searchNews(env: Env, tracker: Submitter, now: Date = new D
     .bind(today)
     .all<HotQuestion>()
 
-  const report: NewsReport = { questions: [], deferred: 0 }
+  const run = newRun()
   onStep({ kind: 'plan', questions: hot.results.map((q) => q.short_title), queriesPerQuestion: hot.results.length ? queriesFor(hot.results[0], month).length : 0, maxReads: MAX_READS_PER_RUN })
-  let reads = 0
-  let modelDown = false
-  // Every query of a question returns many of the same hits. A hit tried this
-  // run and left unrecorded is not tried again until the next run.
-  const deferred = new Set<string>()
-  const tried = new Set<string>()
   for (const question of hot.results) {
-    const members = (await roster(env.DB, question)).results
-    const byId = new Map(members.map((m) => [m.id, m]))
-    const match = rosterMatcher(members)
-    const tally = { question: question.short_title, hits: 0, read: 0, queued: 0, failed: 0 }
-    const stop = (error: string) => {
-      report.error = error
-      report.questions.push(tally)
-      onStep({ kind: 'stopped', reason: error })
-      return report
-    }
-
-    for (const query of queriesFor(question, month)) {
-      const response = await env.AI.websearch({ gatewayId: env.AI_GATEWAY, provider: PROVIDER, query, limit: RESULTS_PER_QUERY }).catch((e: unknown) => e)
-      if (!(response instanceof Response) || !response.ok) {
-        const detail = response instanceof Response ? `${response.status}: ${(await response.text()).slice(0, 200)}` : String(response).slice(0, 200)
-        return stop(`Web search failed (${detail})`)
-      }
-      const { items } = (await response.json()) as { items: SearchHit[] }
-      tally.hits += items.length
-      const named = items.map((hit) => ({ hit, people: peopleInHit(hit, match) })).filter((h) => h.people.length > 0)
-      onStep({ kind: 'searched', question: question.short_title, query, hits: items.length, named: named.length })
-      for (const { hit, people } of named) {
-        const url = sourceUrl(hit.url)
-        const key = `${url} ${question.id}`
-        if (tried.has(key) || (await alreadyHandled(env.DB, url, question.id))) continue
-        if (reads >= MAX_READS_PER_RUN || modelDown) {
-          deferred.add(key)
-          report.deferred = deferred.size
-          continue
-        }
-        reads++
-        tally.read++
-        tried.add(key)
-
-        const article: ArticleRef = { url, title: hit.title || null, published: hitPublished(hit) }
-        const finished = (outcome: ReadOutcome, queued: number, detail: string | null) =>
-          onStep({ kind: 'read', question: question.short_title, url, title: article.title, outcome, queued, detail })
-        onStep({ kind: 'reading', question: question.short_title, url, title: article.title })
-        const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, latestDay, query)
-        let draft: ProposalDraft | null
-        let origin: Proposal['origin']
-        if (result.outcome === 'acts') {
-          draft = result.draft
-          origin = 'model'
-        } else if (result.outcome === 'no_acts') {
-          const catalogued = await tracker.catalogue({ url, title: article.title, published: result.published }).catch((e: unknown) => new Error(String(e).slice(0, 200)))
-          // Not recorded, so the next run reads it again.
-          if (catalogued instanceof Error) {
-            tally.failed++
-            finished('failed', 0, catalogued.message)
-            continue
-          }
-          await recordRead(env.DB, catalogued, question.id, now, 'no_acts', MODEL, droppedDetail(result.dropped))
-          finished('nothing', 0, null)
-          continue
-        } else {
-          if (result.modelCallFailed) {
-            modelDown = true
-            report.error = `Stopped reading articles: ${result.reason}`
-            onStep({ kind: 'stopped_reading', reason: result.reason })
-          }
-          draft = leadFromHit(hit, question.id, query, match, { unread: result.unread, why: `The article was not read: ${result.reason}` }, result.published ?? undefined)
-          origin = 'news_search'
-        }
-        if (!draft) {
-          finished('nothing', 0, result.outcome === 'not_read' ? result.reason : null)
-          continue
-        }
-        const submitted = await tracker.propose(draft, origin).catch((e: unknown): SubmitResult => ({ ok: false, status: 500, error: String(e).slice(0, 200) }))
-        if (!submitted.ok && submitted.status === 429) return stop(submitted.error)
-        // Not recorded, so the next run reads it again.
-        if (!submitted.ok) {
-          tally.failed++
-          finished('failed', 0, submitted.error)
-          continue
-        }
-        tally.queued += submitted.queued
-        if (result.outcome !== 'acts') {
-          await recordRead(env.DB, submitted.source_id, question.id, now, 'not_read', null, result.reason)
-          finished('lead', submitted.queued, result.reason)
-        } else if (submitted.queued > 0) {
-          await recordRead(env.DB, submitted.source_id, question.id, now, 'queued', MODEL, droppedDetail(result.dropped))
-          finished('queued', submitted.queued, null)
-        } else {
-          const alreadyProposed = 'Nothing found could be queued: each act was already proposed from this source, or its question is archived or not put to that person.'
-          await recordRead(env.DB, submitted.source_id, question.id, now, 'no_acts', MODEL, alreadyProposed)
-          finished('nothing', 0, alreadyProposed)
-        }
-      }
-    }
-    report.questions.push(tally)
+    if (!(await searchQuestion(env, tracker, now, onStep, run, question, queriesFor(question, month)))) break
   }
-  return report
+  return run.report
+}
+
+type PlannedPastSearch = { ok: true; question: SearchedQuestion; search: PastSearch } | { ok: false; status: 400 | 404; error: string }
+
+// Checks what was asked for a search of past coverage: the question it is for,
+// whatever its status, and the search to make, or why it is refused.
+export async function planPastSearch(db: D1Database, asked: unknown, today: string): Promise<PlannedPastSearch> {
+  const parsed = pastSearchSchema.safeParse(asked)
+  if (!parsed.success) return { ok: false, status: 400, error: issueText(parsed.error) }
+  const search = parsed.data
+  if (pastMonths(search, today).length === 0) return { ok: false, status: 400, error: 'from: The first day is after today.' }
+  const question = await db
+    .prepare(
+      `SELECT q.id, q.short_title, q.body_id, q.archived_at, root.archived_at AS root_archived_at
+       FROM questions q JOIN questions root ON root.id = COALESCE(q.parent_id, q.id) WHERE q.id = ?`,
+    )
+    .bind(search.question_id)
+    .first<SearchedQuestion & { archived_at: string | null; root_archived_at: string | null }>()
+  if (!question) return { ok: false, status: 404, error: 'Unknown question.' }
+  if (!takesEvidenceOn(question, { archived_at: question.root_archived_at })) return { ok: false, status: 400, error: takesNoEvidence(question) }
+  return { ok: true, question: { id: question.id, short_title: question.short_title, body_id: question.body_id }, search }
+}
+
+// One search for each month of the range, named in the query, since the search provider takes no dates.
+const pastQueries = (search: PastSearch, today: string) =>
+  pastMonths(search, today).map((month) => `${search.terms} ${monthNamed(new Date(`${month}T00:00:00Z`))}${search.site ? ` ${search.site}` : ''}`)
+
+// Searches past coverage for one question an editor chose, open or closed,
+// with the same reading, checks and limits as the news search. A run reads
+// MAX_READS_PER_RUN articles at most and skips what an earlier run read, so
+// the same search run again carries on from where the last one stopped.
+export async function searchPast(
+  env: Env,
+  tracker: Submitter,
+  question: SearchedQuestion,
+  search: PastSearch,
+  now: Date = new Date(),
+  onStep: (step: NewsStep) => void = () => {},
+): Promise<NewsReport> {
+  const queries = pastQueries(search, await siteDay(env.DB, now))
+  const run = newRun()
+  onStep({ kind: 'plan', questions: [question.short_title], queriesPerQuestion: queries.length, maxReads: MAX_READS_PER_RUN, past: search })
+  await searchQuestion(env, tracker, now, onStep, run, question, queries, search)
+  return run.report
 }
 
 // What reading one article for one question would queue, for an editor to try
@@ -245,7 +327,7 @@ export async function dryRunArticle(env: Env, url: string, questionId: string, n
     .map((id) => byId.get(id)!)
   const article = { chars: fetched.text.length, truncated: fetched.truncated, opening: fetched.text.slice(0, 600) }
   if (people.length === 0) return { outcome: 'no_people' as const, model: MODEL, article }
-  const result = await readOneArticle(env, { url: sourceUrl(url), title: null, published: fetched.published }, question.id, people, today, latestDay, null, fetched.text)
+  const result = await readOneArticle(env, { url: sourceUrl(url), title: null, published: fetched.published }, question.id, people, today, latestDay, null, { articleText: fetched.text })
   return { ...result, model: MODEL, article, people: people.map((p) => p.name) }
 }
 
@@ -260,8 +342,17 @@ export async function runNewsSearch(env: Env, tracker: Submitter, startedBy: Run
       return { skipped }
     }
   }
+  return recorded(log, (onStep) => searchNews(env, tracker, now, onStep))
+}
+
+// Runs a search of past coverage and records it like any other run. Only an editor starts one.
+export function runPastSearch(env: Env, tracker: Submitter, question: SearchedQuestion, search: PastSearch, now: Date = new Date(), runId: string = crypto.randomUUID()): Promise<NewsReport> {
+  return recorded(runLog(env.DB, runId, now, 'editor'), (onStep) => searchPast(env, tracker, question, search, now, onStep))
+}
+
+async function recorded(log: ReturnType<typeof runLog>, search: (onStep: (step: NewsStep) => void) => Promise<NewsReport>): Promise<NewsReport> {
   try {
-    const report = await searchNews(env, tracker, now, log.step)
+    const report = await search(log.step)
     await log.finish(report.error ? 'stopped' : 'searched', JSON.stringify(report))
     return report
   } catch (e) {
@@ -292,18 +383,26 @@ function runLog(db: D1Database, runId: string, now: Date, startedBy: RunStarter)
 
 const RUNS_LISTED = 60
 
-// The latest runs, newest first, for the editor's page of runs.
-export async function listRuns(db: D1Database): Promise<NewsRun[]> {
-  return (await db.prepare(`SELECT id, started_at, started_by, outcome, finished_at, detail FROM news_runs ORDER BY started_at DESC LIMIT ?`).bind(RUNS_LISTED).all<NewsRun>()).results
+// A run's plan is the first step it records, and a search of past coverage says what it searched for there.
+const RUN_ROWS = `SELECT r.id, r.started_at, r.started_by, r.outcome, r.finished_at, r.detail, json_extract(p.step, '$.past') AS past
+  FROM news_runs r LEFT JOIN news_run_steps p ON p.run_id = r.id AND p.seq = 0`
+type RunRow = Omit<NewsRun, 'past'> & { past: string | null }
+const runOf = (row: RunRow): NewsRun => ({ ...row, past: row.past ? (JSON.parse(row.past) as PastSearch) : null })
+
+// The latest runs, newest first, for the editor's page of runs. With a
+// question, only the searches of past coverage made for it.
+export async function listRuns(db: D1Database, pastOfQuestion: string | null = null): Promise<NewsRun[]> {
+  const rows = await db
+    .prepare(`${RUN_ROWS} WHERE ?1 IS NULL OR (r.started_by = 'editor' AND json_extract(p.step, '$.past.question_id') = ?1) ORDER BY r.started_at DESC LIMIT ?2`)
+    .bind(pastOfQuestion, RUNS_LISTED)
+    .all<RunRow>()
+  return rows.results.map(runOf)
 }
 
 export async function runWithSteps(db: D1Database, runId: string): Promise<{ run: NewsRun; steps: NewsStep[] } | null> {
-  const [run, steps] = await db.batch([
-    db.prepare(`SELECT id, started_at, started_by, outcome, finished_at, detail FROM news_runs WHERE id = ?`).bind(runId),
-    db.prepare(`SELECT step FROM news_run_steps WHERE run_id = ? ORDER BY seq`).bind(runId),
-  ])
-  const found = run.results[0] as NewsRun | undefined
-  return found ? { run: found, steps: (steps.results as { step: string }[]).map((r) => JSON.parse(r.step) as NewsStep) } : null
+  const [run, steps] = await db.batch([db.prepare(`${RUN_ROWS} WHERE r.id = ?`).bind(runId), db.prepare(`SELECT step FROM news_run_steps WHERE run_id = ? ORDER BY seq`).bind(runId)])
+  const found = run.results[0] as RunRow | undefined
+  return found ? { run: runOf(found), steps: (steps.results as { step: string }[]).map((r) => JSON.parse(r.step) as NewsStep) } : null
 }
 
 // Whether the scheduled search should run today: when nothing it queued earlier
