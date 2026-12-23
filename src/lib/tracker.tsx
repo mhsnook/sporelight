@@ -6,7 +6,7 @@ import { db } from './db.ts'
 import { buildTracker, type Tracker } from './build-tracker.ts'
 import type { ReviewerPerson } from './reviewers.ts'
 
-export { isHeld, type Contender, type Listing, type PutTo, type RelatedQuestion, type HeldSeat, type KeyPerson, type RecordEntry, type SeatRow, type Tenure, type Tracker } from './build-tracker.ts'
+export { isHeld, type Contender, type Listing, type PutTo, type NearbyQuestion, type NearbyStanding, type RelatedQuestion, type HeldSeat, type KeyPerson, type RecordEntry, type SeatRow, type Tenure, type Tracker } from './build-tracker.ts'
 
 export const today = () => new Date().toISOString().slice(0, 10)
 
