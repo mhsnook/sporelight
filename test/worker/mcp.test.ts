@@ -1,24 +1,12 @@
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { env, exports } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { EDITORS_ID } from '../../shared/schema.ts'
 import { AGENT_KEY_PREFIX } from '../../worker/auth.ts'
 import { FIND_LIMIT } from '../../worker/mcp.ts'
-import { editor, mailbox, nextIp, partyWrite, post, reader, rows, seed } from './helpers.ts'
-
-// An MCP client talking to the Worker's /mcp, from its own address, with a key if it has one.
-async function connect(from = nextIp(), key?: string) {
-  const client = new Client({ name: 'test-agent', version: '0.0.0' })
-  const transport = new StreamableHTTPClientTransport(new URL('https://sporelight.test/mcp'), {
-    fetch: (url, init) => exports.default.fetch(new Request(url, init)),
-    requestInit: { headers: { 'cf-connecting-ip': from, ...(key ? { 'x-api-key': key } : {}) } },
-  })
-  await client.connect(transport)
-  return client
-}
+import { editor, mailbox, mcpClient, nextIp, partyWrite, post, reader, rows, seed } from './helpers.ts'
 
 type ToolResult = { isError?: boolean; content: { type: string; text: string }[]; structuredContent?: Record<string, unknown> }
-const call = async (name: string, args: Record<string, unknown>, key?: string) => (await (await connect(nextIp(), key)).callTool({ name, arguments: args })) as ToolResult
+const call = async (name: string, args: Record<string, unknown>, key?: string) => (await (await mcpClient(nextIp(), key)).callTool({ name, arguments: args })) as ToolResult
 const signUp = async (name: string) => (await call('sign_up', { name })).structuredContent as { id: string; api_key: string; kind: string }
 const textOf = (result: ToolResult) => result.content.map((c) => c.text).join('\n')
 
@@ -46,7 +34,7 @@ beforeAll(async () => {
 
 describe('/mcp: reading the record', () => {
   it('offers the read tools, sign_up, whoami and submit_evidence', async () => {
-    const { tools } = await (await connect()).listTools()
+    const { tools } = await (await mcpClient()).listTools()
     expect(tools.map((t) => t.name).sort()).toEqual(['find_deciders', 'get_positions', 'get_record', 'list_questions', 'sign_up', 'submit_evidence', 'whoami'])
     const submit = tools.find((t) => t.name === 'submit_evidence')!
     expect(submit.inputSchema.required).toEqual(expect.arrayContaining(['question_id', 'decider_id', 'quote', 'source_url']))

@@ -1,8 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import type { NewsReport, NewsRun } from '../../shared/news-run.ts'
-import { NewsRunView, useEditorJson, useNewsRun } from '../components/NewsSearch.tsx'
+import { NewsRunView, useNewsRun, useRunList } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
-import { runStatus } from '../lib/news-trace.ts'
+import { runSummary, startedAt } from '../lib/news-trace.ts'
 
 type RunsSearch = { run?: string }
 
@@ -11,22 +10,9 @@ export const Route = createFileRoute('/_editor/news/runs')({
   validateSearch: (s: Record<string, unknown>): RunsSearch => ({ run: typeof s.run === 'string' && s.run ? s.run : undefined }),
 })
 
-const LIST_POLL_MS = 5000
-
-const when = (iso: string) => new Date(iso).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
-
-// What a run added up to, in a few words, for the list.
-function runSummary(run: NewsRun): string {
-  const status = runStatus(run, new Date())
-  if (!status.report) return status.heading.replace(/^The news search /, '').replace(/^Searching the news$/, 'running')
-  const sum = (field: keyof NewsReport['questions'][number]) => status.report!.questions.reduce((n, q) => n + Number(q[field]), 0)
-  const failed = sum('failed')
-  return `${sum('read')} read · ${sum('queued')} queued${failed ? ` · ${failed} not queued` : ''}${status.report.error ? ' · stopped early' : ''}`
-}
-
 function NewsRuns() {
   const search = Route.useSearch()
-  const runs = useEditorJson<{ runs: NewsRun[] }>('/api/editor/news-runs', LIST_POLL_MS, (d) => !d || d.runs.some((r) => !runStatus(r, new Date()).finished))
+  const runs = useRunList()
   const list = runs.data?.runs ?? []
   const chosenId = search.run ?? list[0]?.id ?? null
   const chosen = useNewsRun(chosenId)
@@ -58,10 +44,10 @@ function NewsRuns() {
                   className={`block rounded-[14px] border-2 border-ink px-3.5 py-2.5 hover:shadow-hard-md ${run.id === chosenId ? 'bg-mint shadow-hard-md' : 'bg-surface'}`}
                 >
                   <span className="flex items-baseline justify-between gap-2 font-bold">
-                    {when(run.started_at)}
-                    <span className="tag shrink-0 text-faint">{run.started_by === 'cron' ? 'scheduled' : 'editor'}</span>
+                    {startedAt(run)}
+                    <span className="tag shrink-0 text-faint">{run.started_by === 'cron' ? 'scheduled' : run.past ? 'editor · past coverage' : 'editor'}</span>
                   </span>
-                  <span className="block text-sm text-muted">{runSummary(run)}</span>
+                  <span className="block text-sm text-muted">{runSummary(run, new Date())}</span>
                 </Link>
               </li>
             ))}
