@@ -582,7 +582,7 @@ Governs one URL's row: whether it backs anything, and where its publish date cam
 **Gaps.**
 - A reader's source is dated after the response, in `waitUntil` (`worker/index.ts:137`, `worker/index.ts:143-146`). If that fetch fails the source stays undated with no retry.
 - "Reported" now happens at intake: `propose` writes the report with the act (`worker/tracker.ts:122`). So the archiving pass picks up sources from unreviewed submissions. The README's wording ("each published source") reads as if an editor had published it.
-- The Worker's `today` for the page-date bound and the editor's are both the site's day; an editor in a later time zone than the site's cannot enter their local today before the site reaches it.
+- A publish date is bounded by the latest day it is anywhere (`latestDayAnywhere`, UTC+14), in the Worker and on the review form, because a publisher dates a page on its own calendar. The reader keeps an act's date after the site's day only when it is the day the page itself is dated.
 
 **Interactions.** Section 19 archives it. Section 21 points at it. Section 23 groups stories by it.
 

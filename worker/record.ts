@@ -1,5 +1,5 @@
 import { D1Adapter } from 'party-db/server'
-import { DEFAULT_TIME_ZONE, SITE_ID, dayIn, peopleCollection, publicCollections, type Person } from '../shared/schema.ts'
+import { DEFAULT_TIME_ZONE, SITE_ID, dayIn, isTimeZone, peopleCollection, publicCollections, type Person } from '../shared/schema.ts'
 import { buildTracker, type Tracker, type TrackerData } from '../src/lib/build-tracker.ts'
 
 const ALL_TABLES = new Set(publicCollections.map((c) => c.name))
@@ -34,9 +34,10 @@ export async function loadRecord(db: D1Database, tables: ReadonlySet<string> = A
   }
 }
 
+// The room does not check what an editor writes, so a zone this runtime does not know reads as UTC.
 export async function siteTimeZone(db: D1Database): Promise<string> {
   const row = await db.prepare(`SELECT time_zone FROM site WHERE id = ?`).bind(SITE_ID).first<{ time_zone: string }>()
-  return row?.time_zone ?? DEFAULT_TIME_ZONE
+  return row && isTimeZone(row.time_zone) ? row.time_zone : DEFAULT_TIME_ZONE
 }
 
 // Today on the site's calendar.

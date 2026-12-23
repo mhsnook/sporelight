@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayIn, isTimeZone, siteSchema } from './schema.ts'
+import { dayIn, isTimeZone, latestDayAnywhere, siteSchema } from './schema.ts'
 
 describe('dayIn', () => {
   it('gives the day on the zone’s calendar, which can be the day before or after UTC’s', () => {
@@ -38,5 +38,13 @@ describe('a site’s time zone', () => {
     expect(isTimeZone('')).toBe(false)
     expect(siteSchema.safeParse({ id: 'site', time_zone: 'New York' }).success).toBe(false)
     expect(siteSchema.safeParse({ id: 'another', time_zone: 'UTC' }).success).toBe(false)
+  })
+})
+
+describe('latestDayAnywhere', () => {
+  it('is the day at UTC+14, which is UTC’s day or the one after', () => {
+    expect(latestDayAnywhere(new Date('2026-03-03T09:59:00.000Z'))).toBe('2026-03-03')
+    expect(latestDayAnywhere(new Date('2026-03-03T10:00:00.000Z'))).toBe('2026-03-04')
+    expect(latestDayAnywhere(new Date('2026-03-04T01:00:00.000Z'))).toBe('2026-03-04')
   })
 })

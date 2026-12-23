@@ -476,14 +476,22 @@ export const siteSchema = z.object({
 })
 export type Site = z.infer<typeof siteSchema>
 
-// The calendar day at a moment in a time zone, as YYYY-MM-DD. The room does not
-// check what an editor writes, so a zone this runtime does not know reads as UTC.
+// The calendar day at a moment in a time zone, as YYYY-MM-DD. A zone this runtime does not know reads as UTC.
 export function dayIn(timeZone: string, at: Date = new Date()): string {
-  const zone = isTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE
-  const parts = new Intl.DateTimeFormat('en', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at)
+  let format = dayFormats.get(timeZone)
+  if (!format) {
+    format = new Intl.DateTimeFormat('en', { timeZone: isTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+    dayFormats.set(timeZone, format)
+  }
+  const parts = format.formatToParts(at)
   const part = (type: string) => parts.find((p) => p.type === type)!.value
   return `${part('year')}-${part('month')}-${part('day')}`
 }
+const dayFormats = new Map<string, Intl.DateTimeFormat>()
+
+// The latest calendar day it is anywhere, which is the day at UTC+14. A publisher
+// dates a page on its own calendar, which can be ahead of the site's.
+export const latestDayAnywhere = (at: Date = new Date()) => dayIn('Pacific/Kiritimati', at)
 
 // Two links to one page should find one source, so the part after # is dropped.
 export function sourceUrl(url: string): string {

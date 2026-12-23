@@ -8,15 +8,15 @@ import type { ReviewerPerson } from './reviewers.ts'
 
 export { isHeld, type Contender, type Listing, type PutTo, type RelatedQuestion, type HeldSeat, type KeyPerson, type RecordEntry, type SeatRow, type Tenure, type Tracker } from './build-tracker.ts'
 
-// Kept here, outside React, so `today` and `dayOf` are plain functions. TrackerProvider sets it as it renders, before any page reads a day.
+// TrackerProvider sets this as it renders, so `today` is right in an event handler and in a component that reads
+// useTracker. A component that reads neither renders once before the zone arrives and not again: give it `timeZone`
+// from useTracker and call dayIn.
 let siteTimeZone = DEFAULT_TIME_ZONE
 
 // Today on the site's calendar.
 export const today = () => dayIn(siteTimeZone)
-// The day on the site's calendar that a moment falls on.
-export const dayOf = (at: string) => dayIn(siteTimeZone, new Date(at))
 
-const TrackerContext = createContext<{ tracker: Tracker; isReady: boolean; people: ReadonlyMap<string, ReviewerPerson> } | null>(null)
+const TrackerContext = createContext<{ tracker: Tracker; isReady: boolean; people: ReadonlyMap<string, ReviewerPerson>; timeZone: string } | null>(null)
 
 // Every public collection is synced whole and joined here in memory, so every
 // page reads from the same local copy and updates the moment a row changes.
@@ -80,7 +80,7 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
   )
   const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, sameActs, people, site].every((q) => q.isReady)
 
-  return <TrackerContext value={{ tracker, isReady, people: peopleById }}>{children}</TrackerContext>
+  return <TrackerContext value={{ tracker, isReady, people: peopleById, timeZone: siteTimeZone }}>{children}</TrackerContext>
 }
 
 export function useTracker() {

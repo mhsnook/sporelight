@@ -294,6 +294,17 @@ describe('readArticle dates', () => {
     expect(reading.ok && reading.acts[0].date_basis).toMatch(/^Dropped 2026-12-03, which is after today\./)
   })
 
+  it('keeps a date after today when it is the day the page itself is dated, and drops it when only the search results gave that day', async () => {
+    const readDated = (from: 'page' | 'search') =>
+      readArticle(answering(answer([act({ occurred_on: '2026-11-20' })])), context, { url: 'https://news.example/a', title: null, published: { on: '2026-11-20', from }, text: ARTICLE }, '2026-11-19')
+    const fromPage = await readDated('page')
+    expect(fromPage.ok && fromPage.acts[0].occurred_on).toBe('2026-11-20')
+    const fromSearch = await readDated('search')
+    expect(fromSearch.ok && fromSearch.acts[0].occurred_on).toBeNull()
+    const later = await readArticle(answering(answer([act({ occurred_on: '2026-11-21' })])), context, { url: 'https://news.example/a', title: null, published: { on: '2026-11-20', from: 'page' }, text: ARTICLE }, '2026-11-19')
+    expect(later.ok && later.acts[0].date_basis).toMatch(/^Dropped 2026-11-21, which is after today\./)
+  })
+
   it('keeps a date on or before today', async () => {
     const reading = await read(answer([act({ occurred_on: '2026-11-19' })]))
     expect(reading.ok && reading.acts[0].occurred_on).toBe('2026-11-19')

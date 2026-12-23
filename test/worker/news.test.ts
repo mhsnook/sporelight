@@ -103,6 +103,30 @@ describe('searchNews', () => {
     const report = await searchNews(env, await tracker(), NOW)
     expect(report.error).toBe('Web search failed (Error: network down)')
   })
+
+  describe('on the site’s calendar', () => {
+    const setZone = (zone: string) => env.DB.prepare(`UPDATE site SET time_zone = ?`).bind(zone).run()
+    // 03:00 UTC on 1 December, which is still 30 November in New York.
+    const monthTurning = new Date('2026-12-01T03:00:00Z')
+    const monthSearched = async () => {
+      const { env: stubbed, websearch } = stubbedEnv()
+      const report = await searchNews(stubbed, await tracker(), monthTurning)
+      expect(report.error).toBeUndefined()
+      return websearch.mock.calls.map(([args]) => /statement (\w+ \d{4})$/.exec(args.query)?.[1]).find(Boolean)
+    }
+    afterEach(() => setZone('UTC'))
+
+    it('names the month it is in the site’s time zone', async () => {
+      expect(await monthSearched()).toBe('December 2026')
+      await setZone('America/New_York')
+      expect(await monthSearched()).toBe('November 2026')
+    })
+
+    it('runs on UTC when the time zone on file is one the Worker does not know', async () => {
+      await setZone('Mars/Olympus_Mons')
+      expect(await monthSearched()).toBe('December 2026')
+    })
+  })
 })
 
 // Last in the file: it fills the queue.

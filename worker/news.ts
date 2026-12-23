@@ -1,7 +1,7 @@
 import { fetchArticle } from './article.ts'
 import { hitPublished, leadFromHit, peopleInHit, rosterMatcher, type RosterEntry, type SearchHit } from './leads.ts'
 import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
-import { dayIn, sourceUrl, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
+import { dayIn, latestDayAnywhere, sourceUrl, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
 import type { NewsReport, NewsRun, NewsStep, ReadOutcome, RunOutcome, RunStarter } from '../shared/news-run.ts'
 import { siteDay, siteTimeZone } from './record.ts'
 import type { SubmitResult } from './tracker.ts'
@@ -56,13 +56,14 @@ export async function readOneArticle(
   questionId: string,
   people: RosterEntry[],
   today: string,
+  latestDay: string,
   query: string | null,
   text?: string,
 ): Promise<ArticleOutcome> {
   let body = text
   let pageDated: FoundPublishedOn | null = null
   if (body === undefined) {
-    const fetched = await fetchArticle(env, given.url, today)
+    const fetched = await fetchArticle(env, given.url, latestDay)
     pageDated = fetched.published ?? null
     if (!fetched.ok) return { outcome: 'not_read', reason: fetched.reason, unread: fetched.unread, published: pageDated }
     body = fetched.text
@@ -111,6 +112,7 @@ const droppedDetail = (dropped: Dropped[]) => (dropped.length ? dropped.map((d) 
 export async function searchNews(env: Env, tracker: Submitter, now: Date = new Date(), onStep: (step: NewsStep) => void = () => {}): Promise<NewsReport> {
   const timeZone = await siteTimeZone(env.DB)
   const today = dayIn(timeZone, now)
+  const latestDay = latestDayAnywhere(now)
   const hot = await env.DB.prepare(
     `SELECT q.id, q.short_title, q.body_id, b.name AS body_name
      FROM questions q JOIN bodies b ON b.id = q.body_id
@@ -166,7 +168,7 @@ export async function searchNews(env: Env, tracker: Submitter, now: Date = new D
         const finished = (outcome: ReadOutcome, queued: number, detail: string | null) =>
           onStep({ kind: 'read', question: question.short_title, url, title: article.title, outcome, queued, detail })
         onStep({ kind: 'reading', question: question.short_title, url, title: article.title })
-        const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, query)
+        const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, latestDay, query)
         let draft: ProposalDraft | null
         let origin: Proposal['origin']
         if (result.outcome === 'acts') {
@@ -232,7 +234,8 @@ export async function dryRunArticle(env: Env, url: string, questionId: string, n
   const today = await siteDay(env.DB, now)
   const question = await env.DB.prepare(`SELECT id, body_id FROM questions WHERE id = ?`).bind(questionId).first<{ id: string; body_id: string }>()
   if (!question) return { error: 'Unknown question.' }
-  const fetched = await fetchArticle(env, url, today)
+  const latestDay = latestDayAnywhere(now)
+  const fetched = await fetchArticle(env, url, latestDay)
   if (!fetched.ok) return { outcome: 'not_read' as const, reason: fetched.reason, unread: fetched.unread, model: MODEL }
   const members = (await roster(env.DB, question)).results
   const match = rosterMatcher(members)
@@ -242,7 +245,7 @@ export async function dryRunArticle(env: Env, url: string, questionId: string, n
     .map((id) => byId.get(id)!)
   const article = { chars: fetched.text.length, truncated: fetched.truncated, opening: fetched.text.slice(0, 600) }
   if (people.length === 0) return { outcome: 'no_people' as const, model: MODEL, article }
-  const result = await readOneArticle(env, { url: sourceUrl(url), title: null, published: fetched.published }, question.id, people, today, null, fetched.text)
+  const result = await readOneArticle(env, { url: sourceUrl(url), title: null, published: fetched.published }, question.id, people, today, latestDay, null, fetched.text)
   return { ...result, model: MODEL, article, people: people.map((p) => p.name) }
 }
 

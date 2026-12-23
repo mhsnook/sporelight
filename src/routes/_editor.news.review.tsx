@@ -10,7 +10,7 @@ import { groupBy } from '../lib/build-tracker.ts'
 import { claimOf, type Claim } from '../lib/claims.ts'
 import { decisionOf, draftEntries, outlook, proposalIsAcross, reportingAct, verdictOf, type EntryDraft } from '../lib/review-form.ts'
 import { narrowQueue, tallyQueue, type QuestionTally } from '../lib/queue-filter.ts'
-import { today, useTracker } from '../lib/tracker.tsx'
+import { useTracker } from '../lib/tracker.tsx'
 import { DIRECTION_LABEL, formatDate, KIND_LABEL, sourceLabel, WEIGHT_LABEL } from '../lib/position.ts'
 import { Published } from '../components/Story.tsx'
 import { trialView, type TrialResponse, type TrialView } from '../lib/reader-trial.ts'
@@ -404,7 +404,7 @@ function Desk({
     }
     try {
       const verdict = { ...verdictOf(drafts, reviewNote, decide, dismissAll), published_on: publishedOn }
-      const writes = planReview(tracker, proposal, source, verdict, reviewerId, new Date().toISOString(), today())
+      const writes = planReview(tracker, proposal, source, verdict, reviewerId, new Date().toISOString())
       const published = new Set(verdict.entries.filter((e) => e.publish).map((e) => e.decider_id)).size
       const title = `“${sourceLabel(source)}”`
       setError(null)

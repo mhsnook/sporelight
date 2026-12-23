@@ -1,6 +1,6 @@
 import { getServerByName, routePartykitRequest } from 'partyserver'
 import { ARCHIVE_CRON, archiveNow, archiveSources, type Archiver } from './archive.ts'
-import { commentInputSchema, displayNameSchema, proposalInputSchema, sourceUrl, type AccountRole, type Person } from '../shared/schema.ts'
+import { commentInputSchema, displayNameSchema, latestDayAnywhere, proposalInputSchema, sourceUrl, type AccountRole, type Person } from '../shared/schema.ts'
 import { RUN_ID } from '../shared/news-run.ts'
 import { fetchPublishedOn } from './article.ts'
 import { auth, grantFirstEditor, hasActiveEditor, KeyRefused, signedInAccount, signedInPerson } from './auth.ts'
@@ -8,7 +8,6 @@ import { handleMcp } from './mcp.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
 import { atomResponse } from './feed.ts'
 import { dryRunArticle, listRuns, NEWS_CRON, runNewsSearch, runWithSteps, type Submitter } from './news.ts'
-import { siteDay } from './record.ts'
 import type { Tracker } from './tracker.ts'
 
 export { Tracker } from './tracker.ts'
@@ -142,7 +141,7 @@ async function handleProposal(req: Request, env: Env, ctx: ExecutionContext): Pr
 }
 
 async function dateReaderSource(env: Env, url: string) {
-  const published = await fetchPublishedOn(url, await siteDay(env.DB)).catch(() => null)
+  const published = await fetchPublishedOn(url, latestDayAnywhere()).catch(() => null)
   if (published) await (await tracker(env)).notePublishedOn(url, published)
 }
 

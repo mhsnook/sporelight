@@ -1,6 +1,7 @@
 import {
   EARLIEST_PUBLISHED,
   isPublishDay,
+  latestDayAnywhere,
   pairId,
   type Act,
   type ActKind,
@@ -127,8 +128,6 @@ export function planReview(
   verdict: Verdict,
   reviewerId: string,
   now: string,
-  // The site's day, which a publish date may not pass.
-  today: string,
   newId: () => string = () => crypto.randomUUID(),
 ): Write[] {
   const writes: Write[] = []
@@ -230,7 +229,7 @@ export function planReview(
     }
   }
 
-  if (verdict.published_on && !isPublishDay(verdict.published_on, today)) {
+  if (verdict.published_on && !isPublishDay(verdict.published_on, latestDayAnywhere(new Date(now)))) {
     throw new Error(`The publish date has to be a day from ${EARLIEST_PUBLISHED} to today.`)
   }
   if (verdict.published_on !== undefined && (verdict.published_on !== source.published_on || source.published_on_from !== 'editor')) {

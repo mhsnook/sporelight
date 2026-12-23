@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
-import { SOURCE_KINDS, isUnreadLead, type Proposal, type ProposalMention, type ProposalNote, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
+import { SOURCE_KINDS, isUnreadLead, latestDayAnywhere, type Proposal, type ProposalMention, type ProposalNote, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
 import { today, useTracker } from '../../lib/tracker.tsx'
 import { addedEntry, decisionStandings, missingFrom, outlook, presumedEntry, type EntryDraft } from '../../lib/review-form.ts'
 import { KIND_NOUN, UNREAD_TEXT, timeAgo, formatDate, hostOf, publishedLine, sourceLabel, standingLabel } from '../../lib/position.ts'
@@ -315,7 +315,7 @@ function PublishedOnControl({ value, edited, onChange }: { value: string | null;
           id={id}
           type="date"
           value={value ?? ''}
-          max={today()}
+          max={latestDayAnywhere()}
           // A date input reads empty while a date is half typed; only "Not known" says the date is not known.
           onChange={(e) => e.target.value && onChange(e.target.value)}
           className="field w-auto py-1 text-[13px]"

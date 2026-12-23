@@ -41,7 +41,7 @@ const cameIn = (items: ProposalItem[], over: Partial<Published> = {}): Published
   published({ ...onFile(...items.map((i) => incoming(i, { ...pending, submitted_by: NEWS_READER_ID }, { occurred_on: '2026-11-10', reading: 'support' }))), ...over })
 const dismiss = (items: ProposalItem[], note: string | null = null): EntryVerdict => ({ decider_id: items[0].decider_id, items, note, publish: false })
 const verdict = (entries: EntryVerdict[], review_note: string | null = null): Verdict => ({ review_note, entries })
-const plan = (v: Verdict, onFile: Published = published()) => planReview(onFile, pending, article, v, EDITORS_ID, NOW, NOW.slice(0, 10), ids())
+const plan = (v: Verdict, onFile: Published = published()) => planReview(onFile, pending, article, v, EDITORS_ID, NOW, ids())
 
 const rowsOf = <T>(writes: Write[], on: Write['on']) => writes.filter((w) => w.on === on && w.type === 'insert').map((w) => (w as unknown as { row: T }).row)
 const updatesOf = (writes: Write[], on: Write['on']) => writes.filter((w) => w.on === on && w.type === 'update').map((w) => w as { id: string; changes: Record<string, unknown> })
@@ -197,22 +197,25 @@ describe('planReview and the source’s publish date', () => {
 
   it('writes an editor’s word that the date is not known, so no automated date replaces it', () => {
     const dated = source('article', { published_on: '2018-07-19', published_on_from: 'page' })
-    const writes = planReview(published(), pending, dated, { ...verdict([dismiss([ann()])]), published_on: null }, EDITORS_ID, NOW, NOW.slice(0, 10), ids())
+    const writes = planReview(published(), pending, dated, { ...verdict([dismiss([ann()])]), published_on: null }, EDITORS_ID, NOW, ids())
     expect(updatesOf(writes, 'sources')).toEqual([{ on: 'sources', type: 'update', id: 'article', changes: { published_on: null, published_on_from: 'editor' } }])
   })
 
   it('refuses a date ahead of today or before the web, and writes nothing', () => {
     expect(() => plan({ ...verdict([publish([ann()])]), published_on: '2062-07-19' })).toThrow('The publish date has to be a day from 1991-01-01 to today.')
+    // At noon UTC on the 17th it is the 18th at UTC+14, and a publisher there dates a page the 18th.
+    expect(updatesOf(plan({ ...verdict([publish([ann()])]), published_on: '2026-11-18' }), 'sources')).toHaveLength(1)
+    expect(() => plan({ ...verdict([publish([ann()])]), published_on: '2026-11-19' })).toThrow('The publish date has to be a day from 1991-01-01 to today.')
     expect(() => plan({ ...verdict([publish([ann()])]), published_on: '0201-07-19' })).toThrow()
     expect(() => plan({ ...verdict([publish([ann()])]), published_on: '2018-02-30' })).toThrow()
   })
 
   it('confirms a page date the editor kept as their own, and writes nothing for a date they did not touch', () => {
     const dated = source('article', { published_on: '2018-07-19', published_on_from: 'page' })
-    expect(updatesOf(planReview(published(), pending, dated, { ...verdict([publish([ann()])]), published_on: '2018-07-19' }, EDITORS_ID, NOW, NOW.slice(0, 10), ids()), 'sources')).toHaveLength(1)
-    expect(writesOn(planReview(published(), pending, dated, verdict([publish([ann()])]), EDITORS_ID, NOW, NOW.slice(0, 10), ids()), 'sources')).toEqual([])
+    expect(updatesOf(planReview(published(), pending, dated, { ...verdict([publish([ann()])]), published_on: '2018-07-19' }, EDITORS_ID, NOW, ids()), 'sources')).toHaveLength(1)
+    expect(writesOn(planReview(published(), pending, dated, verdict([publish([ann()])]), EDITORS_ID, NOW, ids()), 'sources')).toEqual([])
     const theirs = source('article', { published_on: '2018-07-19', published_on_from: 'editor' })
-    expect(writesOn(planReview(published(), pending, theirs, { ...verdict([publish([ann()])]), published_on: '2018-07-19' }, EDITORS_ID, NOW, NOW.slice(0, 10), ids()), 'sources')).toEqual([])
+    expect(writesOn(planReview(published(), pending, theirs, { ...verdict([publish([ann()])]), published_on: '2018-07-19' }, EDITORS_ID, NOW, ids()), 'sources')).toEqual([])
   })
 })
 
