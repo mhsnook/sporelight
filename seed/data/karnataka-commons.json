@@ -235,9 +235,9 @@
   "questions": [
     {
       "id": "ka-commons",
-      "title": "Whether to protect lakes, forests and the people who rely on them for their lives and livelihoods",
+      "title": "Whether to protect common lands, forests, and lakes, and their traditional uses by local people",
       "short_title": "Protecting the commons",
-      "description": "Covers tanks and lakes, forests, and the people who depend on them for their homes and livelihoods. The measures under it ask about specific steps."
+      "description": "Covers common lands, forests, tanks and lakes, and the uses local people have traditionally made of them. The measures under it ask about specific steps."
     },
     {
       "id": "ka-quarry-buffer",
