@@ -1,6 +1,7 @@
 import { Link, Outlet, createRootRoute, retainSearchParams, useLocation } from '@tanstack/react-router'
 import { useState } from 'react'
-import { TrackerProvider, today } from '../lib/tracker.tsx'
+import { TrackerProvider, useTracker } from '../lib/tracker.tsx'
+import { dayIn } from '../../shared/schema.ts'
 import { formatDate } from '../lib/position.ts'
 import { useIsEditor } from '../lib/auth.ts'
 import { Logo } from '../components/bits.tsx'
@@ -89,10 +90,12 @@ function Header() {
 // `as` rides along on every link, including to pages with no control for it,
 // so the day being viewed is always said here with a way back.
 function ViewedDay({ day }: { day: string }) {
+  const today = dayIn(useTracker().timeZone)
+  if (day === today) return null
   return (
     <p role="status" className="-mx-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b-2 border-ink bg-mixed px-5 py-2 text-sm font-semibold sm:-mx-8 sm:px-8">
       <span>
-        Viewing {formatDate(day)}. Seats, key roles and closing dates are {day > today() ? 'as expected' : 'as they stood'} on that day.
+        Viewing {formatDate(day)}. Seats, key roles and closing dates are {day > today ? 'as expected' : 'as they stood'} on that day.
       </span>
       <Link to="." search={(prev) => ({ ...prev, as: undefined })} replace className="link font-bold">
         Back to today
@@ -109,7 +112,7 @@ function Root() {
         <Header />
         <SignInDialog />
         <NameDialog />
-        {as && as !== today() && <ViewedDay day={as} />}
+        {as && <ViewedDay day={as} />}
         <main className="flex-1 py-8">
           <Outlet />
         </main>

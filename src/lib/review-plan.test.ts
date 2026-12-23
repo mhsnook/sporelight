@@ -203,6 +203,9 @@ describe('planReview and the source’s publish date', () => {
 
   it('refuses a date ahead of today or before the web, and writes nothing', () => {
     expect(() => plan({ ...verdict([publish([ann()])]), published_on: '2062-07-19' })).toThrow('The publish date has to be a day from 1991-01-01 to today.')
+    // At noon UTC on the 17th it is the 18th at UTC+14, and a publisher there dates a page the 18th.
+    expect(updatesOf(plan({ ...verdict([publish([ann()])]), published_on: '2026-11-18' }), 'sources')).toHaveLength(1)
+    expect(() => plan({ ...verdict([publish([ann()])]), published_on: '2026-11-19' })).toThrow('The publish date has to be a day from 1991-01-01 to today.')
     expect(() => plan({ ...verdict([publish([ann()])]), published_on: '0201-07-19' })).toThrow()
     expect(() => plan({ ...verdict([publish([ann()])]), published_on: '2018-02-30' })).toThrow()
   })

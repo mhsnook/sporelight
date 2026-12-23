@@ -934,3 +934,16 @@ describe('0025_reviews_stopped', () => {
     expect(count(db, 'reviews')).toBe(1)
   })
 })
+
+describe('0026_site_time_zone', () => {
+  const db = database('0026')
+  apply(db, '0026_site_time_zone.sql')
+
+  it('adds the one row of site settings, on UTC as the site was before', () => {
+    expect(all(db, `SELECT id, time_zone FROM site`)).toEqual([{ id: 'site', time_zone: 'UTC' }])
+  })
+
+  it('refuses a second row', () => {
+    expect(() => db.exec(`INSERT INTO site (id, time_zone) VALUES ('other', 'UTC')`)).toThrow(/CHECK/)
+  })
+})

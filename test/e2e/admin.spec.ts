@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { dayIn } from '../../shared/schema.ts'
+import { query } from './db.ts'
 import { editorPage, signInWithCode } from './fixtures.ts'
 
 test('once the site has an editor, /setup says so and offers nothing', async ({ page }) => {
@@ -57,4 +59,47 @@ test('an editor archives a question from /admin, which leaves /questions while i
   await row.getByRole('button', { name: 'Unarchive' }).click()
   await expect(editor.getByRole('heading', { name: /Archived/ })).toHaveCount(0)
   await editor.context().close()
+})
+
+test('an editor changes the site’s time zone on /admin, the day shown follows it, and it is kept', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  await editor.goto('/admin')
+  const zone = editor.getByLabel('Time zone')
+  const dayThere = editor.getByText(/^The site's day turns over at midnight/)
+  await expect(zone).toHaveValue('UTC')
+
+  // The two zones are 25 hours apart, so they are never on the same day.
+  await zone.selectOption('Pacific/Kiritimati')
+  const ahead = await dayThere.textContent()
+  await zone.selectOption('Pacific/Pago_Pago')
+  await expect(dayThere).not.toHaveText(ahead!)
+
+  await editor.reload()
+  await expect(zone).toHaveValue('Pacific/Pago_Pago')
+  await zone.selectOption('UTC')
+  await expect(zone).toHaveValue('UTC')
+  await editor.context().close()
+})
+
+test('a page opened on the site’s own day says nothing of another day when the site is not on UTC’s day, and does when opened on UTC’s', async ({ page, browser }) => {
+  // One of these two is always on another day than UTC.
+  const offUtc = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].find((zone) => dayIn(zone) !== dayIn('UTC'))!
+  const onFile = () => query<{ time_zone: string }>(`SELECT time_zone FROM site`)[0].time_zone
+  const editor = await editorPage(browser)
+  await editor.goto('/admin')
+  const notice = page.getByText(/^Viewing /)
+  try {
+    await editor.getByLabel('Time zone').selectOption(offUtc)
+    await expect.poll(onFile).toBe(offUtc)
+
+    await page.goto(`/questions?as=${dayIn(offUtc)}`)
+    await expect(page.getByRole('heading', { name: 'Should the harbor ferry be free to ride?' }).first()).toBeVisible()
+    await expect(notice).toHaveCount(0)
+    await page.goto(`/questions?as=${dayIn('UTC')}`)
+    await expect(notice).toBeVisible()
+  } finally {
+    await editor.getByLabel('Time zone').selectOption('UTC')
+    await expect.poll(onFile).toBe('UTC')
+    await editor.context().close()
+  }
 })

@@ -98,7 +98,7 @@ Governs who is shown as holding, possibly holding, or due to hold each seat.
 **Gaps.**
 - Deleting a role through any path but the page skips the dependents check. A person's page under a question is reached through a role (`src/routes/q.$slug.$decider.tsx:37`), so their record, comments and set position become unreachable, though the rows stay. Confirmed that the guard is browser-only.
 - The dependents check reads proposal items, mentions and comments as loaded at that moment (`src/routes/_editor.roles.$roleId.tsx:96-101`). A proposal arriving between the check and the click is not seen. Suspected.
-- `runningFor` uses the browser's UTC date to choose the next term's start (`src/routes/_editor.roles.new.tsx:64`).
+- `runningFor` uses the site's day to choose the next term's start (`src/routes/_editor.roles.new.tsx:64`).
 
 **Interactions.** Seat rows carry each person's standing (13) and footing (14). The roster for a question (who can be read on it, who the news search looks for) is everyone with any role, past or future, on a seat the question is put to (`src/lib/build-tracker.ts:392-401`). Office holders appear in a body only through a role there (section 3).
 
@@ -141,8 +141,8 @@ Governs which day every dated row and closing date is evaluated on in the browse
 - `as` is a real date. Only the pattern `\d{4}-\d{2}-\d{2}` is checked (`src/routes/__root.tsx:18`). `2026-02-31` passes. `new Date('2026-02-31')` is an invalid date, which `footingOf` then compares with (`shared/standing.ts:35-40`) and `formatDate` formats (`src/lib/position.ts:95`). Suspected: the banner throws; not run.
 
 **Gaps.**
-- The browser's "today" is the UTC date. The Worker's is also UTC, taken at different moments: the news search from the cron's scheduled time (`worker/index.ts:211`), MCP per call (`worker/mcp.ts:35`), the Atom feed per build and then cached for five minutes (`worker/feed.ts:20`, `worker/feed.ts:33`).
-- The provider reads `today()` when it renders. A tab left open across UTC midnight keeps yesterday until something re-renders the provider. Suspected.
+- "Today" is the day in the site's time zone, one setting in the `site` table that editors change on `/admin` (`dayIn`, `shared/schema.ts`; `today`, `src/lib/tracker.tsx`; `siteDay`, `worker/record.ts`). The browser and the Worker still take it at different moments: the news search from the cron's scheduled time, MCP per call, the Atom feed per build and then cached for five minutes.
+- The provider reads `today()` when it renders. A tab left open across the site's midnight keeps yesterday until something re-renders the provider. Suspected.
 - An editor who opens the review queue with `as` set reviews against the viewed day: which related questions are offered as open (`src/lib/review-form.ts:188`), which seat a person resolves to, and the "then listed as" preview. The banner is shown. What is written does not depend on the day. Confirmed.
 - Three places in the browser use the real date beside values computed on the viewed day: `src/components/QuestionForm.tsx:56`, `src/components/Asks.tsx:90` (beside `src/components/Asks.tsx:148`), `src/components/QuestionHeader.tsx:64-66`.
 
@@ -511,7 +511,7 @@ Governs one suggested set of changes from one source, from arrival to an editor'
 
 | Transition | Trigger | Who | Enforced |
 | --- | --- | --- | --- |
-| none → pending | a post to `/api/proposals`, MCP `submit_evidence`, or the news search | member, agent, the Worker (cron or an editor's run) | the Worker: session required, input schema, 6 posts a minute per address (`worker/index.ts:104-113`), at most 500 pending (`worker/tracker.ts:73-76`), dedup (section 17) |
+| none → pending | a post to `/api/proposals`, MCP `submit_evidence`, or the news search | member, agent, the Worker (cron or an editor's run) | the Worker: session required, input schema, 6 posts a minute per address (`worker/index.ts:104-113`), at most 500 pending (`worker/tracker.ts:73-76`), dedup (section 17), the question put to the person and not archived |
 | pending → reviewed | Publish or Dismiss on a card | editor | sync room (editor role). Nothing checks that the status was pending. |
 | reviewed → pending | no page does it | — | the sync room would accept it from an editor |
 
@@ -521,9 +521,9 @@ Governs one suggested set of changes from one source, from arrival to an editor'
 - A proposal's source exists. Foreign key. The queue still handles a missing one (`src/routes/_editor.news.review.tsx:190`).
 
 **Gaps.**
-- `propose` reads the pending count, the source and the earlier items, then commits, with awaits between (`worker/tracker.ts:73-99`). Only a clash on the source's URL is retried (`worker/tracker.ts:165`). Two identical submissions arriving together can both pass the count and the dedup. Whether the Durable Object runs two `propose` calls interleaved is not verified. Suspected.
+- `propose` and `catalogue` run one at a time in the room (`inTurn`, `worker/tracker.ts`), so the pending count, the repeat rule and the commit of one call finish before the next call reads. An editor's write through the room can still land between a call's read and its commit.
 - Two editors can publish the same pending card. See the interactions section at the end.
-- The reader's input is checked for shape only. `propose` does not check that the question is open, is not archived, or is put to the person; an unknown id is refused by the foreign key (`worker/tracker.ts:166`). Confirmed.
+- `propose` refuses an item whose question is archived, or sits under one that is, or is not put to the person; a closed question still takes evidence (`refusalOf`, `worker/tracker.ts`; `isPutTo`, `src/lib/build-tracker.ts`). Someone who typed it in is told why; the search's and the model's items are left out and the rest queued. The day is the Worker's UTC date.
 
 **Interactions.** Creates rows of sections 8, 10, 17 and 18 in one commit. Section 20's skip rule reads `status`, `origin` and `reviewed_at`.
 
@@ -582,7 +582,7 @@ Governs one URL's row: whether it backs anything, and where its publish date cam
 **Gaps.**
 - A reader's source is dated after the response, in `waitUntil` (`worker/index.ts:137`, `worker/index.ts:143-146`). If that fetch fails the source stays undated with no retry.
 - "Reported" now happens at intake: `propose` writes the report with the act (`worker/tracker.ts:122`). So the archiving pass picks up sources from unreviewed submissions. The README's wording ("each published source") reads as if an editor had published it.
-- The Worker's `today` for the page-date bound and the editor's browser date are both UTC; an editor in a later timezone cannot enter their local today before UTC reaches it.
+- A publish date is bounded by the latest day it is anywhere (`latestDayAnywhere`, UTC+14), in the Worker and on the review form, because a publisher dates a page on its own calendar. The reader keeps an act's date after the site's day only when it is the day the page itself is dated.
 
 **Interactions.** Section 19 archives it. Section 21 points at it. Section 23 groups stories by it.
 
@@ -921,7 +921,7 @@ Governs when the Worker's copy of the derived record is rebuilt.
 
 **States.** Per isolate: no record built; a record built for a change-log sequence number and a day. Per feed filter: no cached response; one cached for five minutes.
 
-**Transitions.** Rebuilt when the change log's highest sequence number or the UTC day differs from the kept one. Used by the MCP read tools and by `propose` for the repeat rule.
+**Transitions.** Rebuilt when the change log's highest sequence number or the site's day differs from the kept one. Used by the MCP read tools and by `propose` for the repeat rule.
 
 **Invariants.** A write through the room is seen on the next call. Tested (`test/worker/mcp.test.ts:241`).
 
@@ -1098,7 +1098,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
    1. An agent calls `sign_up` (no email, limited per address) and gets a key.
    2. It calls `submit_evidence` with `kind: does`, any quote of ten characters, any URL, today's date, for any person and any question id that exists.
    3. `propose` gives it concrete weight (`worker/tracker.ts:123`). With no editor or member review of that new act, the agent tier decides its reading. As the most recent concrete act it decides the standing (`shared/standing.ts:83-88`); `onRecord` is true, so footing reads "On the record".
-   4. It stays so until an editor dismisses the card. `propose` did not check that the question is put to that person or is open.
+   4. It stays so until an editor dismisses the card. `propose` takes it only for a person the question is put to, on a question that is not archived.
 
 4. **Two editors publish the same card.** Suspected: the code allows it and it was not run.
    1. Both have the card open. Editor A publishes support; editor B, a moment later and before A's change arrives, dismisses.
@@ -1126,7 +1126,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
    3. `calculate` still counts it as in force (`src/lib/build-tracker.ts:354`), so it is still the most recent concrete act and still decides the standing, now with a footing drawn from dated signals only.
 
 8. **A closing date and two clocks.** Suspected.
-   1. A measure closes on a date ahead. The browser treats it as open until the UTC date passes that day; so does the Worker.
+   1. A measure closes on a date ahead. The browser treats it as open until the site's day passes that day; so does the Worker.
    2. An editor with `as` set to the next term opens the review queue. `relatedChoices` filters by the viewed day (`src/lib/review-form.ts:188`), so the measure is not offered though it is open today. A reading it came in with shows as a stray (`src/components/review/ReviewEntry.tsx:173-176`).
 
 9. **A failed model call, and what the page says happened.** Confirmed.

@@ -456,6 +456,50 @@ export const usualWeight = (kind: ActKind): Weight => (kind === 'says' ? 'clear'
 export const isOpenOn = (question: Pick<Question, 'status' | 'closed_on'>, day: string) =>
   question.status === 'open' || (question.closed_on !== null && question.closed_on > day)
 
+// Site-wide settings, in one row.
+export const SITE_ID = 'site'
+export const DEFAULT_TIME_ZONE = 'UTC'
+
+export function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
+}
+
+export const siteSchema = z.object({
+  id: z.literal(SITE_ID),
+  // An IANA name such as America/New_York. The site's day turns over at midnight there.
+  time_zone: z.string().refine(isTimeZone, 'Not a time zone.'),
+})
+
+// The calendar day at a moment in a time zone, as YYYY-MM-DD. A zone this runtime does not know reads as UTC.
+export function dayIn(timeZone: string, at: Date = new Date()): string {
+  let format = dayFormats.get(timeZone)
+  if (!format) {
+    format = new Intl.DateTimeFormat('en', { timeZone: isTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+    dayFormats.set(timeZone, format)
+  }
+  const parts = format.formatToParts(at)
+  const part = (type: string) => parts.find((p) => p.type === type)!.value
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+const dayFormats = new Map<string, Intl.DateTimeFormat>()
+
+// The latest calendar day it is anywhere, which is the day at UTC+14. A publisher
+// dates a page on its own calendar, which can be ahead of the site's.
+export const latestDayAnywhere = (at: Date = new Date()) => dayIn('Pacific/Kiritimati', at)
+
+// Whether evidence is taken on a question. A closed question still takes it: an act found late belongs on the
+// record under its own date, and closing only stops the news search. An archived one, or one under it, does not.
+export const takesEvidenceOn = (question: Pick<Question, 'archived_at'>, root: Pick<Question, 'archived_at'>) => question.archived_at === null && root.archived_at === null
+export const takesNoEvidence = (question: Pick<Question, 'short_title'>) => `"${question.short_title}" is archived, so nothing more is added to its record.`
+
+// The first thing wrong with what was sent, as a refusal names it.
+export const issueText = (error: z.ZodError) => `${error.issues[0].path.join('.')}: ${error.issues[0].message}`
+
 // Two links to one page should find one source, so the part after # is dropped.
 export function sourceUrl(url: string): string {
   const hash = url.indexOf('#')
@@ -574,6 +618,9 @@ export const commentsCollection = definePartyCollection({
 // display name. Nobody, editors included, writes one through the room.
 export const peopleCollection = definePartyCollection({ name: 'people', key: 'id', schema: personSchema, access: { read: 'public' } })
 
+// The migration adds the one row. Editors change it; nobody adds or removes one.
+export const siteCollection = definePartyCollection({ name: 'site', key: 'id', schema: siteSchema, access: { read: 'public', update: editors } })
+
 export const proposalContextsCollection = definePartyCollection({ name: 'proposal_contexts', key: 'id', schema: proposalContextSchema, access: reviewerReads })
 export const proposalMentionsCollection = definePartyCollection({ name: 'proposal_mentions', key: 'id', schema: proposalMentionSchema, access: reviewerReads })
 
@@ -586,6 +633,7 @@ export const allCollections = [
   proposalMentionsCollection,
   commentsCollection,
   peopleCollection,
+  siteCollection,
 ] as const
 
 export const pairId = (questionId: string, deciderId: string) => `${questionId}:${deciderId}`

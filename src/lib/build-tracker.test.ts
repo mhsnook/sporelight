@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { claimLabel, claimTag, spanOf } from './position.ts'
-import { EDITORS_ID, type Direction, type Review, type SameAct, type Weight } from '../../shared/schema.ts'
+import { EDITORS_ID, type Direction, type Question, type Review, type SameAct, type Weight } from '../../shared/schema.ts'
 import { asShown, readingsFrom, reviewerTiers, stoppedReviews, type PutTo, type RecordEntry, type Reviewer } from './build-tracker.ts'
 import { reviewToConfirm } from './own-review.ts'
 import { act, decider, holder, link, office, question, review, reviewer, relation, report, role, seat, setPosition, source, track } from './fixtures.ts'
@@ -822,6 +822,20 @@ describe('the questions put to one person', () => {
     expect(listed).not.toContain('upper-only')
     expect(listed).not.toContain('shelved')
     expect(now.questionsOf('cy').current.map((g) => [g.body.id, ids(g.questions)])).toEqual([['elsewhere', ['harbour']]])
+  })
+
+  it('says whether an act by someone can bear on a question', () => {
+    const putTo = (t: ReturnType<typeof track>, q: Question, people: string[]) => people.filter((id) => t.isPutTo(q, id))
+    const everyone = ['ann', 'bob', 'cy', 'dee', 'new']
+    // A claim on a seat counts whether it is held now, has ended or is still to come.
+    expect(putTo(now, fares, everyone)).toEqual(['ann', 'bob', 'new'])
+    expect(putTo(next, fares, everyone)).toEqual(['ann', 'bob', 'new'])
+    expect(putTo(now, pledge, everyone)).toEqual(['ann', 'bob', 'new'])
+    expect(putTo(now, harbour, everyone)).toEqual(['cy'])
+    expect(putTo(now, upperOnly, everyone)).toEqual([])
+    // An ask by name, and an ask of an office: its holder now and its holder to come.
+    expect(putTo(now, note, everyone)).toEqual(['ann'])
+    expect(putTo(now, markup, everyone)).toEqual(['ann', 'bob'])
   })
 
   it('puts the open measures in their chamber and the open asks put to them beneath each question', () => {

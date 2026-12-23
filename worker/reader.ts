@@ -29,7 +29,11 @@ export type ReadingContext = {
   people: { id: string; name: string; questions: string[] }[]
 }
 
-export async function readingContext(db: D1Database, questionId: string, people: { id: string; name: string }[], day: string): Promise<ReadingContext | null> {
+// For `pastCoverage`, sub-questions and linked questions that have closed are
+// listed as well, and a seat or office counts whenever it was held: the article
+// may be from before the question closed or the person left.
+export async function readingContext(db: D1Database, questionId: string, people: { id: string; name: string }[], day: string, pastCoverage = false): Promise<ReadingContext | null> {
+  const past = pastCoverage ? 1 : 0
   const ids = JSON.stringify(people.map((p) => p.id))
   const [question, children, chambers, asked, linked] = await db.batch([
     db.prepare(`SELECT id, title, short_title, description, kind FROM questions WHERE id = ?1`).bind(questionId),
@@ -38,17 +42,17 @@ export async function readingContext(db: D1Database, questionId: string, people:
         `SELECT q.id, q.title, q.short_title, q.description, q.kind, q.chamber,
            EXISTS (SELECT 1 FROM question_deciders l WHERE l.question_id = q.id) OR EXISTS (SELECT 1 FROM question_offices l WHERE l.question_id = q.id) AS is_ask
          FROM questions q
-         WHERE q.parent_id = ?1 AND (q.status = 'open' OR q.closed_on > ?2)
+         WHERE q.parent_id = ?1 AND ((?3 AND q.archived_at IS NULL) OR q.status = 'open' OR q.closed_on > ?2)
          ORDER BY q.sort`,
       )
-      .bind(questionId, day),
+      .bind(questionId, day, past),
     db
       .prepare(
         `SELECT DISTINCT r.decider_id, s.chamber FROM roles r JOIN seats s ON s.id = r.seat_id
          WHERE r.decider_id IN (SELECT value FROM json_each(?1))
-           AND (r.starts_on IS NULL OR r.starts_on <= ?2) AND (r.ends_on IS NULL OR ?2 < r.ends_on)`,
+           AND (?3 OR ((r.starts_on IS NULL OR r.starts_on <= ?2) AND (r.ends_on IS NULL OR ?2 < r.ends_on)))`,
       )
-      .bind(ids, day),
+      .bind(ids, day, past),
     db
       .prepare(
         `SELECT l.question_id, l.decider_id FROM question_deciders l JOIN questions q ON q.id = l.question_id
@@ -56,17 +60,17 @@ export async function readingContext(db: D1Database, questionId: string, people:
          UNION
          SELECT l.question_id, h.decider_id FROM question_offices l JOIN questions q ON q.id = l.question_id JOIN office_holders h ON h.office_id = l.office_id
          WHERE q.parent_id = ?1 AND h.decider_id IN (SELECT value FROM json_each(?2))
-           AND (h.starts_on IS NULL OR h.starts_on <= ?3) AND (h.ends_on IS NULL OR ?3 < h.ends_on)`,
+           AND (?4 OR ((h.starts_on IS NULL OR h.starts_on <= ?3) AND (h.ends_on IS NULL OR ?3 < h.ends_on)))`,
       )
-      .bind(questionId, ids, day),
+      .bind(questionId, ids, day, past),
     db
       .prepare(
         `SELECT q.id, q.title, q.short_title, q.description, q.kind, r.kind AS relation
          FROM question_relations r JOIN questions q ON q.id = r.related_id JOIN questions main ON main.id = r.question_id
-         WHERE r.question_id = ?1 AND q.body_id = main.body_id AND (q.status = 'open' OR q.closed_on > ?2)
+         WHERE r.question_id = ?1 AND q.body_id = main.body_id AND ((?3 AND q.archived_at IS NULL) OR q.status = 'open' OR q.closed_on > ?2)
          ORDER BY r.sort`,
       )
-      .bind(questionId, day),
+      .bind(questionId, day, past),
   ])
   const root = question.results[0] as Asked | undefined
   if (!root) return null
@@ -316,9 +320,11 @@ export async function readArticle(
   article: ArticleRef & { text: string },
   today: string,
 ): Promise<Reading> {
+  // A page dated on its publisher's calendar can be a day ahead of the site's, and what it reports as that day's news has happened.
+  const lastActDay = article.published?.from === 'page' && article.published.on > today ? article.published.on : today
   let answer: unknown
   try {
-    const raw = await env.AI.run(MODEL as never, modelPrompt(context, article, today) as never, { gateway: { id: env.AI_GATEWAY } })
+    const raw = await env.AI.run(MODEL as never, modelPrompt(context, article, lastActDay) as never, { gateway: { id: env.AI_GATEWAY } })
     answer = answerOf(raw)
   } catch (e) {
     return { ok: false, reason: `The model call failed (${String(e).slice(0, 160)}).`, callFailed: true }
@@ -358,8 +364,8 @@ export async function readArticle(
       ...act,
       quote: found.words.slice(0, 2000),
       // A date ahead of today is the date of something promised, not of the act.
-      occurred_on: act.occurred_on && act.occurred_on <= today ? act.occurred_on : null,
-      date_basis: act.occurred_on && act.occurred_on > today ? `Dropped ${act.occurred_on}, which is after today. ${act.date_basis.trim()}`.slice(0, 500) : act.date_basis.trim().slice(0, 500),
+      occurred_on: act.occurred_on && act.occurred_on <= lastActDay ? act.occurred_on : null,
+      date_basis: act.occurred_on && act.occurred_on > lastActDay ? `Dropped ${act.occurred_on}, which is after today. ${act.date_basis.trim()}`.slice(0, 500) : act.date_basis.trim().slice(0, 500),
       reason: act.reason.trim().slice(0, 1000),
       passage,
       context: { before, after },

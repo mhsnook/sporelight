@@ -47,7 +47,7 @@ describe('the runs of the news search', () => {
 
     const one = await call(`/api/editor/news-runs/${runId}`, 'GET', editorCookie)
     expect(await one.json()).toEqual({
-      run: { id: runId, started_at: expect.any(String), started_by: 'editor', outcome: 'searched', finished_at: expect.any(String), detail: JSON.stringify({ questions: [], deferred: 0 }) },
+      run: { id: runId, started_at: expect.any(String), started_by: 'editor', outcome: 'searched', finished_at: expect.any(String), detail: JSON.stringify({ questions: [], deferred: 0 }), past: null },
       steps: [{ kind: 'plan', questions: [], queriesPerQuestion: 0, maxReads: expect.any(Number) }],
     })
     const { runs } = (await (await call('/api/editor/news-runs', 'GET', editorCookie)).json()) as { runs: { id: string }[] }

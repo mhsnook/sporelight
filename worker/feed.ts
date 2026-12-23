@@ -1,7 +1,7 @@
 import { buildTracker } from '../src/lib/build-tracker.ts'
 import { STORY_PAGE, atomHref, buildStories } from '../src/lib/feed.ts'
 import { atomFeed } from './atom.ts'
-import { loadRecord } from './record.ts'
+import { loadRecord, siteDay } from './record.ts'
 
 // The published tables the feed reads. Proposals and their notes are never read here.
 const FEED_TABLES = new Set(['bodies', 'deciders', 'seats', 'roles', 'questions', 'question_bodies', 'sources', 'acts', 'reports', 'reviews', 'same_acts', 'people'])
@@ -17,7 +17,7 @@ export async function atomResponse(req: Request, env: Env, ctx: ExecutionContext
   const cached = await caches.default.match(key)
   if (cached) return cached
 
-  const tracker = buildTracker(await loadRecord(env.DB, FEED_TABLES), new Date().toISOString().slice(0, 10))
+  const tracker = buildTracker(...(await Promise.all([loadRecord(env.DB, FEED_TABLES), siteDay(env.DB)])))
   const question = questionSlug ? tracker.questionBySlug.get(questionSlug) : undefined
   const body = bodySlug ? tracker.bodyBySlug.get(bodySlug) : undefined
   if ((questionSlug && !question) || (bodySlug && !body)) return new Response('No such question or body.', { status: 404 })

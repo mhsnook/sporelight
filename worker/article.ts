@@ -59,12 +59,12 @@ async function fetchPage(url: string): Promise<Page> {
 }
 
 // A PDF is not dated: the converter's documented metadata for a PDF has no creation or publish date.
-async function pageDate(page: Extract<Page, { ok: true }>, today: string): Promise<FoundPublishedOn | null> {
-  const on = page.name === 'article.html' ? await publishedOnPage(page.body, today) : null
+async function pageDate(page: Extract<Page, { ok: true }>, latestDay: string): Promise<FoundPublishedOn | null> {
+  const on = page.name === 'article.html' ? await publishedOnPage(page.body, latestDay) : null
   return on ? { on, from: 'page' } : null
 }
 
-export async function fetchArticle(env: Pick<Env, 'AI'>, url: string, today: string): Promise<Article> {
+export async function fetchArticle(env: Pick<Env, 'AI'>, url: string, latestDay: string): Promise<Article> {
   const page = await fetchPage(url)
   if (!page.ok) return page
   const { body, type, name } = page
@@ -80,7 +80,7 @@ export async function fetchArticle(env: Pick<Env, 'AI'>, url: string, today: str
         { name, blob: new Blob([body], { type }) },
         { conversionOptions: { output: { format: 'text' }, html: { hostname: new URL(page.finalUrl).hostname }, pdf: { metadata: false } } },
       ).catch((e: unknown) => ({ format: 'error' as const, error: String(e) })),
-      pageDate(page, today),
+      pageDate(page, latestDay),
     ])
     published = dated
     if (converted.format === 'error') return { ok: false, unread: 'no_text', reason: `The page could not be turned into text (${converted.error.slice(0, 120)}).`, published }
@@ -93,9 +93,9 @@ export async function fetchArticle(env: Pick<Env, 'AI'>, url: string, today: str
 }
 
 // Only the publish date, for a page sent in by a reader: no conversion, no model.
-export async function fetchPublishedOn(url: string, today: string): Promise<FoundPublishedOn | null> {
+export async function fetchPublishedOn(url: string, latestDay: string): Promise<FoundPublishedOn | null> {
   const page = await fetchPage(url)
-  return page.ok ? pageDate(page, today) : null
+  return page.ok ? pageDate(page, latestDay) : null
 }
 
 async function readCapped(res: Response): Promise<Uint8Array | null> {
