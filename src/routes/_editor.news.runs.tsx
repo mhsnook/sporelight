@@ -1,8 +1,8 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import type { NewsReport, NewsRun } from '../../shared/news-run.ts'
+import type { NewsRun } from '../../shared/news-run.ts'
 import { NewsRunView, useEditorJson, useNewsRun } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
-import { runStatus } from '../lib/news-trace.ts'
+import { runStatus, runSummary, startedAt } from '../lib/news-trace.ts'
 
 type RunsSearch = { run?: string }
 
@@ -12,17 +12,6 @@ export const Route = createFileRoute('/_editor/news/runs')({
 })
 
 const LIST_POLL_MS = 5000
-
-const when = (iso: string) => new Date(iso).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
-
-// What a run added up to, in a few words, for the list.
-function runSummary(run: NewsRun): string {
-  const status = runStatus(run, new Date())
-  if (!status.report) return status.heading.replace(/^The news search /, '').replace(/^Searching the news$/, 'running')
-  const sum = (field: keyof NewsReport['questions'][number]) => status.report!.questions.reduce((n, q) => n + Number(q[field]), 0)
-  const failed = sum('failed')
-  return `${sum('read')} read · ${sum('queued')} queued${failed ? ` · ${failed} not queued` : ''}${status.report.error ? ' · stopped early' : ''}`
-}
 
 function NewsRuns() {
   const search = Route.useSearch()
@@ -58,10 +47,10 @@ function NewsRuns() {
                   className={`block rounded-[14px] border-2 border-ink px-3.5 py-2.5 hover:shadow-hard-md ${run.id === chosenId ? 'bg-mint shadow-hard-md' : 'bg-surface'}`}
                 >
                   <span className="flex items-baseline justify-between gap-2 font-bold">
-                    {when(run.started_at)}
-                    <span className="tag shrink-0 text-faint">{run.started_by === 'cron' ? 'scheduled' : 'editor'}</span>
+                    {startedAt(run)}
+                    <span className="tag shrink-0 text-faint">{run.started_by === 'cron' ? 'scheduled' : run.past ? 'editor · past coverage' : 'editor'}</span>
                   </span>
-                  <span className="block text-sm text-muted">{runSummary(run)}</span>
+                  <span className="block text-sm text-muted">{runSummary(run, new Date())}</span>
                 </Link>
               </li>
             ))}

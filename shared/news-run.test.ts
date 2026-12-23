@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import { MAX_PAST_MONTHS, isOnSite, monthsBetween, pastSearchSchema } from './news-run.ts'
+
+const asked = (over: Record<string, unknown> = {}) => ({ question_id: 'q', terms: 'Tank Conservation Amendment Bill', from: '2025-08-10', to: '2026-02-18', ...over })
+const problem = (over: Record<string, unknown>) => {
+  const parsed = pastSearchSchema.safeParse(asked(over))
+  return parsed.success ? null : `${parsed.error.issues[0].path.join('.')}: ${parsed.error.issues[0].message}`
+}
+
+describe('monthsBetween', () => {
+  it('lists each month the range touches, across a year end', () => {
+    expect(monthsBetween('2025-11-20', '2026-02-01')).toEqual(['2025-11-01', '2025-12-01', '2026-01-01', '2026-02-01'])
+    expect(monthsBetween('2026-02-03', '2026-02-18')).toEqual(['2026-02-01'])
+  })
+
+  it('lists nothing when the range ends before it starts', () => {
+    expect(monthsBetween('2026-03-01', '2026-02-18')).toEqual([])
+  })
+})
+
+describe('pastSearchSchema', () => {
+  it('takes a range with no site', () => {
+    expect(pastSearchSchema.parse(asked())).toEqual({ ...asked(), site: null })
+    expect(pastSearchSchema.parse(asked({ site: '  ' })).site).toBeNull()
+  })
+
+  it('reads a site from a host name or from the address of a page on it', () => {
+    expect(pastSearchSchema.parse(asked({ site: 'News.Example' })).site).toBe('news.example')
+    expect(pastSearchSchema.parse(asked({ site: 'https://www.news.example/topic/tanks?page=2' })).site).toBe('news.example')
+  })
+
+  it.each([
+    ['a site that is not a host name', { site: 'the hindu' }, 'site: Give the site as a host name, such as example.com, or the address of a page on it.'],
+    ['a day that is not a date', { from: 'August' }, 'from: Give the first day as a date.'],
+    ['a range that ends before it starts', { from: '2026-03-01' }, 'to: The last day is before the first.'],
+    ['a range longer than a run covers', { from: '2025-02-18' }, `to: One run covers at most ${MAX_PAST_MONTHS} months. Search a longer stretch as several runs.`],
+    ['search words too short to search for', { terms: ' a ' }, 'terms: Give at least three characters to search for.'],
+  ])('refuses %s', (_, over, expected) => {
+    expect(problem(over)).toBe(expected)
+  })
+})
+
+describe('isOnSite', () => {
+  it('takes the site and its subdomains, and nothing that only ends in its name', () => {
+    expect(isOnSite('https://news.example/a', 'news.example')).toBe(true)
+    expect(isOnSite('https://www.news.example/a', 'news.example')).toBe(true)
+    expect(isOnSite('https://city.news.example/a', 'news.example')).toBe(true)
+    expect(isOnSite('https://fakenews.example/a', 'news.example')).toBe(false)
+    expect(isOnSite('not an address', 'news.example')).toBe(false)
+  })
+})

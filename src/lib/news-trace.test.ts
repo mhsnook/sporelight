@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { NewsRun, NewsStep, ReadOutcome } from '../../shared/news-run.ts'
-import { runStatus, traceOf, traceTotals } from './news-trace.ts'
+import { pastLine, runStatus, runSummary, traceOf, traceTotals } from './news-trace.ts'
+import { formatDate } from './position.ts'
 
 const reading = (url: string): NewsStep => ({ kind: 'reading', question: 'Ferry', url, title: url })
 const read = (url: string, outcome: ReadOutcome, queued = 0, detail: string | null = null): NewsStep => ({ kind: 'read', question: 'Ferry', url, title: url, outcome, queued, detail })
 
 const NOW = new Date('2026-11-20T12:00:00Z')
-const run = (over: Partial<NewsRun>): NewsRun => ({ id: 'r', started_at: '2026-11-20T11:55:00Z', started_by: 'editor', outcome: 'running', finished_at: null, detail: null, ...over })
+const run = (over: Partial<NewsRun>): NewsRun => ({ id: 'r', started_at: '2026-11-20T11:55:00Z', started_by: 'editor', outcome: 'running', finished_at: null, detail: null, past: null, ...over })
 
 describe('traceOf', () => {
   it('counts searches against the plan, and articles as they are read', () => {
@@ -63,5 +64,31 @@ describe('runStatus', () => {
   it('gives the reason for a skipped run and the error of a failed one', () => {
     expect(runStatus(run({ outcome: 'skipped', detail: '3 automated proposals are waiting.' }), NOW)).toMatchObject({ finished: true, note: '3 automated proposals are waiting.' })
     expect(runStatus(run({ outcome: 'failed', detail: 'Error: D1 is down' }), NOW)).toMatchObject({ finished: true, heading: 'The news search did not finish', note: 'Error: D1 is down' })
+  })
+})
+
+describe('runSummary', () => {
+  const report = (over: Record<string, unknown> = {}) => JSON.stringify({ questions: [{ question: 'Ferry', hits: 9, read: 3, queued: 2, failed: 0 }, { question: 'Berth', hits: 4, read: 1, queued: 0, failed: 1 }], deferred: 0, ...over })
+
+  it('adds up what a finished run read and queued across its questions, and what it could not queue', () => {
+    expect(runSummary(run({ outcome: 'searched', detail: report() }), NOW)).toBe('4 read · 2 queued · 1 not queued')
+  })
+
+  it('says how many results were left unread, and that the run stopped early', () => {
+    expect(runSummary(run({ outcome: 'stopped', detail: report({ deferred: 5, error: 'Web search failed (502)' }) }), NOW)).toBe('4 read · 2 queued · 1 not queued · 5 left to read · stopped early')
+  })
+
+  it('says a run is running, or was skipped, when it has no report', () => {
+    expect(runSummary(run({}), NOW)).toBe('running')
+    expect(runSummary(run({ outcome: 'skipped', detail: '2 automated proposals are waiting.' }), NOW)).toBe('was skipped')
+  })
+})
+
+describe('pastLine', () => {
+  const past = { question_id: 'q', terms: 'Tank Conservation Amendment Bill', from: '2025-08-01', to: '2026-02-18', site: null }
+
+  it('gives the words and the range, and the site when there is one', () => {
+    expect(pastLine(past)).toBe(`Past coverage: Tank Conservation Amendment Bill, ${formatDate(past.from)} to ${formatDate(past.to)}`)
+    expect(pastLine({ ...past, site: 'news.example' })).toMatch(/, on news\.example$/)
   })
 })

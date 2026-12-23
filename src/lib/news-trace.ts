@@ -1,4 +1,5 @@
-import type { NewsReport, NewsRun, NewsStep, ReadOutcome } from '../../shared/news-run.ts'
+import type { NewsReport, NewsRun, NewsStep, PastSearch, ReadOutcome } from '../../shared/news-run.ts'
+import { formatDate } from './position.ts'
 
 export type TraceRow =
   | { kind: 'search'; question: string; query: string; hits: number; named: number }
@@ -68,3 +69,18 @@ export function runStatus(run: NewsRun | null, now: Date): RunStatus {
     }
   }
 }
+
+// What a search of past coverage searched for, in a line.
+export const pastLine = (past: PastSearch) => `Past coverage: ${past.terms}, ${formatDate(past.from)} to ${formatDate(past.to)}${past.site ? `, on ${past.site}` : ''}`
+
+// What a run added up to, in a few words, for a list of runs.
+export function runSummary(run: NewsRun, now: Date): string {
+  const status = runStatus(run, now)
+  if (!status.report) return status.heading.replace(/^The news search /, '').replace(/^Searching the news$/, 'running')
+  const sum = (field: 'read' | 'queued' | 'failed') => status.report!.questions.reduce((n, q) => n + q[field], 0)
+  const failed = sum('failed')
+  const { deferred, error } = status.report
+  return `${sum('read')} read · ${sum('queued')} queued${failed ? ` · ${failed} not queued` : ''}${deferred ? ` · ${deferred} left to read` : ''}${error ? ' · stopped early' : ''}`
+}
+
+export const startedAt = (run: NewsRun) => new Date(run.started_at).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
