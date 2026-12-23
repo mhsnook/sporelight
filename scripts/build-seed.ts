@@ -458,7 +458,7 @@ karnataka.questions.forEach((q: any, i: number) => {
     id: q.id,
     slug: q.id,
     body_id: KA,
-    parent_id: null,
+    parent_id: q.measure_of ?? null,
     kind: 'position',
     title: q.title,
     short_title: q.short_title,
@@ -471,7 +471,6 @@ karnataka.questions.forEach((q: any, i: number) => {
     closed_on: q.closed_on ?? null,
     closed_note: q.closed_note ?? null,
   })
-  if (q.step_of) insert('question_relations', { id: `${q.step_of}>${q.id}`, question_id: q.step_of, related_id: q.id, kind: 'smaller_step', sort: i })
 })
 
 // ---- End-to-end fixture: fictional, exercises challengers and every footing --

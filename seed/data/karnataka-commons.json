@@ -237,25 +237,25 @@
       "id": "ka-commons",
       "title": "Whether to protect lakes, forests and the people who rely on them for their lives and livelihoods",
       "short_title": "Protecting the commons",
-      "description": "Covers tanks and lakes, forests, and the people who depend on them for their homes and livelihoods. The questions linked to it ask about specific steps."
+      "description": "Covers tanks and lakes, forests, and the people who depend on them for their homes and livelihoods. The measures under it ask about specific steps."
     },
     {
       "id": "ka-quarry-buffer",
-      "step_of": "ka-commons",
+      "measure_of": "ka-commons",
       "title": "Whether to widen the buffer zone for quarries to 1 km around reserved forests",
       "short_title": "1 km quarry buffer",
       "description": "A question put to legislators. It is not a bill before the legislature."
     },
     {
       "id": "ka-durgadahalli-esz",
-      "step_of": "ka-commons",
+      "measure_of": "ka-commons",
       "title": "Whether to grant eco-sensitive zone status to the Durgadahalli forest",
       "short_title": "Durgadahalli ESZ",
       "description": "Would protect one forest, in Tumakuru district. A question put to legislators. It is not a bill before the legislature."
     },
     {
       "id": "ka-tank-buffer-amendment",
-      "step_of": "ka-commons",
+      "measure_of": "ka-commons",
       "title": "Whether to oppose the 2025 amendment that sets tank buffer zones by area",
       "short_title": "Tank buffer amendment",
       "description": "The Karnataka Tank Conservation and Development Authority (Amendment) Bill, 2025 (L.A. Bill No. 33 of 2025) replaced the 30-metre limit on building around every tank with a buffer set by the area of the tank, from none for the smallest to 30 metres for tanks above 100 acres, and allowed some public utility works inside it. A yes here means opposing the amendment.",
