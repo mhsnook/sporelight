@@ -114,9 +114,9 @@ const OLD_SOURCE_DAYS = 30
 const DAY_MS = 24 * 60 * 60 * 1000
 
 // "8 years ago", or null under OLD_SOURCE_DAYS.
-export function timeAgo(publishedOn: string | null, now: Date = new Date()): string | null {
+export function timeAgo(publishedOn: string | null, today: string): string | null {
   if (!publishedOn) return null
-  const days = Math.floor((Date.parse(now.toISOString().slice(0, 10)) - Date.parse(publishedOn)) / DAY_MS)
+  const days = Math.floor((Date.parse(today) - Date.parse(publishedOn)) / DAY_MS)
   if (!(days >= OLD_SOURCE_DAYS)) return null
   const [n, unit] = days >= 365 ? [Math.floor(days / 365.25) || 1, 'year'] : [Math.floor(days / 30.44) || 1, 'month']
   return `${n} ${unit}${n === 1 ? '' : 's'} ago`

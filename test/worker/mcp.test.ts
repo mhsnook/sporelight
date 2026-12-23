@@ -1,9 +1,9 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { EDITORS_ID } from '../../shared/schema.ts'
+import { EDITORS_ID, dayIn } from '../../shared/schema.ts'
 import { AGENT_KEY_PREFIX } from '../../worker/auth.ts'
 import { FIND_LIMIT } from '../../worker/mcp.ts'
-import { editor, mailbox, mcpClient, nextIp, partyWrite, post, reader, rows, seed } from './helpers.ts'
+import { PARTY, editor, mailbox, mcpClient, nextIp, partyWrite, post, reader, rows, seed, setZone } from './helpers.ts'
 
 type ToolResult = { isError?: boolean; content: { type: string; text: string }[]; structuredContent?: Record<string, unknown> }
 const call = async (name: string, args: Record<string, unknown>, key?: string) => (await (await mcpClient(nextIp(), key)).callTool({ name, arguments: args })) as ToolResult
@@ -86,6 +86,35 @@ describe('/mcp: reading the record', () => {
     const result = await call('get_positions', { question: 'no-such-question' })
     expect(result.isError).toBe(true)
     expect(textOf(result)).toMatch(/No question "no-such-question"/)
+  })
+})
+
+describe('the site’s day', () => {
+  const openIds = async () => ((await call('list_questions', {})).structuredContent as { questions: { id: string }[] }).questions.map((q) => q.id)
+
+  // The two zones are 25 hours apart, so at any moment the first is a calendar day ahead of the second.
+  it('closes a question when its closing day arrives in the site’s time zone, not in UTC', async () => {
+    const ahead = 'Pacific/Kiritimati'
+    const behind = 'Pacific/Pago_Pago'
+    const closesOn = dayIn(ahead)
+    expect(dayIn(behind) < closesOn).toBe(true)
+    const editorCookie = (await editor(`mcp-${crypto.randomUUID()}@reader.test`)).cookie
+    const closing = [{ channel: 'questions', ops: [{ type: 'insert', value: { id: 'closes-today', slug: 'closes-today', body_id: 'congress', parent_id: null, kind: 'position', title: 'Closes today?', short_title: 'Closes Today', description: null, reference_url: null, chamber: null, is_hot: false, sort: 9, threshold: null, act_label: null, status: 'lapsed', closed_on: closesOn, closed_note: null, archived_at: null, decides_on: null, implies_on_parent: null } }] }]
+    expect((await partyWrite(closing, undefined, editorCookie)).status).toBe(200)
+
+    expect((await partyWrite(setZone(behind), undefined, editorCookie)).status).toBe(200)
+    expect(await openIds()).toContain('closes-today')
+    expect((await partyWrite(setZone(ahead), undefined, editorCookie)).status).toBe(200)
+    expect(await openIds()).not.toContain('closes-today')
+
+    expect((await partyWrite(setZone('UTC'), undefined, editorCookie)).status).toBe(200)
+  })
+
+  it('refuses an agent changing the time zone', async () => {
+    const agent = await signUp('Clock bot')
+    const res = await exports.default.fetch(PARTY, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': agent.api_key }, body: JSON.stringify(setZone('Asia/Tokyo')) })
+    expect(res.status).toBe(403)
+    expect(await rows(`SELECT time_zone FROM site`)).toEqual([{ time_zone: 'UTC' }])
   })
 })
 

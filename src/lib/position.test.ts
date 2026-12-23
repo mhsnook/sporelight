@@ -19,18 +19,18 @@ describe('publishedLine', () => {
 
 describe('timeAgo', () => {
   it('gives the Dingell release’s age', () => {
-    expect(timeAgo('2018-07-19', new Date('2026-11-23T14:17:00.000Z'))).toBe('8 years ago')
+    expect(timeAgo('2018-07-19', '2026-11-23')).toBe('8 years ago')
   })
 
   it('counts in months under a year, and says nothing under 30 days', () => {
-    expect(timeAgo('2026-10-24', new Date('2026-11-23T00:00:00.000Z'))).toBe('1 month ago')
-    expect(timeAgo('2026-03-01', new Date('2026-11-23T00:00:00.000Z'))).toBe('8 months ago')
-    expect(timeAgo('2026-10-25', new Date('2026-11-23T00:00:00.000Z'))).toBeNull()
-    expect(timeAgo('2025-11-23', new Date('2026-11-23T00:00:00.000Z'))).toBe('1 year ago')
+    expect(timeAgo('2026-10-24', '2026-11-23')).toBe('1 month ago')
+    expect(timeAgo('2026-03-01', '2026-11-23')).toBe('8 months ago')
+    expect(timeAgo('2026-10-25', '2026-11-23')).toBeNull()
+    expect(timeAgo('2025-11-23', '2026-11-23')).toBe('1 year ago')
   })
 
   it('says nothing for an unknown date or one ahead of today', () => {
-    expect(timeAgo(null, new Date('2026-11-23T00:00:00.000Z'))).toBeNull()
-    expect(timeAgo('2026-12-01', new Date('2026-11-23T00:00:00.000Z'))).toBeNull()
+    expect(timeAgo(null, '2026-11-23')).toBeNull()
+    expect(timeAgo('2026-12-01', '2026-11-23')).toBeNull()
   })
 })

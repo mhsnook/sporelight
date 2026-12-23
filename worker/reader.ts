@@ -320,9 +320,11 @@ export async function readArticle(
   article: ArticleRef & { text: string },
   today: string,
 ): Promise<Reading> {
+  // A page dated on its publisher's calendar can be a day ahead of the site's, and what it reports as that day's news has happened.
+  const lastActDay = article.published?.from === 'page' && article.published.on > today ? article.published.on : today
   let answer: unknown
   try {
-    const raw = await env.AI.run(MODEL as never, modelPrompt(context, article, today) as never, { gateway: { id: env.AI_GATEWAY } })
+    const raw = await env.AI.run(MODEL as never, modelPrompt(context, article, lastActDay) as never, { gateway: { id: env.AI_GATEWAY } })
     answer = answerOf(raw)
   } catch (e) {
     return { ok: false, reason: `The model call failed (${String(e).slice(0, 160)}).`, callFailed: true }
@@ -362,8 +364,8 @@ export async function readArticle(
       ...act,
       quote: found.words.slice(0, 2000),
       // A date ahead of today is the date of something promised, not of the act.
-      occurred_on: act.occurred_on && act.occurred_on <= today ? act.occurred_on : null,
-      date_basis: act.occurred_on && act.occurred_on > today ? `Dropped ${act.occurred_on}, which is after today. ${act.date_basis.trim()}`.slice(0, 500) : act.date_basis.trim().slice(0, 500),
+      occurred_on: act.occurred_on && act.occurred_on <= lastActDay ? act.occurred_on : null,
+      date_basis: act.occurred_on && act.occurred_on > lastActDay ? `Dropped ${act.occurred_on}, which is after today. ${act.date_basis.trim()}`.slice(0, 500) : act.date_basis.trim().slice(0, 500),
       reason: act.reason.trim().slice(0, 1000),
       passage,
       context: { before, after },

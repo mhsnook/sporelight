@@ -1,8 +1,9 @@
 import { fetchArticle } from './article.ts'
 import { hitPublished, leadFromHit, peopleInHit, rosterMatcher, type RosterEntry, type SearchHit } from './leads.ts'
 import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
-import { issueText, sourceUrl, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
+import { dayIn, issueText, latestDayAnywhere, sourceUrl, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
 import { isOnSite, pastMonths, pastSearchSchema, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
+import { siteDay, siteTimeZone } from './record.ts'
 import type { SubmitResult } from './tracker.ts'
 
 const PROVIDER = 'exa'
@@ -24,10 +25,9 @@ export type Submitter = {
   catalogue(source: ProposalDraft['source']): Promise<string>
 }
 
-const monthNamed = (day: Date) => day.toLocaleString('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const monthNamed = (day: Date, timeZone = 'UTC') => day.toLocaleString('en', { month: 'long', year: 'numeric', timeZone })
 
-function queriesFor(question: HotQuestion, now: Date): string[] {
-  const month = monthNamed(now)
+function queriesFor(question: HotQuestion, month: string): string[] {
   const topic = `"${question.short_title}" ${question.body_name}`
   return [`${topic} statement ${month}`, `${topic} announces support`, `${topic} opposes`, `${topic} cosponsor OR endorses OR votes`]
 }
@@ -65,13 +65,14 @@ export async function readOneArticle(
   questionId: string,
   people: RosterEntry[],
   today: string,
+  latestDay: string,
   query: string | null,
   { articleText, pastCoverage = false }: { articleText?: string; pastCoverage?: boolean } = {},
 ): Promise<ArticleOutcome> {
   let body = articleText
   let pageDated: FoundPublishedOn | null = null
   if (body === undefined) {
-    const fetched = await fetchArticle(env, given.url, today)
+    const fetched = await fetchArticle(env, given.url, latestDay)
     pageDated = fetched.published ?? null
     if (!fetched.ok) return { outcome: 'not_read', reason: fetched.reason, unread: fetched.unread, published: pageDated }
     body = fetched.text
@@ -141,7 +142,8 @@ async function searchQuestion(
   queries: string[],
   past: PastSearch | null = null,
 ): Promise<boolean> {
-  const today = now.toISOString().slice(0, 10)
+  const today = await siteDay(env.DB, now)
+  const latestDay = latestDayAnywhere(now)
   const { report } = run
   const members = (await roster(env.DB, question)).results
   const byId = new Map(members.map((m) => [m.id, m]))
@@ -183,7 +185,7 @@ async function searchQuestion(
       const finished = (outcome: ReadOutcome, queued: number, detail: string | null) =>
         onStep({ kind: 'read', question: question.short_title, url, title: article.title, outcome, queued, detail })
       onStep({ kind: 'reading', question: question.short_title, url, title: article.title })
-      const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, query, { pastCoverage: past !== null })
+      const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, latestDay, query, { pastCoverage: past !== null })
       let draft: ProposalDraft | null
       let origin: Proposal['origin']
       if (result.outcome === 'acts') {
@@ -242,7 +244,9 @@ async function searchQuestion(
 // Searches the news for each question marked as in the news and still open.
 // Nothing found is published without review.
 export async function searchNews(env: Env, tracker: Submitter, now: Date = new Date(), onStep: (step: NewsStep) => void = () => {}): Promise<NewsReport> {
-  const today = now.toISOString().slice(0, 10)
+  const timeZone = await siteTimeZone(env.DB)
+  const today = dayIn(timeZone, now)
+  const month = monthNamed(now, timeZone)
   const hot = await env.DB.prepare(
     `SELECT q.id, q.short_title, q.body_id, b.name AS body_name
      FROM questions q JOIN bodies b ON b.id = q.body_id
@@ -252,9 +256,9 @@ export async function searchNews(env: Env, tracker: Submitter, now: Date = new D
     .all<HotQuestion>()
 
   const run = newRun()
-  onStep({ kind: 'plan', questions: hot.results.map((q) => q.short_title), queriesPerQuestion: hot.results.length ? queriesFor(hot.results[0], now).length : 0, maxReads: MAX_READS_PER_RUN })
+  onStep({ kind: 'plan', questions: hot.results.map((q) => q.short_title), queriesPerQuestion: hot.results.length ? queriesFor(hot.results[0], month).length : 0, maxReads: MAX_READS_PER_RUN })
   for (const question of hot.results) {
-    if (!(await searchQuestion(env, tracker, now, onStep, run, question, queriesFor(question, now)))) break
+    if (!(await searchQuestion(env, tracker, now, onStep, run, question, queriesFor(question, month)))) break
   }
   return run.report
 }
@@ -296,7 +300,7 @@ export async function searchPast(
   now: Date = new Date(),
   onStep: (step: NewsStep) => void = () => {},
 ): Promise<NewsReport> {
-  const queries = pastQueries(search, now.toISOString().slice(0, 10))
+  const queries = pastQueries(search, await siteDay(env.DB, now))
   const run = newRun()
   onStep({ kind: 'plan', questions: [question.short_title], queriesPerQuestion: queries.length, maxReads: MAX_READS_PER_RUN, past: search })
   await searchQuestion(env, tracker, now, onStep, run, question, queries, search)
@@ -309,10 +313,11 @@ export async function searchPast(
 const DRY_RUN_PEOPLE = 8
 
 export async function dryRunArticle(env: Env, url: string, questionId: string, now: Date = new Date()) {
-  const today = now.toISOString().slice(0, 10)
+  const today = await siteDay(env.DB, now)
   const question = await env.DB.prepare(`SELECT id, body_id FROM questions WHERE id = ?`).bind(questionId).first<{ id: string; body_id: string }>()
   if (!question) return { error: 'Unknown question.' }
-  const fetched = await fetchArticle(env, url, today)
+  const latestDay = latestDayAnywhere(now)
+  const fetched = await fetchArticle(env, url, latestDay)
   if (!fetched.ok) return { outcome: 'not_read' as const, reason: fetched.reason, unread: fetched.unread, model: MODEL }
   const members = (await roster(env.DB, question)).results
   const match = rosterMatcher(members)
@@ -322,7 +327,7 @@ export async function dryRunArticle(env: Env, url: string, questionId: string, n
     .map((id) => byId.get(id)!)
   const article = { chars: fetched.text.length, truncated: fetched.truncated, opening: fetched.text.slice(0, 600) }
   if (people.length === 0) return { outcome: 'no_people' as const, model: MODEL, article }
-  const result = await readOneArticle(env, { url: sourceUrl(url), title: null, published: fetched.published }, question.id, people, today, null, { articleText: fetched.text })
+  const result = await readOneArticle(env, { url: sourceUrl(url), title: null, published: fetched.published }, question.id, people, today, latestDay, null, { articleText: fetched.text })
   return { ...result, model: MODEL, article, people: people.map((p) => p.name) }
 }
 

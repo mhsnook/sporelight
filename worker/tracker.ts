@@ -104,11 +104,11 @@ export class Tracker extends PartyDbServer<Env> {
     }
 
     const now = new Date().toISOString()
-    let tracker = await currentTracker(db, now.slice(0, 10))
+    let tracker = await currentTracker(db)
     let refusals = draft.items.map((item) => refusalOf(tracker, item))
     // The kept record misses rows written past party-db's log, such as a seed.
     if (refusals.includes(UNKNOWN)) {
-      tracker = await currentTracker(db, now.slice(0, 10), true)
+      tracker = await currentTracker(db, true)
       refusals = draft.items.map((item) => refusalOf(tracker, item))
     }
     // Someone who typed an item in is told why it was refused. The search and the model send many at once, and theirs are left out.

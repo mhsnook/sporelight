@@ -1,7 +1,8 @@
 import { getServerByName, routePartykitRequest } from 'partyserver'
 import { ARCHIVE_CRON, archiveNow, archiveSources, type Archiver } from './archive.ts'
-import { commentInputSchema, displayNameSchema, issueText, proposalInputSchema, sourceUrl, type AccountRole, type Person } from '../shared/schema.ts'
+import { commentInputSchema, displayNameSchema, issueText, latestDayAnywhere, proposalInputSchema, sourceUrl, type AccountRole, type Person } from '../shared/schema.ts'
 import { RUN_ID } from '../shared/news-run.ts'
+import { siteDay } from './record.ts'
 import { fetchPublishedOn } from './article.ts'
 import { auth, grantFirstEditor, hasActiveEditor, KeyRefused, signedInAccount, signedInPerson } from './auth.ts'
 import { handleMcp } from './mcp.ts'
@@ -53,7 +54,7 @@ async function startPastSearch(req: Request, env: Env, ctx: ExecutionContext): P
   if (sent instanceof Response) return sent
   const now = new Date()
   // A 500 tells the page the run was recorded and holds its own outcome, so a check that failed before the run began answers 503.
-  const planned = await planPastSearch(env.DB, sent.asked, now.toISOString().slice(0, 10)).catch((e: unknown) => ({ ok: false as const, status: 503, error: `The search could not be checked: ${String(e).slice(0, 200)}` }))
+  const planned = await planPastSearch(env.DB, sent.asked, await siteDay(env.DB, now)).catch((e: unknown) => ({ ok: false as const, status: 503, error: `The search could not be checked: ${String(e).slice(0, 200)}` }))
   if (!planned.ok) return Response.json({ error: planned.error }, { status: planned.status })
   return answerWhenRun(runPastSearch(env, roomForLongRun(env), planned.question, planned.search, now, sent.runId), ctx)
 }
@@ -156,7 +157,7 @@ async function handleProposal(req: Request, env: Env, ctx: ExecutionContext): Pr
 }
 
 async function dateReaderSource(env: Env, url: string) {
-  const published = await fetchPublishedOn(url, new Date().toISOString().slice(0, 10)).catch(() => null)
+  const published = await fetchPublishedOn(url, latestDayAnywhere()).catch(() => null)
   if (published) await (await tracker(env)).notePublishedOn(url, published)
 }
 
