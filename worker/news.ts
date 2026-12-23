@@ -214,7 +214,7 @@ export async function searchNews(env: Env, tracker: Submitter, now: Date = new D
           await recordRead(env.DB, submitted.source_id, question.id, now, 'queued', MODEL, droppedDetail(result.dropped))
           finished('queued', submitted.queued, null)
         } else {
-          const alreadyProposed = 'Every act found was already proposed from this source.'
+          const alreadyProposed = 'Nothing found could be queued: each act was already proposed from this source, or its question is archived or not put to that person.'
           await recordRead(env.DB, submitted.source_id, question.id, now, 'no_acts', MODEL, alreadyProposed)
           finished('nothing', 0, alreadyProposed)
         }

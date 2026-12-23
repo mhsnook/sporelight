@@ -492,6 +492,10 @@ const dayFormats = new Map<string, Intl.DateTimeFormat>()
 // dates a page on its own calendar, which can be ahead of the site's.
 export const latestDayAnywhere = (at: Date = new Date()) => dayIn('Pacific/Kiritimati', at)
 
+// Whether evidence is taken on a question. A closed question still takes it: an act found late belongs on the
+// record under its own date, and closing only stops the news search. An archived one, or one under it, does not.
+export const takesEvidenceOn = (question: Pick<Question, 'archived_at'>, root: Pick<Question, 'archived_at'>) => question.archived_at === null && root.archived_at === null
+
 // Two links to one page should find one source, so the part after # is dropped.
 export function sourceUrl(url: string): string {
   const hash = url.indexOf('#')
