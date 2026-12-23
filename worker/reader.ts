@@ -320,7 +320,7 @@ export async function readArticle(
   const lastActDay = article.published?.from === 'page' && article.published.on > today ? article.published.on : today
   let answer: unknown
   try {
-    const raw = await env.AI.run(MODEL as never, modelPrompt(context, article, today) as never, { gateway: { id: env.AI_GATEWAY } })
+    const raw = await env.AI.run(MODEL as never, modelPrompt(context, article, lastActDay) as never, { gateway: { id: env.AI_GATEWAY } })
     answer = answerOf(raw)
   } catch (e) {
     return { ok: false, reason: `The model call failed (${String(e).slice(0, 160)}).`, callFailed: true }

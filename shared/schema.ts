@@ -474,7 +474,6 @@ export const siteSchema = z.object({
   // An IANA name such as America/New_York. The site's day turns over at midnight there.
   time_zone: z.string().refine(isTimeZone, 'Not a time zone.'),
 })
-export type Site = z.infer<typeof siteSchema>
 
 // The calendar day at a moment in a time zone, as YYYY-MM-DD. A zone this runtime does not know reads as UTC.
 export function dayIn(timeZone: string, at: Date = new Date()): string {

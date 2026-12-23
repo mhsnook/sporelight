@@ -17,7 +17,7 @@ export async function atomResponse(req: Request, env: Env, ctx: ExecutionContext
   const cached = await caches.default.match(key)
   if (cached) return cached
 
-  const tracker = buildTracker(await loadRecord(env.DB, FEED_TABLES), await siteDay(env.DB))
+  const tracker = buildTracker(...(await Promise.all([loadRecord(env.DB, FEED_TABLES), siteDay(env.DB)])))
   const question = questionSlug ? tracker.questionBySlug.get(questionSlug) : undefined
   const body = bodySlug ? tracker.bodyBySlug.get(bodySlug) : undefined
   if ((questionSlug && !question) || (bodySlug && !body)) return new Response('No such question or body.', { status: 404 })

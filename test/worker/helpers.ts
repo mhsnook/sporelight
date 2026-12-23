@@ -143,7 +143,10 @@ export const proposal = (overrides: Record<string, unknown> = {}) => ({
 export const rows = async <T = Record<string, unknown>>(sql: string, ...binds: unknown[]) =>
   (await env.DB.prepare(sql).bind(...binds).all<T>()).results
 
-const PARTY = 'http://sporelight.test/parties/tracker/main?proto=party-db'
+export const PARTY = 'http://sporelight.test/parties/tracker/main?proto=party-db'
+
+// The write that changes the site's time zone.
+export const setZone = (time_zone: string) => [{ channel: 'site', ops: [{ type: 'update', value: { id: 'site', time_zone } }] }]
 
 // What the browser's party-db client sends on a write, with a signed-in
 // person's `cookie`. `token` is sent as a bearer, which the room does not take

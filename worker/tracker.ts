@@ -24,7 +24,7 @@ import {
 import { roleOf } from '../shared/account-roles.ts'
 import { auth, isBanned } from './auth.ts'
 import { alreadyProposed, type Proposed } from './leads.ts'
-import { currentTracker, siteDay } from './record.ts'
+import { currentTracker } from './record.ts'
 import { claimOf } from '../src/lib/claims.ts'
 
 const MAX_PENDING = 500
@@ -89,7 +89,7 @@ export class Tracker extends PartyDbServer<Env> {
         )
         .bind(known.id)
         .all<ProposalItem & { submitted_by: string | null; proposal_status: Proposal['status'] }>()
-      const tracker = await currentTracker(db, await siteDay(db))
+      const tracker = await currentTracker(db)
       const seen: Proposed[] = earlier.results.map(({ submitted_by, proposal_status, ...item }) => {
         const claim = claimOf(tracker, { source_id: known.id, submitted_by, status: proposal_status }, item)
         return { question_id: item.question_id, decider_id: item.decider_id, turnedDown: claim.verdict === 'turned_down', quote: item.act_id ? claim.quote : (item.excerpt ?? '') }

@@ -24,8 +24,7 @@ export type Submitter = {
   catalogue(source: ProposalDraft['source']): Promise<string>
 }
 
-function queriesFor(question: HotQuestion, now: Date, timeZone: string): string[] {
-  const month = now.toLocaleString('en', { month: 'long', year: 'numeric', timeZone })
+function queriesFor(question: HotQuestion, month: string): string[] {
   const topic = `"${question.short_title}" ${question.body_name}`
   return [`${topic} statement ${month}`, `${topic} announces support`, `${topic} opposes`, `${topic} cosponsor OR endorses OR votes`]
 }
@@ -112,6 +111,7 @@ const droppedDetail = (dropped: Dropped[]) => (dropped.length ? dropped.map((d) 
 export async function searchNews(env: Env, tracker: Submitter, now: Date = new Date(), onStep: (step: NewsStep) => void = () => {}): Promise<NewsReport> {
   const timeZone = await siteTimeZone(env.DB)
   const today = dayIn(timeZone, now)
+  const month = now.toLocaleString('en', { month: 'long', year: 'numeric', timeZone })
   const latestDay = latestDayAnywhere(now)
   const hot = await env.DB.prepare(
     `SELECT q.id, q.short_title, q.body_id, b.name AS body_name
@@ -122,7 +122,7 @@ export async function searchNews(env: Env, tracker: Submitter, now: Date = new D
     .all<HotQuestion>()
 
   const report: NewsReport = { questions: [], deferred: 0 }
-  onStep({ kind: 'plan', questions: hot.results.map((q) => q.short_title), queriesPerQuestion: hot.results.length ? queriesFor(hot.results[0], now, timeZone).length : 0, maxReads: MAX_READS_PER_RUN })
+  onStep({ kind: 'plan', questions: hot.results.map((q) => q.short_title), queriesPerQuestion: hot.results.length ? queriesFor(hot.results[0], month).length : 0, maxReads: MAX_READS_PER_RUN })
   let reads = 0
   let modelDown = false
   // Every query of a question returns many of the same hits. A hit tried this
@@ -141,7 +141,7 @@ export async function searchNews(env: Env, tracker: Submitter, now: Date = new D
       return report
     }
 
-    for (const query of queriesFor(question, now, timeZone)) {
+    for (const query of queriesFor(question, month)) {
       const response = await env.AI.websearch({ gatewayId: env.AI_GATEWAY, provider: PROVIDER, query, limit: RESULTS_PER_QUERY }).catch((e: unknown) => e)
       if (!(response instanceof Response) || !response.ok) {
         const detail = response instanceof Response ? `${response.status}: ${(await response.text()).slice(0, 200)}` : String(response).slice(0, 200)

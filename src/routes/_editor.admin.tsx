@@ -1,6 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
-import { useLiveQuery } from '@tanstack/react-db'
 import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, type AccountRole, type Person, type Question } from '../../shared/schema.ts'
 import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
@@ -8,6 +7,7 @@ import { errorText } from '../lib/errors.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { formatDate, formatDay } from '../lib/position.ts'
 import { AccountControls } from '../components/AccountControls.tsx'
+import { Field } from '../components/form.tsx'
 
 export const Route = createFileRoute('/_editor/admin')({ component: Admin })
 
@@ -204,9 +204,8 @@ function QuestionList({ questions }: { questions: Question[] }) {
 const TIME_ZONES = [...new Set([DEFAULT_TIME_ZONE, ...Intl.supportedValuesOf('timeZone')])]
 
 function SiteTimeZone() {
-  const { data } = useLiveQuery((q) => q.from({ row: db.site }))
+  const { timeZone } = useTracker()
   const [error, setError] = useState<string | null>(null)
-  const timeZone = data[0]?.time_zone ?? DEFAULT_TIME_ZONE
   function save(zone: string) {
     setError(null)
     db.site.update(SITE_ID, (s) => void (s.time_zone = zone)).isPersisted.promise.catch((err: unknown) => setError(`Not saved: ${errorText(err)}`))
@@ -218,16 +217,13 @@ function SiteTimeZone() {
         <p className="text-sm text-muted">
           The site's day turns over at midnight in this time zone. That day decides who holds a seat, whether a question has closed, and the dates forms start with. It is {formatDate(dayIn(timeZone))} there now.
         </p>
-        <div>
-          <label className="label" htmlFor="site-time-zone">
-            Time zone
-          </label>
+        <Field label="Time zone" id="site-time-zone">
           <select id="site-time-zone" className="field" value={timeZone} onChange={(e) => save(e.target.value)}>
             {(TIME_ZONES.includes(timeZone) ? TIME_ZONES : [timeZone, ...TIME_ZONES]).map((zone) => (
               <option key={zone}>{zone}</option>
             ))}
           </select>
-        </div>
+        </Field>
         {error && (
           <p role="status" className="text-sm text-oppose">
             {error}

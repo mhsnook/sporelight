@@ -43,13 +43,14 @@ export async function siteTimeZone(db: D1Database): Promise<string> {
 // Today on the site's calendar.
 export const siteDay = async (db: D1Database, at: Date = new Date()) => dayIn(await siteTimeZone(db), at)
 
-type Built = { seq: number; day: string; tracker: Tracker<Person> }
+type Built = { seq: number; timeZone: string; day: string; tracker: Tracker<Person> }
 const built = new WeakMap<D1Database, Built>()
 
-// The record built as the pages build it, kept in this isolate between requests
-// and rebuilt only when party-db's log has moved on, or the day has. Writes that
-// skip the log, such as `pnpm db:seed`, are not seen until the next logged write.
-export async function currentTracker(db: D1Database, day: string): Promise<Tracker<Person>> {
+// The record built as the pages build it, on the site's day. It is kept in this
+// isolate between requests and rebuilt only when party-db's log has moved on, or
+// the day has. Writes that skip the log, such as `pnpm db:seed`, are not seen
+// until the next logged write.
+export async function currentTracker(db: D1Database): Promise<Tracker<Person>> {
   // party-db makes _oplog on its first start; until then nothing is kept.
   const seq = await db
     .prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM _oplog`)
@@ -57,8 +58,11 @@ export async function currentTracker(db: D1Database, day: string): Promise<Track
     .then((row) => row?.seq ?? null)
     .catch(() => null)
   const kept = built.get(db)
-  if (seq !== null && kept && kept.seq === seq && kept.day === day) return kept.tracker
+  const upToDate = seq !== null && kept?.seq === seq ? kept : undefined
+  const timeZone = upToDate?.timeZone ?? (await siteTimeZone(db))
+  const day = dayIn(timeZone)
+  if (upToDate?.day === day) return upToDate.tracker
   const tracker = buildTracker(await loadRecord(db), day)
-  if (seq !== null) built.set(db, { seq, day, tracker })
+  if (seq !== null) built.set(db, { seq, timeZone, day, tracker })
   return tracker
 }

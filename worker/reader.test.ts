@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { draftFromReading, findInArticle, MAX_ACTS_PER_ARTICLE, MAX_PASSAGE_CHARS, modelOutputSchema, modelPrompt, MODEL, passageAround, quoteIsInArticle, readArticle, type ModelAct, type ReadingContext } from './reader.ts'
 
 const ARTICLE = `Ann Alpha told reporters on Monday: “I will vote for this bill — and I’ll whip votes for it.”
@@ -301,6 +301,10 @@ describe('readArticle dates', () => {
     expect(fromPage.ok && fromPage.acts[0].occurred_on).toBe('2026-11-20')
     const fromSearch = await readDated('search')
     expect(fromSearch.ok && fromSearch.acts[0].occurred_on).toBeNull()
+    // The model is told the same last day, or its instructions would have it leave the date out.
+    const run = vi.fn(async (..._sent: unknown[]) => ({ choices: [{ message: { content: JSON.stringify(answer([])) } }] }))
+    await readArticle({ AI: { run }, AI_GATEWAY: 'gw' } as unknown as Env, context, { url: 'https://news.example/a', title: null, published: { on: '2026-11-20', from: 'page' }, text: ARTICLE }, '2026-11-19')
+    expect(JSON.stringify(run.mock.calls[0][1])).toContain('Today is 2026-11-20.')
     const later = await readArticle(answering(answer([act({ occurred_on: '2026-11-21' })])), context, { url: 'https://news.example/a', title: null, published: { on: '2026-11-20', from: 'page' }, text: ARTICLE }, '2026-11-19')
     expect(later.ok && later.acts[0].date_basis).toMatch(/^Dropped 2026-11-21, which is after today\./)
   })

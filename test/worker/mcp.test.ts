@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { EDITORS_ID, dayIn } from '../../shared/schema.ts'
 import { AGENT_KEY_PREFIX } from '../../worker/auth.ts'
 import { FIND_LIMIT } from '../../worker/mcp.ts'
-import { editor, mailbox, nextIp, partyWrite, post, reader, rows, seed } from './helpers.ts'
+import { PARTY, editor, mailbox, nextIp, partyWrite, post, reader, rows, seed, setZone } from './helpers.ts'
 
 // An MCP client talking to the Worker's /mcp, from its own address, with a key if it has one.
 async function connect(from = nextIp(), key?: string) {
@@ -102,8 +102,6 @@ describe('/mcp: reading the record', () => {
 })
 
 describe('the site’s day', () => {
-  const PARTY = 'http://sporelight.test/parties/tracker/main?proto=party-db'
-  const setZone = (time_zone: string) => [{ channel: 'site', ops: [{ type: 'update', value: { id: 'site', time_zone } }] }]
   const openIds = async () => ((await call('list_questions', {})).structuredContent as { questions: { id: string }[] }).questions.map((q) => q.id)
 
   // The two zones are 25 hours apart, so at any moment the first is a calendar day ahead of the second.

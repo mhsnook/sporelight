@@ -7,7 +7,7 @@ import { TIER_LABEL } from '../src/lib/reviewers.ts'
 import type { ReviewerTier } from '../shared/standing.ts'
 import { isHeld, type Contender, type RecordEntry, type Tracker as TrackerView } from '../src/lib/build-tracker.ts'
 import { auth, KeyRefused, signedInPerson } from './auth.ts'
-import { currentTracker, siteDay } from './record.ts'
+import { currentTracker } from './record.ts'
 import type { Tracker } from './tracker.ts'
 
 // What a client reads before it calls any tool.
@@ -41,7 +41,7 @@ const refusal = (text: string) => ({ content: [{ type: 'text' as const, text }],
 
 function serverFor(env: Env, req: Request) {
   const origin = new URL(req.url).origin
-  const tracker = async () => currentTracker(env.DB, await siteDay(env.DB))
+  const tracker = () => currentTracker(env.DB)
   const findQuestion = (t: TrackerView, idOrSlug: string) => t.questionById.get(idOrSlug) ?? t.questionBySlug.get(idOrSlug)
   const questionPage = (t: TrackerView, q: Question) => `${origin}/q/${t.rootOf(q).slug}`
   const recordPage = (t: TrackerView, q: Question, slug: string) => `${origin}/q/${t.rootOf(q).slug}/${slug}`
