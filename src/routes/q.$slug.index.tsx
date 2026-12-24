@@ -12,9 +12,9 @@ import { Hemicycle } from '../components/Hemicycle.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { AskStatus, CloseQuestion, ClosedNote, KeyPeople } from '../components/Asks.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
+import { SearchInput } from '../components/SearchInput.tsx'
 import { nounOf } from '../lib/question-form.ts'
 import { useIsEditor } from '../lib/auth.ts'
-import { useSearchText } from '../lib/search-text.ts'
 
 // How many of a group to list before a reader has to ask for the rest.
 const PREVIEW = 12
@@ -36,7 +36,6 @@ export const Route = createFileRoute('/q/$slug/')({
 function Board() {
   const { slug } = Route.useParams()
   const search = Route.useSearch()
-  const searchText = useSearchText()
   const navigate = Route.useNavigate()
   const filterBar = useRef<HTMLDivElement>(null)
   const { tracker, isReady } = useTracker()
@@ -186,13 +185,11 @@ function Board() {
 
       <div ref={filterBar} className="space-y-3 border-y border-line py-3">
         <div className="relative">
-          <input
-            type="search"
+          <SearchInput
             className="field min-h-14 pr-12 text-lg"
             placeholder="Search name, seat, party"
             aria-label="Search"
-            value={searchText}
-            onChange={(e) => set({ q: e.target.value || undefined })}
+            onText={(q) => set({ q })}
           />
           <SearchIcon className="pointer-events-none absolute top-1/2 right-4 size-6 -translate-y-1/2" />
         </div>

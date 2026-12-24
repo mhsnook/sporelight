@@ -10,7 +10,6 @@ import { byLabel, holderNames } from '../lib/role-form.ts'
 import { SEAT_LIMITS, chamberUse, renameChamber, renameProblems, type ChamberUse } from '../lib/seat-form.ts'
 import { textField } from '../lib/form-input.ts'
 import { useTracker } from '../lib/tracker.tsx'
-import { useSearchText } from '../lib/search-text.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { BodyForm } from '../components/BodyForm.tsx'
 import { Blocs, Parties } from '../components/GroupForm.tsx'
@@ -18,6 +17,7 @@ import { OfficeList } from '../components/OfficeForm.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
 import { Columns, Field, Problems, Section, notSaved, useSave } from '../components/form.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
+import { SearchInput } from '../components/SearchInput.tsx'
 
 // Enough to find a seat by its label; the search narrows the rest.
 const SHOWN = 50
@@ -135,7 +135,6 @@ function Chambers({ body }: { body: Body }) {
 function Seats({ body }: { body: Body }) {
   const { tracker } = useTracker()
   const { q } = Route.useSearch()
-  const searchText = useSearchText()
   const navigate = Route.useNavigate()
   const seats = useMemo(
     () => [...(tracker.seatsByBody.get(body.id) ?? [])].sort((a, b) => (a.chamber ?? '').localeCompare(b.chamber ?? '') || byLabel(a.label, b.label)),
@@ -155,13 +154,11 @@ function Seats({ body }: { body: Body }) {
               <label className="label" htmlFor="seat-search">
                 Find a seat
               </label>
-              <input
+              <SearchInput
                 id="seat-search"
-                type="search"
                 className="field"
-                value={searchText}
                 autoComplete="off"
-                onChange={(e) => navigate({ search: (prev) => ({ ...prev, q: e.target.value || undefined }), replace: true, resetScroll: false })}
+                onText={(text) => navigate({ search: (prev) => ({ ...prev, q: text }), replace: true, resetScroll: false })}
               />
             </div>
           )}
