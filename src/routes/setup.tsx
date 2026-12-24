@@ -2,6 +2,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { CodeSignIn } from '../components/SignIn.tsx'
 import { postAsReader, setDisplayName, signOut, useSession, useSignedIn } from '../lib/auth.ts'
+import { useSetupCheck } from '../lib/setup.ts'
 
 // A new deployment has no editor. The first person to sign in here becomes one.
 export const Route = createFileRoute('/setup')({ component: Setup })
@@ -18,20 +19,14 @@ function Step({ n, title, children }: { n?: number; title: string; children?: Re
 
 function Setup() {
   const navigate = useNavigate()
-  const { signedIn, role, person, isPending, peopleReady } = useSignedIn()
-  const [needed, setNeeded] = useState<boolean | null>(null)
+  const { id, signedIn, role, person, isPending, peopleReady } = useSignedIn()
+  const { check, fail, retry } = useSetupCheck()
   // Signing in on this page says yes to being the editor. Someone who arrives
   // already signed in is asked first.
   const [confirmed, setConfirmed] = useState(false)
   const [arrivedSignedIn, setArrivedSignedIn] = useState(false)
   const [granted, setGranted] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    void fetch('/api/setup')
-      .then((res) => res.json() as Promise<{ needed: boolean }>)
-      .then((answer) => setNeeded(answer.needed))
-  }, [])
+  const [refusal, setRefusal] = useState<string | null>(null)
 
   useEffect(() => {
     if (isPending) return
@@ -45,37 +40,52 @@ function Setup() {
 
   // Once signed in and confirmed, ask to be made the first editor.
   useEffect(() => {
-    if (!signedIn || !confirmed || !needed || granted) return
+    if (!signedIn || !confirmed || check !== 'needed' || granted || refusal) return
     void postAsReader('/api/setup', {}).then(async (res) => {
       if (res.ok) return setGranted(true)
-      setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Something went wrong.')
-      setNeeded(false)
-    })
-  }, [signedIn, confirmed, needed, granted])
+      if (res.status >= 500) return fail()
+      setRefusal(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Something went wrong.')
+    }, fail)
+  }, [signedIn, confirmed, check, granted, refusal])
 
   // Someone who already has a name has nothing left to do here.
   const done = arrivedSignedIn && role === 'editor' && granted && !!person?.display_name
   useEffect(() => {
-    if (done) void navigate({ to: '/news/review', state: { setUp: true } })
-  }, [done, navigate])
+    if (done) void navigate({ to: '/news/review', state: { setUpBy: id } })
+  }, [done, navigate, id])
 
-  const taken = needed === false && !granted
-  const waiting = needed === null || isPending || done || (arrivedSignedIn && !peopleReady) || (signedIn && confirmed && !taken && role !== 'editor')
+  const taken = !granted && (refusal !== null || check === 'not needed')
+  const checkFailed = !granted && check === 'failed'
+  const waiting = check === 'checking' || isPending || done || (arrivedSignedIn && !peopleReady) || (signedIn && confirmed && !taken && role !== 'editor')
 
   return (
     <div className="card mx-auto mt-4 max-w-md space-y-4 p-6 sm:mt-12">
       {taken ? (
         <>
           <h1 className="h-card">Set up this site</h1>
-          <p>{error ?? 'This site already has an editor.'}</p>
+          <p>{refusal ?? 'This site already has an editor.'}</p>
           <Link to="/" className="link">
             Go to the home page
           </Link>
         </>
+      ) : checkFailed ? (
+        <>
+          <h1 className="h-card">Set up this site</h1>
+          <p>Whether this site already has an editor could not be checked.</p>
+          <button type="button" className="btn" onClick={retry}>
+            Try again
+          </button>
+        </>
       ) : waiting ? (
         <p>Checking this site…</p>
-      ) : !signedIn ? (
-        <>
+      ) : !signedIn ? null : !confirmed ? (
+        <UseThisAccount onConfirm={() => setConfirmed(true)} />
+      ) : (
+        <PickName step={arrivedSignedIn ? undefined : 3} />
+      )}
+      {/* Hidden, not removed, while a check is out or failed: coming back with the emailed code starts one, and the form holds the step. */}
+      {!signedIn && !taken && (
+        <div className="space-y-4" hidden={checkFailed || waiting}>
           <CodeSignIn
             signInLabel="Continue"
             heading={(step) =>
@@ -83,11 +93,7 @@ function Setup() {
             }
           />
           <p className="text-sm text-faint">This page is shown only while the site has no editor.</p>
-        </>
-      ) : !confirmed ? (
-        <UseThisAccount onConfirm={() => setConfirmed(true)} />
-      ) : (
-        <PickName step={arrivedSignedIn ? undefined : 3} />
+        </div>
       )}
     </div>
   )
@@ -117,7 +123,7 @@ function UseThisAccount({ onConfirm }: { onConfirm: () => void }) {
 
 function PickName({ step }: { step?: number }) {
   const navigate = useNavigate()
-  const { person } = useSignedIn()
+  const { id, person } = useSignedIn()
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -126,7 +132,7 @@ function PickName({ step }: { step?: number }) {
     const failed = await setDisplayName(String(new FormData(e.currentTarget).get('display_name')))
     setSaving(false)
     if (failed) return setError(failed)
-    void navigate({ to: '/news/review', state: { setUp: true } })
+    void navigate({ to: '/news/review', state: { setUpBy: id } })
   }
   return (
     <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">

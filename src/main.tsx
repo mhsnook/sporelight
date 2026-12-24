@@ -11,8 +11,9 @@ declare module '@tanstack/react-router' {
     router: typeof router
   }
   interface HistoryState {
-    // Set by /setup when it hands the first editor over to the review queue.
-    setUp?: boolean
+    // Set by /setup when it hands the first editor over to the review queue. The browser keeps it with the
+    // history entry, so someone else can be signed in when it is read.
+    setUpBy?: string
   }
 }
 

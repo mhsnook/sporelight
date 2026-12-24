@@ -39,18 +39,23 @@ export const insert = (channel: string, rows: Record<string, unknown>[]) => ({ c
 // Better Auth keeps it: `<code>:<attempts>`, under the address it was sent to.
 export const codeFor = (email: string) => query<{ value: string }>(`SELECT value FROM auth_verifications WHERE identifier = 'sign-in-otp-${email}'`)[0].value.split(':')[0]
 
-// Signs a new address in through the sign-in dialog, once something on the page
-// has opened it. A first sign-in is then asked for a display name: `name` saves
-// one, and without it the dialog is answered "Not now", unless `askedForName` is
-// 'leave' for a flow that answers it itself.
-export async function signInWithCode(page: Page, email: string, { name, askedForName = 'answer' }: { name?: string; askedForName?: 'answer' | 'leave' } = {}) {
+// Asks for a code in the open sign-in dialog and sends it back. Returns the dialog, which closes only if the code is taken.
+export async function sendCodeBack(page: Page, email: string) {
   const signIn = page.getByRole('dialog').filter({ hasText: 'We email you a code' })
   await signIn.getByLabel('Email address').fill(email)
   await signIn.getByRole('button', { name: 'Email me a code' }).click()
   await expect(signIn.getByText('We sent a six-digit code to the address you gave.')).toBeVisible()
   await signIn.getByLabel('Code').fill(codeFor(email))
   await signIn.getByRole('button', { name: 'Sign in' }).click()
-  await expect(signIn).toBeHidden()
+  return signIn
+}
+
+// Signs a new address in through the sign-in dialog, once something on the page
+// has opened it. A first sign-in is then asked for a display name: `name` saves
+// one, and without it the dialog is answered "Not now", unless `askedForName` is
+// 'leave' for a flow that answers it itself.
+export async function signInWithCode(page: Page, email: string, { name, askedForName = 'answer' }: { name?: string; askedForName?: 'answer' | 'leave' } = {}) {
+  await expect(await sendCodeBack(page, email)).toBeHidden()
   if (askedForName === 'leave') return
   const naming = page.getByRole('dialog').filter({ hasText: 'Pick a display name' })
   await expect(naming).toBeVisible()
