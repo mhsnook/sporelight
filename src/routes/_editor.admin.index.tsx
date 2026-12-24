@@ -5,13 +5,14 @@ import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, takesEvidenceOn, type Ac
 import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
-import { personChoices } from '../lib/role-form.ts'
+import { everyoneOptions } from '../lib/person-search.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
 import { countPhrases, formatDate, formatDay, plural } from '../lib/position.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { AccountControls, useAccountDates } from '../components/AccountControls.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
+import { PersonFinder } from '../components/PersonPicker.tsx'
 import { StopsUnder, takingUnder } from '../components/Asks.tsx'
 import { Modal } from '../components/Modal.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
@@ -85,16 +86,9 @@ function Bodies() {
   )
 }
 
-const PEOPLE_SHOWN = 8
-
 function People() {
   const { tracker } = useTracker()
-  const [typed, setTyped] = useState('')
-  const needle = typed.trim().toLowerCase()
-  const everyone = useMemo(() => personChoices(tracker.deciders), [tracker.deciders])
-  const matching = needle ? everyone.filter(({ decider }) => [decider.name, decider.sort_name, ...decider.other_names].some((n) => n.toLowerCase().includes(needle))) : []
-  const seatsOf = (deciderId: string) =>
-    [...new Set((tracker.everyRoleByDecider.get(deciderId) ?? []).flatMap((r) => tracker.seatById.get(r.seat_id)?.label ?? []))].join(', ')
+  const everyone = useMemo(() => everyoneOptions(tracker), [tracker])
 
   return (
     <section id="people">
@@ -106,28 +100,8 @@ function People() {
       <div className="card space-y-3 p-4">
         <p className="text-sm text-muted">Everyone who holds, held or is running for a seat. Someone new is added here, or from a seat on a question’s page.</p>
         <Field label="Find someone" id="people-search">
-          <input id="people-search" type="search" className="field" value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
+          <PersonFinder id="people-search" people={everyone} />
         </Field>
-        {needle && (
-          <>
-            <p role="status" className="text-sm text-muted tabular-nums">
-              {matching.length > PEOPLE_SHOWN ? `The first ${PEOPLE_SHOWN} of ${matching.length}` : plural(matching.length, 'person', 'people')}
-            </p>
-            <ul aria-label="People found">
-              {matching.slice(0, PEOPLE_SHOWN).map(({ text, decider }) => (
-                <li key={decider.id} className="py-1">
-                  <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="link font-semibold">
-                    {text}
-                  </Link>{' '}
-                  <span className="text-sm text-muted">
-                    {decider.other_names.length > 0 && `${decider.other_names.join(', ')} · `}
-                    {seatsOf(decider.id) || 'No seat'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
       </div>
     </section>
   )
