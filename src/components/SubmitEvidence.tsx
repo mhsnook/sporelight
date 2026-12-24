@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { ACT_KINDS, DIRECTIONS, type Decider, type Direction, type Question } from '../../shared/schema.ts'
-import { DIRECTION_LABEL, KIND_CHOICE } from '../lib/position.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
+import { ACT_KINDS, DIRECTIONS, type Decider, type Direction } from '../../shared/schema.ts'
+import { KIND_CHOICE, stanceLabel } from '../lib/position.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { postAsReader } from '../lib/auth.ts'
 import { SignedInOnly } from './SignIn.tsx'
@@ -8,7 +9,7 @@ import { AcrossNotice } from './Story.tsx'
 
 type State = { status: 'idle' | 'sending' } | { status: 'sent'; duplicate: boolean; proposalId: string | null; reading: Direction } | { status: 'error'; message: string }
 
-export function SubmitEvidence({ question, decider, onDone }: { question: Question; decider: Decider; onDone: () => void }) {
+export function SubmitEvidence({ question, decider, onDone }: { question: FramedQuestion; decider: Decider; onDone: () => void }) {
   const [state, setState] = useState<State>({ status: 'idle' })
   const [copied, setCopied] = useState<'no' | 'yes' | 'refused'>('no')
   const { tracker } = useTracker()
@@ -142,7 +143,7 @@ export function SubmitEvidence({ question, decider, onDone }: { question: Questi
             <select id="reading" name="reading" className="field">
               {DIRECTIONS.map((d) => (
                 <option key={d} value={d}>
-                  {DIRECTION_LABEL[d]}
+                  {stanceLabel(d, question)}
                 </option>
               ))}
             </select>

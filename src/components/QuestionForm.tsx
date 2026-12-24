@@ -1,21 +1,18 @@
 import { useState, type FormEvent } from 'react'
+import { framedText, verbUnder, type FramedQuestion } from '../../shared/framing.ts'
 import { inEffect, type Question } from '../../shared/schema.ts'
-import { LIMITS, bodyOf, inputOf, nounOf, newQuestionRows, questionEdits, questionInserts, questionProblems, readQuestionForm, type Placement, type QuestionInput, type QuestionLinks } from '../lib/question-form.ts'
+import { LIMITS, bodyOf, inputOf, midSentence, nounOf, newQuestionRows, questionEdits, questionInserts, questionProblems, readQuestionForm, type Placement, type QuestionInput, type QuestionLinks } from '../lib/question-form.ts'
+import { DID_IT } from '../lib/position.ts'
 import { chambersIn } from '../lib/role-form.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
 import { Choice, Field, Problems, SaveBar, Section, useSave } from './form.tsx'
 
 export type QuestionFormProps =
   | { place: Placement; editing?: undefined; onSaved: (saved: Question) => void }
-  | { place?: undefined; editing: { question: Question; links: QuestionLinks }; onSaved?: undefined }
+  | { place?: undefined; editing: { question: FramedQuestion; links: QuestionLinks }; onSaved?: undefined }
 
-const IMPLIES = [
-  ['', 'Nothing'],
-  ['support', 'Support'],
-  ['lean_support', 'Probable support'],
-  ['mixed', 'Mixed'],
-  ['oppose', 'Against'],
-] as const
+const TITLE_HINT = 'Name the thing itself. The page puts “Whether to support” or “Whether to oppose” in front of it.'
+const DIRECTION_HINT = 'Word a main question as something to be for: “protecting the wetlands”, not “the plan to drain the wetlands”. People who are for it are shown in green, here and on every measure under it.'
 
 // Fields keep stable `name`s: `readQuestionForm` reads them from the FormData on submit.
 export function QuestionForm(props: QuestionFormProps) {
@@ -29,7 +26,6 @@ export function QuestionForm(props: QuestionFormProps) {
     ? {
         ...inputOf(null),
         kind: place.kind === 'measure' ? 'formal_act' : 'position',
-        implies_on_parent: place.kind === 'measure' ? 'support' : null,
         chamber: place.kind === 'step' ? place.to.chamber : null,
         also_body_ids: place.kind === 'question' ? [] : tracker.questionBodies.filter((l) => l.question_id === (place.kind === 'step' ? place.to.id : place.parent.id)).map((l) => l.body_id),
         deciders: place.kind === 'ask' ? [{ decider_id: '', role_label: null }] : [],
@@ -38,8 +34,11 @@ export function QuestionForm(props: QuestionFormProps) {
 
   const [bodyId, setBodyId] = useState(place ? bodyOf(place) : question!.body_id)
   const [kind, setKind] = useState(start.kind)
+  const [title, setTitle] = useState(start.title)
+  const [againstParent, setAgainstParent] = useState(start.against_parent)
   const [people, setPeople] = useState(() => start.deciders.map((d) => ({ key: crypto.randomUUID(), ...d })))
   const save = useSave()
+  const verb = verbUnder(parent?.verb, againstParent)
 
   const body = tracker.bodyById.get(bodyId)
   const chambers = chambersIn(tracker.seats, bodyId)
@@ -96,13 +95,13 @@ export function QuestionForm(props: QuestionFormProps) {
             {parent && (
               <>
                 {' · '}
-                <span className="font-bold">{isAsk ? 'An ask under:' : 'A measure under:'}</span> {parent.title}
+                <span className="font-bold">{isAsk ? 'An ask under:' : 'A measure under:'}</span> {framedText(parent)}
               </>
             )}
             {place?.kind === 'step' && (
               <>
                 {' · '}
-                <span className="font-bold">Linked to:</span> {place.to.title}
+                <span className="font-bold">Linked to:</span> {framedText(place.to)}
               </>
             )}
           </p>
@@ -120,9 +119,30 @@ export function QuestionForm(props: QuestionFormProps) {
             </div>
           </fieldset>
         )}
-        <Field label="The question, as asked" id="q-title">
-          <input id="q-title" name="title" required maxLength={LIMITS.title} defaultValue={start.title} placeholder={parent ? undefined : "Do they support lowering the Medicare age to 55?"} className="field" />
+        <Field label="What it is about" id="q-title" hint={parent ? TITLE_HINT : `${TITLE_HINT} ${DIRECTION_HINT}`}>
+          <input id="q-title" name="title" required maxLength={LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={parent ? undefined : 'lowering the Medicare age to 55'} className="field" />
         </Field>
+        {parent && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="against_parent" checked={againstParent} onChange={(e) => setAgainstParent(e.target.checked)} className="mt-0.5 size-4 accent-ink" />
+            <span>
+              <span className="font-bold">It goes against “{parent.short_title}”.</span> Tick this for something that would work against what the main question is about, such as an amendment that weakens it. The page then asks whether to {verbUnder(parent.verb, true)} it.
+            </span>
+          </label>
+        )}
+        {question && againstParent !== question.against_parent && readingsHere > 0 && (
+          <p role="note" className="text-sm font-semibold text-oppose">
+            {readingsHere === 1 ? 'One reading is' : `${readingsHere} readings are`} on the record here, and would now say the opposite: someone shown as supporting this would be shown as opposing it.
+          </p>
+        )}
+        <div className="rounded-xl border-2 border-dashed border-line px-3.5 py-2.5 text-sm">
+          <p>
+            <span className="font-bold">The page will ask:</span> {framedText({ title: midSentence(title.trim()) || '…', verb })}
+          </p>
+          <p className="mt-1 text-muted">
+            Green is for people who {verb} it{parent ? `, and counts toward “${parent.short_title}” too` : ''}.
+          </p>
+        </div>
         <Field label="Short name" id="q-short" hint={question ? 'Shown on tabs and lists. The page address stays as it is.' : 'Shown on tabs and lists. The page address is made from it.'}>
           <input id="q-short" name="short_title" required maxLength={LIMITS.short_title} defaultValue={start.short_title} placeholder={parent ? undefined : "Medicare at 55"} className="field" />
         </Field>
@@ -146,7 +166,7 @@ export function QuestionForm(props: QuestionFormProps) {
           )}
         </fieldset>
         {kind === 'formal_act' && (
-          <Field label="What having done it is called" id="q-act-label" optional hint="Shown in place of “Signed on”, such as “Ratified” or “Cosponsored”.">
+          <Field label="What having done it is called" id="q-act-label" optional hint={verb === 'support' ? `Shown in place of “${DID_IT.support}”, such as “Ratified” or “Cosponsored”.` : `Shown in place of “${DID_IT.oppose}”, such as “Voted against”.`}>
             <input id="q-act-label" name="act_label" maxLength={LIMITS.act_label} defaultValue={start.act_label ?? ''} className="field" />
           </Field>
         )}
@@ -240,17 +260,6 @@ export function QuestionForm(props: QuestionFormProps) {
             <span className="font-bold">In the news.</span> The daily news search looks for articles about it.
           </span>
         </label>
-        {parent && (
-          <Field label={`What supporting it says on “${parent.short_title}”`} id="q-implies" hint="A supporting reading here is also written on the main question with this reading.">
-            <select id="q-implies" name="implies_on_parent" defaultValue={start.implies_on_parent ?? ''} className="field">
-              {IMPLIES.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
         {place?.kind === 'measure' && (
           <Field label="Closes on" id="q-closes-on" optional hint="A day it is known to close, as a bill dies when its term ends.">
             <input id="q-closes-on" name="closes_on" type="date" className="field" />

@@ -38,12 +38,12 @@ export type EntryDraft = {
   // Whose answers an added entry started from.
   copiedFrom: string | null
   // "Set our position", asked for on a routine entry.
-  setPosition: { position: Position; reason: string } | null
+  setPosition: { alignment: Position; reason: string } | null
   // What to do about a position editors set, when this entry sits across from it.
-  decision: { action: PositionDecision['action']; position: Position | null; reason: string }
+  decision: { action: PositionDecision['action']; alignment: Position | null; reason: string }
 }
 
-const newDecision = (): EntryDraft['decision'] => ({ action: 'keep', position: null, reason: '' })
+const newDecision = (): EntryDraft['decision'] => ({ action: 'keep', alignment: null, reason: '' })
 
 // The proposal's claims as entries: claims about one act are one entry, read
 // on the first claim's question and on the others' beside it. A lead is an
@@ -161,7 +161,7 @@ export function outlook(tracker: Pick<Tracker, 'actById' | 'listingFor' | 'entry
   const without = cameIn ? [cameIn] : []
   const now = tracker.listingFor(question, deciderId, [], without)
   if (!reading || !entry.weight || !entry.decider_id) return { now, then: null, across: undefined }
-  const read = { id: '', act_id: entry.act_id, question_id: question.id, position: reading, weight: entry.weight, via_question_id: null }
+  const read = { id: '', act_id: entry.act_id, question_id: question.id, alignment: reading, weight: entry.weight, via_question_id: null }
   const then = tracker.listingFor(question, deciderId, [tracker.entryOf(actOf(tracker, entry), read)], without)
   return { now, then, across: tracker.acrossFor(question, deciderId, reading) }
 }
@@ -188,7 +188,7 @@ export function verdictOf(drafts: EntryDraft[], reviewNote: string, decide: (ent
     if (missing) throw new Error(`An entry still needs ${missing}.`)
     const itemOn = (questionId: string) => d.items.find((i) => i.question_id === questionId) ?? null
     const decision: PositionDecision | null =
-      decide(d) ?? (d.setPosition ? { question_id: d.question_id, action: 'set', position: d.setPosition.position, reason: d.setPosition.reason.trim() } : null)
+      decide(d) ?? (d.setPosition ? { question_id: d.question_id, action: 'set', alignment: d.setPosition.alignment, reason: d.setPosition.reason.trim() } : null)
     if (decision?.action === 'set' && !decision.reason) throw new Error('A position set by hand needs its reason, which is shown on the page.')
     entries.push({
       decider_id: d.decider_id!,
@@ -212,11 +212,11 @@ export function verdictOf(drafts: EntryDraft[], reviewNote: string, decide: (ent
 }
 
 // The position a new one starts from: what the entry itself shows.
-const newPosition = (entry: EntryDraft): Position => entry.decision.position ?? entry.reading ?? 'mixed'
+const newPosition = (entry: EntryDraft): Position => entry.decision.alignment ?? entry.reading ?? 'mixed'
 
 // Where each answer to "what should the page show" leaves the person.
 export const decisionStandings = (entry: EntryDraft, view: Outlook): Record<PositionDecision['action'], Standing> => ({
-  keep: view.across?.position ?? 'unknown',
+  keep: view.across?.alignment ?? 'unknown',
   lift: view.then?.calculated ?? 'unknown',
   set: newPosition(entry),
 })
@@ -231,7 +231,7 @@ export const proposalIsAcross = (tracker: Pick<Tracker, 'questionById' | 'across
 // The decision on a position editors set, for an entry that sits across from it.
 export function decisionOf(entry: EntryDraft): PositionDecision {
   const text = entry.decision.reason.trim()
-  if (entry.decision.action === 'set') return { question_id: entry.question_id, action: 'set', position: newPosition(entry), reason: text }
+  if (entry.decision.action === 'set') return { question_id: entry.question_id, action: 'set', alignment: newPosition(entry), reason: text }
   if (entry.decision.action === 'lift') return { question_id: entry.question_id, action: 'lift', note: text || null }
   return { question_id: entry.question_id, action: 'keep', reason: text || null }
 }

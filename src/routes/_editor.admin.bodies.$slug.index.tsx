@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { framedText } from '../../shared/framing.ts'
 import { useMemo, useState, type FormEvent } from 'react'
 import type { Body } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
@@ -211,7 +212,7 @@ function Questions({ body }: { body: Body }) {
           {questions.map((q) => (
             <li key={q.id} className="flex items-start justify-between gap-3 py-2 text-sm">
               <Link to="/q/$slug" params={{ slug: q.slug }} search={{ body: body.slug }} className="link">
-                {q.title}
+                {framedText(q)}
               </Link>
               <Link to="/q/$slug/edit" params={{ slug: q.slug }} className="link shrink-0">
                 Edit <span className="sr-only">{q.short_title}</span>

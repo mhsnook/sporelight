@@ -1,20 +1,21 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, WEIGHTS, type Direction, type Position, type Proposal, type PublishedOnFrom, type Question, type Source } from '../../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../../shared/framing.ts'
+import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, WEIGHTS, type Direction, type Position, type Proposal, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
 import { useTracker, type NearbyQuestion } from '../../lib/tracker.tsx'
 import { cameInOf } from '../../lib/claims.ts'
 import { commit } from '../../lib/review.ts'
-import { questionInserts, relatedQuestionRows } from '../../lib/question-form.ts'
+import { inputOf, questionInserts, questionProblems, relatedQuestionRows } from '../../lib/question-form.ts'
 import { dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
-import { DIRECTION_LABEL, KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, formatDate, hostOf, sourceLabel, standingLabel, type Standing } from '../../lib/position.ts'
+import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, formatDate, hostOf, sourceLabel, beforeTitle, stanceLabel, standingLabel, type Standing } from '../../lib/position.ts'
 import { Token } from '../bits.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
 import { Reveal } from './Reveal.tsx'
 
 const PICKED: Record<Direction, string> = {
-  support: 'bg-support/20',
-  lean_support: 'bg-lean-support/40',
+  aligned: 'bg-support/20',
+  lean_aligned: 'bg-lean-support/40',
   mixed: 'bg-mixed/30',
-  oppose: 'bg-oppose/15',
+  against: 'bg-oppose/15',
 }
 
 // What the editor is told about words that did not come with a passage.
@@ -51,7 +52,9 @@ function DirectionButtons({
   small = false,
   withNone = false,
   label,
+  question,
 }: {
+  question: FramedQuestion
   value: Direction | null
   onPick: (d: Direction | null) => void
   small?: boolean
@@ -70,12 +73,12 @@ function DirectionButtons({
             role="radio"
             aria-checked={on}
             onClick={() => onPick(d)}
-            className={`flex cursor-pointer flex-col items-center justify-center border-2 border-ink font-bold transition-[transform,background-color,box-shadow] duration-150 ${
+            className={`flex cursor-pointer flex-col items-center justify-center border-2 text-center leading-tight border-ink font-bold transition-[transform,background-color,box-shadow] duration-150 ${
               small ? 'min-h-11 gap-[3px] rounded-[10px] px-0.5 py-1 text-xs' : 'min-h-[58px] gap-[5px] rounded-xl px-0.5 py-1.5 text-[13px]'
             } ${on ? `${d ? PICKED[d] : 'bg-paper'} ${small ? '-translate-y-0.5 shadow-hard-sm' : '-translate-y-[3px] shadow-hard-md'}` : 'bg-surface'}`}
           >
             {d && <Token standing={d} className={small ? 'size-[11px]' : 'size-4'} />}
-            {d ? DIRECTION_LABEL[d] : 'None'}
+            {d ? stanceLabel(d, question) : 'None'}
           </button>
         )
       })}
@@ -84,7 +87,7 @@ function DirectionButtons({
 }
 
 // What changes for the person on a question if the entry is published as it stands.
-function thenNote(entry: EntryDraft, view: Outlook, question: Question, whenFirst: string): string {
+function thenNote(entry: EntryDraft, view: Outlook, question: FramedQuestion, whenFirst: string): string {
   if (!view.then) return entry.decider_id ? 'both answers first' : 'the person first'
   if (view.now.set) return 'set by editors, so it stays'
   if (!entry.occurred_on) return 'not counted until it has a date'
@@ -92,12 +95,12 @@ function thenNote(entry: EntryDraft, view: Outlook, question: Question, whenFirs
   return view.then.standing === view.now.standing ? 'unchanged' : `was ${standingLabel(view.now.standing, question)}`
 }
 
-function ResultLine({ lead, standing, question, note }: { lead: string; standing: Standing | null; question: Question; note: string }) {
+function ResultLine({ lead, standing, question, note }: { lead: string; standing: Standing | null; question: FramedQuestion; note: string }) {
   return (
     <p className="flex items-center gap-2 text-[15px]">
       <span className={`size-3.5 shrink-0 rounded-full border-2 border-ink transition-colors duration-300 ${standing && standing !== 'unknown' ? STANDING_BG[standing] : 'border-dashed bg-surface'}`} />
       <span>
-        {lead} <b>{standing ? standingLabel(standing, question) : 'not decided yet'}</b> on {question.short_title} <span className="text-faint">· {note}</span>
+        {lead} <b>{standing ? standingLabel(standing, question) : 'not decided yet'}</b> {standing ? beforeTitle(standing, question) : 'on'} {question.title} <span className="text-faint">· {note}</span>
       </span>
     </p>
   )
@@ -201,13 +204,13 @@ export function ReviewEntry({
   const relatedRow = (choice: NearbyQuestion, looks: 'solid' | 'dashed') => {
     const value = entry.related[choice.question.id] ?? null
     const picking = looks === 'solid' || value !== null || choice.question.id in entry.related
-    const buttons = <DirectionButtons small withNone value={value} onPick={(d) => setRelated(choice.question.id, d)} label={`${choice.question.short_title}: which way it points`} />
+    const buttons = <DirectionButtons question={choice.question} small withNone value={value} onPick={(d) => setRelated(choice.question.id, d)} label={`${choice.question.short_title}: which way it points`} />
     return looks === 'solid' ? (
       <div key={choice.question.id} className="flex flex-col gap-3 rounded-xl border-2 border-ink bg-surface p-[15px] shadow-hard-sm">
         <div className="flex items-start justify-between gap-2">
           <span className="min-w-0">
             <b className="block text-[15px]">{choice.question.short_title}</b>
-            <span className="mt-0.5 block text-[13px] text-muted">{choice.question.description ?? choice.question.title}</span>
+            <span className="mt-0.5 block text-[13px] text-muted">{framedText(choice.question)}</span>
           </span>
           <span className="tag shrink-0 rounded-full bg-ink px-2 py-0.5 text-[11px] text-paper">{RELATED_BADGE[choice.kind]}</span>
         </div>
@@ -218,7 +221,7 @@ export function ReviewEntry({
         <div className="flex items-center justify-between gap-2">
           <span className="min-w-0">
             <span className="block text-[15px] font-semibold">{choice.question.short_title}</span>
-            <span className="mt-0.5 block text-[13px] text-muted">{choice.question.description ?? choice.question.title}</span>
+            <span className="mt-0.5 block text-[13px] text-muted">{framedText(choice.question)}</span>
           </span>
           <span className="flex shrink-0 flex-col items-end gap-1.5">
             <span className="tag rounded-full border-2 border-dashed border-faint px-2 py-px text-[11px] text-muted">{RELATED_BADGE[choice.kind]}</span>
@@ -422,8 +425,9 @@ export function ReviewEntry({
           <div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-5">
               <div>
-                <p className="mb-2 text-sm font-bold">Which way it points on {question.short_title}</p>
+                <p className="mb-2 text-sm font-bold">{framedText(question)}</p>
                 <DirectionButtons
+                  question={question}
                   label={`Which way it points on ${question.short_title}`}
                   value={entry.mainSkipped ? null : entry.reading}
                   onPick={(d) => onChange({ reading: d, mainSkipped: false })}
@@ -447,7 +451,7 @@ export function ReviewEntry({
                       chosen.map((c) => (
                         <span key={c.question.id} className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold">
                           <Token standing={entry.related[c.question.id]!} className="size-3" />
-                          {c.question.short_title}: {DIRECTION_LABEL[entry.related[c.question.id]!]}
+                          {stanceLabel(entry.related[c.question.id]!, c.question)} {beforeTitle(entry.related[c.question.id]!, c.question)} {c.question.title}
                         </span>
                       ))}
                   </div>
@@ -540,8 +544,8 @@ export function ReviewEntry({
                 <div className="flex flex-col gap-2 rounded-[14px] border-2 border-ink bg-surface px-4 py-3.5">
                   <span className={TAG}>Our position now</span>
                   <span className="flex items-center gap-2.5">
-                    <Token standing={across.position} className="size-7 shadow-hard-sm" />
-                    <b className="text-[22px] font-black">{standingLabel(across.position, question)}</b>
+                    <Token standing={across.alignment} className="size-7 shadow-hard-sm" />
+                    <b className="text-[22px] font-black">{standingLabel(across.alignment, question)}</b>
                   </span>
                   <span className="text-sm text-muted">Set by editors on {formatDate(across.set_at)}</span>
                   <p className="border-l-2 border-accent pl-3 text-[15px] leading-[1.45]">{across.reason}</p>
@@ -587,7 +591,7 @@ export function ReviewEntry({
                 <select
                   id={`${entry.key}:new-position`}
                   value={standings.set}
-                  onChange={(e) => onChange({ decision: { ...entry.decision, position: e.target.value as Position } })}
+                  onChange={(e) => onChange({ decision: { ...entry.decision, alignment: e.target.value as Position } })}
                   className="field mb-1"
                 >
                   {POSITIONS.map((p) => (
@@ -627,7 +631,7 @@ export function ReviewEntry({
                   }}
                   className={`${LINK} min-h-9`}
                 >
-                  {entry.setPosition ? `Our position: ${standingLabel(entry.setPosition.position, question)} (remove)` : 'Set our position'}
+                  {entry.setPosition ? `Our position: ${standingLabel(entry.setPosition.alignment, question)} (remove)` : 'Set our position'}
                 </button>
               )}
               {record.length > 0 && (
@@ -651,8 +655,8 @@ export function ReviewEntry({
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-2.5">
                   <select
                     aria-label="Our position"
-                    value={entry.setPosition?.position ?? ''}
-                    onChange={(e) => onChange({ setPosition: e.target.value ? { position: e.target.value as Position, reason: entry.setPosition?.reason ?? '' } : null })}
+                    value={entry.setPosition?.alignment ?? ''}
+                    onChange={(e) => onChange({ setPosition: e.target.value ? { alignment: e.target.value as Position, reason: entry.setPosition?.reason ?? '' } : null })}
                     className="field"
                   >
                     <option value="">Calculated from the record</option>
@@ -750,7 +754,7 @@ export function ReviewEntry({
 
 // A new question linked to the one the card is about: a smaller step toward it,
 // or a neighbouring question.
-function AddQuestion({ to, onAdded }: { to: Question; onAdded: (questionId: string) => void }) {
+function AddQuestion({ to, onAdded }: { to: FramedQuestion; onAdded: (questionId: string) => void }) {
   const { tracker } = useTracker()
   const [error, setError] = useState<string | null>(null)
   function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -758,6 +762,8 @@ function AddQuestion({ to, onAdded }: { to: Question; onAdded: (questionId: stri
     e.stopPropagation()
     const form = e.currentTarget
     const f = new FormData(form)
+    const [problem] = questionProblems({ ...inputOf(null), title: f.get('title') as string, short_title: f.get('short_title') as string }, false)
+    if (problem) return setError(problem)
     const rows = relatedQuestionRows(to, tracker.questionBodies, tracker, {
       short_title: f.get('short_title') as string,
       title: f.get('title') as string,
@@ -780,9 +786,9 @@ function AddQuestion({ to, onAdded }: { to: Question; onAdded: (questionId: stri
       </div>
       <div>
         <label className="label" htmlFor={`${to.id}:new-title`}>
-          The question, as asked
+          What it is about
         </label>
-        <input id={`${to.id}:new-title`} name="title" required maxLength={200} placeholder="Do they support lowering the Medicare age to 55?" className="field" />
+        <input id={`${to.id}:new-title`} name="title" required maxLength={200} placeholder="lowering the Medicare age to 55" className="field" />
       </div>
       <fieldset className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
         <label className="flex min-h-9 cursor-pointer items-center gap-2">

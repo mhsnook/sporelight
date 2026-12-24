@@ -1,25 +1,21 @@
-import { neverHeld, type ActKind, type Direction, type Position, type Question, type Role, type Source, type UnreadReason, type Weight } from '../../shared/schema.ts'
+import { stanceOf, type FramedQuestion, type Verb } from '../../shared/framing.ts'
+import { neverHeld, type ActKind, type Position, type Role, type Source, type UnreadReason, type Weight } from '../../shared/schema.ts'
 
 export type Standing = Position | 'unknown'
 
-export const STANDINGS: Standing[] = ['support', 'lean_support', 'mixed', 'lean_oppose', 'oppose', 'unknown']
+export const STANDINGS: Standing[] = ['aligned', 'lean_aligned', 'mixed', 'lean_against', 'against', 'unknown']
 
-// One scale for where someone stands and for what one act shows.
-export const POSITION_LABEL: Record<Position, string> = {
-  support: 'Yes',
-  lean_support: 'Probably yes',
-  mixed: 'Mixed',
-  lean_oppose: 'Probably no',
-  oppose: 'No',
+const STANCE_LABEL: Record<Verb | 'mixed', [string, string]> = {
+  support: ['Supports', 'Probably supports'],
+  oppose: ['Opposes', 'Probably opposes'],
+  mixed: ['Mixed', 'Mixed'],
 }
 
-// What one act shows, in the review form and the reader's form.
-export const DIRECTION_LABEL: Record<Direction, string> = {
-  support: 'Support',
-  lean_support: 'Probable',
-  mixed: 'Mixed',
-  oppose: 'Against',
-}
+// One scale for where someone stands and for what one act shows. It names what
+// they think of the thing the question is about, so the same alignment reads
+// "Supports" on one question and "Opposes" on another.
+export const stanceLabel = (alignment: Position, question: Pick<FramedQuestion, 'verb'>) =>
+  STANCE_LABEL[stanceOf(alignment, question.verb)][Number(alignment === 'lean_aligned' || alignment === 'lean_against')]
 
 export const WEIGHT_LABEL: Record<Weight, string> = {
   presumed: 'Presumed',
@@ -50,33 +46,44 @@ export const UNREAD_TEXT: Record<UnreadReason, string> = {
   model_failed: 'The model did not return a reading',
 }
 
+// What having done it is called on a formal-act question that gives no name of its own.
+export const DID_IT: Record<Verb, string> = { support: 'Signed on', oppose: 'Came out against it' }
+
 // On a formal-act question the record says whether they did it, so its absence is a known "no".
-export function standingLabel(standing: Standing, question: Pick<Question, 'kind' | 'act_label'>): string {
+export type Labelled = Pick<FramedQuestion, 'kind' | 'act_label' | 'verb'>
+export function standingLabel(standing: Standing, question: Labelled): string {
   if (standing === 'unknown') return question.kind === 'formal_act' ? 'Has not' : 'No record yet'
-  if (question.kind === 'formal_act' && standing === 'support') return question.act_label ?? 'Signed on'
-  return POSITION_LABEL[standing]
+  if (question.kind === 'formal_act' && standing === 'aligned') return question.act_label ?? DID_IT[question.verb]
+  return stanceLabel(standing, question)
 }
 
+// What goes between the label and the question's title: "Opposes the amendment", "Mixed on the amendment", "Ratified · the amendment".
+export const beforeTitle = (standing: Standing, question: Labelled) => (standing === 'unknown' || standing === 'mixed' ? 'on' : standing === 'aligned' && question.kind === 'formal_act' ? '·' : '')
+
+// Where someone stands, in words that need no question beside them.
+export const standingSentence = (standing: Standing, question: Labelled & Pick<FramedQuestion, 'title'>) =>
+  [standingLabel(standing, question), beforeTitle(standing, question), question.title].filter(Boolean).join(' ')
+
 export const STANDING_BG: Record<Standing, string> = {
-  support: 'bg-support',
-  lean_support: 'bg-lean-support',
+  aligned: 'bg-support',
+  lean_aligned: 'bg-lean-support',
   mixed: 'bg-mixed',
-  lean_oppose: 'bg-lean-oppose',
-  oppose: 'bg-oppose',
+  lean_against: 'bg-lean-oppose',
+  against: 'bg-oppose',
   unknown: 'bg-unknown',
 }
 
 export const STANDING_COLOR: Record<Standing, string> = {
-  support: 'var(--color-support)',
-  lean_support: 'var(--color-lean-support)',
+  aligned: 'var(--color-support)',
+  lean_aligned: 'var(--color-lean-support)',
   mixed: 'var(--color-mixed)',
-  lean_oppose: 'var(--color-lean-oppose)',
-  oppose: 'var(--color-oppose)',
+  lean_against: 'var(--color-lean-oppose)',
+  against: 'var(--color-oppose)',
   unknown: 'var(--color-unknown)',
 }
 
-// Left to right across a chamber: the yes side, the undecided middle, the no side.
-export const SPECTRUM: Standing[] = ['support', 'lean_support', 'mixed', 'unknown', 'lean_oppose', 'oppose']
+// Left to right across a chamber: those aligned with the question, the undecided middle, those against.
+export const SPECTRUM: Standing[] = ['aligned', 'lean_aligned', 'mixed', 'unknown', 'lean_against', 'against']
 
 export const KIND_LABEL: Record<ActKind, string> = {
   says: 'Statement',

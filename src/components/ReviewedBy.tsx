@@ -1,5 +1,6 @@
+import type { FramedQuestion } from '../../shared/framing.ts'
 import type { ReviewerRow } from '../lib/build-tracker.ts'
-import { DIRECTION_LABEL } from '../lib/position.ts'
+import { stanceLabel } from '../lib/position.ts'
 import { ORDER_NOTE, answersLabel, confirmsLine, notCountedLine, readingFromLine, reviewedByLine, reviewerOf, type ReviewerPerson } from '../lib/reviewers.ts'
 import { useTracker } from '../lib/tracker.tsx'
 
@@ -7,7 +8,8 @@ import { useTracker } from '../lib/tracker.tsx'
 export function ReviewedBy({ actId, questionId, className = '' }: { actId: string; questionId: string; className?: string }) {
   const { tracker, people } = useTracker()
   const reviewers = tracker.reviewersOf(actId, questionId)
-  if (!reviewers) return null
+  const question = tracker.questionById.get(questionId)
+  if (!reviewers || !question) return null
   return (
     <details className={`text-sm ${className}`} data-testid="reviewed-by">
       <summary className="cursor-pointer text-xs text-muted hover:text-ink">{reviewedByLine(reviewers)}</summary>
@@ -15,7 +17,7 @@ export function ReviewedBy({ actId, questionId, className = '' }: { actId: strin
         <p>{readingFromLine(reviewers)}</p>
         <ul className="space-y-2.5">
           {reviewers.rows.map((row) => (
-            <ReviewerItem key={row.review.id} row={row} people={people} />
+            <ReviewerItem key={row.review.id} row={row} question={question} people={people} />
           ))}
         </ul>
         <p className="text-xs text-muted">{ORDER_NOTE}</p>
@@ -24,7 +26,7 @@ export function ReviewedBy({ actId, questionId, className = '' }: { actId: strin
   )
 }
 
-function ReviewerItem({ row, people }: { row: ReviewerRow; people: ReadonlyMap<string, ReviewerPerson> }) {
+function ReviewerItem({ row, question, people }: { row: ReviewerRow; question: FramedQuestion; people: ReadonlyMap<string, ReviewerPerson> }) {
   const { name, deactivated, is } = reviewerOf(row, people)
   const stopped = row.notCounted?.why === 'stopped'
   return (
@@ -34,7 +36,7 @@ function ReviewerItem({ row, people }: { row: ReviewerRow; people: ReadonlyMap<s
         <span className="text-xs text-muted">{is ?? 'no account on file, so counted with the agents'}</span>
       </p>
       <p className={`first-letter:uppercase ${stopped ? 'line-through' : ''}`}>
-        {row.via && row.position ? `On ${row.via.short_title}: ${answersLabel(row.review)}, which counts here as ${DIRECTION_LABEL[row.position]}` : answersLabel(row)}
+        {row.via && row.alignment ? `On ${row.via.short_title}: ${answersLabel(row.review, row.via)}, which counts here as “${stanceLabel(row.alignment, question)}”` : answersLabel(row, question)}
       </p>
       {row.confirms && <p className="text-xs text-muted">{confirmsLine(row.confirms, people)}</p>}
       {row.notCounted && <p className="text-xs">{notCountedLine(row.notCounted)}</p>}

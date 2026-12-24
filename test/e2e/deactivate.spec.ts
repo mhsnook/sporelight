@@ -24,11 +24,11 @@ test('an editor reads what a member posted, deactivates them with their reviews 
   // Only a review's or comment's author writes it through the room, so the member's are put in directly.
   query(`INSERT INTO auth_users (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('${member}', '', '${member}@example.org', 1, '${now}', '${now}')`)
   query(`INSERT INTO people (id, kind, display_name, role, created_at) VALUES ('${member}', 'person', '${name}', 'member', '${now}')`)
-  for (const [id, reviewer, position] of [
-    [`rv-reader-${stamp}`, NEWS_READER_ID, 'support'],
-    [`rv-mara-${stamp}`, member, 'oppose'],
+  for (const [id, reviewer, alignment] of [
+    [`rv-reader-${stamp}`, NEWS_READER_ID, 'aligned'],
+    [`rv-mara-${stamp}`, member, 'against'],
   ])
-    query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('${id}', '${reviewer}', '${actId}', 'free-ferry', '${position}', 'clear', NULL, '2026-11-11T10:00:00.000Z', '2026-11-11T10:00:00.000Z')`)
+    query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ('${id}', '${reviewer}', '${actId}', 'free-ferry', '${alignment}', 'clear', NULL, '2026-11-11T10:00:00.000Z', '2026-11-11T10:00:00.000Z')`)
   query(`INSERT INTO comments (id, thread_id, person_id, body, created_at) VALUES ('cm-${stamp}', '${pairId('free-ferry', 'demo-bartholomew-sato')}', '${member}', '${commentWords}', '${now}')`)
   cleanup = () => {
     query(`DELETE FROM comments WHERE id = 'cm-${stamp}'`)

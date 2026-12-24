@@ -21,7 +21,7 @@ test('a member confirms the reading the news reader gave an act, changes it to t
   ])
   expect(write.ok()).toBe(true)
   // Only a review's author writes it through the room, so the news reader's is put in directly.
-  query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('rv-reader-${stamp}', '${NEWS_READER_ID}', '${actId}', 'free-ferry', 'support', 'clear', NULL, '${now}', '${now}')`)
+  query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ('rv-reader-${stamp}', '${NEWS_READER_ID}', '${actId}', 'free-ferry', 'aligned', 'clear', NULL, '${now}', '${now}')`)
   cleanup = () => {
     query(`DELETE FROM reviews WHERE act_id = '${actId}'`)
     return partyWrite(request, [{ channel: 'acts', ops: [{ type: 'delete', value: { id: actId } }] }])
@@ -29,7 +29,7 @@ test('a member confirms the reading the news reader gave an act, changes it to t
 
   await page.goto(person)
   const onRecord = page.getByRole('listitem').filter({ hasText: words })
-  await expect(onRecord.getByText('Yes', { exact: true })).toBeVisible()
+  await expect(onRecord.getByText('Supports', { exact: true })).toBeVisible()
   await expect(onRecord.getByText('Not checked by an editor')).toBeVisible()
   // Signed out, there is nothing to review with.
   await expect(onRecord.getByRole('button', { name: /^Confirm/ })).toHaveCount(0)
@@ -41,7 +41,7 @@ test('a member confirms the reading the news reader gave an act, changes it to t
 
   await onRecord.getByRole('button', { name: 'Confirm: Support · Clear' }).click()
   await expect(onRecord.getByText('Your review on Fare-free ferry: Support · Clear')).toBeVisible()
-  await expect.poll(() => query(`SELECT position, weight, based_on FROM reviews WHERE reviewer_id = '${memberId}' AND act_id = '${actId}'`)).toEqual([{ position: 'support', weight: 'clear', based_on: `rv-reader-${stamp}` }])
+  await expect.poll(() => query(`SELECT alignment, weight, based_on FROM reviews WHERE reviewer_id = '${memberId}' AND act_id = '${actId}'`)).toEqual([{ alignment: 'aligned', weight: 'clear', based_on: `rv-reader-${stamp}` }])
 
   // A person's review counts over an agent's, so the act now reads as theirs.
   await onRecord.getByRole('button', { name: 'Change' }).click()
@@ -49,7 +49,7 @@ test('a member confirms the reading the news reader gave an act, changes it to t
   await onRecord.getByLabel('How much it counts').selectOption('passing')
   await onRecord.getByRole('button', { name: 'Save your review' }).click()
   await expect(onRecord.getByText('Your review on Fare-free ferry: Against · Passing')).toBeVisible()
-  await expect(onRecord.getByText('No', { exact: true })).toBeVisible()
+  await expect(onRecord.getByText('Opposes', { exact: true })).toBeVisible()
   await expect(onRecord.getByText('Signal')).toBeVisible()
 
   page.once('dialog', (d) => d.accept())
@@ -68,7 +68,7 @@ test('a member says an act says nothing on the question, which moves it off the 
     { channel: 'acts', ops: [{ type: 'insert', value: { id: actId, decider_id: 'demo-bartholomew-sato', kind: 'says', occurred_on: '2026-11-11', body: words, primary_source_id: null, withdrawn_on: null, created_at: now } }] },
   ])
   expect(write.ok()).toBe(true)
-  query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('rv-reader-${stamp}', '${NEWS_READER_ID}', '${actId}', 'free-ferry', 'mixed', 'passing', NULL, '${now}', '${now}')`)
+  query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ('rv-reader-${stamp}', '${NEWS_READER_ID}', '${actId}', 'free-ferry', 'mixed', 'passing', NULL, '${now}', '${now}')`)
   cleanup = () => {
     query(`DELETE FROM reviews WHERE act_id = '${actId}'`)
     return partyWrite(request, [{ channel: 'acts', ops: [{ type: 'delete', value: { id: actId } }] }])

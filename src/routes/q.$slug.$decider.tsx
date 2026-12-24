@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { framedText } from '../../shared/framing.ts'
 import { useState } from 'react'
 import { takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
 import { FOOTING_HINT } from '../../shared/standing.ts'
@@ -125,7 +126,7 @@ function DeciderOnQuestion() {
               <li key={ask.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                 <span className="flex flex-wrap items-center gap-2">
                   <Link to="/q/$slug/$decider" params={{ slug: ask.slug, decider: decider.slug }} className="font-medium hover:underline">
-                    {ask.title}
+                    {framedText(ask)}
                   </Link>
                   <AskStatus ask={ask} />
                 </span>
@@ -136,7 +137,7 @@ function DeciderOnQuestion() {
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                 <span className="flex flex-wrap items-center gap-2">
                   <Link to="/q/$slug/$decider" params={{ slug: m.slug, decider: decider.slug }} className="hover:underline">
-                    {m.title}
+                    {framedText(m)}
                   </Link>
                   <AskStatus ask={m} />
                 </span>

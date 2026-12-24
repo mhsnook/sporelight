@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import type { Body, Question } from '../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import type { Body } from '../../shared/schema.ts'
 import { isHeld, useTracker } from '../lib/tracker.tsx'
 import { TallyBar, tally } from './bits.tsx'
 
 // `via` is the body to show the question through, for one put to several.
 // Left out, it is the body the question is listed under.
-export function QuestionCard({ question, body: via }: { question: Question; body?: Body }) {
+export function QuestionCard({ question, body: via }: { question: FramedQuestion; body?: Body }) {
   const { tracker } = useTracker()
   const body = via ?? tracker.bodyById.get(question.body_id)
   const rows = tracker.board(question, body?.id).filter(isHeld)
@@ -18,7 +19,7 @@ export function QuestionCard({ question, body: via }: { question: Question; body
         </span>
         <span className="whitespace-nowrap">{rows.length} seats</span>
       </p>
-      <h3 className="h-card mt-3 mb-3.5">{question.title}</h3>
+      <h3 className="h-card mt-3 mb-3.5">{framedText(question)}</h3>
       <TallyBar counts={tally(rows.map((r) => r.incumbent.standing))} question={question} />
     </Link>
   )

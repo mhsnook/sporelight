@@ -1,6 +1,6 @@
-import type { Certainty, Question, Role, Seat } from '../../shared/schema.ts'
+import type { Certainty, Role, Seat } from '../../shared/schema.ts'
 import { FOOTING_HINT, FOOTING_LABEL, type Footing } from '../../shared/standing.ts'
-import { SPECTRUM, STANDING_BG, STANDING_COLOR, claimLabel, formatDate, standingLabel, type Standing } from '../lib/position.ts'
+import { SPECTRUM, STANDING_BG, STANDING_COLOR, claimLabel, formatDate, standingLabel, type Labelled, type Standing } from '../lib/position.ts'
 
 export function Logo() {
   return (
@@ -44,7 +44,7 @@ export function Star({ className = 'size-5 text-[10px]' }: { className?: string 
   return <span className={`grid shrink-0 place-items-center rounded-full border-2 border-ink bg-mixed leading-none ${className}`}>★</span>
 }
 
-export function StandingPill({ standing, question }: { standing: Standing; question: Pick<Question, 'kind' | 'act_label'> }) {
+export function StandingPill({ standing, question }: { standing: Standing; question: Labelled }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold whitespace-nowrap">
       <Token standing={standing} className="size-3.5" />
@@ -83,7 +83,7 @@ export function ProgressBar({ label, done, total, className, fillClassName = 'bg
   )
 }
 
-export function TallyBar({ counts, question }: { counts: Record<Standing, number>; question: Pick<Question, 'kind' | 'act_label'> }) {
+export function TallyBar({ counts, question }: { counts: Record<Standing, number>; question: Labelled }) {
   const shown = SPECTRUM.filter((s) => counts[s] > 0)
   const summary = shown.map((s) => `${standingLabel(s, question)} ${counts[s]}`).join(' · ')
   return (
@@ -99,7 +99,7 @@ export function TallyBar({ counts, question }: { counts: Record<Standing, number
 }
 
 export function tally(standings: Standing[]): Record<Standing, number> {
-  const counts = { support: 0, lean_support: 0, mixed: 0, lean_oppose: 0, oppose: 0, unknown: 0 }
+  const counts = { aligned: 0, lean_aligned: 0, mixed: 0, lean_against: 0, against: 0, unknown: 0 }
   for (const s of standings) counts[s]++
   return counts
 }

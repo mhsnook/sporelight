@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { framedText } from '../../shared/framing.ts'
 import type { Body, Seat } from '../../shared/schema.ts'
 import { nextTermStart, roleInputOf, runningFor } from '../lib/role-form.ts'
 import { formatDate } from '../lib/position.ts'
@@ -48,7 +49,7 @@ function NewRole() {
       <div className="space-y-2">
         {from && (
           <Link to="/q/$slug" params={{ slug: from.slug }} className="link text-sm">
-            ← {from.title}
+            ← {framedText(from)}
           </Link>
         )}
         {person && !from && (

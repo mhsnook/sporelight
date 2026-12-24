@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { frameQuestions, framedText, type Verb } from '../shared/framing.ts'
 import { ACT_KINDS, DIRECTIONS, OWN_WEIGHTS, type FoundPublishedOn, type ProposalDraft } from '../shared/schema.ts'
 
 // An article as the reader is given it. `published` is the page's own date when
@@ -14,7 +15,7 @@ const DATE_LINE: Record<FoundPublishedOn['from'], (day: string) => string> = {
 // deprecation date before changing it: an id past that date answers 410.
 export const MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1017'
 
-type Asked = { id: string; title: string; short_title: string; description: string | null; kind: 'position' | 'formal_act' }
+type Asked = { id: string; title: string; verb: Verb; short_title: string; description: string | null; kind: 'position' | 'formal_act' }
 
 // What the model is told about the question: the question itself, the
 // sub-questions under it that are open, and for each person which of them are
@@ -35,7 +36,9 @@ export type ReadingContext = {
 export async function readingContext(db: D1Database, questionId: string, people: { id: string; name: string }[], day: string, pastCoverage = false): Promise<ReadingContext | null> {
   const past = pastCoverage ? 1 : 0
   const ids = JSON.stringify(people.map((p) => p.id))
-  const [question, children, chambers, asked, linked] = await db.batch([
+  const [every, question, children, chambers, asked, linked] = await db.batch([
+    // Every question, since a verb is worked out from the top of a question's tree down.
+    db.prepare(`SELECT id, parent_id, against_parent FROM questions`),
     db.prepare(`SELECT id, title, short_title, description, kind FROM questions WHERE id = ?1`).bind(questionId),
     db
       .prepare(
@@ -72,17 +75,19 @@ export async function readingContext(db: D1Database, questionId: string, people:
       )
       .bind(questionId, day, past),
   ])
-  const root = question.results[0] as Asked | undefined
+  const verbs = new Map(frameQuestions((every.results as { id: string; parent_id: string | null; against_parent: number }[]).map((q) => ({ ...q, against_parent: Boolean(q.against_parent) }))).map((q) => [q.id, q.verb]))
+  const verbOf = (id: string) => verbs.get(id) ?? 'support'
+  const root = question.results[0] as Omit<Asked, 'verb'> | undefined
   if (!root) return null
-  const subs = (children.results as (Asked & { chamber: string | null; is_ask: number })[]).map((q) => ({ ...q, is_ask: Boolean(q.is_ask) }))
+  const subs = (children.results as (Omit<Asked, 'verb'> & { chamber: string | null; is_ask: number })[]).map((q) => ({ ...q, verb: verbOf(q.id), is_ask: Boolean(q.is_ask) }))
   const chambersOf = new Map<string, Set<string | null>>()
   for (const row of chambers.results as { decider_id: string; chamber: string | null }[]) {
     chambersOf.set(row.decider_id, (chambersOf.get(row.decider_id) ?? new Set()).add(row.chamber))
   }
-  const related = linked.results as ReadingContext['relatedQuestions']
+  const related = (linked.results as Omit<ReadingContext['relatedQuestions'][number], 'verb'>[]).map((q) => ({ ...q, verb: verbOf(q.id) }))
   const askedOf = new Set((asked.results as { question_id: string; decider_id: string }[]).map((r) => `${r.question_id} ${r.decider_id}`))
   return {
-    question: { id: root.id, title: root.title, short_title: root.short_title, description: root.description, kind: root.kind },
+    question: { id: root.id, title: root.title, verb: verbOf(root.id), short_title: root.short_title, description: root.description, kind: root.kind },
     subQuestions: subs.map(({ chamber: _, ...q }) => q),
     relatedQuestions: related,
     people: people.map((p) => ({
@@ -117,7 +122,7 @@ export const modelOutputSchema = z.object({
         .transform((d) => (d && isoDate.safeParse(d).success ? d : null)),
       // How the date was worked out, or what in the article left it unknown. Left out, the act is kept.
       date_basis: z.string().default(''),
-      position: z.enum(DIRECTIONS),
+      alignment: z.enum(DIRECTIONS),
       weight: z.enum(OWN_WEIGHTS),
       reason: z.string(),
     }),
@@ -150,13 +155,13 @@ For each act give:
 - quote: words copied exactly from the article, character for character, with no ellipsis and no words added. For a statement, the person's own words. For a commitment or a use of office, the article's sentence that reports it
 - occurred_on: the date the act happened, as YYYY-MM-DD. The record is ordered by this date and positions are worked out from it, so find it. Use a date the article states. Work out a relative one ("on Tuesday", "yesterday", "last week's vote") from the article's publish date given below, and give a day with no year the year that makes it fall on or before the publish date. Use the publish date itself only when the article reports the act as that day's news ("said in a statement today", "said Tuesday" when Tuesday is the publish date). Give null only when nothing in the article fixes the day, such as an act described as happening at some point in the past. Never give a date after today
 - date_basis: how you got the date, in a few words ("stated: on March 3", "worked out: Tuesday before the publish date", "the publish date: reported as today's news"), or, with a null date, what in the article left the day unknown
-- position: the answer the act gives to that question, as its title and description are worded. support means yes; lean_support means probably yes, where the words leave that uncertain or unclear; mixed; oppose means no. The answer is to the question, not to the bill or project it mentions. Where a question asks whether to oppose, stop or repeal something, speaking or voting against that thing is support, and defending it or voting for it is oppose. Support for only part of a proposal is not lean_support: read it on the narrower question if one is listed. On a question that asks whether someone did a specific thing, support means they did it
+- alignment: whether the act is on the side of that question exactly as its "asks" text words it. Read "asks" as the thing to be for: aligned means the person does, or wants, what "asks" says; lean_aligned means they probably do, where the words leave it uncertain or unclear; mixed means some of each; against means the reverse. The words "aligned" and "against" are about "asks", not about the bill or project it names. For "Whether to oppose the dam", criticising the dam or voting against it is aligned, and defending it or voting for it is against. For "Whether to support the dam", it is the other way round. Being for only part of a proposal is not lean_aligned: read it on the narrower question if one is listed. On a question where asks_whether_they_did_it is true, aligned means they acted on the side of "asks", such as signing, cosponsoring or voting that way
 - weight: how much the act counts on that question. passing for a remark in passing, or an act about something next to the question; clear for words that say where the person stands on this question in plain terms; concrete for a vote, a signature, a pledge or another use of office on this question itself
 - reason: one or two sentences for the editor saying why this act counts
 
 Only list an act the article itself reports. A person merely being mentioned, quoted about something else, or described by someone else's opinion is not an act. Most articles record no act for most people: return an empty list when that is so.
 
-A question whose relation_to_main_question is smaller_step is a narrower version of the main question. Support for the smaller step is not support for the main question: list an act on each question it is about, with what it shows there. One sentence can be support on a smaller step and oppose on the main question.
+A question whose relation_to_main_question is smaller_step is a narrower version of the main question. Being aligned with the smaller step is not being aligned with the main question: list an act on each question it is about, with what it shows there. One sentence can be aligned with a smaller step and against the main question.
 
 In named_only, list each person from the list whom the article names but records no act for, with the words that name them copied exactly from the article (for example "was absent").`
 
@@ -164,7 +169,7 @@ export function modelPrompt(context: ReadingContext, article: ArticleRef & { tex
   const subQuestionIds = new Set(context.subQuestions.map((q) => q.id))
   const questions = [context.question, ...context.subQuestions, ...context.relatedQuestions].map((q) => ({
     question_id: q.id,
-    title: q.title,
+    asks: framedText(q),
     description: q.description,
     asks_whether_they_did_it: q.kind === 'formal_act',
     is_sub_question_of: subQuestionIds.has(q.id) ? context.question.id : null,
@@ -406,7 +411,7 @@ export function draftFromReading(article: ArticleRef, acts: ModelAct[], dropped:
       occurred_on: a.occurred_on,
       quote: a.quote,
       passage: a.passage,
-      reading: a.position,
+      reading: a.alignment,
       weight: a.weight,
       note: `Model's reason: ${a.reason}\nDate: ${a.date_basis || 'the model did not say how it found the date.'}`,
       context: a.context,

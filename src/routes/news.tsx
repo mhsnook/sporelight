@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMemo, type ReactNode } from 'react'
 import { useLiveQuery } from '@tanstack/react-db'
-import type { Question } from '../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import { db } from '../lib/db.ts'
 import { atomHref, buildStories, buildWaiting, feedPage, mergeFeed, pageHolding, type FeedFilter, type FeedStory, type Story } from '../lib/feed.ts'
 import { useTracker, type Tracker } from '../lib/tracker.tsx'
@@ -164,13 +164,13 @@ function WithWaiting({ stories, filter, before, linked }: { stories: Story[]; fi
 
 function QuestionOptions({ tracker }: { tracker: Tracker }) {
   const seen = new Set<string>()
-  const option = (q: Question, depth: number): ReactNode[] => {
+  const option = (q: FramedQuestion, depth: number): ReactNode[] => {
     if (seen.has(q.id)) return []
     seen.add(q.id)
     return [
       <option key={q.id} value={q.slug}>
         {' '.repeat(depth)}
-        {depth ? q.short_title : q.title}
+        {depth ? q.short_title : framedText(q)}
       </option>,
       ...tracker.subQuestionsOf(q.id).flatMap((c) => option(c, depth + 1)),
     ]

@@ -33,7 +33,7 @@ export function claimOf(tracker: Pick<Tracker, 'actById' | 'reportIn' | 'reviewB
     occurred_on: act.occurred_on,
     quote: report?.excerpt ?? act.body,
     passage: report?.passage ?? null,
-    reading: sent?.position ?? null,
+    reading: sent?.alignment ?? null,
     weight: sent?.weight ?? null,
     verdict: tracker.editorsVerdict(act.id, item.question_id),
   }

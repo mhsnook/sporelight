@@ -102,15 +102,15 @@ test('the editors’ bar stays in view down a long page, marks the section the p
 test('an editor archives a question from /admin, which leaves /questions while its page still works, and unarchives it', async ({ page, browser }) => {
   const editor = await editorPage(browser)
   await editor.goto('/admin')
-  const row = editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: 'Should the cruise ship berth fee stay?' }) })
+  const row = editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: 'Whether to support keeping the cruise ship berth fee' }) })
   await row.getByRole('button', { name: 'Archive' }).click()
   await expect(editor.getByRole('heading', { name: /Archived/ })).toBeVisible()
 
   await page.goto('/questions')
-  await expect(page.getByRole('heading', { name: 'Should the harbor ferry be free to ride?' }).first()).toBeVisible()
-  await expect(page.getByText('Should the cruise ship berth fee stay?')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Whether to support a fare-free harbor ferry' }).first()).toBeVisible()
+  await expect(page.getByText('Whether to support keeping the cruise ship berth fee')).toHaveCount(0)
   await page.goto('/q/berth-fee')
-  await expect(page.getByRole('heading', { name: 'Should the cruise ship berth fee stay?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Whether to support keeping the cruise ship berth fee' })).toBeVisible()
 
   await row.getByRole('button', { name: 'Unarchive' }).click()
   await expect(editor.getByRole('heading', { name: /Archived/ })).toHaveCount(0)
@@ -125,18 +125,18 @@ test('an editor opens a question on /admin to find its sub-questions, and edits 
   await expect(editor.getByRole('heading', { name: `Questions ${stored.length - under} top-level, ${under} sub-questions`, exact: true })).toBeVisible()
 
   const titled = (title: string) => editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: title, exact: true }) })
-  const ferry = titled('Should the harbor ferry be free to ride?')
+  const ferry = titled('Whether to support a fare-free harbor ferry')
   // The innermost row, as the question's own list item holds it too.
-  const ordinance = titled('Have they signed on to Ordinance 26-114?').last()
+  const ordinance = titled('Whether to support Ordinance 26-114').last()
   const group = ferry.getByText('1 measure, 1 ask under Fare-free ferry')
   await expect(group).toBeVisible()
   await expect(ordinance).toHaveCount(0)
-  await expect(titled('Should the cruise ship berth fee stay?').locator('summary')).toHaveCount(0)
+  await expect(titled('Whether to support keeping the cruise ship berth fee').locator('summary')).toHaveCount(0)
 
   await group.click()
   await expect(ferry.getByRole('listitem')).toHaveCount(2)
   await expect(ordinance).toContainText('measure')
-  await expect(titled('Will she publish the fiscal note before the vote?').last()).toContainText('ask')
+  await expect(titled('Whether to support publishing the fiscal note before the vote').last()).toContainText('ask')
 
   // Archived on its own it leaves the group, and its row names the question it is under.
   await ordinance.getByRole('button', { name: 'Archive' }).click()
@@ -183,7 +183,7 @@ test('a page opened on the site’s own day says nothing of another day when the
     await expect.poll(onFile).toBe(offUtc)
 
     await page.goto(`/questions?as=${dayIn(offUtc)}`)
-    await expect(page.getByRole('heading', { name: 'Should the harbor ferry be free to ride?' }).first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Whether to support a fare-free harbor ferry' }).first()).toBeVisible()
     await expect(notice).toHaveCount(0)
     await page.goto(`/questions?as=${dayIn('UTC')}`)
     await expect(notice).toBeVisible()

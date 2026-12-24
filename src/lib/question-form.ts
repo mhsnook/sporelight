@@ -1,14 +1,13 @@
 import {
-  DIRECTIONS,
   isWebAddress,
   slugOf,
-  type Direction,
   type Question,
   type QuestionBody,
   type QuestionDecider,
   type QuestionOffice,
   type QuestionRelation,
 } from '../../shared/schema.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Write } from './review-plan.ts'
 import { allFields, changedFields, chooseSlug, isDay, orNull, textField } from './form-input.ts'
 
@@ -25,7 +24,7 @@ export type QuestionInput = {
   reference_url: string | null
   decides_on: string | null
   chamber: string | null
-  implies_on_parent: Direction | null
+  against_parent: boolean
   // The other bodies it is put to, beyond the one it is listed under.
   also_body_ids: string[]
   // Set only on an ask.
@@ -42,19 +41,24 @@ export const nounOf = (question: Pick<Question, 'parent_id'>, isAsk: boolean) =>
 
 export type Placement =
   | { kind: 'question'; body_id: string }
-  | { kind: 'measure' | 'ask'; parent: Question }
-  | { kind: 'step'; to: Question; relation: QuestionRelation['kind'] }
+  | { kind: 'measure' | 'ask'; parent: FramedQuestion }
+  | { kind: 'step'; to: FramedQuestion; relation: QuestionRelation['kind'] }
 
 export const LIMITS = { title: 200, short_title: 60, description: 1000, act_label: 40, role_label: 80 } as const
+
+// A title that is a question of its own, or brings its own verb, which would read "Whether to support Do they support …".
+const ASKS_ALREADY = /\?$|^(whether|do|does|did|should|will|would|has|have|is|are|can|(support|oppos)(e|ing|s|es)?)\b/i
+
+// The title follows "Whether to support", so a leading article is not capitalised.
+export const midSentence = (title: string) => title.replace(/^(The|An|A)(?= )/, (article) => article.toLowerCase())
 
 // Reads the form's named fields. People an ask is put to are rows of a
 // `decider_id` select and a `role_label` field, paired by their order.
 export function readQuestionForm(f: FormData): QuestionInput {
   const roleLabels = allFields(f, 'role_label')
-  const implies = textField(f, 'implies_on_parent')
   const threshold = textField(f, 'threshold')
   return {
-    title: textField(f, 'title'),
+    title: midSentence(textField(f, 'title')),
     short_title: textField(f, 'short_title'),
     description: orNull(textField(f, 'description')),
     kind: textField(f, 'kind') === 'formal_act' ? 'formal_act' : 'position',
@@ -64,7 +68,7 @@ export function readQuestionForm(f: FormData): QuestionInput {
     reference_url: orNull(textField(f, 'reference_url')),
     decides_on: orNull(textField(f, 'decides_on')),
     chamber: orNull(textField(f, 'chamber')),
-    implies_on_parent: (DIRECTIONS as readonly string[]).includes(implies) ? (implies as Direction) : null,
+    against_parent: f.get('against_parent') !== null,
     also_body_ids: [...new Set(allFields(f, 'also_body_id').filter(Boolean))],
     deciders: allFields(f, 'decider_id').flatMap((decider_id, i) => (decider_id ? [{ decider_id, role_label: orNull(roleLabels[i] ?? '') }] : [])),
     office_ids: [...new Set(allFields(f, 'office_id').filter(Boolean))],
@@ -74,8 +78,9 @@ export function readQuestionForm(f: FormData): QuestionInput {
 
 export function questionProblems(input: QuestionInput, isAsk: boolean): string[] {
   const problems: string[] = []
-  if (!input.title) problems.push('The question needs to be written out.')
-  else if (input.title.length > LIMITS.title) problems.push(`The question is longer than ${LIMITS.title} characters.`)
+  if (!input.title) problems.push('Say what the question is about.')
+  else if (input.title.length > LIMITS.title) problems.push(`What it is about is longer than ${LIMITS.title} characters.`)
+  else if (ASKS_ALREADY.test(input.title)) problems.push('Write what the question is about, not the question: “Medicare for All”, not “Do they support Medicare for All?”. The page adds whether to support or oppose it.')
   if (!slugOf(input.short_title)) problems.push('The short name needs at least one letter or number, since the page address is made from it.')
   else if (input.short_title.length > LIMITS.short_title) problems.push(`The short name is longer than ${LIMITS.short_title} characters.`)
   if (input.description && input.description.length > LIMITS.description) problems.push(`The description is longer than ${LIMITS.description} characters.`)
@@ -135,7 +140,7 @@ export function newQuestionRows(input: QuestionInput, place: Placement, existing
     closed_note: null,
     archived_at: null,
     decides_on: input.decides_on,
-    implies_on_parent: parent ? input.implies_on_parent : null,
+    against_parent: parent !== null && input.against_parent,
   }
   const isAsk = place.kind === 'ask'
   return {
@@ -177,7 +182,7 @@ export function inputOf(question: Question | null, links: QuestionLinks = { bodi
     reference_url: question?.reference_url ?? null,
     decides_on: question?.decides_on ?? null,
     chamber: question?.chamber ?? null,
-    implies_on_parent: question?.implies_on_parent ?? null,
+    against_parent: question?.against_parent ?? false,
     also_body_ids: links.bodies.map((l) => l.body_id),
     deciders: links.deciders.map((l) => ({ decider_id: l.decider_id, role_label: l.role_label })),
     office_ids: links.offices.map((l) => l.office_id),
@@ -185,7 +190,7 @@ export function inputOf(question: Question | null, links: QuestionLinks = { bodi
   }
 }
 
-const EDITABLE = ['title', 'short_title', 'description', 'kind', 'act_label', 'threshold', 'is_hot', 'reference_url', 'decides_on', 'chamber', 'implies_on_parent'] as const
+const EDITABLE = ['title', 'short_title', 'description', 'kind', 'act_label', 'threshold', 'is_hot', 'reference_url', 'decides_on', 'chamber', 'against_parent'] as const
 
 // The writes that turn a stored question and its links into what the form
 // holds. The slug, body, parent, order and status are left as they are: the
@@ -200,7 +205,7 @@ export function questionEdits(
   const wanted: Pick<Question, (typeof EDITABLE)[number]> = {
     ...input,
     act_label: input.kind === 'formal_act' ? input.act_label : null,
-    implies_on_parent: question.parent_id ? input.implies_on_parent : null,
+    against_parent: question.parent_id !== null && input.against_parent,
   }
   const changes = changedFields(question, wanted, EDITABLE)
   const writes: Write[] = changes ? [{ on: 'questions', type: 'update', id: question.id, changes }] : []
@@ -228,7 +233,7 @@ export function questionEdits(
 // The review card's short form: a new position question linked to `to`, as a
 // smaller step toward it or a neighbouring question, put to the same bodies.
 export function relatedQuestionRows(
-  to: Question,
+  to: FramedQuestion,
   alsoPutTo: QuestionBody[],
   existing: Existing,
   input: { short_title: string; title: string; kind: QuestionRelation['kind'] },
@@ -237,7 +242,7 @@ export function relatedQuestionRows(
   return newQuestionRows(
     {
       ...inputOf(null),
-      title: input.title.trim(),
+      title: midSentence(input.title.trim()),
       short_title: input.short_title.trim(),
       chamber: to.chamber,
       also_body_ids: alsoPutTo.filter((l) => l.question_id === to.id).map((l) => l.body_id),

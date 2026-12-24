@@ -150,7 +150,7 @@ describe('POST /api/proposals: a new source', () => {
         question_id: 'hot',
         decider_id: 'ann',
         kind: 'says',
-        reading: 'support',
+        reading: 'aligned',
         weight: 'clear',
         passage: null,
         verdict: 'waiting',
@@ -190,7 +190,7 @@ describe('POST /api/proposals: duplicates from the same source', () => {
 
   it('a published item blocks the same person and question', async () => {
     expect(await submit({ decider_id: 'fay' })).toEqual(QUEUED)
-    await editorsSay((await itemsFor('fay'))[0].id, 'support')
+    await editorsSay((await itemsFor('fay'))[0].id, 'aligned')
     expect(await submit({ decider_id: 'fay', quote: 'A different sentence from the article.' })).toEqual(DUPLICATE)
   })
 
@@ -217,7 +217,7 @@ describe('POST /api/proposals: duplicates from the same source', () => {
 
 describe('Tracker.propose', () => {
   type DraftItem = ProposalDraft['items'][number]
-  const draftItem = (over: Partial<DraftItem> = {}): DraftItem => ({ question_id: 'hot', decider_id: 'ann', kind: 'says', occurred_on: null, quote: 'Some words from the article.', reading: 'support', ...over })
+  const draftItem = (over: Partial<DraftItem> = {}): DraftItem => ({ question_id: 'hot', decider_id: 'ann', kind: 'says', occurred_on: null, quote: 'Some words from the article.', reading: 'aligned', ...over })
   const propose = async (name: string, items: DraftItem[], more: Partial<ProposalDraft> = {}, origin: 'reader' | 'news_search' | 'model' = 'model') => {
     const result = await (await tracker()).propose({ source: { url: `https://news.example/propose-${name}`, title: null }, note: null, items, ...more }, origin)
     if (!result.ok || !result.proposal_id) throw new Error(`not queued: ${JSON.stringify(result)}`)
@@ -238,14 +238,14 @@ describe('Tracker.propose', () => {
     expect(await rows(`SELECT s.url, r.passage FROM reports r JOIN sources s ON s.id = r.source_id WHERE r.act_id = ?`, found.act_id)).toEqual([
       { url: 'https://news.example/propose-came-in', passage: 'Ann said: Some words from the article.' },
     ])
-    expect(await rows(`SELECT reviewer_id, question_id, position, weight FROM reviews WHERE act_id = ?`, found.act_id)).toEqual([{ reviewer_id: NEWS_READER_ID, question_id: 'hot', position: 'support', weight: 'clear' }])
+    expect(await rows(`SELECT reviewer_id, question_id, alignment, weight FROM reviews WHERE act_id = ?`, found.act_id)).toEqual([{ reviewer_id: NEWS_READER_ID, question_id: 'hot', alignment: 'aligned', weight: 'clear' }])
     expect(await rows(`SELECT submitted_by FROM proposals WHERE id = ?`, id)).toEqual([{ submitted_by: NEWS_READER_ID }])
   })
 
   it("writes a signed-in reader's submission as their own review", async () => {
     const answer = (await (await send('/api/proposals', proposal({ source_url: 'https://news.example/own-review' }))).json()) as { proposal_id: string }
     const [row] = await rows<{ act_id: string }>(`SELECT act_id FROM proposal_items WHERE proposal_id = ?`, answer.proposal_id)
-    expect(await rows(`SELECT reviewer_id, position FROM reviews WHERE act_id = ?`, row.act_id)).toEqual([{ reviewer_id: personId, position: 'support' }])
+    expect(await rows(`SELECT reviewer_id, alignment FROM reviews WHERE act_id = ?`, row.act_id)).toEqual([{ reviewer_id: personId, alignment: 'aligned' }])
   })
 
   it('keeps an act the model could not date, undated', async () => {
@@ -254,7 +254,7 @@ describe('Tracker.propose', () => {
   })
 
   it('gives an item that came with no weight the usual one for its kind', async () => {
-    const id = await propose('usual-weight', [draftItem(), draftItem({ decider_id: 'bob', kind: 'commits' }), draftItem({ decider_id: 'eve', kind: 'does', reading: 'oppose' })])
+    const id = await propose('usual-weight', [draftItem(), draftItem({ decider_id: 'bob', kind: 'commits' }), draftItem({ decider_id: 'eve', kind: 'does', reading: 'against' })])
     expect((await itemsOf(id)).map((i) => [i.decider_id, i.weight])).toEqual([
       ['ann', 'clear'],
       ['bob', 'concrete'],
@@ -352,7 +352,7 @@ describe('Tracker.propose: calls that arrive together', () => {
     const url = 'https://news.example/together-model'
     const room = await tracker()
     await room.catalogue({ url, title: null })
-    const reading: ProposalDraft = { source: { url, title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'eve', kind: 'says', occurred_on: null, quote: 'Eve Epsilon said she backs it.', reading: 'support' }] }
+    const reading: ProposalDraft = { source: { url, title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'eve', kind: 'says', occurred_on: null, quote: 'Eve Epsilon said she backs it.', reading: 'aligned' }] }
     expect(queuedBy(await Promise.all([room.propose(reading, 'model'), room.propose(reading, 'model')]))).toEqual([1, 0])
     expect(await rows(`SELECT a.id FROM acts a JOIN reports r ON r.act_id = a.id JOIN sources s ON s.id = r.source_id WHERE s.url = ?`, url)).toHaveLength(1)
   })
@@ -428,7 +428,7 @@ describe('evidence on a question that is archived or not put to the person', () 
 
   it('leaves out of a model’s reading the acts that cannot be taken and queues the rest', async () => {
     const url = 'https://news.example/refused-model'
-    const act = (over: Partial<ProposalDraft['items'][number]>) => ({ question_id: 'hot', decider_id: 'ann', kind: 'says' as const, occurred_on: null, quote: 'Some words from the article.', reading: 'support' as const, ...over })
+    const act = (over: Partial<ProposalDraft['items'][number]>) => ({ question_id: 'hot', decider_id: 'ann', kind: 'says' as const, occurred_on: null, quote: 'Some words from the article.', reading: 'aligned' as const, ...over })
     const result = await (await tracker()).propose({ source: { url, title: null }, note: null, items: [act({ decider_id: 'dan' }), act({}), act({ question_id: 'shelved' })] }, 'model')
     expect(result).toMatchObject({ ok: true, queued: 1 })
     expect((await claims()).filter((c) => c.url === url).map((c) => [c.question_id, c.decider_id])).toEqual([['hot', 'ann']])
@@ -436,7 +436,7 @@ describe('evidence on a question that is archived or not put to the person', () 
 
   it('queues nothing and keeps the source when no act in a model’s reading can be taken', async () => {
     const url = 'https://news.example/refused-model-all'
-    const result = await (await tracker()).propose({ source: { url, title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'dan', kind: 'says', occurred_on: null, quote: 'Dan Delta said something.', reading: 'support' }] }, 'model')
+    const result = await (await tracker()).propose({ source: { url, title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'dan', kind: 'says', occurred_on: null, quote: 'Dan Delta said something.', reading: 'aligned' }] }, 'model')
     expect(result).toMatchObject({ ok: true, queued: 0, proposal_id: null })
     expect(await rows(`SELECT id FROM sources WHERE url = ?`, url)).toHaveLength(1)
     expect(await rows(`SELECT id FROM acts WHERE decider_id = 'dan'`)).toEqual([])

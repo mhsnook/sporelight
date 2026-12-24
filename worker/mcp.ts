@@ -1,7 +1,8 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import { getServerByName } from 'partyserver'
 import { z } from 'zod'
-import { displayNameSchema, nameHidden, proposalInputSchema, type Person, type Question } from '../shared/schema.ts'
+import { displayNameSchema, nameHidden, proposalInputSchema, type Person } from '../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../shared/framing.ts'
 import { STANDINGS } from '../src/lib/position.ts'
 import { TIER_LABEL } from '../src/lib/reviewers.ts'
 import type { ReviewerTier } from '../shared/standing.ts'
@@ -12,6 +13,8 @@ import type { Tracker } from './tracker.ts'
 
 // What a client reads before it calls any tool.
 const INSTRUCTIONS = `Sporelight tracks where the people in a body (a legislature, a council) stand on open questions, from dated acts: things they said, commitments they made, and uses of their office.
+
+Each question is about a thing, its title, and asks whether to support or oppose that thing. Positions and readings say whether someone is aligned with what the question asks, or against it: on "Whether to oppose the amendment", someone who opposes the amendment is aligned. Being aligned with a sub-question also counts as aligned with the question above it.
 
 Read with list_questions, find_deciders, get_positions and get_record. A decider is someone a question is put to, such as a member of a legislature. They return everything on the record, including readings an editor has not checked yet; each record entry says whether one has.
 
@@ -24,7 +27,7 @@ const evidenceInput = z.object({
   question_id: shape.question_id.describe('The question this act bears on: an id from list_questions, either a question or one of its sub-questions.'),
   decider_id: shape.decider_id.describe('The person who did or said it: an id from find_deciders or get_positions.'),
   kind: shape.kind.describe('says: words in any medium. commits: a formal, public, revocable commitment such as cosponsoring or signing a letter. does: using the office itself, such as voting.'),
-  reading: shape.reading.describe('Which way the act points on the question. lean_support is probable support that the words leave uncertain.'),
+  reading: shape.reading.describe('Whether the act is aligned with the question as `asks` words it, or against it. On "Whether to oppose the amendment", speaking or voting against the amendment is aligned, and defending it is against. lean_aligned is probably aligned, where the words leave it uncertain.'),
   quote: shape.quote.describe('The person’s exact words, or for a commitment or a vote, the source’s sentence that reports it.'),
   source_url: shape.source_url.describe('Where an editor can read it: the article, record or post.'),
   source_title: shape.source_title.unwrap().optional().describe('The outlet and headline.'),
@@ -43,8 +46,8 @@ function serverFor(env: Env, req: Request) {
   const origin = new URL(req.url).origin
   const tracker = () => currentTracker(env.DB)
   const findQuestion = (t: TrackerView, idOrSlug: string) => t.questionById.get(idOrSlug) ?? t.questionBySlug.get(idOrSlug)
-  const questionPage = (t: TrackerView, q: Question) => `${origin}/q/${t.rootOf(q).slug}`
-  const recordPage = (t: TrackerView, q: Question, slug: string) => `${origin}/q/${t.rootOf(q).slug}/${slug}`
+  const questionPage = (t: TrackerView, q: FramedQuestion) => `${origin}/q/${t.rootOf(q).slug}`
+  const recordPage = (t: TrackerView, q: FramedQuestion, slug: string) => `${origin}/q/${t.rootOf(q).slug}/${slug}`
 
   // Who sent this request: a person or an agent with a key in x-api-key, or
   // nobody. A key Better Auth refuses comes back as the reason, for the agent.
@@ -71,7 +74,7 @@ function serverFor(env: Env, req: Request) {
     },
     async () => {
       const t = await tracker()
-      const brief = (q: Question) => ({ id: q.id, slug: q.slug, title: q.title, short_title: q.short_title, kind: q.kind, description: q.description })
+      const brief = (q: FramedQuestion) => ({ id: q.id, slug: q.slug, asks: framedText(q), title: q.title, short_title: q.short_title, kind: q.kind, description: q.description })
       const questions = t.questions
         .filter((q) => !q.parent_id && q.archived_at === null && t.isOpen(q))
         .map((q) => ({
@@ -136,18 +139,18 @@ function serverFor(env: Env, req: Request) {
         standing: c.standing,
         // Differs from standing only where editors set the position by hand.
         from_record: c.calculated,
-        set_by_editors: c.set ? { position: c.set.position, reason: c.set.reason } : null,
+        set_by_editors: c.set ? { alignment: c.set.alignment, reason: c.set.reason } : null,
         footing: c.footing,
         acts_on_record: c.record.length,
         url: recordPage(t, q, c.decider.slug),
       })
       const bodies = t.bodiesOf(q).filter((b) => !bodySlug || b.slug === bodySlug)
-      if (!bodies.length) return refusal(`"${q.title}" is not put to a body "${bodySlug}".`)
+      if (!bodies.length) return refusal(`"${framedText(q)}" is not put to a body "${bodySlug}".`)
       const everyone = t.isAsk(q)
         ? t.peopleOf(q).flatMap((k) => (bodies.some((b) => b.id === k.seat.body_id) ? [row(k.contender, k.roleLabel ?? k.seat.label, t.bodyById.get(k.seat.body_id)?.name ?? null)] : []))
         : bodies.flatMap((b) => t.board(q, b.id).filter(isHeld).map((s) => row(s.incumbent, s.seat.label, b.name)))
       const people = everyone.filter((p) => !standing || p.standing === standing)
-      return json({ question: { id: q.id, title: q.title, kind: q.kind, url: questionPage(t, q) }, people })
+      return json({ question: { id: q.id, asks: framedText(q), title: q.title, kind: q.kind, url: questionPage(t, q) }, people })
     },
   )
 
@@ -183,9 +186,9 @@ function serverFor(env: Env, req: Request) {
               reviewer_deactivated: deactivated,
               reviewer_kind: TIER_LABEL[row.tier],
               reviewer_on_file: person !== undefined,
-              position: row.position,
+              alignment: row.alignment,
               weight: row.weight,
-              given_on_sub_question: row.via?.title ?? null,
+              given_on_sub_question: row.via ? framedText(row.via) : null,
               confirms: row.confirms?.id ?? null,
               counts: row.notCounted === null,
               not_counted_because: row.notCounted?.why ?? null,
@@ -197,9 +200,9 @@ function serverFor(env: Env, req: Request) {
         kind: e.act.kind,
         occurred_on: e.act.occurred_on,
         words: e.act.body,
-        reading: e.reading.position,
+        reading: e.reading.alignment,
         weight: e.reading.weight,
-        via_sub_question: e.via?.title ?? null,
+        via_sub_question: e.via ? framedText(e.via) : null,
         checked: e.checked,
         ...reviewers(e),
         no_longer_holds: e.lapse,
@@ -207,7 +210,7 @@ function serverFor(env: Env, req: Request) {
       })
       const listing = t.listingFor(q, d.id)
       return json({
-        question: q.title,
+        question: framedText(q),
         person: d.name,
         standing: listing.standing,
         record: t.recordFor(q, d.id).map(entry),

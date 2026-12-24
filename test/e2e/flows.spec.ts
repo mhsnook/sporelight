@@ -26,8 +26,8 @@ async function dots(figure: Locator): Promise<Dot[]> {
 
 const angle = (d: Dot) => Math.atan2(-d.y, d.x)
 
-// The per-standing counts in a chart's accessible name, e.g. "House. Yes: 120, No: 3. 218 is a majority."
-async function chartCounts(figure: Locator, question: { kind: 'position' | 'formal_act'; act_label: string | null }) {
+// The per-standing counts in a chart's accessible name, e.g. "House. Supports: 120, Opposes: 3. 218 is a majority."
+async function chartCounts(figure: Locator, question: { kind: 'position' | 'formal_act'; act_label: string | null; verb: 'support' }) {
   const label = (await figure.getByRole('img').getAttribute('aria-label')) ?? ''
   const counts = new Map<Standing, number>()
   for (const s of SPECTRUM) {
@@ -38,7 +38,7 @@ async function chartCounts(figure: Locator, question: { kind: 'position' | 'form
 }
 
 // The count on each standing button above the seat list.
-async function buttonCounts(page: Page, question: { kind: 'position' | 'formal_act'; act_label: string | null }) {
+async function buttonCounts(page: Page, question: { kind: 'position' | 'formal_act'; act_label: string | null; verb: 'support' }) {
   const counts = new Map<Standing, number>()
   for (const s of SPECTRUM) {
     const button = page.getByRole('button', { name: new RegExp(`^${standingLabel(s, question)}\\s*\\d+$`) })
@@ -50,7 +50,7 @@ async function buttonCounts(page: Page, question: { kind: 'position' | 'formal_a
 const sum = (m: Map<unknown, number>) => [...m.values()].reduce((a, b) => a + b, 0)
 
 test('a question page draws each chamber in standing order, and every seat is accounted for', async ({ page }) => {
-  const [question] = query<{ kind: 'position'; act_label: null }>(`SELECT kind, act_label FROM questions WHERE slug = 'medicare-for-all'`)
+  const [question] = query<{ kind: 'position'; act_label: null; verb: 'support' }>(`SELECT kind, act_label, 'support' AS verb FROM questions WHERE slug = 'medicare-for-all'`)
   const seats = query<{ chamber: string; is_voting: number; n: number }>(`SELECT chamber, is_voting, COUNT(*) AS n FROM seats WHERE body_id = 'us-congress' GROUP BY 1, 2`)
   const inDb = (chamber: string, voting: number) => seats.find((r) => r.chamber === chamber && r.is_voting === voting)?.n ?? 0
 
@@ -73,7 +73,7 @@ test('a question page draws each chamber in standing order, and every seat is ac
     // The accessible name says what is drawn.
     const told = await chartCounts(figure, question)
     for (const s of SPECTRUM) expect(told.get(s) ?? 0, `${chamber} ${s}`).toBe(seen.filter((d) => d.standing === s).length)
-    expect(Number(await figure.getByText(standingLabel('support', question).toLowerCase(), { exact: true }).locator('xpath=preceding-sibling::span').textContent())).toBe(told.get('support') ?? 0)
+    expect(Number(await figure.getByText('support', { exact: true }).locator('xpath=preceding-sibling::span').textContent())).toBe(told.get('aligned') ?? 0)
   }
 
   // Every seat in the body is drawn, held without a vote and listed below, or listed as open.
@@ -90,14 +90,14 @@ test('a question page draws each chamber in standing order, and every seat is ac
 
 test("a member's seat is lit in the colour of where their record leaves them when searched for", async ({ page }) => {
   // A sitting council member whose every reading on the question is against it, with no position set by hand.
-  const [member] = query<{ name: string; position: Standing }>(`
-    SELECT d.name, 'oppose' AS position FROM deciders d
+  const [member] = query<{ name: string; alignment: Standing }>(`
+    SELECT d.name, 'against' AS position FROM deciders d
     JOIN roles r ON r.decider_id = d.id JOIN seats s ON s.id = r.seat_id
     WHERE s.body_id = 'harbor-city-council' AND s.is_voting = 1 AND r.certainty = 'certain'
       AND (r.starts_on IS NULL OR r.starts_on <= '${DAY}') AND (r.ends_on IS NULL OR r.ends_on > '${DAY}')
       AND NOT EXISTS (SELECT 1 FROM set_positions sp WHERE sp.question_id = 'free-ferry' AND sp.decider_id = d.id)
       AND EXISTS (SELECT 1 FROM reviews rd JOIN acts a ON a.id = rd.act_id WHERE rd.question_id = 'free-ferry' AND a.decider_id = d.id)
-      AND NOT EXISTS (SELECT 1 FROM reviews rd JOIN acts a ON a.id = rd.act_id WHERE rd.question_id = 'free-ferry' AND a.decider_id = d.id AND rd.position <> 'oppose')
+      AND NOT EXISTS (SELECT 1 FROM reviews rd JOIN acts a ON a.id = rd.act_id WHERE rd.question_id = 'free-ferry' AND a.decider_id = d.id AND rd.alignment <> 'against')
     ORDER BY d.sort_name LIMIT 1`)
   expect(member, 'the seed has a council member whose record is all against').toBeDefined()
 
@@ -106,7 +106,7 @@ test("a member's seat is lit in the colour of where their record leaves them whe
   await expect(figure.locator('svg[role="img"] > g').first()).toBeVisible()
   expect(new Set((await dots(figure)).map((d) => d.standing)).size, 'the chart shows more than one standing').toBeGreaterThan(1)
   await page.getByRole('searchbox', { name: 'Search' }).fill(member.name)
-  await expect.poll(async () => (await dots(figure)).filter((d) => d.lit).map((d) => d.standing)).toEqual([member.position])
+  await expect.poll(async () => (await dots(figure)).filter((d) => d.lit).map((d) => d.standing)).toEqual([member.alignment])
 })
 
 test('people with no record on a question are listed first when they have one on a related question, with where they stand there', async ({ page }) => {
@@ -132,7 +132,7 @@ test('people with no record on a question are listed first when they have one on
 })
 
 test('a question with its own threshold puts the line there, not at a majority', async ({ page }) => {
-  const [question] = query<{ kind: 'formal_act'; act_label: string | null; threshold: number }>(`SELECT kind, act_label, threshold FROM questions WHERE slug = 'equal-rights-amendment'`)
+  const [question] = query<{ kind: 'formal_act'; act_label: string | null; threshold: number; verb: 'support' }>(`SELECT kind, act_label, threshold, 'support' AS verb FROM questions WHERE slug = 'equal-rights-amendment'`)
   await page.goto('/q/equal-rights-amendment')
   const figure = page.locator('figure')
   await expect(figure).toHaveCount(1)
@@ -162,7 +162,7 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   await dialog.getByLabel('Link to the source').fill(`https://example.com/harbor-ledger/sato-${Date.now()}`)
   await dialog.getByLabel('Source name').fill(sourceTitle)
   await dialog.getByLabel('Date it happened').fill('2026-11-12')
-  await dialog.getByLabel('What it shows').selectOption('support')
+  await dialog.getByLabel('What it shows').selectOption('aligned')
   await dialog.getByLabel('Anything the editor should know?').fill('Third paragraph.')
   await dialog.getByRole('button', { name: 'Send for review' }).click()
   await expect(dialog.getByText('Thank you. It is on the record as your reading, and an editor will check it.')).toBeVisible()
@@ -200,7 +200,7 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   await expect(entry.getByText('Reader’s words, not checked against the source')).toBeVisible()
   await expect(entry.getByText(quote)).toBeVisible()
   // The reader's answer and the usual weight for words are filled in.
-  await expect(entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Support' })).toBeChecked()
+  await expect(entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Supports', exact: true })).toBeChecked()
   await expect(entry.getByRole('radiogroup', { name: 'How much it counts' }).getByRole('radio', { name: 'Clear' })).toBeChecked()
   await expect(entry.getByText('their first entry')).toBeVisible()
   await editor.getByRole('button', { name: /Publish 1 person/ }).click()
@@ -214,10 +214,10 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   // The reader's page updates without a reload: the editors' reading has taken over.
   await expect(onRecord.getByText('Not checked by an editor')).toHaveCount(0)
   await expect(page.getByText('Nothing on file.')).toHaveCount(0)
-  await expect(page.locator('section.card').getByText(standingLabel('support', { kind: 'position', act_label: null }), { exact: true })).toBeVisible()
+  await expect(page.locator('section.card').getByText(standingLabel('aligned', { kind: 'position', act_label: null, verb: 'support' }), { exact: true })).toBeVisible()
 })
 
-const insertReviews = (rows: string[]) => query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ${rows.join(', ')}`)
+const insertReviews = (rows: string[]) => query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ${rows.join(', ')}`)
 
 // The rows a news search run queues for a model-read article, written through
 // the editor's party endpoint since no model runs in tests.
@@ -271,7 +271,7 @@ async function openCard(page: Page, sourceTitle: string) {
 test('an entry read by a model shows its words marked in the passage, opens the wider passage over that entry, and publishes a reading on a smaller step too', async ({ page, request }) => {
   const quote = 'I will vote to make the ferry free, and I will say so at every stop.'
   const sourceTitle = `Sato on the ferry ${Date.now()}`
-  await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato was plain about it. ${quote} He spoke at the dock.`, reading: 'support', weight: 'clear', kind: 'says' }, sourceTitle)
+  await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato was plain about it. ${quote} He spoke at the dock.`, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
 
   await openCard(page, sourceTitle)
   await expect(page.getByText('Read by a model on')).toBeVisible()
@@ -294,7 +294,7 @@ test('an entry read by a model shows its words marked in the passage, opens the 
   await expect(entry.getByLabel(/Note on Bartholomew Sato/)).toHaveValue('')
 
   await entry.getByRole('button', { name: 'Related proposals' }).click()
-  await entry.getByRole('radiogroup', { name: 'Free for city card holders: which way it points' }).getByRole('radio', { name: 'Probable' }).click()
+  await entry.getByRole('radiogroup', { name: 'Free for city card holders: which way it points' }).getByRole('radio', { name: 'Probably supports' }).click()
   await expect(entry.getByText('first reading there')).toBeVisible()
 
   await entry.getByRole('button', { name: 'Dismiss' }).click()
@@ -318,8 +318,8 @@ test('an old article leads with its publish date on the card, in the queue and o
   const quote = 'I have backed a free ferry since the day I took office.'
   const sourceTitle = `Sato on the ferry, from the archive ${Date.now()}`
   const other = `Sato on the ferry, undated ${Date.now()}`
-  const old = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'support', weight: 'clear', kind: 'says' }, sourceTitle, { published_on: '2018-07-19', published_on_from: 'page' })
-  const undated = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `${quote} Still.`, passage: `${quote} Still.`, reading: 'support', weight: 'clear', kind: 'says' }, other)
+  const old = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle, { published_on: '2018-07-19', published_on_from: 'page' })
+  const undated = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `${quote} Still.`, passage: `${quote} Still.`, reading: 'aligned', weight: 'clear', kind: 'says' }, other)
 
   await openCard(page, sourceTitle)
   const card = page.getByRole('article', { name: sourceTitle })
@@ -345,7 +345,7 @@ test('an old article leads with its publish date on the card, in the queue and o
 test('an editor sets the publish date of an undated article on the card, and it is saved when the card is published', async ({ page, request }) => {
   const quote = 'The ferry should cost nothing, and I will vote that way.'
   const sourceTitle = `Sato on the ferry, date set by hand ${Date.now()}`
-  const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'support', weight: 'clear', kind: 'says' }, sourceTitle)
+  const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
 
   await openCard(page, sourceTitle)
   const card = page.getByRole('article', { name: sourceTitle })
@@ -375,7 +375,7 @@ test('a reading across from a position editors set makes a decision card, and li
   await page.goto('/q/free-ferry/nadezhda-okafor')
   await expect(page.getByText(/Set by editors on/)).toBeVisible()
 
-  await queueModelRead(request, { decider_id: 'demo-nadezhda-okafor', quote: 'Okafor voted to set the berth fee to zero', passage: 'Item 7. Okafor voted to set the berth fee to zero. Carried 4 to 3.', reading: 'oppose', weight: 'concrete', kind: 'does' }, sourceTitle)
+  await queueModelRead(request, { decider_id: 'demo-nadezhda-okafor', quote: 'Okafor voted to set the berth fee to zero', passage: 'Item 7. Okafor voted to set the berth fee to zero. Carried 4 to 3.', reading: 'against', weight: 'concrete', kind: 'does' }, sourceTitle)
   await openCard(page, sourceTitle)
   await expect(page.getByRole('heading', { name: 'A new action by Nadezhda Okafor contradicts our recorded position' })).toBeVisible()
   const decision = page.getByRole('radiogroup', { name: 'Our position' })
@@ -388,13 +388,13 @@ test('a reading across from a position editors set makes a decision card, and li
   await page.goto('/q/free-ferry/nadezhda-okafor')
   await expect(page.getByText('Okafor voted to set the berth fee to zero', { exact: true })).toBeVisible()
   await expect(page.getByText(/Set by editors on/)).toHaveCount(0)
-  await expect(page.locator('section.card').getByText('No', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('section.card').getByText('Opposes', { exact: true }).first()).toBeVisible()
 })
 
 test('an entry can be published as a report of an act already on the record, read on the measure with the question it came on left out', async ({ page, request }) => {
   const sourceTitle = `Oyelaran again ${Date.now()}`
   const words = 'Oyelaran voted against sending the fare study on'
-  await queueModelRead(request, { decider_id: 'demo-marguerite-oyelaran', quote: words, passage: `In June ${words}.`, reading: 'oppose', weight: 'concrete', kind: 'does' }, sourceTitle)
+  await queueModelRead(request, { decider_id: 'demo-marguerite-oyelaran', quote: words, passage: `In June ${words}.`, reading: 'against', weight: 'concrete', kind: 'does' }, sourceTitle)
   const acts = () => query<{ n: number }>(`SELECT COUNT(*) AS n FROM acts WHERE decider_id = 'demo-marguerite-oyelaran'`)[0].n
   const before = acts()
 
@@ -419,16 +419,16 @@ test('an entry can be published as a report of an act already on the record, rea
   // The act that came in is marked as the one on the record, which the editors read on the measure; they say it says nothing on the question left out.
   const [cameIn] = query<{ act_id: string }>(`SELECT r.act_id FROM reports r JOIN sources s ON s.id = r.source_id WHERE s.title = '${sourceTitle}'`)
   expect(query(`SELECT same_as_id FROM same_acts WHERE act_id = '${cameIn.act_id}'`)).toEqual([{ same_as_id: chosen }])
-  expect(query(`SELECT act_id, question_id, position FROM reviews WHERE reviewer_id = '${editorId()}' AND act_id IN ('${chosen}', '${cameIn.act_id}') AND created_at > '2026-11-18' ORDER BY question_id`)).toEqual([
-    { act_id: cameIn.act_id, question_id: 'free-ferry', position: null },
-    { act_id: chosen, question_id: 'free-ferry-ord-26-114', position: 'oppose' },
+  expect(query(`SELECT act_id, question_id, alignment FROM reviews WHERE reviewer_id = '${editorId()}' AND act_id IN ('${chosen}', '${cameIn.act_id}') AND created_at > '2026-11-18' ORDER BY question_id`)).toEqual([
+    { act_id: cameIn.act_id, question_id: 'free-ferry', alignment: null },
+    { act_id: chosen, question_id: 'free-ferry-ord-26-114', alignment: 'against' },
   ])
 })
 
 test('a card whose publish fails comes back as the editor left it', async ({ page, request }) => {
   const sourceTitle = `Sato once more ${Date.now()}`
   const quote = 'I have not changed my mind about the ferry.'
-  await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato said: ${quote}`, reading: 'support', weight: 'clear', kind: 'says' }, sourceTitle)
+  await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato said: ${quote}`, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
   await openCard(page, sourceTitle)
   const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
   await entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Mixed' }).click()
@@ -449,7 +449,7 @@ test('a card whose publish fails comes back as the editor left it', async ({ pag
   await page.unroute('**/parties/tracker/**')
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
-  await expect.poll(() => query(`SELECT rd.position FROM reports r JOIN sources s ON s.id = r.source_id JOIN reviews rd ON rd.act_id = r.act_id AND rd.reviewer_id = '${editorId()}' WHERE s.title = '${sourceTitle}'`)).toEqual([{ position: 'mixed' }])
+  await expect.poll(() => query(`SELECT rd.alignment FROM reports r JOIN sources s ON s.id = r.source_id JOIN reviews rd ON rd.act_id = r.act_id AND rd.reviewer_id = '${editorId()}' WHERE s.title = '${sourceTitle}'`)).toEqual([{ alignment: 'mixed' }])
 })
 
 test('the list beside the open card pages through every waiting proposal', async ({ page, request }) => {
@@ -458,7 +458,7 @@ test('the list beside the open card pages through every waiting proposal', async
   // More than two pages' worth, whatever earlier tests left waiting.
   const reviewRows: string[] = []
   for (let n = 1; n <= 26; n++) {
-    await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Words for paging ${stamp} ${n}.`, passage: `Words for paging ${stamp} ${n}.`, reading: 'support', weight: 'passing', kind: 'says' }, title(n), undefined, reviewRows)
+    await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Words for paging ${stamp} ${n}.`, passage: `Words for paging ${stamp} ${n}.`, reading: 'aligned', weight: 'passing', kind: 'says' }, title(n), undefined, reviewRows)
   }
   insertReviews(reviewRows)
   await signInAsEditor(page)
@@ -489,7 +489,7 @@ test('the list beside the open card pages through every waiting proposal', async
 test('the queue narrows to one question and what is under it, kept in the URL, and clearing it brings back every proposal', async ({ page, request }) => {
   const stamp = Date.now()
   const lead = (n: number, question_id: string) =>
-    queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Words for narrowing ${stamp} ${n}.`, passage: `Words for narrowing ${stamp} ${n}.`, reading: 'support', weight: 'passing', kind: 'says', question_id }, `Narrowed ${stamp} no. ${n}`)
+    queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Words for narrowing ${stamp} ${n}.`, passage: `Words for narrowing ${stamp} ${n}.`, reading: 'aligned', weight: 'passing', kind: 'says', question_id }, `Narrowed ${stamp} no. ${n}`)
   await Promise.all([lead(1, 'berth-fee'), lead(2, 'berth-fee'), lead(3, 'free-ferry-fiscal-note')])
 
   // Waiting proposals with an item on a question or one under it, read in one query since each one starts wrangler.
@@ -548,8 +548,8 @@ test('work on a card is kept while another card is open, and a question added fr
   const first = `Kept ${stamp} first`
   const second = `Kept ${stamp} second`
   const quote = 'I am for the free ferry, and for the card version too.'
-  await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato said: ${quote}`, reading: 'support', weight: 'clear', kind: 'says' }, first)
-  await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `${quote} Again.`, passage: `${quote} Again.`, reading: 'support', weight: 'clear', kind: 'says' }, second)
+  await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato said: ${quote}`, reading: 'aligned', weight: 'clear', kind: 'says' }, first)
+  await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `${quote} Again.`, passage: `${quote} Again.`, reading: 'aligned', weight: 'clear', kind: 'says' }, second)
 
   await openCard(page, first)
   const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
@@ -557,12 +557,12 @@ test('work on a card is kept while another card is open, and a question added fr
   await entry.getByRole('button', { name: 'Add a related question' }).click()
   const shortName = `Free on weekends ${stamp}`
   await entry.getByLabel('Short name').fill(shortName)
-  await entry.getByLabel('The question, as asked').fill('Should the ferry be free on weekends?')
+  await entry.getByLabel('What it is about').fill('free ferry rides on weekends')
   await entry.getByRole('button', { name: 'Add the question' }).click()
   // It starts with the entry's own reading, as a smaller step.
   const onNew = entry.getByRole('radiogroup', { name: `${shortName}: which way it points` })
-  await expect(onNew.getByRole('radio', { name: 'Support' })).toBeChecked()
-  await entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Probable' }).click()
+  await expect(onNew.getByRole('radio', { name: 'Supports', exact: true })).toBeChecked()
+  await entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Probably supports' }).click()
 
   // Another card, then back: the list marks this one as started, and it is as it was left.
   const list = page.getByRole('complementary')
@@ -578,18 +578,18 @@ test('work on a card is kept while another card is open, and a question added fr
   await expect(back).toContainText('started')
   await back.click()
   await expect(page.getByRole('heading', { name: first })).toBeVisible()
-  await expect(entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Probable' })).toBeChecked()
+  await expect(entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Probably supports' })).toBeChecked()
 
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
-  await expect.poll(() => query(`SELECT rd.position FROM reviews rd JOIN questions q ON q.id = rd.question_id WHERE q.short_title = '${shortName}'`)).toEqual([{ position: 'support' }])
+  await expect.poll(() => query(`SELECT rd.alignment FROM reviews rd JOIN questions q ON q.id = rd.question_id WHERE q.short_title = '${shortName}'`)).toEqual([{ alignment: 'aligned' }])
   expect(query(`SELECT r.kind FROM question_relations r JOIN questions q ON q.id = r.related_id WHERE q.short_title = '${shortName}' AND r.question_id = 'free-ferry'`)).toEqual([{ kind: 'smaller_step' }])
 })
 
 test('someone the article only describes can be recorded as presumed, and their page says there is no quote of their own', async ({ page, request }) => {
   const sourceTitle = `Sato on Kowalczyk ${Date.now()}`
   const quote = 'I am still for the free ferry.'
-  const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato said: ${quote}`, reading: 'support', weight: 'clear', kind: 'says' }, sourceTitle)
+  const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato said: ${quote}`, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
   const words = `Kowalczyk no longer backs the plan ${ids.item}`
   expect((await partyWrite(request, [{ channel: 'proposal_mentions', ops: [{ type: 'insert', value: { id: `mention-${ids.item}`, proposal_id: ids.proposal, decider_id: 'demo-desmond-kowalczyk', words } }] }])).ok()).toBe(true)
 
@@ -729,7 +729,7 @@ test('choosing the next term shows the viewing-another-day strip, and its link r
 
 test('an editor adds a question with a measure and an ask, sees it listed and on its own page, and edits it', async ({ page }) => {
   const stamp = Date.now()
-  const title = `Should the pier reopen to cars? (${stamp})`
+  const title = `reopening the pier to cars (${stamp})`
   const shortName = `Pier cars ${stamp}`
   await signInAsEditor(page)
 
@@ -739,8 +739,8 @@ test('an editor adds a question with a measure and an ask, sees it listed and on
   const form = page.getByRole('form', { name: 'The new question' })
   await form.getByLabel('Body').selectOption({ label: 'Harbor City Council (demo)' })
   await form.getByRole('button', { name: 'Add the question' }).click()
-  await expect(page.getByRole('alert')).toContainText('The question needs to be written out.')
-  await form.getByLabel('The question, as asked').fill(title)
+  await expect(page.getByRole('alert')).toContainText('Say what the question is about.')
+  await form.getByLabel('What it is about').fill(title)
   await form.getByLabel('Short name').fill(shortName)
   await form.getByLabel(/^Seats needed/).fill('6')
   await form.getByRole('button', { name: 'Add the question' }).click()
@@ -754,13 +754,16 @@ test('an editor adds a question with a measure and an ask, sees it listed and on
 
   await page.getByRole('link', { name: 'Add a measure' }).click()
   await expect(page.getByRole('heading', { name: 'A new measure' })).toBeVisible()
-  await page.getByLabel('The question, as asked').fill('Have they signed on to Ordinance 27-001?')
+  await page.getByLabel('What it is about').fill('Ordinance 27-001')
+  await expect(page.getByText('The page will ask: Whether to support Ordinance 27-001')).toBeVisible()
+  await page.getByRole('checkbox', { name: /^It goes against/ }).check()
+  await expect(page.getByText('The page will ask: Whether to oppose Ordinance 27-001')).toBeVisible()
   await page.getByLabel('Short name').fill('Ordinance 27-001')
   await page.getByRole('button', { name: 'Add the measure' }).click()
   await expect(page.getByRole('heading', { name: 'Edit this question' })).toBeVisible()
 
   await page.getByRole('link', { name: 'Add an ask' }).click()
-  await page.getByLabel('The question, as asked').fill('Will they bring the pier to a vote?')
+  await page.getByLabel('What it is about').fill('bringing the pier to a vote')
   await page.getByLabel('Short name').fill('Pier vote')
   await page.getByRole('button', { name: 'Add the ask' }).click()
   await expect(page.getByRole('alert')).toContainText('An ask needs at least one person or office')
@@ -769,30 +772,30 @@ test('an editor adds a question with a measure and an ask, sees it listed and on
   await page.getByRole('button', { name: 'Add the ask' }).click()
   const subs = page.getByRole('region', { name: 'Measures and asks' })
   await expect(subs.getByRole('listitem')).toHaveText([/Measure\s*Ordinance 27-001/, /Ask\s*Pier vote/])
-  expect(query(`SELECT q.kind, q.implies_on_parent, q.slug FROM questions q WHERE q.parent_id = '${made.id}' ORDER BY q.sort`)).toEqual([
-    { kind: 'formal_act', implies_on_parent: 'support', slug: `${slug}-ordinance-27-001` },
-    { kind: 'position', implies_on_parent: null, slug: `${slug}-pier-vote` },
+  expect(query(`SELECT q.kind, q.against_parent, q.slug FROM questions q WHERE q.parent_id = '${made.id}' ORDER BY q.sort`)).toEqual([
+    { kind: 'formal_act', against_parent: 1, slug: `${slug}-ordinance-27-001` },
+    { kind: 'position', against_parent: 0, slug: `${slug}-pier-vote` },
   ])
 
   // Listed on the questions page, and on its own page with the measure's tab and the person the ask is put to.
   await page.goto('/questions')
   await page.getByRole('link', { name: new RegExp(title.replace(/[?()]/g, '\\$&')) }).click()
-  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: `Whether to support ${title}` })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Related questions' }).getByRole('link', { name: 'Ordinance 27-001' })).toBeVisible()
   const keyPeople = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Key people' }) })
-  await expect(keyPeople.getByRole('link', { name: /Bartholomew Sato/ })).toContainText('Will they bring the pier to a vote?')
+  await expect(keyPeople.getByRole('link', { name: /Bartholomew Sato/ })).toContainText('bringing the pier to a vote')
   await expect(keyPeople).toContainText('Council president')
 
   // Edited: the new title shows and the address stays.
   await page.getByRole('link', { name: 'Edit this question' }).click()
-  const edited = `Should cars be allowed back on the pier? (${stamp})`
-  await page.getByLabel('The question, as asked').fill(edited)
+  const edited = `letting cars back on the pier (${stamp})`
+  await page.getByLabel('What it is about').fill(edited)
   await page.getByLabel('Short name').fill(`Cars on the pier ${stamp}`)
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
   await expect.poll(() => query(`SELECT title, slug FROM questions WHERE id = '${made.id}'`)).toEqual([{ title: edited, slug }])
   await page.goto(`/q/${slug}`)
-  await expect(page.getByRole('heading', { level: 1, name: edited })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: `Whether to support ${edited}` })).toBeVisible()
 })
 
 test('a smaller step made from a question’s edit page is linked to it, and any question can be closed and reopened', async ({ page }) => {
@@ -805,7 +808,7 @@ test('a smaller step made from a question’s edit page is linked to it, and any
   await page.getByRole('link', { name: 'Add a smaller step or related question' }).click()
   await expect(page.getByRole('heading', { name: 'A new linked question' })).toBeVisible()
   await expect(page.getByRole('radio', { name: /A smaller step toward/ })).toBeChecked()
-  await page.getByLabel('The question, as asked').fill('Should the ferry be free after 9 p.m.?')
+  await page.getByLabel('What it is about').fill('a ferry that is free after 9 p.m.')
   await page.getByLabel('Short name').fill(shortName)
   await page.getByRole('button', { name: 'Add the question' }).click()
   await expect(page.getByRole('heading', { name: 'Edit this question' })).toBeVisible()
@@ -839,7 +842,7 @@ test('a question with a closing date still ahead offers to remove the date, not 
   await signInAsEditor(page)
 
   await page.goto('/questions/new?linkTo=free-ferry')
-  await page.getByLabel('The question, as asked').fill('Should night fares be cut?')
+  await page.getByLabel('What it is about').fill('cutting night fares')
   await page.getByLabel('Short name').fill(shortName)
   await page.getByRole('button', { name: 'Add the question' }).click()
   await expect(page.getByRole('heading', { name: 'Edit this question' })).toBeVisible()
@@ -982,7 +985,7 @@ test('an editor shows one act as the same as another, sees one entry with both s
     { channel: 'reports', ops: acts.map((a) => ({ type: 'insert', value: { id: `rep-${a.id}`, source_id: a.source, act_id: a.id, excerpt: null, passage: null, created_at: at } })) },
     {
       channel: 'reviews',
-      ops: acts.map((a) => ({ type: 'insert', value: { id: `rv-${a.id}`, act_id: a.id, question_id: 'free-ferry', position: 'support', weight: 'clear', based_on: null, created_at: at, updated_at: at } })),
+      ops: acts.map((a) => ({ type: 'insert', value: { id: `rv-${a.id}`, act_id: a.id, question_id: 'free-ferry', alignment: 'aligned', weight: 'clear', based_on: null, created_at: at, updated_at: at } })),
     },
   ])
   expect(write.ok()).toBe(true)

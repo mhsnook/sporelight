@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { framedText } from '../../shared/framing.ts'
 import { useState } from 'react'
 import type { Office } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
@@ -92,7 +93,7 @@ function Asks({ office }: { office: Office }) {
           {asks.map((q) => (
             <li key={q.id} className="py-2 text-sm">
               <Link to="/q/$slug" params={{ slug: q.slug }} className="link">
-                {q.title}
+                {framedText(q)}
               </Link>
             </li>
           ))}

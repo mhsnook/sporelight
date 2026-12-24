@@ -1,4 +1,5 @@
-import type { Act, Decider, Direction, Proposal, ProposalItem, Question, Reading, SetPosition, Source } from '../../shared/schema.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
+import type { Act, Decider, Direction, Proposal, ProposalItem, Reading, SetPosition, Source } from '../../shared/schema.ts'
 import { claimOf, type Claim } from './claims.ts'
 import { groupBy, type Tracker } from './build-tracker.ts'
 import type { Standing } from './position.ts'
@@ -7,7 +8,7 @@ import type { Standing } from './position.ts'
 // it. `body` keeps people with a seat in that body, on questions put to it.
 export type FeedFilter = { questionId?: string; bodyId?: string }
 
-type StoryReading = { reading: Reading; question: Question; via: Question | undefined }
+type StoryReading = { reading: Reading; question: FramedQuestion; via: FramedQuestion | undefined }
 
 // One person's act as one source reports it.
 export type StoryItem = {
@@ -41,7 +42,7 @@ export type WaitingItem = {
   // The first claim carries the act's kind, date and words.
   // `before` is where the person stands on the question without this act; `across` is the
   // position editors set by hand, when the claim sits on the other side of it.
-  claims: { item: ProposalItem; claim: Claim; question: Question; reading: Direction; before: Standing; across: SetPosition | undefined }[]
+  claims: { item: ProposalItem; claim: Claim; question: FramedQuestion; reading: Direction; before: Standing; across: SetPosition | undefined }[]
 }
 
 // A proposal waiting for review: its source and the acts it claims. Nobody has
@@ -76,11 +77,11 @@ function matcher(tracker: Tracker, filter: FeedFilter) {
     : null
   return {
     person: (deciderId: string) => !seated || seated.has(deciderId),
-    question: (question: Question) => (!family || family.has(question.id)) && (!filter.bodyId || tracker.appliesIn(question, filter.bodyId)),
+    question: (question: FramedQuestion) => (!family || family.has(question.id)) && (!filter.bodyId || tracker.appliesIn(question, filter.bodyId)),
   }
 }
 
-const isDemoQuestion = (tracker: Tracker, question: Question) => tracker.bodyById.get(question.body_id)?.is_demo === true
+const isDemoQuestion = (tracker: Tracker, question: FramedQuestion) => tracker.bodyById.get(question.body_id)?.is_demo === true
 
 // What editors have published, as stories, newest first: an act shows once the
 // editors have reviewed it. A story keeps only the people the filter keeps, and

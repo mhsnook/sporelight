@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { framedText } from '../../shared/framing.ts'
 import type { Placement } from '../lib/question-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
@@ -50,7 +51,7 @@ function NewQuestion() {
       <div className="space-y-2">
         {from && (
           <Link to="/q/$slug/edit" params={{ slug: from.slug }} className="link text-sm">
-            ← {from.title}
+            ← {framedText(from)}
           </Link>
         )}
         <h1 className="h-page">{HEADING[place.kind]}</h1>

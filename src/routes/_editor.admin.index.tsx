@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, type AccountRole, type Person, type Question } from '../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, type AccountRole, type Person } from '../../shared/schema.ts'
 import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
@@ -245,7 +246,7 @@ function AccountRow({ person, isMe, lastEditor, lastSeen }: { person: Person; is
   )
 }
 
-const questionCount = (questions: Question[]) => {
+const questionCount = (questions: FramedQuestion[]) => {
   const under = questions.filter((q) => q.parent_id).length
   return countPhrases([
     [questions.length - under, 'top-level', 'top-level'],
@@ -286,7 +287,7 @@ function Questions() {
   )
 }
 
-function QuestionList({ questions }: { questions: Question[] }) {
+function QuestionList({ questions }: { questions: FramedQuestion[] }) {
   // A sub-question whose question is in the other list, one archived and one not, gets a row of its own here.
   const ids = new Set(questions.map((q) => q.id))
   const ownRows = questions.filter((q) => !q.parent_id || !ids.has(q.parent_id))
@@ -309,7 +310,7 @@ function QuestionList({ questions }: { questions: Question[] }) {
 }
 
 // A question's row, then its sub-questions from the same list in a section that opens.
-function QuestionGroup({ question, ids, grouped = false }: { question: Question; ids: ReadonlySet<string>; grouped?: boolean }) {
+function QuestionGroup({ question, ids, grouped = false }: { question: FramedQuestion; ids: ReadonlySet<string>; grouped?: boolean }) {
   const { tracker } = useTracker()
   const under = tracker.subQuestionsOf(question.id).filter((q) => ids.has(q.id))
   const asks = under.filter(tracker.isAsk).length
@@ -372,7 +373,7 @@ function SiteTimeZone() {
 
 const STATUS = { open: 'Open', resolved: 'Resolved', lapsed: 'Lapsed' } as const
 
-function QuestionRow({ question, grouped }: { question: Question; grouped: boolean }) {
+function QuestionRow({ question, grouped }: { question: FramedQuestion; grouped: boolean }) {
   const { tracker } = useTracker()
   const parent = question.parent_id ? tracker.questionById.get(question.parent_id) : undefined
   const [error, setError] = useState<string | null>(null)
@@ -391,7 +392,7 @@ function QuestionRow({ question, grouped }: { question: Question; grouped: boole
           </p>
         )}
         <Link to="/q/$slug" params={{ slug: question.slug }} className="link font-semibold">
-          {question.title}
+          {framedText(question)}
         </Link>
       </div>
       <span className="flex flex-wrap gap-x-2 text-sm text-muted md:contents md:text-base md:text-ink">

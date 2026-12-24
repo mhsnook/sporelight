@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import type { Question } from '../../shared/schema.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
 import { hemicycleLayout, thresholdPath } from '../lib/hemicycle.ts'
 import { SPECTRUM, standingLabel } from '../lib/position.ts'
 import type { HeldSeat } from '../lib/tracker.tsx'
@@ -18,7 +18,7 @@ export function Hemicycle({
 }: {
   title: string
   rows: HeldSeat[]
-  question: Question
+  question: FramedQuestion
   isLit: (row: HeldSeat) => boolean
 }) {
   const navigate = useNavigate()
@@ -42,7 +42,7 @@ export function Hemicycle({
 
   const nonVoting = rows.length - seats.length
   const needed = question.threshold ?? Math.floor(seats.length / 2) + 1
-  const yes = seats.filter((r) => r.incumbent.standing === 'support').length
+  const alignedSeats = seats.filter((r) => r.incumbent.standing === 'aligned').length
   const r = layout.dotRadius * UNIT
   const edge = UNIT + r
   const view = { x: -edge, y: -edge - HEADROOM, w: edge * 2, h: edge + HEADROOM + r }
@@ -135,8 +135,8 @@ export function Hemicycle({
           <path d={linePath} fill="none" stroke="var(--color-ink)" strokeWidth={0.5} strokeLinejoin="round" strokeLinecap="round" />
         </svg>
         <p className="pointer-events-none absolute inset-x-0 bottom-0 text-center leading-none">
-          <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{yes}</span>
-          <span className="text-[11px] text-muted sm:text-xs">{standingLabel('support', question).toLowerCase()}</span>
+          <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{alignedSeats}</span>
+          <span className="text-[11px] text-muted sm:text-xs">{question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : question.verb}</span>
         </p>
 
         {shown && tip && (
