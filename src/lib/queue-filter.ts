@@ -5,6 +5,10 @@ import type { Tracker } from './build-tracker.ts'
 const DAY_MS = 24 * 60 * 60 * 1000
 export const LATELY_DAYS = 7
 
+// `proposal` is the one a link was about, whose card is opened first.
+export type CardSearch = { proposal?: string }
+export const validateCardSearch = (s: Record<string, unknown>): CardSearch => ({ proposal: typeof s.proposal === 'string' && s.proposal ? s.proposal : undefined })
+
 type Questions = Pick<Tracker, 'questionById' | 'rootOf'>
 type ItemsOf = (proposalId: string) => ProposalItem[]
 

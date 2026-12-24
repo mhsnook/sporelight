@@ -8,9 +8,9 @@ import { NotFound, Syncing } from '../components/bits.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 import { plural } from '../lib/position.ts'
 import { useQueue, type Queue } from '../lib/queue.ts'
-import { LATELY_DAYS, narrowQueue, narrowToUnlisted, reviewedLately } from '../lib/queue-filter.ts'
+import { LATELY_DAYS, narrowQueue, narrowToUnlisted, reviewedLately, validateCardSearch } from '../lib/queue-filter.ts'
 
-export const Route = createFileRoute('/_editor/q/$slug/review')({ component: QuestionReview })
+export const Route = createFileRoute('/_editor/q/$slug/review')({ component: QuestionReview, validateSearch: validateCardSearch })
 
 function QuestionReview() {
   const { slug } = Route.useParams()

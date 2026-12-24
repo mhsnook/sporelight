@@ -1,7 +1,7 @@
 import { EDITORS_ID, NEWS_READER_ID, nameHidden, type Person, type Review } from '../../shared/schema.ts'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { ReviewerTier } from '../../shared/standing.ts'
-import type { DecisionRow, NotCounted, NotStanding, ReviewerRow, Reviewers } from './build-tracker.ts'
+import type { DecisionRow, NotCounted, NotStanding, ReviewerRow, Reviewers, Sender } from './build-tracker.ts'
 import { WEIGHT_LABEL, plural, stanceLabel, type Worded } from './position.ts'
 
 export type ReviewerPerson = Pick<Person, 'id' | 'display_name' | 'deactivated_at'>
@@ -84,6 +84,13 @@ export function shownName(personId: string, people: ReadonlyMap<string, Reviewer
   const person = people.get(personId)
   const deactivated = person !== undefined && nameHidden(person)
   return { onFile: person !== undefined, name: deactivated ? null : (person?.display_name ?? null), deactivated }
+}
+
+// Who put a report forward, after its source's date and publication.
+export function foundByLine(sender: Sender, people: ReadonlyMap<string, ReviewerPerson>): string {
+  if (sender.id === NEWS_READER_ID) return 'found by the news reader'
+  if (sender.tier === 'agent') return 'found by an agent'
+  return `sent in by ${shownName(sender.id, people).name ?? 'a member'}`
 }
 
 // Who made a decision, as the list shows them. They were an editor when they made it, whatever they are now.

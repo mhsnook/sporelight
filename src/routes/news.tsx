@@ -54,8 +54,8 @@ function Latest() {
       <header className="space-y-3">
         <h1 className="h-page">Latest</h1>
         <p className="max-w-2xl text-muted">
-          Reports of what people said or did, and what each shows on a question, newest first. Each story is one source, with everyone in it. An editor has checked the
-          stories with a solid outline. Those with a dashed outline have been put forward and not checked yet.
+          Reports of what people said or did, and what each shows on a question, newest first. Each story is one source, with everyone in it. The stories
+          marked “Not checked yet” have been put forward, and no editor has checked them.
         </p>
       </header>
 
@@ -114,7 +114,7 @@ function Feed({ feed, before, linked, linkedNote }: { feed: FeedStory[]; before:
   return (
     <>
       {linkedNote && (
-        <p role="status" className="mb-5 rounded-lg border-2 border-dashed border-line bg-paper px-4 py-3 text-sm font-semibold">
+        <p role="status" className="mb-5 rounded-lg border-2 border-line bg-surface px-4 py-3 text-sm font-semibold">
           {linkedNote}
         </p>
       )}

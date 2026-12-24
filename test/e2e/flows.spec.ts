@@ -174,6 +174,8 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   const onRecord = page.getByRole('listitem').filter({ hasText: quote })
   await expect(onRecord).toBeVisible()
   await expect(onRecord.getByText('Not checked by an editor')).toBeVisible()
+  // The source leads: its headline, its publication and who sent it in, then the words, then the date they were said.
+  await expect(onRecord).toContainText(new RegExp(`^Supports${sourceTitle}\\s*↗\\s*example\\.com · sent in by a member.*Statement on Nov 12, 2026`, 's'))
 
   // The address the reader was given opens Latest on that report, already opened.
   const friend = await context.newPage()
@@ -330,9 +332,11 @@ test('an old article leads with its publish date on the card, in the queue and o
 
   await openCard(page, sourceTitle)
   const card = page.getByRole('article', { name: sourceTitle })
-  const published = card.getByTestId('published')
+  // The article's own heading. Entries already on the record, further down the card, show their own dates.
+  const heading = card.locator('> header')
+  const published = heading.getByTestId('published')
   await expect(published).toHaveText('Published Jul 19, 2018')
-  await expect(card.getByText('8 years ago', { exact: true })).toBeVisible()
+  await expect(heading.getByText('8 years ago', { exact: true })).toBeVisible()
   await expect(card.getByText('from the page', { exact: true })).toBeVisible()
   // The read date is there, below the publish date.
   const read = card.getByText('Read by a model on Nov 19, 2026')
@@ -346,7 +350,17 @@ test('an old article leads with its publish date on the card, in the queue and o
   await expect(waiting.getByTestId('published')).toHaveText('Published Jul 19, 2018 · 8 years ago')
   await expect(waiting.getByText('Published Jul 19, 2018. Read from the article by a model on Nov 19, 2026.')).toBeVisible()
   await page.goto(`/news?proposal=${undated.proposal}`)
-  await expect(page.getByRole('article', { name: `Not checked yet: ${other}` }).getByTestId('published')).toHaveText('Publish date not known')
+  const undatedStory = page.getByRole('article', { name: `Not checked yet: ${other}` })
+  await expect(undatedStory.getByTestId('published')).toHaveText('Publish date not known')
+  // For an editor the story leads to its own card, though the other one is ahead of it in the queue.
+  await undatedStory.getByRole('link', { name: `Review ${other}` }).click()
+  await expect(page).toHaveURL(`/q/free-ferry/review?proposal=${undated.proposal}`)
+  await expect(page.getByRole('article', { name: other })).toBeVisible()
+  // The address is enough on its own, as in a new tab.
+  await page.reload()
+  await expect(page.getByRole('article', { name: other })).toBeVisible()
+  await page.goto('/q/free-ferry/review?proposal=gone')
+  await expect(page.getByRole('status').filter({ hasText: 'The proposal this link is for is not waiting here.' })).toBeVisible()
 })
 
 test('an editor sets the publish date of an undated article on the card, and it is saved when the card is published', async ({ page, request }) => {
@@ -356,20 +370,22 @@ test('an editor sets the publish date of an undated article on the card, and it 
 
   await openCard(page, sourceTitle)
   const card = page.getByRole('article', { name: sourceTitle })
-  await expect(card.getByTestId('published')).toHaveText('Publish date not known')
-  await expect(card.getByText(/ ago$/)).toHaveCount(0)
+  // The article's own heading. Entries already on the record, further down the card, show their own dates.
+  const heading = card.locator('> header')
+  await expect(heading.getByTestId('published')).toHaveText('Publish date not known')
+  await expect(heading.getByText(/ ago$/)).toHaveCount(0)
   await card.getByText('Set the date').click()
   // The queue's single-key shortcuts are letters, and none of them works from the date box.
   const publishDate = card.getByLabel('Publish date')
   await publishDate.pressSequentially('kjra')
   await expect(publishDate).toHaveValue('kjra')
-  await expect(card.getByTestId('published')).toHaveText('Publish date not known')
+  await expect(heading.getByTestId('published')).toHaveText('Publish date not known')
   await publishDate.fill('')
   await publishDate.pressSequentially('1/2/2025')
   await publishDate.press('Enter')
-  await expect(card.getByTestId('published')).toHaveText('Published Jan 2, 2025')
+  await expect(heading.getByTestId('published')).toHaveText('Published Jan 2, 2025')
   await expect(card.getByText('set by an editor')).toBeVisible()
-  await expect(card.getByText('1 year ago', { exact: true })).toBeVisible()
+  await expect(heading.getByText('1 year ago', { exact: true })).toBeVisible()
   // Not written until the card is.
   expect(query(`SELECT published_on, published_on_from FROM sources WHERE id = '${ids.source}'`)).toEqual([{ published_on: null, published_on_from: null }])
 
@@ -951,6 +967,8 @@ test('names an editor gives a question’s two directions are used on its review
 
   const quote = `The reeds are where the herons nest. (${stamp})`
   const { proposal } = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'against', weight: 'clear', kind: 'says', question_id: id }, `Reeds ${stamp}`)
+  await page.goto('/news')
+  await expect(page.getByRole('article', { name: `Not checked yet: Reeds ${stamp}` })).toContainText('Bartholomew Sato at “Clear the reeds” · the reed bed')
   await page.goto(`/q/${id}/review`)
   const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
   const direction = entry.getByRole('slider', { name: 'Which way does it point?' })
@@ -969,6 +987,8 @@ test('names an editor gives a question’s two directions are used on its review
   await page.goto(`/q/${id}`)
   await expect(page.getByRole('button', { name: /^Keep the reeds\s*1$/ })).toBeVisible()
   await expect(page.locator('figure').getByText('Keep the reeds', { exact: true })).toBeVisible()
+  await page.goto('/p/bartholomew-sato')
+  await expect(page.getByRole('listitem').filter({ hasText: quote }).last()).toContainText('Keep the reeds·the reed bed')
   await page.goto(`/q/${id}/bartholomew-sato`)
   await expect(page.getByText('Keep the reeds', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('Supports', { exact: true })).toHaveCount(0)
@@ -1529,7 +1549,10 @@ test('an editor shows one act as the same as another, sees one entry with both s
   await expect(entry(again)).toBeVisible()
 
   page.once('dialog', (dialog) => dialog.accept())
+  const openControls = (words: string) => entry(words).getByRole('button', { name: /^Editors/ }).click()
+  await openControls(again)
   await entry(again).getByLabel('Same act as').selectOption(acts[0].id)
+  await openControls(first)
   await expect(entry(first).getByText(`Also recorded as`)).toBeVisible()
   await expect(entry(first)).toContainText(`Source src-${stamp}-b`)
   await expect(entry(again)).toHaveCount(0)

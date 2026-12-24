@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { datesIn } from '../../shared/dates.ts'
 import { question } from './fixtures.ts'
-import { presumedStance, publishedLine, stanceLabel, standingAfterName, standingLabel, standingSentence, timeAgo } from './position.ts'
+import { presumedStance, publicationOf, publishedLine, stanceLabel, standingAfterName, standingLabel, standingSentence, timeAgo } from './position.ts'
 
 const { formatDate } = datesIn('month_first')
 
@@ -69,5 +69,15 @@ describe('the names editors give a question’s two directions', () => {
 
   it('leave the name for having done a formal act as it is', () => {
     expect(standingLabel('aligned', question('bill', { ...names, kind: 'formal_act', act_label: 'Cosponsored' }))).toBe('Cosponsored')
+  })
+})
+
+describe('publicationOf', () => {
+  it('is the publisher, or else the site’s address, and nothing when neither adds to what the source is called', () => {
+    const address = 'https://tideline.example/a'
+    expect(publicationOf({ title: 'A vote', url: address, publisher: 'Tideline' })).toBe('Tideline')
+    expect(publicationOf({ title: 'A vote', url: address, publisher: null })).toBe('tideline.example')
+    expect(publicationOf({ title: null, url: address, publisher: null })).toBeNull()
+    expect(publicationOf({ title: 'A press release', url: null, publisher: null })).toBeNull()
   })
 })

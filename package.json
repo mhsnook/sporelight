@@ -31,6 +31,7 @@
     "@base-ui/react": "^1.10.0",
     "@better-auth/api-key": "^1.7.27",
     "@fontsource-variable/recursive": "^5.3.0",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
     "@modelcontextprotocol/server": "2.4.0",
     "@tanstack/db": "^0.15.2",
     "@tanstack/react-db": "^0.5.12",

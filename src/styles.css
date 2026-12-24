@@ -1,10 +1,13 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/recursive/full.css';
+@import '@fontsource-variable/source-serif-4';
 
 @theme {
   --font-sans: 'Recursive Variable', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Recursive Variable', ui-sans-serif, system-ui, sans-serif;
   --font-display--font-variation-settings: 'CASL' 1;
+  /* Words that come from a source: its headline and what it quotes. */
+  --font-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
   --font-mono: 'Recursive Variable', ui-monospace, monospace;
   --font-mono--font-variation-settings: 'MONO' 1;
 

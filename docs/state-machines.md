@@ -1719,6 +1719,7 @@ Governs which question an editor is reviewing, which card of it they have open a
 - In `src/lib/started-work.ts`, which lives as long as the tab: what an editor has changed on each card they have not sent (drafts, the article note, the publish date), by person and proposal.
 - Card phase: arriving, in, publishing, dismissing (`src/components/review/ReviewCard.tsx`). In `ReviewCard`, `asking`: whether the card is asking the editor to confirm dismissing all of it (`src/components/review/ReviewCard.tsx`).
 - In `Desk` (`src/components/review/CardStack.tsx`): `drafts`, `reviewNote`, `publishedOn` (untouched, a day, or "not known"), `error`, and a flag, `touched`. The desk is read-only when the proposal is not pending.
+- `proposal` in the address of a review page, from an editor's link on a waiting story in `/news` (`queueCardLink`): the card `CardStack` opens first. It leaves the address when that card is sent. When that proposal is not waiting on the page, the page says so above the first card.
 - Router state `setUpBy`, set by /setup to the id of the person who set the site up, shows a banner on `/news/review` while that person is signed in (`QuestionsToReview`). The browser keeps it with the history entry, so it can outlive the visit.
 
 **Transitions.**
