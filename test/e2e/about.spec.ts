@@ -51,6 +51,30 @@ test('a section opens from the contents, from the footer, and from its address',
   await expectSection(page, 'footing', 'What the footing tags mean')
 })
 
+test('the list of sections stays beside the text and marks the one being read, down to the last', async ({ page }) => {
+  await page.goto('/about')
+  const contents = page.getByRole('navigation', { name: 'On this page' })
+  const current = contents.locator('[aria-current]')
+  await expect(current).toHaveText('What this site is')
+
+  // Scrolling, not following a link.
+  await page.locator('#footing').evaluate((section) => section.scrollIntoView())
+  await expect(current).toHaveText('What the footing tags mean')
+  await expect(contents).toBeInViewport({ ratio: 1 })
+
+  await contents.getByRole('link', { name: 'Programs that read or send evidence' }).click()
+  await expect(current).toHaveText('Programs that read or send evidence')
+  await expect(page).toHaveURL(/#agents$/)
+
+  // The end of the page, in a window tall enough to show the last sections together.
+  await page.setViewportSize({ width: 1280, height: 1800 })
+  await page.getByRole('contentinfo').scrollIntoViewIfNeeded()
+  await page.locator('html').evaluate((html) => html.scrollTo(0, html.scrollHeight))
+  await expect(current).toHaveText('Privacy')
+  await contents.getByRole('link', { name: 'Programs that read or send evidence' }).click()
+  await expect(current).toHaveText('Programs that read or send evidence')
+})
+
 test('the page fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 })
   await page.goto('/about')
