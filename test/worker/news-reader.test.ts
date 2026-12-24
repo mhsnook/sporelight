@@ -41,7 +41,7 @@ describe(PATH, () => {
       schedule: NEWS_CRON,
       max_reads: MAX_READS_PER_RUN,
       questions: expect.any(Array),
-      queue: { paused: false, waiting: 0, reviewed_at: null },
+      queue: { paused: false, waiting: 0, reviewed_at: null, review_lasts_hours: expect.any(Number) },
     })
     // Not the question that is not in the news, the one that has closed or the demo body's.
     expect(answer.questions.toSorted((a, b) => a.slug.localeCompare(b.slug))).toEqual([
@@ -53,11 +53,11 @@ describe(PATH, () => {
   it('says the daily search is paused while a lead waits unreviewed, and not after a review in the last day', async () => {
     await env.DB.prepare(`DELETE FROM proposals`).run()
     await queueLead('https://news.example/one')
-    expect((await setup()).queue).toEqual({ paused: true, waiting: 1, reviewed_at: null })
+    expect((await setup()).queue).toEqual({ paused: true, waiting: 1, reviewed_at: null, review_lasts_hours: expect.any(Number) })
 
     const justNow = new Date().toISOString()
     await setQueue('reviewed', justNow)
     await queueLead('https://news.example/two')
-    expect((await setup()).queue).toEqual({ paused: false, waiting: 1, reviewed_at: justNow })
+    expect((await setup()).queue).toEqual({ paused: false, waiting: 1, reviewed_at: justNow, review_lasts_hours: expect.any(Number) })
   })
 })

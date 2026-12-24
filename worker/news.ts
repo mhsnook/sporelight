@@ -420,12 +420,14 @@ export async function runWithSteps(db: D1Database, runId: string): Promise<{ run
   return found ? { run: runOf(found), steps: (steps.results as { step: string }[]).map((r) => JSON.parse(r.step) as NewsStep) } : null
 }
 
+const REVIEW_LASTS_HOURS = 24
+
 // Whether the scheduled search should run today: when nothing it queued earlier
 // is waiting, or when an editor has reviewed something it queued in the last
 // day. An unattended queue stops filling, and the first review starts it again
 // at the next run.
 async function queueState(db: D1Database, now: Date): Promise<{ attended: boolean; waiting: number; reviewedAt: string | null }> {
-  const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()
+  const dayAgo = new Date(now.getTime() - REVIEW_LASTS_HOURS * 60 * 60 * 1000).toISOString()
   const { waiting, reviewedAt } = (await db
     .prepare(
       `SELECT
@@ -448,6 +450,6 @@ export async function newsReader(env: Env, now: Date = new Date()): Promise<News
     schedule: NEWS_CRON,
     max_reads: MAX_READS_PER_RUN,
     questions: questions.map(({ slug, short_title, body_name }) => ({ slug, short_title, body_name })),
-    queue: { paused: !queue.attended, waiting: queue.waiting, reviewed_at: queue.reviewedAt },
+    queue: { paused: !queue.attended, waiting: queue.waiting, reviewed_at: queue.reviewedAt, review_lasts_hours: REVIEW_LASTS_HOURS },
   }
 }

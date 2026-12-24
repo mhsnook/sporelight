@@ -42,9 +42,10 @@ export type NewsReader = {
   max_reads: number
   // The questions the daily search covers today.
   questions: { slug: string; short_title: string; body_name: string }[]
-  // `paused` is whether the daily search would be skipped if it were due now.
+  // `paused` is whether the daily search would be skipped if it were due now. With proposals waiting,
+  // a review keeps it going for `review_lasts_hours`, which can end before the next run.
   // `waiting` and `reviewed_at` count only proposals from a news search, daily or started by an editor.
-  queue: { paused: boolean; waiting: number; reviewed_at: string | null }
+  queue: { paused: boolean; waiting: number; reviewed_at: string | null; review_lasts_hours: number }
 }
 
 export const RUN_ID = /^[0-9a-f-]{36}$/

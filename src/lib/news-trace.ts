@@ -94,9 +94,11 @@ export function scheduleText(cron: string): string {
 }
 
 // Why the daily search is paused, or why it is not.
-export function queueReason({ paused, waiting, reviewed_at }: NewsReader['queue']): string {
+export function queueReason({ paused, waiting, reviewed_at, review_lasts_hours }: NewsReader['queue']): string {
   if (waiting === 0) return 'No automated proposal is waiting for review.'
   const waits = plural(waiting, 'automated proposal is', 'automated proposals are')
   if (!reviewed_at) return `${waits} waiting for review, and none has been reviewed yet.`
-  return `${waits} waiting for review, and ${paused ? 'none has been reviewed since' : 'one was reviewed on'} ${formatTime(reviewed_at)}.`
+  if (paused) return `${waits} waiting for review, and none has been reviewed since ${formatTime(reviewed_at)}.`
+  const lastsUntil = new Date(Date.parse(reviewed_at) + review_lasts_hours * 60 * 60 * 1000).toISOString()
+  return `${waits} waiting for review. Unless they are all reviewed first, the search pauses on ${formatTime(lastsUntil)}, ${review_lasts_hours} hours after the last review.`
 }

@@ -82,7 +82,7 @@ function Settings({ reader }: { reader: NewsReader }) {
             <p className="font-extrabold">{paused ? 'The daily search is paused.' : 'The daily search is on.'}</p>
             <p>{queueReason(reader.queue)}</p>
             <p className="text-sm text-muted">
-              The daily search is skipped while automated proposals are waiting and no editor has reviewed one in the last 24 hours. It goes ahead at its next time after a review. An editor can start a search from the review queue
+              The daily search is skipped while automated proposals are waiting and no editor has reviewed one in the last {reader.queue.review_lasts_hours} hours. It goes ahead at its next time after a review. An editor can start a search from the review queue
               at any time.
             </p>
           </div>
