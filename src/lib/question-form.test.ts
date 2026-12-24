@@ -13,20 +13,20 @@ const form = (fields: [string, string][]) => {
   return f
 }
 
-const filled = (over: Partial<QuestionInput> = {}): QuestionInput => ({ ...inputOf(null), title: 'Should the pier reopen?', short_title: 'Pier', ...over })
+const filled = (over: Partial<QuestionInput> = {}): QuestionInput => ({ ...inputOf(null), title: 'reopening the pier', short_title: 'Pier', ...over })
 
 describe('readQuestionForm', () => {
   it('trims text, leaves empty optional fields null and pairs each person with their role', () => {
     const input = readQuestionForm(
       form([
-        ['title', '  Will they hold a hearing? '],
+        ['title', '  The committee hearing '],
         ['short_title', ' Hearing '],
         ['description', '  '],
         ['kind', 'formal_act'],
         ['threshold', '38'],
         ['is_hot', 'on'],
         ['reference_url', ''],
-        ['implies_on_parent', 'support'],
+        ['against_parent', 'on'],
         ['also_body_id', 'board'],
         ['also_body_id', 'board'],
         ['decider_id', 'ann'],
@@ -39,14 +39,14 @@ describe('readQuestionForm', () => {
       ]),
     )
     expect(input).toMatchObject({
-      title: 'Will they hold a hearing?',
+      title: 'the committee hearing',
       short_title: 'Hearing',
       description: null,
       kind: 'formal_act',
       threshold: 38,
       is_hot: true,
       reference_url: null,
-      implies_on_parent: 'support',
+      against_parent: true,
       also_body_ids: ['board'],
       deciders: [
         { decider_id: 'ann', role_label: 'Chair' },
@@ -56,14 +56,23 @@ describe('readQuestionForm', () => {
     })
   })
 
-  it('reads an unchecked box as false and an unknown direction as none', () => {
-    expect(readQuestionForm(form([['implies_on_parent', 'sideways']]))).toMatchObject({ is_hot: false, implies_on_parent: null, kind: 'position', threshold: null })
+  it('reads an unchecked box as false', () => {
+    expect(readQuestionForm(form([]))).toMatchObject({ is_hot: false, against_parent: false, kind: 'position', threshold: null })
   })
 })
 
 describe('questionProblems', () => {
   it('has nothing to say about a question with its title and short name', () => {
     expect(questionProblems(filled(), false)).toEqual([])
+  })
+
+  it('refuses a title that is a question, or that brings its own verb', () => {
+    for (const title of ['Should the pier reopen', 'reopening the pier?', 'Do they support the pier', 'Whether to oppose the pier', 'opposing the pier', 'support the pier', 'the pier?']) {
+      expect(questionProblems(filled({ title }), false), title).toEqual([expect.stringContaining('not the question')])
+    }
+    for (const title of ['Medicare for All', 'the Issue 4 amendment', 'dodging the pier fee', 'a supported housing levy']) {
+      expect(questionProblems(filled({ title }), false), title).toEqual([])
+    }
   })
 
   it('needs a short name an address can be made from', () => {
@@ -91,15 +100,15 @@ describe('newQuestionRows', () => {
   }
 
   it('puts a new question last in its body, open, with its other bodies', () => {
-    const rows = newQuestionRows(filled({ also_body_ids: ['states', 'congress'] }), { kind: 'question', body_id: 'congress' }, existing, ids())
-    expect(rows.question).toMatchObject({ id: 'new-1', slug: 'pier', body_id: 'congress', parent_id: null, sort: 8, status: 'open', implies_on_parent: null })
+    const rows = newQuestionRows(filled({ also_body_ids: ['states', 'congress'], against_parent: true }), { kind: 'question', body_id: 'congress' }, existing, ids())
+    expect(rows.question).toMatchObject({ id: 'new-1', slug: 'pier', body_id: 'congress', parent_id: null, sort: 8, status: 'open', against_parent: false })
     expect(rows.bodies).toEqual([{ id: 'new-2', question_id: 'new-1', body_id: 'states' }])
     expect(rows.relation).toBeNull()
   })
 
   it('makes a measure under its parent, closing on the day given', () => {
-    const rows = newQuestionRows(filled({ kind: 'formal_act', act_label: 'Cosponsored', implies_on_parent: 'support', chamber: 'House', closes_on: '2027-01-03' }), { kind: 'measure', parent: main }, existing, ids())
-    expect(rows.question).toMatchObject({ slug: 'm4a-pier', body_id: 'congress', parent_id: 'm4a', sort: 3, kind: 'formal_act', act_label: 'Cosponsored', implies_on_parent: 'support', chamber: 'House', status: 'lapsed', closed_on: '2027-01-03' })
+    const rows = newQuestionRows(filled({ kind: 'formal_act', act_label: 'Cosponsored', against_parent: true, chamber: 'House', closes_on: '2027-01-03' }), { kind: 'measure', parent: main }, existing, ids())
+    expect(rows.question).toMatchObject({ slug: 'm4a-pier', body_id: 'congress', parent_id: 'm4a', sort: 3, kind: 'formal_act', act_label: 'Cosponsored', against_parent: true, chamber: 'House', status: 'lapsed', closed_on: '2027-01-03' })
     expect(rows.deciders).toEqual([])
   })
 
@@ -130,13 +139,13 @@ describe('relatedQuestionRows', () => {
       main,
       [{ id: 'l1', question_id: 'm4a', body_id: 'senate' }, { id: 'l2', question_id: 'other', body_id: 'board' }],
       { questions: taken.map((slug) => question(slug)), questionRelations: linked },
-      { short_title: ' Medicare at 55 ', title: 'Do they support lowering the age to 55? ', kind: 'smaller_step' },
+      { short_title: 'Medicare at 55', title: 'the plan to lower the age to 55', kind: 'smaller_step' },
       ids(),
     )
 
   it('makes an open position question of its own in the same body, put to the same other bodies', () => {
     const { question: made, bodies } = add()
-    expect(made).toMatchObject({ id: 'new-1', slug: 'medicare-at-55', body_id: 'congress', parent_id: null, kind: 'position', short_title: 'Medicare at 55', title: 'Do they support lowering the age to 55?', status: 'open', sort: 3, chamber: 'House' })
+    expect(made).toMatchObject({ id: 'new-1', slug: 'medicare-at-55', body_id: 'congress', parent_id: null, kind: 'position', short_title: 'Medicare at 55', title: 'the plan to lower the age to 55', status: 'open', sort: 3, chamber: 'House' })
     expect(bodies).toEqual([{ id: 'new-2', question_id: 'new-1', body_id: 'senate' }])
   })
 
@@ -151,7 +160,7 @@ describe('relatedQuestionRows', () => {
 })
 
 describe('questionEdits', () => {
-  const ask = question('hearing', { parent_id: 'm4a', title: 'Will they hold a hearing?', short_title: 'Hearing', slug: 'm4a-hearing' })
+  const ask = question('hearing', { parent_id: 'm4a', title: 'the committee hearing', short_title: 'Hearing', slug: 'm4a-hearing' })
   const links = { bodies: [{ id: 'b1', question_id: 'hearing', body_id: 'states' }], deciders: [link('hearing', 'ann', 'Chair'), link('hearing', 'bob')], offices: [] }
 
   it('changes only what the form changed, never the address, and nothing when nothing changed', () => {
@@ -177,9 +186,9 @@ describe('questionEdits', () => {
     expect(questionEdits(ask, { ...inputOf(ask, links), also_body_ids: [] }, own, ids())).toEqual([])
   })
 
-  it('does not put a measure to anyone, and keeps what doing it implies off a top-level question', () => {
+  it('does not put a measure to anyone, and never flags a top-level question as against a parent', () => {
     const top = question('pier')
-    const input = { ...inputOf(top), implies_on_parent: 'support' as const, deciders: [{ decider_id: 'ann', role_label: null }] }
+    const input = { ...inputOf(top), against_parent: true, deciders: [{ decider_id: 'ann', role_label: null }] }
     expect(questionEdits(top, input, { bodies: [], deciders: [], offices: [] }, ids())).toEqual([])
   })
 })

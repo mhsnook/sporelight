@@ -101,7 +101,7 @@ function AccountPosts() {
                 </p>
                 <p className="line-clamp-3">“{act.body}”</p>
                 <p className="text-sm">
-                  <span className={standing.counts ? 'font-semibold' : 'line-through'}>{answersLabel(review)}</span>
+                  <span className={standing.counts ? 'font-semibold' : 'line-through'}>{answersLabel(review, question)}</span>
                   <span className="text-muted"> · {standingText(standing)}</span>
                 </p>
               </li>

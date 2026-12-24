@@ -28,7 +28,7 @@ afterEach(() => {
 const tracker = () => getServerByName<Env, Tracker>(env.Tracker, 'main')
 const hit = (url: string): SearchHit => ({ url, title: 'Ann Alpha on the plan', description: 'Rep. Alpha spoke about the plan this week.', lastModifiedDate: '2026-11-17T09:00:00Z' })
 const said = 'Ann Alpha said: “I will vote for this bill when it reaches the floor.”'
-const act = { person_id: 'ann', question_id: 'hot', kind: 'says', quote: 'I will vote for this bill when it reaches the floor', occurred_on: '2026-11-16', position: 'support', weight: 'clear', reason: 'A direct statement.' }
+const act = { person_id: 'ann', question_id: 'hot', kind: 'says', quote: 'I will vote for this bill when it reaches the floor', occurred_on: '2026-11-16', alignment: 'aligned', weight: 'clear', reason: 'A direct statement.' }
 const canonical = (href: string) => `<link rel="canonical" href="${href}" />`
 
 // A run in which the search returns `hits` for one question, every page in `pages` can be fetched, and the model finds `acts`.

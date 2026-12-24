@@ -14,7 +14,7 @@ const evidence = (over: Record<string, unknown> = {}) => ({
   question_id: 'hot',
   decider_id: 'ann',
   kind: 'says',
-  reading: 'support',
+  reading: 'aligned',
   quote: 'I will vote for it when it reaches the floor.',
   source_url: `https://news.example/mcp-${crypto.randomUUID()}`,
   ...over,
@@ -27,7 +27,11 @@ beforeAll(async () => {
       `INSERT INTO sources (id, url, title, created_at) VALUES ('src-ann', 'https://news.example/ann-speech', 'Ann speaks', '2026-10-01T00:00:00Z')`,
       `INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-ann', 'ann', 'says', '2026-10-01', 'I support this, plainly.', '2026-10-01T00:00:00Z')`,
       `INSERT INTO reports (id, source_id, act_id, created_at) VALUES ('rep-ann', 'src-ann', 'act-ann', '2026-10-01T00:00:00Z')`,
-      `INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at) VALUES ('read-ann', '${EDITORS_ID}', 'act-ann', 'hot', 'support', 'clear', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')`,
+      `INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, created_at, updated_at) VALUES ('read-ann', '${EDITORS_ID}', 'act-ann', 'hot', 'aligned', 'clear', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')`,
+      `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, against_parent) VALUES ('weakening', 'weakening', 'congress', 'hot', 'position', 'the weakening amendment', 'Weakening', 1)`,
+      `INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-weakening', 'ann', 'says', '2026-10-02', 'Not a fan of the amendment.', '2026-10-02T00:00:00Z')`,
+      // Passing, so nothing is carried up to the question the other tests read.
+      `INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, created_at, updated_at) VALUES ('read-weakening', '${EDITORS_ID}', 'act-weakening', 'weakening', 'aligned', 'passing', '2026-10-02T00:00:00Z', '2026-10-02T00:00:00Z')`,
       `UPDATE roles SET affiliation = 'Unity' WHERE decider_id IN ('ann', 'eve')`,
       `INSERT INTO group_speakers (id, decider_id, body_id, affiliation) SELECT 'speaks-ann', 'ann', s.body_id, 'Unity' FROM roles r JOIN seats s ON s.id = r.seat_id WHERE r.decider_id = 'ann'`,
     ].map((sql) => env.DB.prepare(sql)),
@@ -49,18 +53,24 @@ describe('/mcp: reading the record', () => {
     const ids = questions.map((q) => q.id)
     expect(ids).toEqual(expect.arrayContaining(['hot', 'cold', 'demo-hot', 'closing']))
     expect(ids).not.toContain('closed')
+    expect(questions.find((q) => q.id === 'hot')).toMatchObject({ title: 'the hot plan', asks: 'Whether to support the hot plan' })
     expect(questions.find((q) => q.id === 'hot')!.bodies.map((b) => b.slug)).toEqual(['congress', 'senate'])
   })
 
   it('works out positions from the published record, in every body the question is put to', async () => {
     const { people } = (await call('get_positions', { question: 'hot' })).structuredContent as { people: { decider_id: string; standing: string; acts_on_record: number }[] }
     expect(people.map((p) => p.decider_id).sort()).toEqual(['ann', 'bob', 'eve', 'fay'])
-    expect(people.find((p) => p.decider_id === 'ann')).toMatchObject({ standing: 'support', acts_on_record: 1 })
+    expect(people.find((p) => p.decider_id === 'ann')).toMatchObject({ standing: 'aligned', acts_on_record: 1 })
     expect(people.find((p) => p.decider_id === 'eve')).toMatchObject({ standing: 'unknown', acts_on_record: 0 })
   })
 
+  it('says where someone stands on the thing itself beside whether they are aligned', async () => {
+    const record = (await call('get_record', { question: 'weakening', person: 'ann' })).structuredContent
+    expect(record).toMatchObject({ question: 'Whether to oppose the weakening amendment', standing: 'lean_aligned', standing_label: 'Probably opposes', record: [{ reading: 'aligned', reading_label: 'Opposes' }] })
+  })
+
   it('gives a presumed position in a field of its own, and leaves the standing and the record as they are', async () => {
-    const presumed = { position: 'support', from: [expect.objectContaining({ speaker_id: 'ann', speaks_for: 'Unity', group_kind: 'party', position: 'support' })] }
+    const presumed = { alignment: 'aligned', from: [expect.objectContaining({ speaker_id: 'ann', speaks_for: 'Unity', group_kind: 'party', alignment: 'aligned' })] }
     const { people } = (await call('get_positions', { question: 'hot' })).structuredContent as { people: { decider_id: string }[] }
     expect(people.find((p) => p.decider_id === 'eve')).toMatchObject({ standing: 'unknown', from_record: 'unknown', acts_on_record: 0, presumed })
     for (const id of ['ann', 'bob']) expect(people.find((p) => p.decider_id === id)).toMatchObject({ presumed: null })
@@ -70,7 +80,7 @@ describe('/mcp: reading the record', () => {
   it('narrows positions to one body or one standing', async () => {
     const inSenate = (await call('get_positions', { question: 'hot', body: 'senate' })).structuredContent as { people: { decider_id: string }[] }
     expect(inSenate.people.map((p) => p.decider_id)).toEqual(['bob'])
-    const supporters = (await call('get_positions', { question: 'hot', standing: 'support' })).structuredContent as { people: { decider_id: string }[] }
+    const supporters = (await call('get_positions', { question: 'hot', standing: 'aligned' })).structuredContent as { people: { decider_id: string }[] }
     expect(supporters.people.map((p) => p.decider_id)).toEqual(['ann'])
   })
 
@@ -118,7 +128,7 @@ describe('the site’s day', () => {
     const closesOn = dayIn(ahead)
     expect(dayIn(behind) < closesOn).toBe(true)
     const editorCookie = (await editor(`mcp-${crypto.randomUUID()}@reader.test`)).cookie
-    const closing = [{ channel: 'questions', ops: [{ type: 'insert', value: { id: 'closes-today', slug: 'closes-today', body_id: 'congress', parent_id: null, kind: 'position', title: 'Closes today?', short_title: 'Closes Today', description: null, reference_url: null, chamber: null, is_hot: false, sort: 9, threshold: null, act_label: null, status: 'lapsed', closed_on: closesOn, closed_note: null, archived_at: null, decides_on: null, implies_on_parent: null } }] }]
+    const closing = [{ channel: 'questions', ops: [{ type: 'insert', value: { id: 'closes-today', slug: 'closes-today', body_id: 'congress', parent_id: null, kind: 'position', title: 'the closing question', short_title: 'Closes Today', description: null, reference_url: null, chamber: null, is_hot: false, sort: 9, threshold: null, act_label: null, status: 'lapsed', closed_on: closesOn, closed_note: null, archived_at: null, decides_on: null, against_parent: false } }] }]
     expect((await partyWrite(closing, undefined, editorCookie)).status).toBe(200)
 
     expect((await partyWrite(setZone(behind), undefined, editorCookie)).status).toBe(200)
@@ -169,7 +179,7 @@ describe('/mcp: agents sign up and send evidence as people', () => {
     expect(await rows(`SELECT origin, submitted_by, status FROM proposals WHERE id = ?`, proposalId)).toEqual([{ origin: 'reader', submitted_by: agent.id, status: 'pending' }])
     expect((await rows<{ body: string }>(`SELECT body FROM proposal_notes WHERE proposal_id = ?`, proposalId)).map((n) => n.body)).toEqual(['From our council monitor.'])
     // The act is on file with the agent's own review of it, and the editors have not reviewed it.
-    expect(await rows(`SELECT reviewer_id, position FROM reviews WHERE act_id IN (SELECT act_id FROM proposal_items WHERE proposal_id = ?)`, proposalId)).toEqual([{ reviewer_id: agent.id, position: 'support' }])
+    expect(await rows(`SELECT reviewer_id, alignment FROM reviews WHERE act_id IN (SELECT act_id FROM proposal_items WHERE proposal_id = ?)`, proposalId)).toEqual([{ reviewer_id: agent.id, alignment: 'aligned' }])
   })
 
   it('refuses an agent’s evidence for someone the question is not put to and writes nothing, and takes it on a closed question', async () => {
@@ -198,13 +208,13 @@ describe('/mcp: agents sign up and send evidence as people', () => {
     const recordOfEve = async () => ((await call('get_record', { question: 'hot', person: 'eve' })).structuredContent as { record: Entry[] }).record.find((e) => e.words.startsWith('Eve Epsilon told'))!
     const sent = await recordOfEve()
     expect(sent.reading_from).toBe('agents')
-    expect(sent.reviews).toEqual([expect.objectContaining({ reviewer: 'Eve watcher', reviewer_kind: 'agent', reviewer_on_file: true, position: 'support', confirms: null, counts: true, not_counted_because: null })])
+    expect(sent.reviews).toEqual([expect.objectContaining({ reviewer: 'Eve watcher', reviewer_kind: 'agent', reviewer_on_file: true, alignment: 'aligned', confirms: null, counts: true, not_counted_because: null })])
 
     const agentsReview = sent.reviews[0].id as string
     const [{ act_id }] = await rows<{ act_id: string }>(`SELECT act_id FROM reviews WHERE id = ?`, agentsReview)
     const member = await reader(`mcp-confirms-${crypto.randomUUID()}@reader.test`, 'Ana Ruiz')
     const now = new Date().toISOString()
-    const confirmation = { id: crypto.randomUUID(), act_id, question_id: 'hot', position: 'support', weight: 'clear', based_on: agentsReview, created_at: now, updated_at: now }
+    const confirmation = { id: crypto.randomUUID(), act_id, question_id: 'hot', alignment: 'aligned', weight: 'clear', based_on: agentsReview, created_at: now, updated_at: now }
     expect((await partyWrite([{ channel: 'reviews', ops: [{ type: 'insert', value: confirmation }] }], undefined, member.cookie)).status).toBe(200)
 
     const confirmed = await recordOfEve()
@@ -225,7 +235,7 @@ describe('/mcp: agents sign up and send evidence as people', () => {
     const [{ act_id }] = await rows<{ act_id: string }>(`SELECT act_id FROM reviews WHERE id = ?`, agentsReview)
     const member = await reader(`mcp-stopped-${crypto.randomUUID()}@reader.test`, 'Mia Stopped')
     const now = new Date().toISOString()
-    const own = { id: crypto.randomUUID(), act_id, question_id: 'hot', position: 'oppose', weight: 'concrete', based_on: null, created_at: now, updated_at: now }
+    const own = { id: crypto.randomUUID(), act_id, question_id: 'hot', alignment: 'against', weight: 'concrete', based_on: null, created_at: now, updated_at: now }
     expect((await partyWrite([{ channel: 'reviews', ops: [{ type: 'insert', value: own }] }], undefined, member.cookie)).status).toBe(200)
     expect((await recordOfBob()).reading_from).toBe('members')
 
@@ -247,7 +257,7 @@ describe('/mcp: agents sign up and send evidence as people', () => {
     const admin = (path: string, body: unknown) => mailbox().call(`/api/auth/admin/${path}`, body, nextIp(), deactivating.cookie)
     const [{ id: actId }] = await rows<{ id: string }>(`SELECT id FROM acts LIMIT 1`)
     const now = new Date().toISOString()
-    const ownReview = { id: crypto.randomUUID(), reviewer_id: agent.id, act_id: actId, question_id: 'cold', position: 'support', weight: 'clear', based_on: null, created_at: now, updated_at: now }
+    const ownReview = { id: crypto.randomUUID(), reviewer_id: agent.id, act_id: actId, question_id: 'cold', alignment: 'aligned', weight: 'clear', based_on: null, created_at: now, updated_at: now }
     const writeReview = () =>
       exports.default.fetch('http://sporelight.test/parties/tracker/main?proto=party-db', {
         method: 'POST',
@@ -317,7 +327,7 @@ describe('/mcp: agents sign up and send evidence as people', () => {
   it.each([
     ['a source that is not a web address', { source_url: 'ftp://news.example/story' }],
     ['a quote under ten characters', { quote: 'Yes.' }],
-    ['a reading that is not one of the four', { reading: 'lean_oppose' }],
+    ['a reading that is not one of the four', { reading: 'lean_against' }],
   ])('refuses %s before anything is written', async (_, bad) => {
     const before = await rows<{ n: number }>(`SELECT COUNT(*) AS n FROM proposals`)
     const result = await call('submit_evidence', evidence(bad), (await sender()).api_key)

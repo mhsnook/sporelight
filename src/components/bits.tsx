@@ -1,6 +1,6 @@
-import { POSITIONS, type Certainty, type Question, type Role, type Seat } from '../../shared/schema.ts'
+import { POSITIONS, type Certainty, type Role, type Seat } from '../../shared/schema.ts'
 import { FOOTING_HINT, FOOTING_LABEL, type Footing } from '../../shared/standing.ts'
-import { STANDING_BG, STANDING_COLOR, claimLabel, formatDate, standingLabel, type Standing } from '../lib/position.ts'
+import { STANDING_BG, STANDING_COLOR, claimLabel, formatDate, standingLabel, type Labelled, type Standing } from '../lib/position.ts'
 import { placementLabel, presumedLabel, type tally } from '../lib/presumed.ts'
 import type { Presumption } from '../lib/tracker.tsx'
 
@@ -68,11 +68,11 @@ export function Star({ className = 'size-5 text-[10px]' }: { className?: string 
   return <span className={`grid shrink-0 place-items-center rounded-full border-2 border-ink bg-mixed leading-none ${className}`}>★</span>
 }
 
-export function StandingPill({ standing, presumed, question }: { standing: Standing; presumed?: Presumption; question: Pick<Question, 'kind' | 'act_label'> }) {
+export function StandingPill({ standing, presumed, question }: { standing: Standing; presumed?: Presumption; question: Labelled }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold whitespace-nowrap">
-      <Token standing={presumed?.position ?? standing} presumed={presumed !== undefined} className="size-3.5" />
-      {presumed ? presumedLabel(presumed.position, question) : standingLabel(standing, question)}
+      <Token standing={presumed?.alignment ?? standing} presumed={presumed !== undefined} className="size-3.5" />
+      {presumed ? presumedLabel(presumed.alignment, question) : standingLabel(standing, question)}
     </span>
   )
 }
@@ -107,7 +107,7 @@ export function ProgressBar({ label, done, total, className, fillClassName = 'bg
   )
 }
 
-export function TallyBar({ counts, question }: { counts: ReturnType<typeof tally>; question: Pick<Question, 'kind' | 'act_label'> }) {
+export function TallyBar({ counts, question }: { counts: ReturnType<typeof tally>; question: Labelled }) {
   const summary = counts.map((c) => `${placementLabel(c, question)} ${c.count}`).join(' · ')
   return (
     <div>

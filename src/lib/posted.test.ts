@@ -10,10 +10,10 @@ const comment = (id: string, personId: string, createdAt: string): Comment => ({
 describe('postedBy', () => {
   const people = (mia = reviewer('mia', 'member', 'person')) => [reviewer(EDITORS_ID, 'editor', 'person'), reviewer(NEWS_READER_ID, 'member', 'agent'), mia]
   const reviews = [
-    at(review('counted', 'policy', 'support', 'clear', 'mia'), '2026-11-18T09:00:00.000Z'),
-    at(review('outranked', 'policy', 'support', 'clear', 'mia'), '2026-11-17T09:00:00.000Z'),
-    review('outranked', 'policy', 'oppose', 'clear', EDITORS_ID),
-    at(review('alone', 'policy', 'oppose', 'clear', 'mia'), '2026-11-16T09:00:00.000Z'),
+    at(review('counted', 'policy', 'aligned', 'clear', 'mia'), '2026-11-18T09:00:00.000Z'),
+    at(review('outranked', 'policy', 'aligned', 'clear', 'mia'), '2026-11-17T09:00:00.000Z'),
+    review('outranked', 'policy', 'against', 'clear', EDITORS_ID),
+    at(review('alone', 'policy', 'against', 'clear', 'mia'), '2026-11-16T09:00:00.000Z'),
   ]
   const trackerFor = (mia = reviewer('mia', 'member', 'person')) =>
     track({ deciders: [decider('ann')], questions: [question('policy')], acts: [act('counted', 'ann'), act('outranked', 'ann'), act('alone', 'ann')], sources: [source('s')], reviews, people: people(mia) })

@@ -377,9 +377,9 @@ describe('the seed', () => {
   it('accounts for each member of Halifax Regional Council once in its ferry fare vote', () => {
     const db = database()
     db.exec(seed)
-    const votes = all(db, `SELECT r.position, COUNT(*) AS n FROM reviews r JOIN acts a ON a.id = r.act_id
-      WHERE r.question_id = 'halifax-ferry-fares' AND a.kind = 'does' GROUP BY r.position ORDER BY r.position`)
-    expect(votes).toEqual([{ position: 'oppose', n: 11 }, { position: 'support', n: 3 }])
+    const votes = all(db, `SELECT r.alignment, COUNT(*) AS n FROM reviews r JOIN acts a ON a.id = r.act_id
+      WHERE r.question_id = 'halifax-ferry-fares' AND a.kind = 'does' GROUP BY r.alignment ORDER BY r.alignment`)
+    expect(votes).toEqual([{ alignment: 'against', n: 11 }, { alignment: 'aligned', n: 3 }])
     expect(all(db, `SELECT COUNT(*) AS n FROM seats WHERE body_id = 'halifax-regional-council'`)[0].n).toBe(17)
     expect(all(db, `SELECT COUNT(DISTINCT a.decider_id) AS n FROM acts a JOIN reviews r ON r.act_id = a.id WHERE r.question_id = 'halifax-ferry-fares' AND a.kind = 'does'`)[0].n).toBe(14)
     expect(all(db, `SELECT COUNT(*) AS n FROM acts a JOIN reviews r ON r.act_id = a.id WHERE r.question_id = 'halifax-ferry-fares' AND a.primary_source_id IS NOT NULL`)[0].n).toBe(0)
@@ -454,9 +454,9 @@ describe('the seed', () => {
   it('seeds an open ask of an office in Congress, with a holder now and one from the next term', () => {
     const db = database()
     db.exec(seed)
-    expect(all(db, `SELECT q.parent_id, q.status, q.implies_on_parent, o.label, b.next_term_on FROM questions q
+    expect(all(db, `SELECT q.parent_id, q.status, q.against_parent, o.label, b.next_term_on FROM questions q
       JOIN question_offices l ON l.question_id = q.id JOIN offices o ON o.id = l.office_id JOIN bodies b ON b.id = o.body_id WHERE q.id = 'm4a-s1506-markup'`)).toEqual([
-      { parent_id: 'm4a', status: 'open', implies_on_parent: null, label: 'Chair, Senate Finance Committee', next_term_on: '2027-01-03' },
+      { parent_id: 'm4a', status: 'open', against_parent: 0, label: 'Chair, Senate Finance Committee', next_term_on: '2027-01-03' },
     ])
     expect(all(db, `SELECT d.name, h.starts_on, h.ends_on FROM office_holders h JOIN deciders d ON d.id = h.decider_id
       WHERE h.office_id = 'us-senate-finance-chair' ORDER BY h.starts_on IS NOT NULL`)).toEqual([
@@ -1024,6 +1024,79 @@ describe('0027_source_addresses', () => {
   it('drops a source’s other addresses with the source', () => {
     db.exec(`DELETE FROM sources WHERE id = 'plain'`)
     expect(count(db, 'source_addresses')).toBe(0)
+  })
+})
+
+describe('0030_framed_questions', () => {
+  const db = database('0030')
+  db.exec(`
+    INSERT INTO bodies (id, slug, name) VALUES ('b', 'b', 'Body');
+    INSERT INTO deciders (id, slug, name, sort_name) VALUES ('ann', 'ann', 'Ann', 'Ann'), ('bob', 'bob', 'Bob', 'Bob');
+    INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, description, implies_on_parent) VALUES
+      ('ka-commons', 'commons', 'b', NULL, 'position', 'Whether to protect common lands, forests, and lakes, and their traditional uses by local people', 'Commons', NULL, NULL),
+      ('ka-tank-buffer-amendment', 'tanks', 'b', 'ka-commons', 'position', 'Whether to oppose the 2025 amendment that sets tank buffer zones by area', 'Tanks', 'What it does. A yes here means opposing the amendment.', 'support'),
+      ('mine', 'mine', 'b', NULL, 'position', 'Do they support lowering the age to 55?', 'Age 55', 'Kept.', NULL),
+      ('top-oppose', 'top-oppose', 'b', NULL, 'position', 'Whether to oppose the dam', 'Dam', NULL, NULL),
+      ('free-ferry', 'free-ferry', 'b', NULL, 'position', 'An editor''s own words?', 'Ferry', NULL, NULL);
+    INSERT INTO acts (id, decider_id, kind, body, created_at) VALUES ('a1', 'ann', 'says', 'One', 't'), ('a2', 'ann', 'says', 'Two', 't'), ('a3', 'ann', 'says', 'Three', 't');
+    INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at) VALUES
+      ('r1', '${EDITORS_ID}', 'a1', 'ka-tank-buffer-amendment', 'support', 'clear', 't', 't'),
+      ('r2', '${EDITORS_ID}', 'a2', 'ka-tank-buffer-amendment', 'oppose', 'clear', 't', 't'),
+      ('r3', '${EDITORS_ID}', 'a3', 'mine', NULL, NULL, 't', 't');
+    INSERT INTO set_positions (id, question_id, decider_id, position, reason, set_at) VALUES ('mine:ann', 'mine', 'ann', 'lean_oppose', 'Because.', 't');
+  `)
+  apply(db, '0030_framed_questions.sql')
+  const both = (table: string, id: string) => all(db, `SELECT position, alignment FROM ${table} WHERE id = '${id}'`)[0]
+
+  it('names each reading by whether it is aligned with the question as it is asked, and changes what none of them says', () => {
+    expect(all(db, `SELECT id, position, alignment FROM reviews ORDER BY id`)).toEqual([
+      { id: 'r1', position: 'support', alignment: 'aligned' },
+      { id: 'r2', position: 'oppose', alignment: 'against' },
+      { id: 'r3', position: null, alignment: null },
+    ])
+    expect(all(db, `SELECT * FROM set_positions`)).toEqual([{ id: 'mine:ann', question_id: 'mine', decider_id: 'ann', position: 'lean_oppose', alignment: 'lean_against', reason: 'Because.', set_at: 't' }])
+    expect(all(db, `PRAGMA foreign_key_check`)).toEqual([])
+  })
+
+  it('turns a title into what the question is about, and flags a sub-question asked the other way round', () => {
+    expect(all(db, `SELECT id, title, description, against_parent FROM questions ORDER BY id`)).toEqual([
+      { id: 'free-ferry', title: "An editor's own words?", description: null, against_parent: 0 },
+      { id: 'ka-commons', title: 'protecting common lands, forests, and lakes, and their traditional uses by local people', description: null, against_parent: 0 },
+      { id: 'ka-tank-buffer-amendment', title: 'the 2025 amendment that sets tank buffer zones by area', description: 'What it does.', against_parent: 1 },
+      { id: 'mine', title: 'lowering the age to 55', description: 'Kept.', against_parent: 0 },
+      { id: 'top-oppose', title: 'Whether to oppose the dam', description: null, against_parent: 0 },
+    ])
+  })
+
+  it('keeps the two names of a reading in step, whichever version of the code writes it', () => {
+    db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at) VALUES ('old', '${EDITORS_ID}', 'a1', 'mine', 'lean_support', 'clear', 't', 't')`)
+    expect(both('reviews', 'old')).toEqual({ position: 'lean_support', alignment: 'lean_aligned' })
+    db.exec(`UPDATE reviews SET position = 'oppose' WHERE id = 'old'`)
+    expect(both('reviews', 'old')).toEqual({ position: 'oppose', alignment: 'against' })
+    db.exec(`UPDATE reviews SET position = NULL, weight = NULL WHERE id = 'old'`)
+    expect(both('reviews', 'old')).toEqual({ position: null, alignment: null })
+
+    db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, created_at, updated_at) VALUES ('new', '${EDITORS_ID}', 'a2', 'mine', 'aligned', 'clear', 't', 't')`)
+    expect(both('reviews', 'new')).toEqual({ position: 'support', alignment: 'aligned' })
+    db.exec(`UPDATE reviews SET alignment = 'mixed' WHERE id = 'new'`)
+    expect(both('reviews', 'new')).toEqual({ position: 'mixed', alignment: 'mixed' })
+    db.exec(`UPDATE reviews SET alignment = NULL, weight = NULL WHERE id = 'new'`)
+    expect(both('reviews', 'new')).toEqual({ position: null, alignment: null })
+  })
+
+  it('refuses a review that arrives with a weight and no direction, as an old tab would send it', () => {
+    expect(() => db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, weight, created_at, updated_at) VALUES ('lost', '${EDITORS_ID}', 'a3', 'ka-commons', 'clear', 't', 't')`)).toThrow(/Reload the page/)
+    db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, created_at, updated_at) VALUES ('nothing', '${EDITORS_ID}', 'a3', 'ka-commons', 't', 't')`)
+    expect(both('reviews', 'nothing')).toEqual({ position: null, alignment: null })
+  })
+
+  it('does the same for a position set by hand', () => {
+    db.exec(`INSERT INTO set_positions (id, question_id, decider_id, position, reason, set_at) VALUES ('mine:bob', 'mine', 'bob', 'support', 'R', 't')`)
+    expect(both('set_positions', 'mine:bob')).toEqual({ position: 'support', alignment: 'aligned' })
+    db.exec(`UPDATE set_positions SET alignment = 'lean_against' WHERE id = 'mine:bob'`)
+    expect(both('set_positions', 'mine:bob')).toEqual({ position: 'lean_oppose', alignment: 'lean_against' })
+    db.exec(`DELETE FROM set_positions WHERE id = 'mine:bob'; INSERT INTO set_positions (id, question_id, decider_id, alignment, reason, set_at) VALUES ('mine:bob', 'mine', 'bob', 'against', 'R', 't')`)
+    expect(both('set_positions', 'mine:bob')).toEqual({ position: 'oppose', alignment: 'against' })
   })
 })
 

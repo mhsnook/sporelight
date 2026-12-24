@@ -1,5 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { framedText } from '../../shared/framing.ts'
 import type { Bloc, Body, GroupSpeaker } from '../../shared/schema.ts'
 import { isUnderListed } from '../lib/build-tracker.ts'
 import { textField } from '../lib/form-input.ts'
@@ -286,7 +287,7 @@ export function BlocQuestions({ bloc, body }: { bloc: Bloc; body: Body }) {
                 const note = isCovered ? 'Covered by the question above.' : isChoice ? undefined : `No longer listed for ${body.name}.`
                 return (
                   <li key={q.id} className={isChoice && q.parent_id ? 'pl-6' : undefined}>
-                    <TickBox label={q.title} note={note} checked={isCovered || isTicked(q.id)} disabled={isCovered} onTick={(wanted) => tick([q.id], wanted)} />
+                    <TickBox label={framedText(q)} note={note} checked={isCovered || isTicked(q.id)} disabled={isCovered} onTick={(wanted) => tick([q.id], wanted)} />
                   </li>
                 )
               })}

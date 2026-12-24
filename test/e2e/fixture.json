@@ -40,7 +40,7 @@
     {
       "id": "free-ferry",
       "kind": "position",
-      "title": "Should the harbor ferry be free to ride?",
+      "title": "a fare-free harbor ferry",
       "short_title": "Fare-free ferry",
       "description": "Whether the city should drop fares on the cross-harbor ferry and fund it from the general budget.",
       "is_hot": true,
@@ -50,7 +50,7 @@
       "id": "free-ferry-ord-26-114",
       "parent": "free-ferry",
       "kind": "formal_act",
-      "title": "Have they signed on to Ordinance 26-114?",
+      "title": "Ordinance 26-114",
       "short_title": "Ordinance 26-114",
       "description": "The specific measure on the table: a two-year fare-free pilot paid for by a berth fee on cruise ships."
     },
@@ -58,7 +58,7 @@
       "id": "free-ferry-fiscal-note",
       "parent": "free-ferry",
       "kind": "position",
-      "title": "Will she publish the fiscal note before the vote?",
+      "title": "publishing the fiscal note before the vote",
       "short_title": "Fiscal note",
       "description": "The council does not vote on a spending measure until the budget chair has published its fiscal note.",
       "deciders": [["Nadezhda Okafor", "Chair, Budget Committee"]],
@@ -70,7 +70,7 @@
       "id": "no-cruise-money",
       "kind": "formal_act",
       "act_label": "Pledged",
-      "title": "Have they pledged not to take cruise line money?",
+      "title": "the pledge not to take cruise line money",
       "short_title": "Cruise money pledge",
       "description": "A pledge to refuse campaign donations from cruise operators. It is about the person, so it is put to the council and the port board alike, and someone who sits on both has one answer.",
       "bodies": ["harbor-port-authority"]
@@ -78,7 +78,7 @@
     {
       "id": "free-ferry-card",
       "kind": "position",
-      "title": "Should the ferry be free for city card holders only?",
+      "title": "a ferry that is free for city card holders only",
       "short_title": "Free for city card holders",
       "description": "Amendment 1 to Ordinance 26-114: free rides only with a city-issued card.",
       "decides_on": "2026-12-02"
@@ -86,7 +86,7 @@
     {
       "id": "berth-fee",
       "kind": "position",
-      "title": "Should the cruise ship berth fee stay?",
+      "title": "keeping the cruise ship berth fee",
       "short_title": "Cruise ship berth fee",
       "description": "The fee Ordinance 26-114 would spend on the ferry."
     }
@@ -96,28 +96,28 @@
     ["free-ferry", "berth-fee", "related"]
   ],
   "set_positions": [
-    ["free-ferry", "Nadezhda Okafor", "support", "Co-signed Ordinance 26-114 at introduction. One hedge in a radio interview does not outweigh the co-signature.", "2026-10-31"]
+    ["free-ferry", "Nadezhda Okafor", "aligned", "Co-signed Ordinance 26-114 at introduction. One hedge in a radio interview does not outweigh the co-signature.", "2026-10-31"]
   ],
   "acts": [
-    ["free-ferry", "Odalys Brennan", "statement", "support", "2025-03-18", "The ferry is a bridge we forgot to build. Nobody pays a toll to cross a bridge in this city.", "Harbor Ledger: Brennan opens campaign on the ferry dock"],
-    ["free-ferry", "Odalys Brennan", "interview", "support", "2026-10-02", "We have the votes to try this for two years and I intend to use them.", "Tideline Radio: Morning interview"],
-    ["free-ferry-ord-26-114", "Odalys Brennan", "formal_act", "support", "2026-09-14", "Introduced Ordinance 26-114 as lead sponsor.", "Council docket: Ordinance 26-114"],
-    ["free-ferry", "Ikenna Vasquez", "statement", "lean_support", "2026-08-21", "I want free boats. I also want to know who is paying for them in year three.", "Harbor Ledger: Council splits on ferry funding"],
-    ["free-ferry", "Ikenna Vasquez", "social", "lean_support", "2026-10-28", "Still a yes on the goal. Still waiting on the fiscal note.", "Post from @cm_vasquez"],
-    ["free-ferry", "Marguerite Oyelaran", "statement", "oppose", "2025-11-05", "A berth fee is a tax on the one industry still hiring in Ward 3.", "Dockside Dispatch: Oyelaran on the berth fee"],
-    ["free-ferry", "Marguerite Oyelaran", "vote", "oppose", "2026-06-09", "Voted no on advancing the fare study out of committee (3 to 2).", "Council minutes: Transportation Committee"],
-    ["free-ferry", "Desmond Kowalczyk", "statement", "lean_support", "2023-04-12", "A summer pilot seems harmless enough. Let us see the numbers.", "Harbor Ledger: Council mulls summer ferry pilot"],
-    ["free-ferry", "Priyanka Lindqvist", "statement", "support", "2026-02-07", "Yes. Next question.", "Ward 5 town hall recording"],
-    ["free-ferry-ord-26-114", "Nadezhda Okafor", "formal_act", "support", "2026-09-14", "Signed on to Ordinance 26-114 as a co-sponsor at introduction.", "Council docket: Ordinance 26-114"],
-    ["free-ferry", "Suvi Castellanos", "platform", "support", "2026-09-30", "Fare-free ferry, funded by the ships that crowd our harbor. Day one.", "Castellanos for Ward 3: Platform"],
-    ["free-ferry", "Suvi Castellanos", "interview", "support", "2026-10-19", "The incumbent has had four years to fix the commute and chose the cruise lines.", "Tideline Radio: Ward 3 primary forum"],
-    ["free-ferry", "Calloway Nduka", "statement", "oppose", "2025-01-22", "Half the riders do not live here. Why are we buying their tickets?", "Harbor Ledger: Letters"],
-    ["free-ferry", "Calloway Nduka", "statement", "oppose", "2025-07-30", "I would rather fix the buses people in Ward 5 actually ride.", "Dockside Dispatch: Candidate questionnaire"],
-    ["free-ferry-fiscal-note", "Nadezhda Okafor", "formal_act", "support", "2026-10-30", "Published the fiscal note for Ordinance 26-114.", "Council docket: Fiscal note for Ordinance 26-114", { "kind": "does" }],
-    ["no-cruise-money", "Odalys Brennan", "formal_act", "support", "2025-03-18", "Signed the pledge to refuse campaign donations from cruise operators.", "Clean Harbor Pledge: Signers"],
-    ["no-cruise-money", "Ilse Marchetti", "formal_act", "support", "2026-01-12", "Signed the pledge to refuse campaign donations from cruise operators.", "Clean Harbor Pledge: Signers"],
-    ["free-ferry", "Ikenna Vasquez", "vote", "oppose", "2026-07-14", "Voted to cut the cruise ship berth fee by a third (5 to 2). The ordinance would pay for the free ferry out of that fee.", "Council minutes: July 14 regular session", { "weight": "passing" }],
-    ["free-ferry-ord-26-114", "Ikenna Vasquez", "formal_act", "support", "2026-09-20", "Signed on to Ordinance 26-114 as a co-sponsor.", "Council docket: Ordinance 26-114, sponsor changes", { "withdrawn_on": "2026-10-05" }],
+    ["free-ferry", "Odalys Brennan", "statement", "aligned", "2025-03-18", "The ferry is a bridge we forgot to build. Nobody pays a toll to cross a bridge in this city.", "Harbor Ledger: Brennan opens campaign on the ferry dock"],
+    ["free-ferry", "Odalys Brennan", "interview", "aligned", "2026-10-02", "We have the votes to try this for two years and I intend to use them.", "Tideline Radio: Morning interview"],
+    ["free-ferry-ord-26-114", "Odalys Brennan", "formal_act", "aligned", "2026-09-14", "Introduced Ordinance 26-114 as lead sponsor.", "Council docket: Ordinance 26-114"],
+    ["free-ferry", "Ikenna Vasquez", "statement", "lean_aligned", "2026-08-21", "I want free boats. I also want to know who is paying for them in year three.", "Harbor Ledger: Council splits on ferry funding"],
+    ["free-ferry", "Ikenna Vasquez", "social", "lean_aligned", "2026-10-28", "Still a yes on the goal. Still waiting on the fiscal note.", "Post from @cm_vasquez"],
+    ["free-ferry", "Marguerite Oyelaran", "statement", "against", "2025-11-05", "A berth fee is a tax on the one industry still hiring in Ward 3.", "Dockside Dispatch: Oyelaran on the berth fee"],
+    ["free-ferry", "Marguerite Oyelaran", "vote", "against", "2026-06-09", "Voted no on advancing the fare study out of committee (3 to 2).", "Council minutes: Transportation Committee"],
+    ["free-ferry", "Desmond Kowalczyk", "statement", "lean_aligned", "2023-04-12", "A summer pilot seems harmless enough. Let us see the numbers.", "Harbor Ledger: Council mulls summer ferry pilot"],
+    ["free-ferry", "Priyanka Lindqvist", "statement", "aligned", "2026-02-07", "Yes. Next question.", "Ward 5 town hall recording"],
+    ["free-ferry-ord-26-114", "Nadezhda Okafor", "formal_act", "aligned", "2026-09-14", "Signed on to Ordinance 26-114 as a co-sponsor at introduction.", "Council docket: Ordinance 26-114"],
+    ["free-ferry", "Suvi Castellanos", "platform", "aligned", "2026-09-30", "Fare-free ferry, funded by the ships that crowd our harbor. Day one.", "Castellanos for Ward 3: Platform"],
+    ["free-ferry", "Suvi Castellanos", "interview", "aligned", "2026-10-19", "The incumbent has had four years to fix the commute and chose the cruise lines.", "Tideline Radio: Ward 3 primary forum"],
+    ["free-ferry", "Calloway Nduka", "statement", "against", "2025-01-22", "Half the riders do not live here. Why are we buying their tickets?", "Harbor Ledger: Letters"],
+    ["free-ferry", "Calloway Nduka", "statement", "against", "2025-07-30", "I would rather fix the buses people in Ward 5 actually ride.", "Dockside Dispatch: Candidate questionnaire"],
+    ["free-ferry-fiscal-note", "Nadezhda Okafor", "formal_act", "aligned", "2026-10-30", "Published the fiscal note for Ordinance 26-114.", "Council docket: Fiscal note for Ordinance 26-114", { "kind": "does" }],
+    ["no-cruise-money", "Odalys Brennan", "formal_act", "aligned", "2025-03-18", "Signed the pledge to refuse campaign donations from cruise operators.", "Clean Harbor Pledge: Signers"],
+    ["no-cruise-money", "Ilse Marchetti", "formal_act", "aligned", "2026-01-12", "Signed the pledge to refuse campaign donations from cruise operators.", "Clean Harbor Pledge: Signers"],
+    ["free-ferry", "Ikenna Vasquez", "vote", "against", "2026-07-14", "Voted to cut the cruise ship berth fee by a third (5 to 2). The ordinance would pay for the free ferry out of that fee.", "Council minutes: July 14 regular session", { "weight": "passing" }],
+    ["free-ferry-ord-26-114", "Ikenna Vasquez", "formal_act", "aligned", "2026-09-20", "Signed on to Ordinance 26-114 as a co-sponsor.", "Council docket: Ordinance 26-114, sponsor changes", { "withdrawn_on": "2026-10-05" }],
     ["free-ferry", "Nadezhda Okafor", "interview", "mixed", "2026-10-20", "I signed it, and I still want to see what the fiscal note says before I promise anything more.", "Tideline Radio: Budget hour"]
   ]
 }

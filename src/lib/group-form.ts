@@ -1,4 +1,5 @@
-import { holdsOn, isParty, pairId, type Bloc, type BlocMember, type BlocQuestion, type Body, type Decider, type GroupSpeaker, type Question, type Seat } from '../../shared/schema.ts'
+import { holdsOn, isParty, pairId, type Bloc, type BlocMember, type BlocQuestion, type Body, type Decider, type GroupSpeaker, type Seat } from '../../shared/schema.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Tracker } from './build-tracker.ts'
 import type { Write } from './review-plan.ts'
 import { changedFields } from './form-input.ts'
@@ -108,7 +109,7 @@ export const questionWrites = (bloc: Pick<Bloc, 'id'>, listed: readonly BlocQues
 
 // The questions of a body that a bloc can be limited to, each followed by the
 // ones under it. One nothing can be presumed on is listed for those under it.
-export const blocQuestionChoices = (bodyId: string, tracker: Pick<Tracker, 'questionsIn' | 'measuresIn' | 'takesPresumption'>): Question[] =>
+export const blocQuestionChoices = (bodyId: string, tracker: Pick<Tracker, 'questionsIn' | 'measuresIn' | 'takesPresumption'>): FramedQuestion[] =>
   tracker.questionsIn(bodyId).flatMap((question) => {
     const under = tracker.measuresIn(question, bodyId).filter(tracker.takesPresumption)
     return under.length > 0 || tracker.takesPresumption(question) ? [question, ...under] : []

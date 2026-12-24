@@ -83,7 +83,7 @@ export type Published = {
 // question, alongside publishing an act. `keep` may reword the reason. A note
 // on lifting is for editors only.
 export type PositionDecision =
-  | { question_id: string; action: 'set'; position: Position; reason: string }
+  | { question_id: string; action: 'set'; alignment: Position; reason: string }
   | { question_id: string; action: 'keep'; reason: string | null }
   | { question_id: string; action: 'lift'; note: string | null }
 
@@ -148,13 +148,13 @@ export function planReview(
   let nextSort = Math.max(-1, ...verdict.entries.flatMap((e) => e.items.map((i) => i.sort))) + 1
 
   // Publishing is the reviewer's own review of the act on each question it is read on.
-  const review = (actId: string, questionId: string, position: Direction | null, weight: Weight | null) => {
+  const review = (actId: string, questionId: string, alignment: Direction | null, weight: Weight | null) => {
     const key = `${actId} ${questionId}`
     const existing = ownReview.get(key)
-    if (existing && existing.position === position && existing.weight === weight) return
-    const row: Review = existing ? { ...existing, position, weight, updated_at: now } : { id: newId(), reviewer_id: reviewerId, act_id: actId, question_id: questionId, position, weight, based_on: null, created_at: now, updated_at: now }
+    if (existing && existing.alignment === alignment && existing.weight === weight) return
+    const row: Review = existing ? { ...existing, alignment, weight, updated_at: now } : { id: newId(), reviewer_id: reviewerId, act_id: actId, question_id: questionId, alignment, weight, based_on: null, created_at: now, updated_at: now }
     ownReview.set(key, row)
-    writes.push(existing ? { on: 'reviews', type: 'update', id: row.id, changes: { position, weight, updated_at: now } } : { on: 'reviews', type: 'insert', row })
+    writes.push(existing ? { on: 'reviews', type: 'update', id: row.id, changes: { alignment, weight, updated_at: now } } : { on: 'reviews', type: 'insert', row })
   }
   const saysNothing = (items: ProposalItem[]) => {
     for (const item of items) if (item.act_id) review(item.act_id, item.question_id, null, null)
@@ -224,8 +224,8 @@ export function planReview(
       const id = pairId(decision.question_id, entry.decider_id)
       const isSet = setPositionIds.has(id)
       if (decision.action === 'set') {
-        const row: SetPosition = { id, question_id: decision.question_id, decider_id: entry.decider_id, position: decision.position, reason: decision.reason, set_at: now }
-        writes.push(isSet ? { on: 'set_positions', type: 'update', id, changes: { position: row.position, reason: row.reason, set_at: now } } : { on: 'set_positions', type: 'insert', row })
+        const row: SetPosition = { id, question_id: decision.question_id, decider_id: entry.decider_id, alignment: decision.alignment, reason: decision.reason, set_at: now }
+        writes.push(isSet ? { on: 'set_positions', type: 'update', id, changes: { alignment: row.alignment, reason: row.reason, set_at: now } } : { on: 'set_positions', type: 'insert', row })
         setPositionIds.add(id)
       } else if (decision.action === 'keep') {
         if (isSet && decision.reason) writes.push({ on: 'set_positions', type: 'update', id, changes: { reason: decision.reason } })

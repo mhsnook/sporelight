@@ -27,12 +27,12 @@ test("an act's short line says whose reviews its reading comes from, opens to ev
   }
   const readers = `rv-reader-${stamp}`
   const reviews = [
-    [readers, NEWS_READER_ID, 'support', 'NULL', '2026-11-11T10:00:00.000Z'],
-    [`rv-ana-${stamp}`, ana, 'support', `'${readers}'`, '2026-11-11T11:00:00.000Z'],
-    [`rv-unnamed-${stamp}`, unnamed, 'lean_support', 'NULL', '2026-11-11T12:00:00.000Z'],
+    [readers, NEWS_READER_ID, 'aligned', 'NULL', '2026-11-11T10:00:00.000Z'],
+    [`rv-ana-${stamp}`, ana, 'aligned', `'${readers}'`, '2026-11-11T11:00:00.000Z'],
+    [`rv-unnamed-${stamp}`, unnamed, 'lean_aligned', 'NULL', '2026-11-11T12:00:00.000Z'],
   ]
-  for (const [id, reviewer, position, basedOn, at] of reviews)
-    query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('${id}', '${reviewer}', '${actId}', 'free-ferry', '${position}', 'clear', ${basedOn}, '${at}', '${at}')`)
+  for (const [id, reviewer, alignment, basedOn, at] of reviews)
+    query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ('${id}', '${reviewer}', '${actId}', 'free-ferry', '${alignment}', 'clear', ${basedOn}, '${at}', '${at}')`)
   cleanup = () => {
     query(`DELETE FROM reviews WHERE act_id = '${actId}'`)
     query(`DELETE FROM people WHERE id IN ('${ana}', '${unnamed}')`)
@@ -51,10 +51,10 @@ test("an act's short line says whose reviews its reading comes from, opens to ev
   const rows = reviewedBy.getByRole('listitem')
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(0)).toContainText('Ana Ruiz')
-  await expect(rows.nth(0)).toContainText('Support · Clear')
+  await expect(rows.nth(0)).toContainText('Supports · Clear')
   await expect(rows.nth(0)).toContainText('Made by confirming News reader’s review.')
   await expect(rows.nth(1)).toContainText('No name yet')
-  await expect(rows.nth(1)).toContainText('Probable · Clear')
+  await expect(rows.nth(1)).toContainText('Probably supports · Clear')
   await expect(rows.nth(2)).toContainText('News reader')
   await expect(rows.nth(2)).toContainText('Does not count while members have reviewed it.')
   await expect(reviewedBy).not.toContainText('@example.org')
@@ -81,7 +81,7 @@ test("a story's reading line says which editor reviewed it, and opens to the rev
     { channel: 'acts', ops: [{ type: 'insert', value: { id: actId, decider_id: 'demo-ikenna-vasquez', kind: 'says', occurred_on: '2026-11-18', body: `Fares should go. (${stamp})`, primary_source_id: null, withdrawn_on: null, created_at: at } }] },
     { channel: 'reports', ops: [{ type: 'insert', value: { id: `rep-${stamp}`, source_id: `src-${stamp}`, act_id: actId, excerpt: null, created_at: at } }] },
     // Written as the flows' editor, whom the room stamps as the reviewer.
-    { channel: 'reviews', ops: [{ type: 'insert', value: { id: `rv-${stamp}`, act_id: actId, question_id: 'free-ferry', position: 'support', weight: 'clear', based_on: null, created_at: at, updated_at: at } }] },
+    { channel: 'reviews', ops: [{ type: 'insert', value: { id: `rv-${stamp}`, act_id: actId, question_id: 'free-ferry', alignment: 'aligned', weight: 'clear', based_on: null, created_at: at, updated_at: at } }] },
   ])
   expect(write.ok()).toBe(true)
   cleanup = () =>
@@ -102,7 +102,7 @@ test("a story's reading line says which editor reviewed it, and opens to the rev
   await expect(reviewedBy.getByRole('listitem')).toHaveCount(1)
   await expect(reviewedBy.getByRole('listitem')).toContainText('Flow Editor')
   await expect(reviewedBy.getByRole('listitem')).toContainText('editor')
-  await expect(reviewedBy.getByRole('listitem')).toContainText('Support · Clear')
+  await expect(reviewedBy.getByRole('listitem')).toContainText('Supports · Clear')
   await page.setViewportSize({ width: 375, height: 800 })
   expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true)
   await story.screenshot({ path: 'test-results/reviewers-story-phone.png' })

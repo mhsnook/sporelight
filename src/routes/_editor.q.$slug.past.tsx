@@ -1,7 +1,8 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { memo, useState } from 'react'
 import { MAX_PAST_MONTHS, pastMonths, pastSearchSchema, type NewsRun } from '../../shared/news-run.ts'
-import { takesEvidenceOn, type Question } from '../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import { takesEvidenceOn } from '../../shared/schema.ts'
 import { StartedRun, useRunList, useStartedRun } from '../components/NewsSearch.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { Columns, Field } from '../components/form.tsx'
@@ -29,7 +30,7 @@ function PastCoverage() {
 
 type Asked = { terms: string; from: string; to: string; site: string }
 
-function PastSearchPage({ question, bodyName, takesEvidence }: { question: Question; bodyName: string; takesEvidence: boolean }) {
+function PastSearchPage({ question, bodyName, takesEvidence }: { question: FramedQuestion; bodyName: string; takesEvidence: boolean }) {
   const day = today()
   const [asked, setAsked] = useState<Asked>({
     terms: `"${question.short_title}" ${bodyName}`.trim(),
@@ -60,7 +61,7 @@ function PastSearchPage({ question, bodyName, takesEvidence }: { question: Quest
         <h1 className="h-page">Search past coverage</h1>
         <p>
           <Link to="/q/$slug" params={{ slug: question.slug }} className="link">
-            {question.title}
+            {framedText(question)}
           </Link>
         </p>
         <p className="max-w-3xl text-muted">

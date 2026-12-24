@@ -31,11 +31,11 @@ export async function seed() {
       `INSERT INTO roles (id, seat_id, decider_id) VALUES
         ('r-ann', 's-ann', 'ann'), ('r-eve', 's-eve', 'eve'), ('r-fay', 's-fay', 'fay'), ('r-bob', 's-bob', 'bob'), ('r-cara', 's-cara', 'cara')`,
       `INSERT INTO questions (id, slug, body_id, kind, title, short_title, is_hot, status, closed_on) VALUES
-        ('hot', 'hot', 'congress', 'position', 'Hot question?', 'Hot Topic', 1, 'open', NULL),
-        ('cold', 'cold', 'congress', 'position', 'Cold question?', 'Cold Topic', 0, 'open', NULL),
-        ('closed', 'closed', 'congress', 'position', 'Closed question?', 'Closed Topic', 1, 'lapsed', '2020-01-01'),
-        ('closing', 'closing', 'congress', 'position', 'Closing question?', 'Closing Topic', 1, 'lapsed', '2999-01-01'),
-        ('demo-hot', 'demo-hot', 'demo', 'position', 'Demo question?', 'Demo Topic', 1, 'open', NULL)`,
+        ('hot', 'hot', 'congress', 'position', 'the hot plan', 'Hot Topic', 1, 'open', NULL),
+        ('cold', 'cold', 'congress', 'position', 'the cold plan', 'Cold Topic', 0, 'open', NULL),
+        ('closed', 'closed', 'congress', 'position', 'the closed plan', 'Closed Topic', 1, 'lapsed', '2020-01-01'),
+        ('closing', 'closing', 'congress', 'position', 'the closing plan', 'Closing Topic', 1, 'lapsed', '2999-01-01'),
+        ('demo-hot', 'demo-hot', 'demo', 'position', 'the demo plan', 'Demo Topic', 1, 'open', NULL)`,
       `INSERT INTO question_bodies (id, question_id, body_id) VALUES ('qb-hot-senate', 'hot', 'senate')`,
     ].map((sql) => env.DB.prepare(sql)),
   )
@@ -158,7 +158,7 @@ export const proposal = (overrides: Record<string, unknown> = {}) => ({
   question_id: 'hot',
   decider_id: 'ann',
   kind: 'says',
-  reading: 'support',
+  reading: 'aligned',
   quote: 'I will vote for this bill when it comes up.',
   source_url: 'https://news.example/story-1',
   source_title: 'Ann Alpha backs the bill',
@@ -238,12 +238,12 @@ export async function claims(): Promise<ClaimRow[]> {
 }
 
 // The editors' review of an item's act on its question, as publishing or dismissing it writes.
-export async function editorsSay(itemId: string, position: 'support' | null) {
+export async function editorsSay(itemId: string, alignment: 'aligned' | null) {
   const [i] = await rows<{ act_id: string; question_id: string }>(`SELECT act_id, question_id FROM proposal_items WHERE id = ?`, itemId)
   await env.DB.prepare(
-    `INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at) VALUES (?, '${EDITORS_ID}', ?, ?, ?, ?, '2026-11-26T00:00:00Z', '2026-11-26T00:00:00Z')`,
+    `INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, created_at, updated_at) VALUES (?, '${EDITORS_ID}', ?, ?, ?, ?, '2026-11-26T00:00:00Z', '2026-11-26T00:00:00Z')`,
   )
-    .bind(crypto.randomUUID(), i.act_id, i.question_id, position, position && 'clear')
+    .bind(crypto.randomUUID(), i.act_id, i.question_id, alignment, alignment && 'clear')
     .run()
 }
 

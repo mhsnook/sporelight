@@ -1,13 +1,14 @@
 import { useId, useState, useSyncExternalStore } from 'react'
-import { DIRECTIONS, WEIGHTS, type Act, type Direction, type Question, type Review, type Weight } from '../../shared/schema.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
+import { DIRECTIONS, WEIGHTS, type Act, type Direction, type Review, type Weight } from '../../shared/schema.ts'
 import { useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { newReview, reviewToConfirm, type Answers } from '../lib/own-review.ts'
-import { DIRECTION_LABEL, WEIGHT_HINT, WEIGHT_LABEL } from '../lib/position.ts'
+import { WEIGHT_HINT, WEIGHT_LABEL, stanceLabel } from '../lib/position.ts'
 import { answersLabel } from '../lib/reviewers.ts'
 import { useTracker } from '../lib/tracker.tsx'
 
-const sameAnswers = (r: Pick<Review, 'position' | 'weight'>, a: Answers) => r.position === a.position && r.weight === a.weight
+const sameAnswers = (r: Pick<Review, 'alignment' | 'weight'>, a: Answers) => r.alignment === a.alignment && r.weight === a.weight
 
 // Saving can move the act between the record and the list of acts said to say
 // nothing, which remounts this component, so a failed save's message is kept
@@ -27,7 +28,7 @@ const subscribe = (l: () => void) => {
 // A member's own review of an act on a question: confirming the reading
 // shown, giving their own answers, or changing or removing what they gave.
 // Editors review in the queue, where publishing also settles the proposal.
-export function OwnReview({ act, question }: { act: Act; question: Question }) {
+export function OwnReview({ act, question }: { act: Act; question: FramedQuestion }) {
   const { tracker } = useTracker()
   const { id: reviewerId, role } = useSession()
   const [editing, setEditing] = useState(false)
@@ -64,7 +65,7 @@ export function OwnReview({ act, question }: { act: Act; question: Question }) {
       ) : mine ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
           <span>
-            Your review{on}: <span className="font-medium text-ink">{answersLabel(mine)}</span>
+            Your review{on}: <span className="font-medium text-ink">{answersLabel(mine, question)}</span>
           </span>
           <button type="button" className="link" onClick={() => setEditing(true)}>
             Change
@@ -75,9 +76,9 @@ export function OwnReview({ act, question }: { act: Act; question: Question }) {
         </p>
       ) : (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {toConfirm && toConfirm.position && toConfirm.weight && (
-            <button type="button" className="btn btn-sm" onClick={() => save({ position: toConfirm.position!, weight: toConfirm.weight! }, toConfirm)}>
-              Confirm: {answersLabel(toConfirm)}
+          {toConfirm && toConfirm.alignment && toConfirm.weight && (
+            <button type="button" className="btn btn-sm" onClick={() => save({ alignment: toConfirm.alignment!, weight: toConfirm.weight! }, toConfirm)}>
+              Confirm: {answersLabel(toConfirm, question)}
             </button>
           )}
           <button type="button" className="link" onClick={() => setEditing(true)}>
@@ -90,18 +91,18 @@ export function OwnReview({ act, question }: { act: Act; question: Question }) {
   )
 }
 
-function AnswersForm({ question, start, onSave, onCancel }: { question: Question; start: Pick<Review, 'position' | 'weight'> | null; onSave: (a: Answers) => void; onCancel: () => void }) {
-  const [position, setPosition] = useState<Direction | null>(start?.position ?? null)
+function AnswersForm({ question, start, onSave, onCancel }: { question: FramedQuestion; start: Pick<Review, 'alignment' | 'weight'> | null; onSave: (a: Answers) => void; onCancel: () => void }) {
+  const [alignment, setAlignment] = useState<Direction | null>(start?.alignment ?? null)
   const [weight, setWeight] = useState<Weight>(start?.weight ?? 'clear')
-  const [saysNothing, setSaysNothing] = useState(start !== null && start.position === null)
+  const [saysNothing, setSaysNothing] = useState(start !== null && start.alignment === null)
   const name = useId()
-  const ready = saysNothing || position !== null
+  const ready = saysNothing || alignment !== null
   return (
     <form
       className="space-y-2"
       onSubmit={(e) => {
         e.preventDefault()
-        if (ready) onSave(saysNothing || !position ? { position: null, weight: null } : { position, weight })
+        if (ready) onSave(saysNothing || !alignment ? { alignment: null, weight: null } : { alignment, weight })
       }}
     >
       <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -111,13 +112,13 @@ function AnswersForm({ question, start, onSave, onCancel }: { question: Question
             <input
               type="radio"
               name={name}
-              checked={!saysNothing && position === d}
+              checked={!saysNothing && alignment === d}
               onChange={() => {
                 setSaysNothing(false)
-                setPosition(d)
+                setAlignment(d)
               }}
             />
-            {DIRECTION_LABEL[d]}
+            {stanceLabel(d, question)}
           </label>
         ))}
         <label className="flex items-center gap-1">

@@ -1,11 +1,12 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import type { Body, Question } from '../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import type { Body } from '../../shared/schema.ts'
 import { today, useTracker, useViewedBody } from '../lib/tracker.tsx'
 import { formatDate } from '../lib/position.ts'
 
 // The broad question and its specific measures are one family; the tabs move
 // between them without leaving the page you're on.
-export function QuestionHeader({ question, deciderSlug }: { question: Question; deciderSlug?: string }) {
+export function QuestionHeader({ question, deciderSlug }: { question: FramedQuestion; deciderSlug?: string }) {
   const { tracker } = useTracker()
   const root = question.parent_id ? (tracker.questionById.get(question.parent_id) ?? question) : question
   // An ask is put to named people, so its tab only appears where it applies:
@@ -21,7 +22,7 @@ export function QuestionHeader({ question, deciderSlug }: { question: Question; 
         {body?.name}
         {body?.is_demo && ' · demo data, not real'}
       </p>
-      <h1 className="h-section max-w-3xl">{question.title}</h1>
+      <h1 className="h-section max-w-3xl">{framedText(question)}</h1>
       {question.description && <p className="max-w-2xl text-muted">{question.description}</p>}
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {question.reference_url && (

@@ -10,7 +10,7 @@ const ids = () => {
 }
 
 const policy = question('policy')
-const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
+const bill = question('bill', { parent_id: 'policy', kind: 'formal_act' })
 const markup = question('markup', { parent_id: 'policy' })
 const article = source('article', { title: 'As submitted' })
 const pending = proposal('p1', 'article')
@@ -20,7 +20,7 @@ const published = (over: Partial<Published> = {}): Published => ({ questions: [p
 type Publish = Extract<EntryVerdict, { publish: true }>
 
 // One act published on each of its items' questions, with the same reading on each.
-const publish = (items: ProposalItem[], over: Partial<Publish> = {}, reading: Direction = 'support'): EntryVerdict => ({
+const publish = (items: ProposalItem[], over: Partial<Publish> = {}, reading: Direction = 'aligned'): EntryVerdict => ({
   decider_id: items[0].decider_id,
   items,
   note: null,
@@ -38,7 +38,7 @@ const publish = (items: ProposalItem[], over: Partial<Publish> = {}, reading: Di
 
 // What a proposal brings in: for each item, its act, its report in the article and the sender's review.
 const cameIn = (items: ProposalItem[], over: Partial<Published> = {}): Published =>
-  published({ ...onFile(...items.map((i) => incoming(i, { ...pending, submitted_by: NEWS_READER_ID }, { occurred_on: '2026-11-10', reading: 'support' }))), ...over })
+  published({ ...onFile(...items.map((i) => incoming(i, { ...pending, submitted_by: NEWS_READER_ID }, { occurred_on: '2026-11-10', reading: 'aligned' }))), ...over })
 const dismiss = (items: ProposalItem[], note: string | null = null): EntryVerdict => ({ decider_id: items[0].decider_id, items, note, publish: false })
 const verdict = (entries: EntryVerdict[], review_note: string | null = null): Verdict => ({ review_note, entries })
 const plan = (v: Verdict, onFile: Published = published()) => planReview(onFile, pending, article, v, EDITORS_ID, NOW, ids())
@@ -53,20 +53,20 @@ describe('planReview', () => {
   const bob = item('i2', 'p1', 'bob', 'policy', { sort: 1 })
 
   it("publishes what came in as the editors' review of each act, and writes no act or report again", () => {
-    const writes = plan(verdict([publish([ann]), publish([bob], {}, 'oppose')], 'Read in full.'), cameIn([ann, bob]))
+    const writes = plan(verdict([publish([ann]), publish([bob], {}, 'against')], 'Read in full.'), cameIn([ann, bob]))
     expect(writesOn(writes, 'acts')).toEqual([])
     expect(writesOn(writes, 'reports')).toEqual([])
-    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.reviewer_id, r.act_id, r.question_id, r.position, r.weight, r.created_at])).toEqual([
-      [EDITORS_ID, 'act-of-i1', 'policy', 'support', 'clear', NOW],
-      [EDITORS_ID, 'act-of-i2', 'policy', 'oppose', 'clear', NOW],
+    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.reviewer_id, r.act_id, r.question_id, r.alignment, r.weight, r.created_at])).toEqual([
+      [EDITORS_ID, 'act-of-i1', 'policy', 'aligned', 'clear', NOW],
+      [EDITORS_ID, 'act-of-i2', 'policy', 'against', 'clear', NOW],
     ])
     expect(notesOf(writes)).toEqual([[null, 'Read in full.']])
     expect(writes.at(-1)).toEqual({ on: 'proposals', type: 'update', id: 'p1', changes: { status: 'reviewed', reviewed_at: NOW, reviewed_by: EDITORS_ID } })
   })
 
   it("leaves the sender's review as it is", () => {
-    const writes = plan(verdict([publish([ann], {}, 'oppose')]), cameIn([ann]))
-    expect(writesOn(writes, 'reviews')).toEqual([{ on: 'reviews', type: 'insert', row: expect.objectContaining({ reviewer_id: EDITORS_ID, position: 'oppose' }) }])
+    const writes = plan(verdict([publish([ann], {}, 'against')]), cameIn([ann]))
+    expect(writesOn(writes, 'reviews')).toEqual([{ on: 'reviews', type: 'insert', row: expect.objectContaining({ reviewer_id: EDITORS_ID, alignment: 'against' }) }])
   })
 
   it("corrects the act's kind, date and words, and the passage, where the editor changed them, and writes nothing where they did not", () => {
@@ -84,16 +84,16 @@ describe('planReview', () => {
 
   it("says the act says nothing on a question the editor took off it, in the editors' review", () => {
     const onMarkup = item('i3', 'p1', 'ann', 'markup', { act_id: 'act-of-i1', sort: 1 })
-    const writes = plan(verdict([publish([ann, onMarkup], { readings: [{ question_id: 'policy', reading: 'support', item: ann }] })]), cameIn([ann, onMarkup]))
-    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.question_id, r.position, r.weight])).toEqual([
-      ['policy', 'support', 'clear'],
+    const writes = plan(verdict([publish([ann, onMarkup], { readings: [{ question_id: 'policy', reading: 'aligned', item: ann }] })]), cameIn([ann, onMarkup]))
+    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.question_id, r.alignment, r.weight])).toEqual([
+      ['policy', 'aligned', 'clear'],
       ['markup', null, null],
     ])
   })
 
   it("dismisses an entry with the editors' review that its act says nothing on each of its questions, and puts its note on the first item", () => {
     const writes = plan(verdict([dismiss([ann], 'Not in the article.')]), cameIn([ann]))
-    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.reviewer_id, r.act_id, r.question_id, r.position])).toEqual([[EDITORS_ID, 'act-of-i1', 'policy', null]])
+    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.reviewer_id, r.act_id, r.question_id, r.alignment])).toEqual([[EDITORS_ID, 'act-of-i1', 'policy', null]])
     expect(notesOf(writes)).toEqual([['i1', 'Not in the article.']])
   })
 
@@ -103,10 +103,10 @@ describe('planReview', () => {
   })
 
   it("links a reading added in the form to the proposal, with the editors' review", () => {
-    const writes = plan(verdict([publish([ann], { readings: [{ question_id: 'policy', reading: 'support', item: ann }, { question_id: 'markup', reading: 'mixed', item: null }] })]), cameIn([ann]))
+    const writes = plan(verdict([publish([ann], { readings: [{ question_id: 'policy', reading: 'aligned', item: ann }, { question_id: 'markup', reading: 'mixed', item: null }] })]), cameIn([ann]))
     expect(rowsOf<ProposalItem>(writes, 'proposal_items')).toEqual([{ id: expect.any(String), proposal_id: 'p1', sort: 1, decider_id: 'ann', question_id: 'markup', act_id: 'act-of-i1', excerpt: null }])
-    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.question_id, r.position])).toEqual([
-      ['policy', 'support'],
+    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.question_id, r.alignment])).toEqual([
+      ['policy', 'aligned'],
       ['markup', 'mixed'],
     ])
   })
@@ -120,7 +120,7 @@ describe('planReview', () => {
   })
 
   it('publishes an entry the editor added, which has no item, and numbers its item after the proposal’s', () => {
-    const added: EntryVerdict = { ...(publish([ann]) as Publish), decider_id: 'cy', items: [], act_id: 'added', readings: [{ question_id: 'policy', reading: 'oppose', item: null }] }
+    const added: EntryVerdict = { ...(publish([ann]) as Publish), decider_id: 'cy', items: [], act_id: 'added', readings: [{ question_id: 'policy', reading: 'against', item: null }] }
     const writes = plan(verdict([publish([ann]), added]), cameIn([ann]))
     expect(rowsOf<Act>(writes, 'acts').map((a) => [a.id, a.decider_id])).toEqual([['added', 'cy']])
     expect(rowsOf<ProposalItem>(writes, 'proposal_items').map((i) => [i.decider_id, i.act_id, i.sort])).toEqual([['cy', 'added', 1]])
@@ -147,9 +147,9 @@ describe('planReview', () => {
   it('says nothing on a question left off, on the act that came in, when it is marked as an act already on the record', () => {
     const onMarkup = item('i3', 'p1', 'ann', 'markup', { act_id: 'act-of-i1', sort: 1 })
     const onFile = cameIn([ann, onMarkup], { acts: [...cameIn([ann]).acts, act('feb-11', 'ann')] })
-    const writes = plan(verdict([publish([ann, onMarkup], { act_id: 'feb-11', readings: [{ question_id: 'policy', reading: 'support', item: ann }] })]), onFile)
-    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.act_id, r.question_id, r.position])).toEqual([
-      ['feb-11', 'policy', 'support'],
+    const writes = plan(verdict([publish([ann, onMarkup], { act_id: 'feb-11', readings: [{ question_id: 'policy', reading: 'aligned', item: ann }] })]), onFile)
+    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.act_id, r.question_id, r.alignment])).toEqual([
+      ['feb-11', 'policy', 'aligned'],
       ['act-of-i1', 'markup', null],
     ])
   })
@@ -164,26 +164,26 @@ describe('planReview', () => {
   it("adds the editors' review beside a review by someone else, and changes only the editors' own after", () => {
     const first = plan(verdict([publish([ann])]), cameIn([ann]))
     expect(rowsOf<Review>(first, 'reviews').map((r) => r.reviewer_id)).toEqual([EDITORS_ID])
-    const again = plan(verdict([publish([ann], { weight: 'passing' })]), cameIn([ann], { reviews: [review('act-of-i1', 'policy', 'support', 'clear', NEWS_READER_ID), review('act-of-i1', 'policy', 'support', 'clear')] }))
-    expect(updatesOf(again, 'reviews')).toEqual([{ on: 'reviews', type: 'update', id: 'editors:act-of-i1@policy', changes: { position: 'support', weight: 'passing', updated_at: NOW } }])
-    expect(writesOn(plan(verdict([publish([ann])]), cameIn([ann], { reviews: [review('act-of-i1', 'policy', 'support', 'clear')] })), 'reviews')).toEqual([])
+    const again = plan(verdict([publish([ann], { weight: 'passing' })]), cameIn([ann], { reviews: [review('act-of-i1', 'policy', 'aligned', 'clear', NEWS_READER_ID), review('act-of-i1', 'policy', 'aligned', 'clear')] }))
+    expect(updatesOf(again, 'reviews')).toEqual([{ on: 'reviews', type: 'update', id: 'editors:act-of-i1@policy', changes: { alignment: 'aligned', weight: 'passing', updated_at: NOW } }])
+    expect(writesOn(plan(verdict([publish([ann])]), cameIn([ann], { reviews: [review('act-of-i1', 'policy', 'aligned', 'clear')] })), 'reviews')).toEqual([])
   })
 
   it('writes nothing on the parent, which works out what a sub-question implies from the review there', () => {
     const onBill = item('i1', 'p1', 'ann', 'bill')
     const writes = plan(verdict([publish([onBill], { kind: 'commits', weight: 'concrete' })]), cameIn([onBill]))
-    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.question_id, r.position, r.weight])).toEqual([['bill', 'support', 'concrete']])
+    expect(rowsOf<Review>(writes, 'reviews').map((r) => [r.question_id, r.alignment, r.weight])).toEqual([['bill', 'aligned', 'concrete']])
   })
 
   it('writes every table after the ones its rows point at', () => {
-    const entry = publish([item('i1', 'p1', 'ann', 'bill', { act_id: null })], { act_id: 'new', decision: { question_id: 'bill', action: 'set', position: 'support', reason: 'Said so on the floor.' } })
+    const entry = publish([item('i1', 'p1', 'ann', 'bill', { act_id: null })], { act_id: 'new', decision: { question_id: 'bill', action: 'set', alignment: 'aligned', reason: 'Said so on the floor.' } })
     const order = [...new Set(plan(verdict([entry], 'x')).map((w) => w.on))]
     expect(order).toEqual(['acts', 'reports', 'reviews', 'set_positions', 'proposal_items', 'proposal_notes', 'proposals'])
   })
 
   it('refuses to publish an entry with no reading, or one read on a question that is not on file', () => {
     expect(() => plan(verdict([publish([ann], { readings: [] })]), cameIn([ann]))).toThrow(/at least one question/)
-    expect(() => plan(verdict([publish([ann], { readings: [{ question_id: 'gone', reading: 'support', item: ann }] })]), cameIn([ann]))).toThrow(/Unknown question gone/)
+    expect(() => plan(verdict([publish([ann], { readings: [{ question_id: 'gone', reading: 'aligned', item: ann }] })]), cameIn([ann]))).toThrow(/Unknown question gone/)
   })
 })
 
@@ -221,30 +221,30 @@ describe('planReview and the source’s publish date', () => {
 
 describe('planReview with a decision about a set position', () => {
   const lead = item('i1', 'p1', 'ann', 'policy')
-  const held = setPosition('policy', 'ann', 'support', 'Promised it at the convention.')
-  const decide = (decision: PositionDecision, setPositions: SetPosition[] = [held]) => plan(verdict([publish([lead], { decision }, 'oppose')]), cameIn([lead], { setPositions }))
+  const held = setPosition('policy', 'ann', 'aligned', 'Promised it at the convention.')
+  const decide = (decision: PositionDecision, setPositions: SetPosition[] = [held]) => plan(verdict([publish([lead], { decision }, 'against')]), cameIn([lead], { setPositions }))
 
   it('sets a position where there was none, with its reason and the time', () => {
-    const writes = decide({ question_id: 'policy', action: 'set', position: 'lean_oppose', reason: 'Told the caucus she will vote no.' }, [])
+    const writes = decide({ question_id: 'policy', action: 'set', alignment: 'lean_against', reason: 'Told the caucus she will vote no.' }, [])
     expect(writesOn(writes, 'set_positions')).toEqual([
       {
         on: 'set_positions',
         type: 'insert',
-        row: { id: 'policy:ann', question_id: 'policy', decider_id: 'ann', position: 'lean_oppose', reason: 'Told the caucus she will vote no.', set_at: NOW },
+        row: { id: 'policy:ann', question_id: 'policy', decider_id: 'ann', alignment: 'lean_against', reason: 'Told the caucus she will vote no.', set_at: NOW },
       },
     ])
     expect(notesOf(writes)).toEqual([])
   })
 
   it('changes a position already set instead of adding a second one', () => {
-    const writes = decide({ question_id: 'policy', action: 'set', position: 'lean_oppose', reason: 'Told the caucus she will vote no.' })
+    const writes = decide({ question_id: 'policy', action: 'set', alignment: 'lean_against', reason: 'Told the caucus she will vote no.' })
     expect(writesOn(writes, 'set_positions')).toEqual([
-      { on: 'set_positions', type: 'update', id: 'policy:ann', changes: { position: 'lean_oppose', reason: 'Told the caucus she will vote no.', set_at: NOW } },
+      { on: 'set_positions', type: 'update', id: 'policy:ann', changes: { alignment: 'lean_against', reason: 'Told the caucus she will vote no.', set_at: NOW } },
     ])
   })
 
   it('sets it for the person the entry is about, on the question the decision names', () => {
-    const entry = publish([lead], { decision: { question_id: 'markup', action: 'set', position: 'mixed', reason: 'Both ways in one week.' } })
+    const entry = publish([lead], { decision: { question_id: 'markup', action: 'set', alignment: 'mixed', reason: 'Both ways in one week.' } })
     expect(rowsOf<SetPosition>(plan(verdict([entry]), cameIn([lead])), 'set_positions').map((s) => [s.id, s.question_id, s.decider_id])).toEqual([['markup:ann', 'markup', 'ann']])
   })
 
@@ -283,12 +283,12 @@ describe('planReview with a decision about a set position', () => {
 
   it('publishes the entry whatever was decided', () => {
     const decisions: PositionDecision[] = [
-      { question_id: 'policy', action: 'set', position: 'oppose', reason: 'Said so twice.' },
+      { question_id: 'policy', action: 'set', alignment: 'against', reason: 'Said so twice.' },
       { question_id: 'policy', action: 'keep', reason: null },
       { question_id: 'policy', action: 'lift', note: null },
     ]
     for (const decision of decisions) {
-      expect(rowsOf<Review>(decide(decision), 'reviews').map((r) => [r.question_id, r.position])).toEqual([['policy', 'oppose']])
+      expect(rowsOf<Review>(decide(decision), 'reviews').map((r) => [r.question_id, r.alignment])).toEqual([['policy', 'against']])
     }
   })
 })

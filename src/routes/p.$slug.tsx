@@ -1,6 +1,7 @@
 import { Link, createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
-import type { Decider, Question } from '../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import type { Decider } from '../../shared/schema.ts'
 import { today, useTracker, type PutTo, type Tenure } from '../lib/tracker.tsx'
 import { formatDate, spanOf } from '../lib/position.ts'
 import { useIsEditor } from '../lib/auth.ts'
@@ -97,7 +98,7 @@ function Person() {
                             <RecordLink putTo={p} decider={decider} className="h-card block hover:underline">
                               {p.question.short_title}
                             </RecordLink>
-                            <p className="text-sm text-muted">{p.question.title}</p>
+                            <p className="text-sm text-muted">{framedText(p.question)}</p>
                             <PutToNote putTo={p} />
                           </div>
                           <span className="flex shrink-0 flex-wrap items-center gap-2">
@@ -109,7 +110,7 @@ function Person() {
                         {p.under.length > 0 && (
                           <ul className="mt-3 divide-y divide-line border-t border-line">
                             {p.under.map((sub) => (
-                              <QuestionRow key={sub.question.id} putTo={sub} decider={decider} title={sub.question.title} />
+                              <QuestionRow key={sub.question.id} putTo={sub} decider={decider} title={framedText(sub.question)} />
                             ))}
                           </ul>
                         )}
@@ -129,7 +130,7 @@ function Person() {
               <p className="mb-3 text-sm text-muted">Questions that have closed, and those put to a seat or office that is no longer theirs, with where they stood.</p>
               <ul className="divide-y divide-line border-y border-line">
                 {former.map((p) => (
-                  <QuestionRow key={p.question.id} putTo={p} decider={decider} title={p.parent ? p.question.title : p.question.short_title} parent={p.parent} />
+                  <QuestionRow key={p.question.id} putTo={p} decider={decider} title={p.parent ? framedText(p.question) : p.question.short_title} parent={p.parent} />
                 ))}
               </ul>
             </section>
@@ -169,12 +170,12 @@ function LatestActs({ decider }: { decider: Decider }) {
                   <ReadingLine
                     key={e.reading.id}
                     decider={decider}
-                    position={e.reading.position}
+                    alignment={e.reading.alignment}
                     question={e.question}
                     via={e.via}
                     weight={e.reading.weight}
                     checked={e.checked}
-                    lead={<Token standing={e.reading.position} className="size-3" />}
+                    lead={<Token standing={e.reading.alignment} className="size-3" />}
                   >
                     <ReviewedBy actId={act.id} questionId={e.reading.question_id} className="open:basis-full" />
                   </ReadingLine>
@@ -209,7 +210,7 @@ function RecordLink({ putTo, decider, className, children }: { putTo: PutTo; dec
 }
 
 // A sub-question or a past question, one line each.
-function QuestionRow({ putTo, decider, title, parent }: { putTo: PutTo; decider: Decider; title: string; parent?: Question }) {
+function QuestionRow({ putTo, decider, title, parent }: { putTo: PutTo; decider: Decider; title: string; parent?: FramedQuestion }) {
   return (
     <li className="flex flex-col gap-2 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">

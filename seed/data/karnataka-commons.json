@@ -235,30 +235,31 @@
   "questions": [
     {
       "id": "ka-commons",
-      "title": "Whether to protect common lands, forests, and lakes, and their traditional uses by local people",
+      "title": "protecting common lands, forests, and lakes, and their traditional uses by local people",
       "short_title": "Protecting the commons",
       "description": "Covers common lands, forests, tanks and lakes, and the uses local people have traditionally made of them. The measures under it ask about specific steps."
     },
     {
       "id": "ka-quarry-buffer",
       "measure_of": "ka-commons",
-      "title": "Whether to widen the buffer zone for quarries to 1 km around reserved forests",
+      "title": "a buffer zone for quarries of 1 km around reserved forests",
       "short_title": "1 km quarry buffer",
       "description": "A question put to legislators. It is not a bill before the legislature."
     },
     {
       "id": "ka-durgadahalli-esz",
       "measure_of": "ka-commons",
-      "title": "Whether to grant eco-sensitive zone status to the Durgadahalli forest",
+      "title": "eco-sensitive zone status for the Durgadahalli forest",
       "short_title": "Durgadahalli ESZ",
       "description": "Would protect one forest, in Tumakuru district. A question put to legislators. It is not a bill before the legislature."
     },
     {
       "id": "ka-tank-buffer-amendment",
       "measure_of": "ka-commons",
-      "title": "Whether to oppose the 2025 amendment that sets tank buffer zones by area",
+      "title": "the 2025 amendment that sets tank buffer zones by area",
+      "against_parent": true,
       "short_title": "Tank buffer amendment",
-      "description": "The Karnataka Tank Conservation and Development Authority (Amendment) Bill, 2025 (L.A. Bill No. 33 of 2025) replaced the 30-metre limit on building around every tank with a buffer set by the area of the tank, from none for the smallest to 30 metres for tanks above 100 acres, and allowed some public utility works inside it. A yes here means opposing the amendment.",
+      "description": "The Karnataka Tank Conservation and Development Authority (Amendment) Bill, 2025 (L.A. Bill No. 33 of 2025) replaced the 30-metre limit on building around every tank with a buffer set by the area of the tank, from none for the smallest to 30 metres for tanks above 100 acres, and allowed some public utility works inside it.",
       "reference_url": "https://prsindia.org/files/bills_acts/bills_states/karnataka/2025/Bill33of2025KA.pdf",
       "status": "resolved",
       "closed_on": "2026-02-18",

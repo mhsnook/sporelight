@@ -1,19 +1,22 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { framedText } from '../../shared/framing.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { hemicycleLayout } from '../lib/hemicycle.ts'
 import { SPECTRUM, STANDING_BG, standingLabel, type Standing } from '../lib/position.ts'
+import { DIRECTIONS } from '../../shared/schema.ts'
 import { SeatToken, Star, Syncing, Token } from '../components/bits.tsx'
 import { QuestionCard } from '../components/QuestionCard.tsx'
 
 export const Route = createFileRoute('/')({ component: Home })
 
-const EXAMPLE: Record<Standing, number> = { support: 15, lean_support: 4, mixed: 3, unknown: 6, lean_oppose: 4, oppose: 8 }
-const label = (standing: Standing) => standingLabel(standing, { kind: 'position', act_label: null })
+const EXAMPLE: Record<Standing, number> = { aligned: 15, lean_aligned: 4, mixed: 3, unknown: 6, lean_against: 4, against: 8 }
+const EXAMPLE_QUESTION = { kind: 'position', act_label: null, verb: 'support', title: 'a fare-free harbour ferry' } as const
+const label = (standing: Standing) => standingLabel(standing, EXAMPLE_QUESTION)
 const EXAMPLE_SEATS = SPECTRUM.flatMap((s) => Array.from({ length: EXAMPLE[s] }, () => s))
 const EXAMPLE_KEY_FIGURES = new Set([2, 17, 36])
 const EXAMPLE_MAJORITY = Math.floor(EXAMPLE_SEATS.length / 2) + 1
 const EXAMPLE_LAYOUT = hemicycleLayout(EXAMPLE_SEATS.length)
-const EXAMPLE_YES = EXAMPLE.support + EXAMPLE.lean_support
+const EXAMPLE_ALIGNED = EXAMPLE.aligned + EXAMPLE.lean_aligned
 const EXAMPLE_TIMELINE = [
   [2, 1],
   [4, 2],
@@ -68,7 +71,7 @@ function ExampleChart() {
         <span>Harbor City Assembly · {EXAMPLE_SEATS.length} seats</span>
         <span className="text-faint">Example</span>
       </p>
-      <h2 className="mt-2 mb-2 text-xl leading-tight font-extrabold sm:text-[28px]">Should the harbour ferry be free to ride?</h2>
+      <h2 className="mt-2 mb-2 text-xl leading-tight font-extrabold sm:text-[28px]">{framedText(EXAMPLE_QUESTION)}</h2>
 
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,552px)_1fr] lg:items-center lg:gap-x-10 lg:gap-y-5">
         <svg
@@ -99,7 +102,7 @@ function ExampleChart() {
 
         <dl className="order-3 flex flex-col gap-2 border-t-2 border-ink pt-3.5 text-sm font-semibold sm:text-base lg:order-2 lg:border-t-0 lg:pt-0">
           {SPECTRUM.map((s) => (
-            <div key={s} className="grid grid-cols-[18px_7.25rem_1fr_1.5rem] items-center gap-2.5">
+            <div key={s} className="grid grid-cols-[18px_9.75rem_1fr_1.5rem] items-center gap-2.5">
               <Token standing={s} className="size-[18px]" />
               <dt>{label(s)}</dt>
               <span
@@ -115,12 +118,12 @@ function ExampleChart() {
           </div>
         </dl>
 
-        <div className="order-2 grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 sm:grid-cols-[3rem_minmax(0,1fr)_5.75rem] sm:gap-x-4 sm:gap-y-2.5 lg:order-3 lg:col-span-2 lg:border-t-2 lg:border-ink lg:pt-[18px]">
+        <div className="order-2 grid grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 sm:grid-cols-[5.25rem_minmax(0,1fr)_5.75rem] sm:gap-x-4 sm:gap-y-2.5 lg:order-3 lg:col-span-2 lg:border-t-2 lg:border-ink lg:pt-[18px]">
           <span />
           <p className="tag text-right text-[10px] sm:text-[13px]">{EXAMPLE_MAJORITY} for a majority ▾</p>
           <span />
-          <Track solid="support" light="lean_support" />
-          <Track solid="oppose" light="lean_oppose" />
+          <Track solid="aligned" light="lean_aligned" />
+          <Track solid="against" light="lean_against" />
         </div>
       </div>
     </section>
@@ -186,8 +189,8 @@ function HowItWorks() {
             <p className="tag text-faint">Checked at the source</p>
             <p className="mt-2 mb-3 text-[15px] leading-normal">“We have the votes to try this for two years and I intend to use them.”</p>
             <p className="flex flex-wrap gap-1.5 text-[13px] font-bold">
-              {(['support', 'lean_support', 'mixed', 'oppose'] as const).map((s) => (
-                <span key={s} className={`rounded-full border-2 border-ink px-2.5 py-1 ${s === 'support' ? 'bg-support text-white shadow-hard-sm' : ''}`}>
+              {DIRECTIONS.map((s) => (
+                <span key={s} className={`rounded-full border-2 border-ink px-2.5 py-1 ${s === 'aligned' ? 'bg-support text-white shadow-hard-sm' : ''}`}>
                   {label(s)}
                 </span>
               ))}
@@ -202,11 +205,11 @@ function HowItWorks() {
           <div className="card flex-1 bg-mint p-4 sm:p-5">
             <p className="flex items-center gap-3">
               <span className="relative flex flex-none">
-                <Token standing="support" className="size-7 border-[3px] shadow-hard-sm" />
+                <Token standing="aligned" className="size-7 border-[3px] shadow-hard-sm" />
                 <Star className="absolute -top-2.5 -right-2.5 size-[18px] text-[9px]" />
               </span>
               <span className="font-display font-extrabold sm:text-[17px]">
-                Priya Nair: {label('support')}. Now {EXAMPLE_YES} of {EXAMPLE_SEATS.length}.
+                Priya Nair: {label('aligned')}. Now {EXAMPLE_ALIGNED} of {EXAMPLE_SEATS.length}.
               </span>
             </p>
             <div className="relative mt-[18px] flex h-24 gap-[5px] border-t-2 border-dashed border-ink" aria-hidden="true">

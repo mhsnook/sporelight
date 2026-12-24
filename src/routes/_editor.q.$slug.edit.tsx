@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { takesEvidenceOn, type Question } from '../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import { takesEvidenceOn } from '../../shared/schema.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
@@ -31,13 +32,13 @@ function EditQuestion() {
       <div className="space-y-2">
         {parent && (
           <Link to="/q/$slug/edit" params={{ slug: parent.slug }} className="link text-sm">
-            ← {parent.title}
+            ← {framedText(parent)}
           </Link>
         )}
         <h1 className="h-page">Edit this {noun}</h1>
         <p>
           <Link to="/q/$slug" params={{ slug: question.slug }} className="link">
-            {question.title}
+            {framedText(question)}
           </Link>
         </p>
       </div>
@@ -79,7 +80,7 @@ function EditQuestion() {
   )
 }
 
-function SubQuestions({ question }: { question: Question }) {
+function SubQuestions({ question }: { question: FramedQuestion }) {
   const { tracker } = useTracker()
   const subs = tracker.subQuestionsOf(question.id)
   return (
@@ -118,7 +119,7 @@ function SubQuestions({ question }: { question: Question }) {
   )
 }
 
-function Linked({ question }: { question: Question }) {
+function Linked({ question }: { question: FramedQuestion }) {
   const { tracker } = useTracker()
   const linked = tracker.relatedTo(question)
   return (

@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import { useMemo, useState, type FormEvent } from 'react'
-import type { Body, Question } from '../../shared/schema.ts'
+import type { Body } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { bodyDependents } from '../lib/body-form.ts'
 import { plural } from '../lib/position.ts'
@@ -225,7 +226,7 @@ function Questions({ body }: { body: Body }) {
   )
 }
 
-function QuestionItem({ question, body }: { question: Question; body: Body }) {
+function QuestionItem({ question, body }: { question: FramedQuestion; body: Body }) {
   const { tracker } = useTracker()
   const under = tracker.subQuestionsOf(question.id).filter((q) => q.archived_at === null && tracker.appliesIn(q, body.id))
   return (
@@ -234,7 +235,7 @@ function QuestionItem({ question, body }: { question: Question; body: Body }) {
         <span>
           {question.parent_id && <span className="tag mr-2">{nounOf(question, tracker.isAsk(question))}</span>}
           <Link to="/q/$slug" params={{ slug: question.slug }} search={{ body: body.slug }} className="link">
-            {question.title}
+            {framedText(question)}
           </Link>
         </span>
         <Link to="/q/$slug/edit" params={{ slug: question.slug }} className="link shrink-0">

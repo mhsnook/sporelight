@@ -33,7 +33,7 @@ const act = (overrides: Partial<Record<keyof ModelAct, unknown>> = {}) => ({
   quote: 'I will vote for this bill',
   occurred_on: '2026-11-16',
   date_basis: 'stated: on November 16',
-  position: 'support',
+  alignment: 'aligned',
   weight: 'clear',
   reason: 'A direct statement of how she will vote.',
   ...overrides,
@@ -73,28 +73,28 @@ describe('modelOutputSchema', () => {
 
   it('refuses a kind, position or weight outside the schema', () => {
     expect(modelOutputSchema.safeParse(answer([act({ kind: 'tweets' })])).success).toBe(false)
-    expect(modelOutputSchema.safeParse(answer([act({ position: 'strong_support' })])).success).toBe(false)
+    expect(modelOutputSchema.safeParse(answer([act({ alignment: 'strong_support' })])).success).toBe(false)
     expect(modelOutputSchema.safeParse(answer([act({ weight: 'heavy' })])).success).toBe(false)
     expect(modelOutputSchema.safeParse({ result: [] }).success).toBe(false)
   })
 
   it('takes each of the four directions an act can point, and refuses a lean against', () => {
-    for (const position of ['support', 'lean_support', 'mixed', 'oppose']) expect(modelOutputSchema.safeParse(answer([act({ position })])).success).toBe(true)
-    expect(modelOutputSchema.safeParse(answer([act({ position: 'lean_oppose' })])).success).toBe(false)
+    for (const alignment of ['aligned', 'lean_aligned', 'mixed', 'against']) expect(modelOutputSchema.safeParse(answer([act({ alignment })])).success).toBe(true)
+    expect(modelOutputSchema.safeParse(answer([act({ alignment: 'lean_against' })])).success).toBe(false)
   })
 
 })
 
 describe('modelPrompt with a smaller step linked to the question', () => {
   it('lists the step as a question of its own, marked as a smaller step, and tells the model to read each on its own', () => {
-    const step = { id: 'at-55', title: 'Lower the age to 55?', short_title: 'At 55', description: null, kind: 'position' as const, relation: 'smaller_step' as const }
+    const step = { id: 'at-55', title: 'lowering the age to 55', verb: 'support' as const, short_title: 'At 55', description: null, kind: 'position' as const, relation: 'smaller_step' as const }
     const prompt = modelPrompt(
-      { question: { id: 'hot', title: 'Hot question?', short_title: 'Hot', description: null, kind: 'position' }, subQuestions: [], relatedQuestions: [step], people: [{ id: 'ann', name: 'Ann Alpha', questions: ['hot', 'at-55'] }] },
+      { question: { id: 'hot', title: 'the hot bill', verb: 'support', short_title: 'Hot', description: null, kind: 'position' }, subQuestions: [], relatedQuestions: [step], people: [{ id: 'ann', name: 'Ann Alpha', questions: ['hot', 'at-55'] }] },
       { url: 'https://news.example/a', title: null, published: null, text: 'Text.' },
       '2026-11-19',
     )
     expect(prompt.messages[1].content).toMatch(/"question_id": "at-55"[^}]*"relation_to_main_question": "smaller_step"/)
-    expect(prompt.messages[0].content).toContain('Support for the smaller step is not support for the main question')
+    expect(prompt.messages[0].content).toContain('Being aligned with the smaller step is not being aligned with the main question')
   })
 })
 
@@ -105,13 +105,13 @@ describe('an answer that leaves out the people only named', () => {
   })
 
   it('is still asked for in the shape the model is given', () => {
-    const { response_format } = modelPrompt({ question: { id: 'hot', title: 'Hot question?', short_title: 'Hot', description: null, kind: 'position' }, subQuestions: [], relatedQuestions: [], people: [] }, { url: 'https://news.example/a', title: null, published: null, text: 'Text.' }, '2026-11-19')
+    const { response_format } = modelPrompt({ question: { id: 'hot', title: 'the hot bill', verb: 'support', short_title: 'Hot', description: null, kind: 'position' }, subQuestions: [], relatedQuestions: [], people: [] }, { url: 'https://news.example/a', title: null, published: null, text: 'Text.' }, '2026-11-19')
     expect((response_format.json_schema.schema as { required: string[] }).required).toEqual(['acts', 'named_only'])
   })
 })
 
 describe('modelPrompt', () => {
-  const context = { question: { id: 'hot', title: 'Hot question?', short_title: 'Hot', description: null, kind: 'position' as const }, subQuestions: [], relatedQuestions: [], people: [{ id: 'ann', name: 'Ann Alpha', questions: ['hot'] }] }
+  const context = { question: { id: 'hot', title: 'the hot bill', verb: 'support' as const, short_title: 'Hot', description: null, kind: 'position' as const }, subQuestions: [], relatedQuestions: [], people: [{ id: 'ann', name: 'Ann Alpha', questions: ['hot'] }] }
   const prompt = modelPrompt(context, { url: 'https://news.example/a', title: 'A', published: null, text: ARTICLE }, '2026-11-19')
 
   it('gives the model the people it may name and the whole article', () => {
@@ -119,8 +119,12 @@ describe('modelPrompt', () => {
     expect(prompt.messages[1].content).toContain(ARTICLE)
   })
 
-  it('tells the model that opposing a bill is support on a question that asks whether to oppose it', () => {
-    expect(prompt.messages[0].content).toMatch(/asks whether to oppose[^.]*voting against that thing is support/)
+  it('asks each question with its own verb, and never offers support or oppose as an answer', () => {
+    const amendment = { id: 'amendment', title: 'the 2025 amendment', verb: 'oppose' as const, short_title: 'Amendment', description: null, kind: 'position' as const, is_ask: false }
+    const { messages, response_format } = modelPrompt({ ...context, subQuestions: [amendment] }, { url: 'https://news.example/a', title: 'A', published: null, text: ARTICLE }, '2026-11-19')
+    expect(messages[1].content).toContain('"asks": "Whether to support the hot bill"')
+    expect(messages[1].content).toContain('"asks": "Whether to oppose the 2025 amendment"')
+    expect(JSON.stringify(response_format)).not.toMatch(/support|oppose/)
   })
 
   // The schema sent to the model and the one its answer is checked against are
@@ -141,8 +145,8 @@ describe('modelPrompt', () => {
 })
 
 const context: ReadingContext = {
-  question: { id: 'hot', title: 'Hot question?', short_title: 'Hot', description: null, kind: 'position' },
-  subQuestions: Array.from({ length: 12 }, (_, i) => ({ id: `sub-${i}`, title: `Sub ${i}?`, short_title: `Sub ${i}`, description: null, kind: 'position' as const, is_ask: false })),
+  question: { id: 'hot', title: 'the hot bill', verb: 'support', short_title: 'Hot', description: null, kind: 'position' },
+  subQuestions: Array.from({ length: 12 }, (_, i) => ({ id: `sub-${i}`, title: `part ${i}`, verb: 'support' as const, short_title: `Sub ${i}`, description: null, kind: 'position' as const, is_ask: false })),
   relatedQuestions: [],
   people: [{ id: 'ann', name: 'Ann Alpha', questions: ['hot', ...Array.from({ length: 12 }, (_, i) => `sub-${i}`)] }],
 }
@@ -325,7 +329,7 @@ describe('draftFromReading', () => {
   it('makes one proposal with an item per act, the reason in each item note, and the model in the proposal note', () => {
     const draft = draftFromReading({ url: 'https://news.example/a', title: 'A', published: null }, acts, [{ act: { person_id: 'ann', question_id: 'hot', quote: 'made up' }, why: 'quotes words that are not in the article' }], 'q')
     expect(draft.items).toMatchObject([
-      { decider_id: 'ann', kind: 'says', reading: 'support', weight: 'clear', note: expect.stringContaining('A direct statement of how she will vote.') },
+      { decider_id: 'ann', kind: 'says', reading: 'aligned', weight: 'clear', note: expect.stringContaining('A direct statement of how she will vote.') },
       { decider_id: 'bob', kind: 'does', weight: 'passing' },
     ])
     expect(draft.note).toContain(MODEL)
