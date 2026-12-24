@@ -1205,7 +1205,7 @@ test('an editor records someone new as running for a seat, sees them beside its 
 
   // Back on the question, beside the seat's holder.
   await expect(page).toHaveURL(/\/q\/free-ferry\?.*q=Ward/)
-  const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: /Desmond Kowalczyk/ }) })
+  const card = page.locator('ul').getByRole('listitem').filter({ has: page.getByRole('link', { name: /Desmond Kowalczyk/ }) })
   await expect(card).toContainText(name)
   await expect(card).toContainText('general election · No record yet')
   const [made] = query<{ id: string; seat_id: string; certainty: string; contest: string; starts_on: string; affiliation: string; slug: string; decider_id: string }>(

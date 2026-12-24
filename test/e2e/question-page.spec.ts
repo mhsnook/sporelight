@@ -7,10 +7,12 @@ test.beforeEach(async ({ page }) => {
 })
 
 const main = '/q/free-ferry'
+// Who the demo council's ask is put to, and the role they are asked in.
+const askedOf = `SELECT d.name, q.role_label AS label FROM question_deciders q JOIN deciders d ON d.id = q.decider_id WHERE q.question_id = 'free-ferry-fiscal-note'`
 const chart = (page: Page) => page.locator('figure').first()
 
 test('a signed-out reader sees the steps and related questions as cards that say what each is, and opens one', async ({ page }) => {
-  const [{ label }] = query<{ label: string }>(`SELECT o.label FROM offices o JOIN question_offices q ON q.office_id = o.id WHERE q.question_id = 'free-ferry-fiscal-note'`)
+  const [{ label }] = query<{ label: string }>(askedOf)
   await page.goto(main)
   const steps = page.getByRole('navigation', { name: 'Steps and related questions' })
   const card = (title: string) => steps.getByRole('link', { name: title })
@@ -26,9 +28,7 @@ test('a signed-out reader sees the steps and related questions as cards that say
 })
 
 test('the seat of a key person is ringed, and the chart names them and says why', async ({ page }) => {
-  const [chair] = query<{ name: string; label: string }>(`
-    SELECT d.name, o.label FROM question_offices q JOIN offices o ON o.id = q.office_id JOIN office_holders h ON h.office_id = o.id JOIN deciders d ON d.id = h.decider_id
-    WHERE q.question_id = 'free-ferry-fiscal-note' AND (h.starts_on IS NULL OR h.starts_on <= '2026-11-19') AND (h.ends_on IS NULL OR h.ends_on > '2026-11-19')`)
+  const [chair] = query<{ name: string; label: string }>(askedOf)
   await page.goto(main)
   await expect(chart(page).locator('[data-ring]')).toHaveCount(1)
   await expect(chart(page)).toContainText(`The ringed seat is a key person: ${chair.name} (${chair.label}).`)
@@ -62,7 +62,7 @@ test('the seats settle into their colours once as the page opens, and not again 
   await expect(page.locator('figure')).toHaveCount(1)
   await chamber.getByRole('button', { name: 'Both' }).click()
   await expect(page.locator('figure')).toHaveCount(2)
-  const [senator] = query<{ id: string }>(`SELECT r.decider_id AS id FROM roles r JOIN seats s ON s.id = r.seat_id WHERE s.chamber = 'Senate' AND r.starts_on <= '2026-11-19' AND (r.ends_on IS NULL OR r.ends_on > '2026-11-19') LIMIT 1`)
+  const [senator] = query<{ id: string }>(`SELECT r.decider_id AS id FROM roles r JOIN seats s ON s.id = r.seat_id WHERE s.chamber = 'Senate' AND (r.starts_on IS NULL OR r.starts_on <= '2026-11-19') AND (r.ends_on IS NULL OR r.ends_on > '2026-11-19') LIMIT 1`)
   const position = { id: `${key}:${senator.id}`, question_id: key, decider_id: senator.id, alignment: 'aligned', reason: 'Set in a test.', set_at: '2026-11-01T00:00:00.000Z' }
   expect((await partyWrite(request, [insert('set_positions', [position])])).ok()).toBe(true)
   await expect(page.getByRole('button', { name: /^Supports\s*1$/ })).toBeVisible()
