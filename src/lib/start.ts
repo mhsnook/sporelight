@@ -39,7 +39,7 @@ export type Start = {
   // The bodies the roster stage is about: those the question is put to, or before there is one, the first body on file.
   bodies: Body[]
   seats: { held: number; voting: number }
-  // Those of the bodies with no voting seat on file.
+  // Those of the bodies with no voting seat on file that the question is put to.
   unseated: Body[]
   others: Person[]
   // Reports waiting for review, and how many of those are on the chosen question or one under it.
@@ -61,9 +61,9 @@ export function startOf({ tracker, me, people, proposals, news, asked }: StartRo
   const question = open.find((q) => q.slug === asked) ?? open[0]
 
   const bodies = question ? tracker.bodiesOf(question).filter((b) => !b.is_demo) : realBodies.slice(0, 1)
-  const votingIn = (body: Body) => (tracker.seatsByBody.get(body.id) ?? []).filter((s) => s.is_voting)
+  const votingIn = (body: Body) => (tracker.seatsByBody.get(body.id) ?? []).filter((s) => s.is_voting && (!question?.chamber || s.chamber === question.chamber))
   const unseated = bodies.filter((b) => votingIn(b).length === 0)
-  const votingSeats = bodies.flatMap(votingIn).filter((s) => !question?.chamber || s.chamber === question.chamber)
+  const votingSeats = bodies.flatMap(votingIn)
   const seats = { voting: votingSeats.length, held: votingSeats.filter((s) => tracker.rolesBySeat.get(s.id)?.some((r) => r.certainty !== 'possible')).length }
 
   const anyInNews = tracker.questions.some((q) => q.is_hot && isReal(q) && tracker.isListed(q) && tracker.isOpen(q))

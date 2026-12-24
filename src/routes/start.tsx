@@ -454,27 +454,30 @@ const PARTNERS: StageText = {
   about: 'If you know experts on a question and trust them, you could rely on their judgement. For now, someone from a partner organisation can have an account here, and counts like anyone else.',
 }
 
-const reviewsText = ({ states, waiting, question }: Start): StageText => ({
-  fact: (
-    <p>
-      {waiting.all > 0 ? `${plural(waiting.all, 'report is', 'reports are')} waiting for review.` : 'No report is waiting for review.'}
-      {states.reviews === 'done' && ' You have reviewed at least one.'}
-    </p>
-  ),
-  about: 'Reports come from the news reader and from people who send them in. Each one is on the record already, marked as not checked. Compare it with its source, then publish or dismiss it.',
-  actions: (
-    <>
-      {waiting.onQuestion > 0 && waiting.onQuestion < waiting.all && (
-        <Link to="/news/review" search={{ question: question?.slug }} className="btn">
-          Review the {waiting.onQuestion} on this question
+const reviewsText = ({ states, waiting, question }: Start): StageText => {
+  const onlySome = waiting.onQuestion > 0 && waiting.onQuestion < waiting.all
+  return {
+    fact: (
+      <p>
+        {waiting.all > 0 ? `${plural(waiting.all, 'report is', 'reports are')} waiting for review.` : 'No report is waiting for review.'}
+        {states.reviews === 'done' && ' You have reviewed at least one.'}
+      </p>
+    ),
+    about: 'Reports come from the news reader and from people who send them in. Each one is on the record already, marked as not checked. Compare it with its source, then publish or dismiss it.',
+    actions: (
+      <>
+        {onlySome && (
+          <Link to="/news/review" search={{ question: question?.slug }} className="btn">
+            Review the {waiting.onQuestion} on this question
+          </Link>
+        )}
+        <Link to="/news/review" className={waiting.all > 0 && !onlySome ? 'btn' : more}>
+          The review queue
         </Link>
-      )}
-      <Link to="/news/review" className={waiting.all > 0 && !(waiting.onQuestion > 0 && waiting.onQuestion < waiting.all) ? 'btn' : more}>
-        The review queue
-      </Link>
-    </>
-  ),
-})
+      </>
+    ),
+  }
+}
 
 // What /start shows someone who is not an editor.
 function WhatAnAccountIsFor() {
