@@ -504,7 +504,7 @@ export const issueText = (error: z.ZodError) => `${error.issues[0].path.join('.'
 // Query parameters that say how a reader arrived and never which page is meant.
 // `utm_` is a prefix; the rest are whole names, compared in lower case.
 // Google: gclid, gclsrc, dclid, gbraid, wbraid, _ga, _gl. Meta: fbclid, igshid, igsh.
-// Microsoft: msclkid. X: twclid, ref_src, ref_url. Yandex: yclid. Mailchimp: mc_cid, mc_eid.
+// Microsoft: msclkid. X: twclid, ref_src, ref_url. Many sites: ref. Yandex: yclid. Mailchimp: mc_cid, mc_eid.
 // HubSpot: _hsenc, _hsmi, __hstc, __hssc, __hsfp. Marketo: mkt_tok.
 const TRACKING_PREFIX = 'utm_'
 const TRACKING_PARAMETERS = new Set([
@@ -555,7 +555,8 @@ const siteOf = (host: string) => host.replace(/^www\./, '')
 // The address a page gives for itself (`rel="canonical"`, or `og:url`), as the
 // source's address, or null when it is not to be believed: it must be an
 // http(s) address on the site the page was asked for at, or on a subdomain or
-// parent domain of it, and must not be the home page of an inner page.
+// parent domain of it, and must not be the home page of an inner page. A page
+// at `/` that a parameter names (`/?p=123`) is an inner page.
 export function canonicalAddress(pageUrl: string, stated: string | null | undefined): string | null {
   if (!stated?.trim() || !URL.canParse(pageUrl) || !URL.canParse(stated.trim(), pageUrl)) return null
   const page = new URL(pageUrl)
@@ -563,8 +564,10 @@ export function canonicalAddress(pageUrl: string, stated: string | null | undefi
   if (canonical.protocol !== 'http:' && canonical.protocol !== 'https:') return null
   const [from, to] = [siteOf(page.hostname), siteOf(canonical.hostname)]
   if (from !== to && !from.endsWith(`.${to}`) && !to.endsWith(`.${from}`)) return null
-  if (canonical.pathname === '/' && canonical.search === '' && page.pathname !== '/') return null
-  return sourceAddress(canonical.href)
+  const address = new URL(sourceAddress(canonical.href))
+  const isHome = (at: URL) => at.pathname === '/' && at.search === ''
+  if (isHome(address) && !isHome(new URL(sourceAddress(page.href)))) return null
+  return address.href
 }
 
 // Someone who has signed in. The id is their sign-in account's id; their email

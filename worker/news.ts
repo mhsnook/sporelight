@@ -76,8 +76,8 @@ export async function readOneArticle(
   if (body === undefined) {
     const fetched = await fetchArticle(env, given.url, latestDay)
     pageDated = fetched.published ?? null
-    canonical = fetched.canonical ?? null
-    if (!fetched.ok) return { outcome: 'not_read', reason: fetched.reason, unread: fetched.unread, published: pageDated, canonical }
+    if (!fetched.ok) return { outcome: 'not_read', reason: fetched.reason, unread: fetched.unread, published: pageDated }
+    canonical = fetched.canonical
     body = fetched.text
   }
   const article = { ...given, published: pageDated ?? given.published, canonical }

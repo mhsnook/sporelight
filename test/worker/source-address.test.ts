@@ -230,6 +230,27 @@ describe('sources stored before addresses were normalised', () => {
     expect(await clashes('/clash-pair')).toEqual([{ url: 'https://news.example/clash-pair?fbclid=b', keep: 'pair-older', duplicate: 'pair-newer' }])
   })
 
+  it('moves no more than its limit in one pass, and the rest in the next', async () => {
+    for (const n of [1, 2, 3]) await store(`limit-${n}`, `https://news.example/stored-limit-${n}?utm_source=x`, `2026-01-0${n}`)
+    expect(await (await tracker()).readdressSources(2)).toMatchObject({ moved: 2, left: 1 })
+    expect(await stored('/stored-limit-')).toEqual([
+      { id: 'limit-1', url: 'https://news.example/stored-limit-1' },
+      { id: 'limit-2', url: 'https://news.example/stored-limit-2' },
+      { id: 'limit-3', url: 'https://news.example/stored-limit-3?utm_source=x' },
+    ])
+    expect(await (await tracker()).readdressSources(2)).toMatchObject({ moved: 1, left: 0 })
+    expect((await stored('/stored-limit-')).map((s) => s.url)).toEqual([1, 2, 3].map((n) => `https://news.example/stored-limit-${n}`))
+  })
+
+  it('remembers the address of each source left in place, however many there are', async () => {
+    await store('many-held', 'https://news.example/clash-many', '2026-01-01')
+    for (let n = 0; n < 120; n++) await store(`many-${n}`, `https://news.example/clash-many?utm_source=${n}`, '2026-02-01')
+    expect(await (await tracker()).readdressSources()).toMatchObject({ moved: 0 })
+    expect(await clashes('/clash-many')).toHaveLength(120)
+    expect(await (await tracker()).readdressSources()).toMatchObject({ moved: 0, left: 0 })
+    expect(await clashes('/clash-many')).toHaveLength(120)
+  })
+
   it('changes nothing when run again', async () => {
     const before = await rows(`SELECT id, url FROM sources ORDER BY id`)
     const others = await rows(`SELECT url, source_id FROM source_addresses ORDER BY url`)
@@ -288,6 +309,13 @@ describe('fetchArticle', () => {
     expect(await fetched('https://news.example/a?edition=us', canonical('https://news.example/a?utm_source=x'))).toMatchObject({ ok: true, canonical: 'https://news.example/a' })
     expect(await fetched('https://news.example/old/a', canonical('a'), 'https://news.example/2026/a-renamed')).toMatchObject({ ok: true, canonical: 'https://news.example/2026/a' })
     expect(await fetched('https://news.example/a', '')).toMatchObject({ ok: true, canonical: null })
+  })
+
+  it('gives none for a page with almost no text, which may be a wall served for many articles', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(`<html><head>${canonical('/sign-in')}</head><body><p>Sign in to read.</p></body></html>`, { headers: { 'content-type': 'text/html' } }))
+    const unread = await fetchArticle({ AI: ai } as unknown as Env, 'https://news.example/a', TODAY)
+    expect(unread).toMatchObject({ ok: false, unread: 'no_text' })
+    expect(unread).not.toHaveProperty('canonical')
   })
 
   it('gives none when a redirect ended on another site, whose page names itself', async () => {

@@ -104,6 +104,9 @@ describe('canonicalAddress', () => {
     expect(canonicalAddress(page, 'https://www.news.example/')).toBeNull()
     expect(canonicalAddress(page, '/')).toBeNull()
     expect(canonicalAddress('https://www.news.example/?utm_source=x', 'https://www.news.example')).toBe('https://www.news.example/')
+    expect(canonicalAddress('https://www.news.example/?p=123&utm_source=x', 'https://www.news.example/')).toBeNull()
+    expect(canonicalAddress('https://www.news.example/?p=123&utm_source=x', '/?p=123')).toBe('https://www.news.example/?p=123')
+    expect(canonicalAddress(page, 'https://www.news.example/?utm_source=home')).toBeNull()
   })
 
   it('ignores what is not an http(s) address, and a page that gives none', () => {

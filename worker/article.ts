@@ -27,7 +27,7 @@ const TYPES: Record<string, string> = {
 // `canonical` is the address the page gives for itself, when it gives one that `canonicalAddress` accepts.
 export type Article =
   | { ok: true; text: string; truncated: boolean; published: FoundPublishedOn | null; canonical: string | null }
-  | { ok: false; reason: string; unread: UnreadReason; published?: FoundPublishedOn | null; canonical?: string | null }
+  | { ok: false; reason: string; unread: UnreadReason; published?: FoundPublishedOn | null }
 
 type Page = { ok: true; body: Uint8Array; type: string; name: string; finalUrl: string } | { ok: false; reason: string; unread: UnreadReason }
 
@@ -88,12 +88,13 @@ export async function fetchArticle(env: Pick<Env, 'AI'>, url: string, latestDay:
       pageFacts(page, url, latestDay),
     ])
     facts = read
-    if (converted.format === 'error') return { ok: false, unread: 'no_text', reason: `The page could not be turned into text (${converted.error.slice(0, 120)}).`, ...facts }
+    if (converted.format === 'error') return { ok: false, unread: 'no_text', reason: `The page could not be turned into text (${converted.error.slice(0, 120)}).`, published: facts.published }
     text = converted.data.trimStart().replace(METADATA_HEADER, '')
   }
 
   text = text.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
-  if (text.length < 200) return { ok: false, unread: 'no_text', reason: 'The page has almost no text, which usually means a paywall or a page built by script.', ...facts }
+  // Without its address: a wall or a script's empty shell is one page served for many articles, and its address would file them all as one source.
+  if (text.length < 200) return { ok: false, unread: 'no_text', reason: 'The page has almost no text, which usually means a paywall or a page built by script.', published: facts.published }
   return { ok: true, text: text.slice(0, MAX_TEXT_CHARS), truncated: text.length > MAX_TEXT_CHARS, ...facts }
 }
 

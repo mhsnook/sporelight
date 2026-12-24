@@ -33,6 +33,9 @@ const MAX_PENDING = 500
 const MAX_NOTE_CHARS = 4000
 
 // `queued` counts the items that were new. Zero means something already proposed from this source stood in the way of every one.
+// Sources `readdressSources` moves in one pass. Each move is a commit of its own, so this bounds the pass; the rest move in later passes.
+export const MAX_READDRESSED = 200
+
 // `undated` says the source still has no date as sure as the page's own.
 export type SubmitResult = { ok: true; queued: number; proposal_id: string | null; source_id: string; undated: boolean } | { ok: false; status: number; error: string }
 
@@ -309,10 +312,16 @@ export class Tracker extends PartyDbServer<Env> {
 
   // Keeps the other addresses a source was found at, so a later result under one of them finds it.
   private async remember(sourceId: string, storedAt: string, others: (string | undefined)[]) {
-    const now = new Date().toISOString()
     const addresses = [...new Set(others)].filter((address): address is string => address !== undefined && address !== storedAt)
-    if (addresses.length === 0) return
-    await this.env.DB.batch(addresses.map((address) => this.env.DB.prepare(`INSERT OR IGNORE INTO source_addresses (url, source_id, created_at) VALUES (?, ?, ?)`).bind(address, sourceId, now)))
+    await this.rememberAll(addresses.map((url) => ({ url, sourceId })))
+  }
+
+  private async rememberAll(addresses: { url: string; sourceId: string }[]) {
+    const now = new Date().toISOString()
+    const insert = this.env.DB.prepare(`INSERT OR IGNORE INTO source_addresses (url, source_id, created_at) VALUES (?, ?, ?)`)
+    for (let i = 0; i < addresses.length; i += 50) {
+      await this.env.DB.batch(addresses.slice(i, i + 50).map(({ url, sourceId }) => insert.bind(url, sourceId, now)))
+    }
   }
 
   // Brings sources stored before `sourceAddress` normalised addresses to the
@@ -322,28 +331,36 @@ export class Tracker extends PartyDbServer<Env> {
   // one free address, the oldest moves. One whose address is held is left as it
   // is, and its address is remembered for the holder, which lists the pair for
   // merging. Nothing is merged here: reports, proposals, article reads and
-  // archive attempts point at each row.
-  readdressSources(): Promise<{ moved: number; clashing: number }> {
+  // archive attempts point at each row. At most `limit` sources move in one
+  // pass, and `left` counts those waiting for the next.
+  readdressSources(limit = MAX_READDRESSED): Promise<{ moved: number; clashing: number; left: number }> {
     return this.inTurn(async () => {
       const stored = await this.env.DB.prepare(`SELECT id, url, published_on_from FROM sources WHERE url IS NOT NULL ORDER BY created_at, id`).all<KnownSource>()
+      const others = await this.env.DB.prepare(`SELECT url FROM source_addresses`).all<{ url: string }>()
       const holder = new Map(stored.results.map((source) => [source.url, source.id]))
+      const remembered = new Set(others.results.map((other) => other.url))
+      const clashes: { url: string; sourceId: string }[] = []
       let moved = 0
       let clashing = 0
+      let left = 0
       for (const source of stored.results) {
         const address = sourceAddress(source.url)
         if (address === source.url) continue
         const heldBy = holder.get(address)
-        if (heldBy === undefined) {
+        if (heldBy !== undefined) {
+          if (!remembered.has(source.url)) clashes.push({ url: source.url, sourceId: heldBy })
+          clashing++
+        } else if (moved >= limit) {
+          left++
+        } else {
           await this.commit(updateOf(source, null, address))
           holder.delete(source.url)
           holder.set(address, source.id)
           moved++
-        } else {
-          await this.remember(heldBy, address, [source.url])
-          clashing++
         }
       }
-      return { moved, clashing }
+      await this.rememberAll(clashes)
+      return { moved, clashing, left }
     })
   }
 
