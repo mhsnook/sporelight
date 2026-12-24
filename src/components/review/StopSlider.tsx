@@ -1,10 +1,10 @@
-import { useId, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useId, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 
 export type Stop<T> = { value: T; label: string }
 
 const THUMB_PX = 26
-const FIRST_KEYS = ['ArrowRight', 'ArrowUp', 'Home', 'Enter', ' ']
-const LAST_KEYS = ['ArrowLeft', 'ArrowDown', 'End']
+const FIRST_KEYS = ['ArrowRight', 'ArrowUp', 'PageUp', 'Home', 'Enter', ' ']
+const LAST_KEYS = ['ArrowLeft', 'ArrowDown', 'PageDown', 'End']
 
 // Puts each of four labels under its stop: the outer two at the ends, the inner two centred a third of the way in.
 const UNDER_STOPS = 'grid-cols-[22fr_22.66fr_10.68fr_22.66fr_22fr] *:text-center [&>:first-child]:text-left [&>:nth-child(3)]:col-start-4 [&>:last-child]:text-right'
@@ -41,12 +41,14 @@ export function StopSlider<T extends string>({
   const shown = isEmpty ? empty : stops[at].label
 
   // A range input always holds a number, so an empty slider's is at its first stop and reports no change when that stop
-  // is pressed. Some browsers move it only by its thumb, which is hidden, so the stop is read from where the press was.
+  // is pressed. Some touch browsers report none for any press on the track. Then the stop is read from where the press was.
+  const hasMoved = useRef(false)
   function onClick(e: MouseEvent<HTMLInputElement>) {
-    if (!isEmpty) return
+    if (hasMoved.current) return
     const track = e.currentTarget.getBoundingClientRect()
     const along = (e.clientX - track.left - THUMB_PX / 2) / (track.width - THUMB_PX)
-    onPick(stops[Math.round(Math.min(1, Math.max(0, along)) * (stops.length - 1))].value)
+    const pressed = Math.round(Math.min(1, Math.max(0, along)) * (stops.length - 1))
+    if (pressed !== at) onPick(stops[pressed].value)
   }
   function onKeyDown(e: KeyboardEvent) {
     if (!isEmpty || e.metaKey || e.ctrlKey || e.altKey || !(FIRST_KEYS.includes(e.key) || LAST_KEYS.includes(e.key))) return
@@ -74,7 +76,11 @@ export function StopSlider<T extends string>({
         value={isEmpty ? 0 : at}
         aria-valuetext={shown}
         aria-describedby={`${id}-about`}
-        onChange={(e) => onPick(stops[Number(e.target.value)].value)}
+        onPointerDown={() => (hasMoved.current = false)}
+        onChange={(e) => {
+          hasMoved.current = true
+          onPick(stops[Number(e.target.value)].value)
+        }}
         onClick={onClick}
         onKeyDown={onKeyDown}
         data-empty={isEmpty || undefined}

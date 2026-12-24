@@ -1197,6 +1197,15 @@ test('a lead whose article was not read says so, starts empty, and cannot be pub
   await weight.press('ArrowRight')
   await weight.press('ArrowRight')
   await expect(weight).toHaveAttribute('aria-valuetext', 'Clear')
+  const { width } = (await weight.boundingBox())!
+  await weight.click({ position: { x: width - 4, y: 20 } })
+  await expect(weight).toHaveAttribute('aria-valuetext', 'Concrete')
+  await weight.click({ position: { x: (width * 2) / 3, y: 20 } })
+  await expect(weight).toHaveAttribute('aria-valuetext', 'Clear')
+  // The weight passed through concrete, and what was said is still a statement.
+  await entry.getByRole('button', { name: 'Change', exact: true }).click()
+  await expect(entry.getByLabel('Kind')).toHaveValue('says')
+  await entry.getByRole('button', { name: 'Done' }).click()
   // The lead came with no date, and none is assumed. The search result's date is offered, named as such.
   await expect(publish).toBeEnabled()
   await expect(page.getByRole('article', { name: sourceTitle }).getByTestId('published')).toHaveText('Search result dated Nov 12, 2026')

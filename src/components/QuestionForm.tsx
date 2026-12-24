@@ -169,7 +169,7 @@ export function QuestionForm(props: QuestionFormProps) {
                 </div>
               ))}
             </div>
-            <p className="mt-1 text-[13px] text-faint">What someone wants who supports the thing above, and who opposes it. A less certain position has “Probably” in front.</p>
+            <p className="mt-1 text-[13px] text-faint">What someone wants who supports the thing above, and who opposes it. Start each with a verb: a less certain position reads “Probably keep the buffer”.</p>
           </fieldset>
         )}
       </Section>
