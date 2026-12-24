@@ -7,7 +7,7 @@ import { chambersIn, holderProblems, personChoices, readRoleHolder } from '../li
 import { useTracker } from '../lib/tracker.tsx'
 import { DayInput } from './DayInput.tsx'
 import { Choice, Field, Problems, SaveBar, Section, useSave } from './form.tsx'
-import { PersonPicker } from './PersonForm.tsx'
+import { HolderSection } from './PersonForm.tsx'
 
 // Fields keep stable `name`s: `readOfficeForm` reads them from the FormData on submit.
 // `body` is undefined for an office held at large.
@@ -89,7 +89,7 @@ export function HoldingForm({ office, editing, onSaved }: { office: Office; edit
   return (
     <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label={editing ? 'Edit the holding' : 'The new holding'}>
       <Problems save={save} />
-      {!editing && <PersonPicker choices={choices} />}
+      {!editing && <HolderSection choices={choices} />}
       <Section title="The holding" hint="One stretch of time someone holds the office. One holder can end on the day the next starts.">
         <fieldset>
           <legend className="label">How sure</legend>

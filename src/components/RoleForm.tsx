@@ -21,7 +21,7 @@ import {
 import { useTracker } from '../lib/tracker.tsx'
 import { DayInput } from './DayInput.tsx'
 import { Choice, Field, Problems, SaveBar, Section, useSave } from './form.tsx'
-import { PersonPicker } from './PersonForm.tsx'
+import { HolderSection } from './PersonForm.tsx'
 
 const CERTAINTY_CHOICE: Record<Certainty, string> = {
   certain: 'Certain: holds the seat, or is sure to from the start date',
@@ -92,7 +92,7 @@ export function RoleForm({ seat, person, start, editing, startHint, onSaved }: R
     <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label={editing ? 'Edit the role' : 'The new role'}>
       <Problems save={save} />
 
-      {!person && <PersonPicker choices={choices} />}
+      {!person && <HolderSection choices={choices} />}
 
       <Section title="The seat">
         {seat ? (
