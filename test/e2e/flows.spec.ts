@@ -1143,7 +1143,27 @@ test('an editor adds a question with a measure and an ask, sees it listed and on
   await page.getByLabel('Short name').fill('Pier vote')
   await page.getByRole('button', { name: 'Add the ask' }).click()
   await expect(page.getByRole('alert')).toContainText('An ask needs at least one person or office')
-  await page.getByLabel('Person 1', { exact: true }).selectOption({ label: 'Bartholomew Sato' })
+  await page.getByRole('button', { name: 'Add a person' }).click()
+  const person = page.getByLabel('Person 1', { exact: true })
+  // A name typed and not chosen is not saved as nobody.
+  await person.fill('sato')
+  // getByRole does not see the button while the list is open.
+  await page.locator('button', { hasText: 'Add the ask' }).click()
+  await expect(page.getByRole('alert')).toContainText('Nobody is chosen for person 1')
+  // Enter in the box chooses, and never submits the form.
+  await person.fill('nobody here')
+  await person.press('Enter')
+  await person.fill('sato')
+  await person.press('Enter')
+  await expect(person).toHaveValue('Bartholomew Sato')
+  // Emptied and left, the box shows who is still chosen.
+  await person.blur()
+  await person.focus()
+  await person.press('ControlOrMeta+a')
+  await person.press('Delete')
+  await expect(person).toHaveValue('')
+  await person.press('Tab')
+  await expect(person).toHaveValue('Bartholomew Sato')
   await page.getByLabel('Their role here').fill('Council president')
   await page.getByRole('button', { name: 'Add the ask' }).click()
   const subs = page.getByRole('region', { name: 'Measures and asks' })
@@ -1342,7 +1362,8 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
   await expect(page.getByText(`Also known as Nessa Okonkwo ${stamp}, I. Okonkwo ${stamp}`)).toBeVisible()
   await page.goto('/admin')
   await page.getByLabel('Find someone').fill(`nessa okonkwo ${stamp}`)
-  await expect(page.getByRole('list', { name: 'People found' }).getByRole('link', { name: `Ines A. Okonkwo ${stamp}`, exact: true })).toBeVisible()
+  // The row says which of their other names it was found by.
+  await expect(page.getByRole('option')).toHaveText([new RegExp(`^Ines A\\. Okonkwo ${stamp}Nessa Okonkwo ${stamp} · `)])
   await expect(page.getByText('1 person', { exact: true })).toBeVisible()
 })
 
