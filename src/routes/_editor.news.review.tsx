@@ -20,11 +20,13 @@ import { NotFound, ProgressBar, Syncing, Token } from '../components/bits.tsx'
 import { NewsSearch } from '../components/NewsSearch.tsx'
 import { Reveal } from '../components/review/Reveal.tsx'
 import { ReviewCard, people } from '../components/review/ReviewCard.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
 type QueueSearch = { question?: string }
 
 export const Route = createFileRoute('/_editor/news/review')({
   component: Queue,
+  head: () => headTitle('Review queue'),
   validateSearch: (s: Record<string, unknown>): QueueSearch => ({ question: typeof s.question === 'string' && s.question ? s.question : undefined }),
 })
 
@@ -86,7 +88,7 @@ function Queue() {
   // The question filter narrows only what is waiting.
   const narrowed = useMemo(() => (question ? narrowQueue(tracker, pending, itemsOf, question.id) : pending), [tracker, pending, itemsByProposal, question])
   const list = tab === 'pending' ? narrowed : reviewed
-  const chooseQuestion = (slug: string | undefined) => navigate({ search: { question: slug }, replace: true })
+  const chooseQuestion = (slug: string | undefined) => navigate({ search: { question: slug }, replace: true, resetScroll: false })
   const selected = list.find((p) => p.id === selectedId) ?? list[0]
   const selectedAt = list.findIndex((p) => p.id === selected?.id)
   const selectedSource = selected && tracker.sourceById.get(selected.source_id)

@@ -16,6 +16,7 @@ import { Blocs, Parties } from '../components/GroupForm.tsx'
 import { OfficeList } from '../components/OfficeForm.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
 import { Columns, Field, Problems, Section, notSaved, useSave } from '../components/form.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 // Enough to find a seat by its label; the search narrows the rest.
 const SHOWN = 50
@@ -34,6 +35,7 @@ function EditBody() {
 
   return (
     <div className="space-y-6">
+      <PageTitle>{body.name}</PageTitle>
       <div className="space-y-2">
         <Link to="/admin/bodies" className="link text-sm">
           ← Bodies
@@ -157,7 +159,7 @@ function Seats({ body }: { body: Body }) {
                 className="field"
                 value={q ?? ''}
                 autoComplete="off"
-                onChange={(e) => navigate({ search: (prev) => ({ ...prev, q: e.target.value || undefined }), replace: true })}
+                onChange={(e) => navigate({ search: (prev) => ({ ...prev, q: e.target.value || undefined }), replace: true, resetScroll: false })}
               />
             </div>
           )}
