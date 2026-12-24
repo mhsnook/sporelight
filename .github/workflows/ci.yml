@@ -25,7 +25,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # `wrangler types` declares EDITOR_TOKEN only when it finds it in .dev.vars.
       - run: cp .dev.vars.example .dev.vars
       - run: pnpm typecheck
       - run: pnpm test:unit
