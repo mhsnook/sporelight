@@ -24,6 +24,9 @@ test('the review queue is worked through as of today, and the day being viewed i
   await editors.getByRole('link', { name: 'Review' }).click()
   await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible()
   await expect(viewing).toHaveCount(0)
+  await page.getByRole('link', { name: /^Fare-free ferry/ }).click()
+  await expect(page.getByRole('heading', { name: 'Review Fare-free ferry' })).toBeVisible()
+  await expect(viewing).toHaveCount(0)
 
   await editors.getByRole('link', { name: 'Bodies' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Bodies' })).toBeVisible()

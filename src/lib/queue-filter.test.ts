@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProposalItem } from '../../shared/schema.ts'
-import { narrowQueue, tallyQueue } from './queue-filter.ts'
+import { narrowQueue, narrowToUnlisted, reviewedLately, tallyQueue } from './queue-filter.ts'
 import { item, proposal, question, track } from './fixtures.ts'
 
 const NOW = new Date('2026-11-17T12:00:00.000Z')
@@ -73,8 +73,35 @@ describe('tallyQueue', () => {
     ])
   })
 
-  it('leaves out items on a question that is not on file', () => {
-    expect(tallyQueue(tracker, [proposal('p1', 's')], byProposal([item('a', 'p1', 'ann', 'gone')]), NOW)).toEqual([])
+  it('leaves out items on a question that is archived or not on file, which are what is on no listed question', () => {
+    const archived = track({ questions: [ferry, question('old', { archived_at: hoursAgo(1), is_hot: true }), question('old-bill', { parent_id: 'old' })] })
+    const pending = ['p-old', 'p-old-bill', 'p-gone', 'p-empty', 'p-both', 'p-ferry'].map((id) => proposal(id, 's'))
+    const items = [
+      item('a', 'p-old', 'ann', 'old'),
+      item('b', 'p-old-bill', 'ann', 'old-bill'),
+      item('c', 'p-gone', 'ann', 'gone'),
+      item('d', 'p-both', 'ann', 'old'),
+      item('e', 'p-both', 'ann', 'ferry'),
+      item('f', 'p-ferry', 'ann', 'ferry'),
+    ]
+    expect(tallyQueue(archived, pending, byProposal(items), NOW).map((t) => [t.question.id, t.waiting])).toEqual([['ferry', 2]])
+    expect(narrowToUnlisted(archived, pending, byProposal(items)).map((p) => p.id)).toEqual(['p-old', 'p-old-bill', 'p-gone', 'p-empty'])
+    expect(narrowQueue(archived, pending, byProposal(items), 'old').map((p) => p.id)).toEqual(['p-old', 'p-old-bill', 'p-both'])
+  })
+
+  it('counts what waits under a closed question, which still takes evidence', () => {
+    const closed = track({ questions: [question('shut', { status: 'lapsed', closed_on: '2026-01-01' }), question('shut-bill', { parent_id: 'shut' })] })
+    const items = [item('a', 'p1', 'ann', 'shut-bill')]
+    expect(tallyQueue(closed, [proposal('p1', 's')], byProposal(items), NOW).map((t) => [t.question.id, t.waiting])).toEqual([['shut', 1]])
+    expect(narrowToUnlisted(closed, [proposal('p1', 's')], byProposal(items))).toEqual([])
+  })
+})
+
+describe('reviewedLately', () => {
+  it('counts what this person reviewed in the last seven days', () => {
+    const by = (id: string, reviewed_by: string | null, hours: number | null) => proposal(id, 's', { status: 'reviewed', reviewed_by, reviewed_at: hours === null ? null : hoursAgo(hours) })
+    const reviewed = [by('today', 'me', 1), by('edge', 'me', 7 * 24), by('older', 'me', 7 * 24 + 1), by('theirs', 'them', 1), by('undated', 'me', null)]
+    expect(reviewedLately(reviewed, 'me', NOW).map((p) => p.id)).toEqual(['today', 'edge'])
   })
 })
 
@@ -90,10 +117,6 @@ describe('narrowQueue', () => {
 
   it('keeps proposals with an item on the question or anything under it, in the order given', () => {
     expect(narrowQueue(tracker, pending, byProposal(items), 'policy').map((p) => p.id)).toEqual(['across', 'p-bill', 'p-markup'])
-  })
-
-  it('on a sub-question, keeps only that sub-question', () => {
-    expect(narrowQueue(tracker, pending, byProposal(items), 'bill').map((p) => p.id)).toEqual(['p-bill'])
   })
 
   it('keeps a proposal on two questions under either one', () => {

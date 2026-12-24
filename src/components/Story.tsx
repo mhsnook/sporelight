@@ -6,7 +6,7 @@ import { useIsEditor } from '../lib/auth.ts'
 import type { Story, WaitingStory } from '../lib/feed.ts'
 import { SPECTRUM, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
 import { queueCardLink } from '../lib/queue-link.ts'
-import { useDates } from '../lib/tracker.tsx'
+import { useDates, useTracker } from '../lib/tracker.tsx'
 import { Token } from './bits.tsx'
 import { ArchivedCopy, NewsItem, Note, SMALL_TAG, SourceHead } from './RecordItem.tsx'
 
@@ -130,6 +130,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
     if (linked) card.current?.scrollIntoView({ block: 'start' })
   }, [linked])
   const editor = useIsEditor()
+  const { tracker } = useTracker()
   const title = story.source ? sourceLabel(story.source) : 'a proposal'
   const claims = story.items.flatMap(({ decider, claims }) => claims.map((claim) => ({ decider, claim })))
   return (
@@ -138,7 +139,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
         <div className="flow-root">
           <div className="float-right mb-1 ml-3 flex flex-col items-center gap-2 sm:flex-row-reverse sm:gap-4">
             {editor && (
-              <Link {...queueCardLink(story)} className="btn btn-sm">
+              <Link {...queueCardLink(tracker, story)} className="btn btn-sm">
                 Review<span className="sr-only"> {title}</span>
               </Link>
             )}
