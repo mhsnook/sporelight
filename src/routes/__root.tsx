@@ -113,8 +113,7 @@ function Root() {
         <main className="flex-1 py-8">
           <Outlet />
         </main>
-        <footer className="-mx-5 mt-10 flex flex-wrap justify-between gap-2 border-t-2 border-ink px-5 py-5 text-[15px] sm:-mx-8 sm:px-8">
-          <span>Each act on the record names its source.</span>
+        <footer className="-mx-5 mt-10 flex flex-wrap justify-end gap-2 border-t-2 border-ink px-5 py-5 text-[15px] sm:-mx-8 sm:px-8">
           <span className="tag">Open source · MIT licence</span>
         </footer>
       </div>
