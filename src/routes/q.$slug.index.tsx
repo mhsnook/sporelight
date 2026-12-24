@@ -167,7 +167,7 @@ function Board() {
 
       <QuestionSteps question={question} bodyId={body.id} />
 
-      <div className={latestBeside ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'space-y-6'}>
+      <div className={latestBeside ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'space-y-6'}>
         <div className="space-y-6">
           <div className={`grid gap-4 ${charts.length > 1 ? 'lg:grid-cols-2' : ''}`}>
             {charts.map((c) => (

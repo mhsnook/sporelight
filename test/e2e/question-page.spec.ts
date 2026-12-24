@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { query } from './db.ts'
-import { TODAY, insert, partyWrite } from './fixtures.ts'
+import { TODAY, editorId, insert, partyWrite } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -79,10 +79,15 @@ test('a reader who asks for reduced motion sees the chart already settled', asyn
   expect(await settled(page)).toBe(0)
 })
 
-test('the question page fits a phone', async ({ page }) => {
+test('the question page fits a phone, also with a long unbroken word in a report', async ({ page, request }) => {
+  const key = `long-word-${Date.now()}`
+  const [councillor] = query<{ id: string }>(`SELECT r.decider_id AS id FROM roles r JOIN seats s ON s.id = r.seat_id JOIN questions q ON q.body_id = s.body_id WHERE q.id = 'free-ferry' AND r.starts_on IS NULL AND r.ends_on IS NULL LIMIT 1`)
+  const act = { id: key, decider_id: councillor.id, kind: 'says', occurred_on: '2026-11-18', body: `Read it at ${'harborferry'.repeat(12)}`, primary_source_id: null, withdrawn_on: null, created_at: '2026-11-18T00:00:00.000Z' }
+  const decision = { id: `${key}-v`, act_id: key, question_id: 'free-ferry', alignment: 'mixed', weight: 'passing', decided_by: editorId(), decided_at: '2026-11-18T00:00:00.000Z' }
+  for (const write of [insert('acts', [act]), insert('decisions', [decision])]) expect((await partyWrite(request, [write])).ok()).toBe(true)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(main)
-  await expect(chart(page)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Latest', exact: true })).toContainText('Read it at')
   expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true)
 })
 

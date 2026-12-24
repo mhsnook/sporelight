@@ -14,14 +14,14 @@ export function LatestReports({ question, reports, inRow }: { question: FramedQu
       {reports.length === 0 ? (
         <p className="text-muted">No reports yet on anyone with a seat here.</p>
       ) : (
-        <ol className={`grid items-start gap-3 ${inRow ? 'lg:grid-cols-3' : ''}`}>
+        <ol className={`grid items-start gap-3 wrap-anywhere ${inRow ? 'lg:grid-cols-3' : ''}`}>
           {reports.map(({ entry, decider, others }) => (
             <RecordItem key={entry.act.id} entry={entry} question={question}>
               <p className="mt-2 text-sm">
                 <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: decider.slug }} className="link font-bold">
                   {decider.name}
                 </Link>
-                {others > 0 && <span className="text-muted"> and {plural(others, 'other person', 'other people')} in the same source</span>}
+                {others > 0 && <span className="text-muted"> and {plural(others, 'other person', 'other people')} in the same {entry.reports.length > 1 ? 'sources' : 'source'}</span>}
               </p>
             </RecordItem>
           ))}
