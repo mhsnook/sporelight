@@ -100,5 +100,5 @@ export function queueReason({ paused, waiting, reviewed_at, review_lasts_hours }
   if (!reviewed_at) return `${waits} waiting for review, and none has been reviewed yet.`
   if (paused) return `${waits} waiting for review, and none has been reviewed since ${formatTime(reviewed_at)}.`
   const lastsUntil = new Date(Date.parse(reviewed_at) + review_lasts_hours * 60 * 60 * 1000).toISOString()
-  return `${waits} waiting for review. Unless they are all reviewed first, the search pauses on ${formatTime(lastsUntil)}, ${review_lasts_hours} hours after the last review.`
+  return `${waits} waiting for review. The search pauses on ${formatTime(lastsUntil)}, ${review_lasts_hours} hours after the last review, unless an editor reviews another before then.`
 }

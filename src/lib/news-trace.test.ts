@@ -106,6 +106,6 @@ describe('queueReason', () => {
     expect(queueReason({ paused: false, waiting: 0, reviewed_at: '2026-11-01T09:00:00Z', review_lasts_hours: 24 })).toBe('No automated proposal is waiting for review.')
     expect(queueReason({ paused: true, waiting: 1, reviewed_at: null, review_lasts_hours: 24 })).toBe('1 automated proposal is waiting for review, and none has been reviewed yet.')
     expect(queueReason({ paused: true, waiting: 3, reviewed_at: '2026-11-01T09:00:00Z', review_lasts_hours: 24 })).toMatch(/^3 automated proposals are waiting for review, and none has been reviewed since .*2026/)
-    expect(queueReason({ paused: false, waiting: 3, reviewed_at: '2026-11-20T09:00:00Z', review_lasts_hours: 24 })).toMatch(/^3 automated proposals are waiting for review\..* pauses on Nov 21, 2026.*, 24 hours after the last review\.$/)
+    expect(queueReason({ paused: false, waiting: 3, reviewed_at: '2026-11-20T09:00:00Z', review_lasts_hours: 24 })).toMatch(/^3 automated proposals are waiting for review\. The search pauses on Nov 21, 2026.*, 24 hours after the last review, unless an editor/)
   })
 })
