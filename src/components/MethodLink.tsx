@@ -9,7 +9,16 @@ export function MethodLink({ to, title, className = 'link', children }: { to?: M
   // The review queue holds an editor's unpublished work in memory, so leaving it in the same tab would lose it.
   const keepsWork = useLocation({ select: (l) => l.pathname === '/news/review' })
   return (
-    <Link to="/about" hash={to} title={title} target={keepsWork ? '_blank' : undefined} className={className} activeProps={{}} onClick={scrollToStart}>
+    <Link
+      to="/about"
+      hash={to}
+      title={title}
+      target={keepsWork ? '_blank' : undefined}
+      className={className}
+      // Without these the router marks every one of these links as current on /about.
+      activeOptions={{ exact: true, includeHash: true }}
+      onClick={scrollToStart}
+    >
       {children}
     </Link>
   )

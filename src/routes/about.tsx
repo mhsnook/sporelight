@@ -242,7 +242,7 @@ function About() {
           editor changes an account’s role, deactivates it or reactivates it, the reply their browser gets contains the address. The people who run the site can see it in the database.
         </p>
         <p>
-          Each sign-in is kept with the IP address and the browser details it came from, and we count requests from an IP address to limit how often it can post. A cookie keeps you signed in for about a
+          Each sign-in is kept with the IP address and the browser details it came from, and we count requests from an IP address to limit how often it can ask for sign-in codes or post. A cookie keeps you signed in for about a
           week after your last visit. The site, its database and its email run on Cloudflare, which logs requests to the site.
         </p>
         <h3 className="h-card">What is public</h3>

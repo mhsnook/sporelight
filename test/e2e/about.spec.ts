@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { NEWS_READER_ID } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { TODAY, insert, partyWrite } from './fixtures.ts'
+import { TODAY, insert, partyWrite, signInAsEditor } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -37,7 +37,8 @@ test('a section opens from the contents, from the footer, and from its address',
   await expectSection(page, 'charts', 'How the seat charts are drawn')
 
   // Again, from the top: the address does not change, and the page still moves.
-  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded()
+  await expect(page.getByRole('heading', { level: 2, name: 'How the seat charts are drawn' })).not.toBeInViewport()
   await page.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: 'How the seat charts are drawn' }).click()
   await expectSection(page, 'charts', 'How the seat charts are drawn')
 
@@ -101,5 +102,16 @@ test.describe('the tags the page explains', () => {
     await page.goto(`/news?proposal=${id('prop')}`)
     await page.getByRole('link', { name: 'What a waiting report is' }).click()
     await expectSection(page, 'waiting', 'Reports waiting for review')
+
+    // An editor's unpublished work in the queue would be lost if the page went elsewhere.
+    await signInAsEditor(page)
+    await page.goto('/news/review?question=free-ferry')
+    const card = page.getByRole('article', { name: `About source ${stamp}` })
+    await card.getByRole('button', { name: /^Already on the record/ }).click()
+    const link = card.getByRole('link', { name: 'How reviews count' }).first()
+    await card.getByTestId('reviewed-by').first().locator('summary').click()
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), link.click()])
+    await expectSection(tab, 'reviews', 'Who reviews the record')
+    await expect(page).toHaveURL(/\/news\/review/)
   })
 })
