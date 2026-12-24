@@ -229,76 +229,79 @@ function Board() {
         </div>
       </div>
 
-      <div ref={results} className="space-y-6">
-        {statedGroups.length + presumedGroups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
-        {undecided.length > 0 && (
-          <section>
-            <h2 className="mb-3 text-lg font-semibold">Not decided yet</h2>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {undecided.map((row) => (
-                <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
-                  <span className="block text-xs text-muted">{row.seat.label}</span>
-                  {row.alternates.map((a, i) => (
-                    <span key={a.decider.id}>
-                      {i > 0 && ' or '}
-                      <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: a.decider.slug }} className="link font-medium">
-                        {a.decider.name}
-                      </Link>
-                    </span>
-                  ))}
-                  <AddRunning seat={row.seat} question={question} compact />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {vacant.length > 0 && (
-          <section>
-            <h2 className="mb-3 text-lg font-semibold">Vacant</h2>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {vacant.map((row) => (
-                <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
-                  <span className="block text-xs text-muted">{row.seat.label}</span>
-                  {row.upcoming.length === 0 && <span className="text-sm text-muted">Nobody holds this seat.</span>}
-                  {row.upcoming.map((c) => (
-                    <span key={c.role.id} className="block text-sm">
-                      <span className="text-muted">{claimTag(c.role, tracker.asOf)}:</span>{' '}
-                      <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: c.decider.slug }} className="link font-medium">
-                        {c.decider.name}
-                      </Link>
-                    </span>
-                  ))}
-                  <AddRunning seat={row.seat} question={question} compact />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {statedGroups.filter((g) => g.standing !== 'unknown').map(statedSection)}
-        {presumedGroups.length > 0 && (
-          <section aria-labelledby="presumed" className="space-y-5">
-            <div>
-              <h2 id="presumed" className="flex items-center gap-2 text-lg font-semibold">
-                Presumed, not yet on record
-                <span className="font-sans text-sm font-normal text-muted tabular-nums">{presumedGroups.reduce((n, g) => n + g.rows.length, 0)}</span>
-              </h2>
-              <p className="max-w-3xl text-sm text-muted">
-                These people have not said where they stand. Someone who speaks for their party or for a bloc they are in has, so they are presumed to agree until they say so themselves.
-              </p>
-            </div>
-            {presumedGroups.map((group) => (
-              <div key={group.standing}>
-                <h3 className="mb-3 flex items-center gap-2 font-semibold">
-                  <StandingDot standing={group.standing} presumed />
-                  {placementLabel(group, question)}
-                  <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
-                </h3>
-                {listOf(group)}
+      <div ref={results}>
+        {/* A screen tall while the list is narrowed, so that coming back to it can scroll to where the reader was. */}
+        <div className={`space-y-6 ${visible.length < scoped.length ? 'min-h-dvh' : ''}`}>
+          {statedGroups.length + presumedGroups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
+          {undecided.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Not decided yet</h2>
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {undecided.map((row) => (
+                  <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                    <span className="block text-xs text-muted">{row.seat.label}</span>
+                    {row.alternates.map((a, i) => (
+                      <span key={a.decider.id}>
+                        {i > 0 && ' or '}
+                        <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: a.decider.slug }} className="link font-medium">
+                          {a.decider.name}
+                        </Link>
+                      </span>
+                    ))}
+                    <AddRunning seat={row.seat} question={question} compact />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {vacant.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Vacant</h2>
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {vacant.map((row) => (
+                  <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                    <span className="block text-xs text-muted">{row.seat.label}</span>
+                    {row.upcoming.length === 0 && <span className="text-sm text-muted">Nobody holds this seat.</span>}
+                    {row.upcoming.map((c) => (
+                      <span key={c.role.id} className="block text-sm">
+                        <span className="text-muted">{claimTag(c.role, tracker.asOf)}:</span>{' '}
+                        <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: c.decider.slug }} className="link font-medium">
+                          {c.decider.name}
+                        </Link>
+                      </span>
+                    ))}
+                    <AddRunning seat={row.seat} question={question} compact />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {statedGroups.filter((g) => g.standing !== 'unknown').map(statedSection)}
+          {presumedGroups.length > 0 && (
+            <section aria-labelledby="presumed" className="space-y-5">
+              <div>
+                <h2 id="presumed" className="flex items-center gap-2 text-lg font-semibold">
+                  Presumed, not yet on record
+                  <span className="font-sans text-sm font-normal text-muted tabular-nums">{presumedGroups.reduce((n, g) => n + g.rows.length, 0)}</span>
+                </h2>
+                <p className="max-w-3xl text-sm text-muted">
+                  These people have not said where they stand. Someone who speaks for their party or for a bloc they are in has, so they are presumed to agree until they say so themselves.
+                </p>
               </div>
-            ))}
-          </section>
-        )}
-        {statedGroups.filter((g) => g.standing === 'unknown').map(statedSection)}
+              {presumedGroups.map((group) => (
+                <div key={group.standing}>
+                  <h3 className="mb-3 flex items-center gap-2 font-semibold">
+                    <StandingDot standing={group.standing} presumed />
+                    {placementLabel(group, question)}
+                    <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
+                  </h3>
+                  {listOf(group)}
+                </div>
+              ))}
+            </section>
+          )}
+          {statedGroups.filter((g) => g.standing === 'unknown').map(statedSection)}
+        </div>
       </div>
     </div>
   )
@@ -361,11 +364,17 @@ function useHeldHeight() {
     const hold = () => {
       if (!held.current) return
       const page = document.documentElement
-      const belowWindow = Math.max(0, page.scrollHeight - page.clientHeight - window.scrollY)
+      // On a phone whose address bar has slid away, only innerHeight counts the room it left.
+      const windowHeight = Math.max(window.innerHeight, page.clientHeight)
+      const belowWindow = Math.max(0, page.scrollHeight - windowHeight - window.scrollY)
       held.current.style.minHeight = `${Math.max(0, held.current.getBoundingClientRect().height - belowWindow)}px`
     }
     window.addEventListener('scroll', hold, { passive: true })
-    return () => window.removeEventListener('scroll', hold)
+    window.addEventListener('resize', hold)
+    return () => {
+      window.removeEventListener('scroll', hold)
+      window.removeEventListener('resize', hold)
+    }
   }, [])
   return held
 }

@@ -146,3 +146,32 @@ test('a reader further down than the whole list reaches keeps their place, and s
   await settledScroll(page)
   expect(await gapAboveFooter(page)).toBeLessThan(100)
 })
+
+test('going back to a searched question page returns the reader to where they were', async ({ page }) => {
+  await page.goto('/q/medicare-for-all')
+  const search = page.getByRole('searchbox', { name: 'Search' })
+  await search.fill('balint')
+  await expect(page.getByText(/^1 of \d+$/)).toBeVisible()
+  await search.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  const from = await settledScroll(page)
+  expect(from).toBeGreaterThan(200)
+
+  await page.getByRole('main').getByRole('link', { name: /Becca Balint/ }).click()
+  await expect(page).toHaveURL(/becca-balint/)
+  await page.goBack()
+  await expect(search).toHaveValue('balint')
+  expect(await settledScroll(page)).toBe(from)
+})
+
+test('a window made taller still keeps the reader’s place when a search shortens the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 })
+  await page.goto('/q/medicare-for-all')
+  const search = page.getByRole('searchbox', { name: 'Search' })
+  await search.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }))
+  await settledScroll(page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const from = await settledScroll(page)
+  await search.fill('nobody by this name')
+  await expect(page.getByText('Nobody matches those filters.')).toBeVisible()
+  expect(await settledScroll(page)).toBe(from)
+})
