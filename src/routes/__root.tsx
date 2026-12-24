@@ -115,7 +115,6 @@ function Root() {
           <Outlet />
         </main>
         <footer className="-mx-5 mt-10 flex flex-wrap justify-between gap-2 border-t-2 border-ink px-5 py-5 text-[15px] sm:-mx-8 sm:px-8">
-          <span>Every position links to its source.</span>
           <span className="flex gap-4">
             <Link to="/about" className="link" onClick={scrollToStart}>
               About and method
