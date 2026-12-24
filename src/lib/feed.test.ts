@@ -172,6 +172,29 @@ describe('a story’s time', () => {
     expect(publishedAt([turnedDown, decision('late-act', 'policy', 'aligned', 'clear', 'ed', later)], { sameActs })).toBe(later)
   })
 
+  it('is not the time of a mark that published nothing', () => {
+    // `prompt-act` had been turned down again when the mark was made.
+    const sameActs = [{ act_id: 'late-act', same_as_id: 'prompt-act', marked_by: 'ed', marked_at: at('2026-11-14') }]
+    const turnedDown = decision('prompt-act', 'policy', null, null, 'ed', at('2026-11-13'))
+    expect(publishedAt([turnedDown, decision('prompt-act', 'policy', 'aligned', 'clear', 'ed', weekLater)], { sameActs })).toBe(weekLater)
+  })
+
+  it('is when the work of the editor who had turned it down was stopped, when that is what published it', () => {
+    const people = [reviewer('ed'), reviewer('gone', 'person', { deactivated_at: weekLater, reviews_stopped_at: weekLater })]
+    const sameActs = [{ act_id: 'prompt-act', same_as_id: 'late-act', marked_by: 'ed', marked_at: at('2026-11-14') }]
+    expect(publishedAt([decision('late-act', 'policy', null, null, 'gone', nextDay)], { people, sameActs })).toBe(weekLater)
+  })
+
+  it('follows a chain of marks', () => {
+    const mark = (actId: string, sameAsId: string, markedAt: string) => ({ act_id: actId, same_as_id: sameAsId, marked_by: 'ed', marked_at: markedAt })
+    // Turned down on the act in the middle, whose decision gives way once it is shown as the last act.
+    const chain = {
+      acts: [...base.acts, act('middle', 'ann', { created_at: arrived })],
+      sameActs: [mark('prompt-act', 'middle', at('2026-11-14')), mark('middle', 'late-act', weekLater)],
+    }
+    expect(publishedAt([decision('middle', 'policy', null, null, 'ed', arrived)], chain)).toBe(weekLater)
+  })
+
   it('does not count a repeat that a mark dropped before it was published, and counts one readers had seen', () => {
     // The same source reported `first-act` in an earlier story, and `late-act` repeats it.
     const repeat = {

@@ -1,7 +1,7 @@
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Act, Decider, Direction, Proposal, ProposalItem, Reading, Report, SetPosition, Source } from '../../shared/schema.ts'
 import { claimOf, type Claim } from './claims.ts'
-import { groupBy, type Tracker } from './build-tracker.ts'
+import { asShown, groupBy, laterDecision, stoppedWork, type Tracker } from './build-tracker.ts'
 import type { Standing } from './position.ts'
 
 // `question` keeps stories with a reading on that question or anything under
@@ -90,45 +90,43 @@ type Times = Map<string, string>
 
 const later = (a: string, b: string) => (a > b ? a : b)
 
-function lower(times: Times, key: string, at: string): boolean {
+// Keeps the earlier of the time on file and this one.
+function lower(times: Times, key: string, at: string) {
   const known = times.get(key)
-  if (known !== undefined && known <= at) return false
-  times.set(key, at)
-  return true
+  if (known === undefined || at < known) times.set(key, at)
 }
 
 // When each act was first published: `own` by a decision made on the act
-// itself, `shown` by that or by a same-act mark that joined it to a published
-// act. Stopped and replaced decisions count, so the time does not move back
-// when one is restored.
-function firstPublished({ decisions, sameActs }: Pick<Tracker, 'decisions' | 'sameActs'>): { own: Times; shown: Times } {
+// itself, `shown` as readers saw it, following same-act marks. Joined acts are
+// worked out by going through their history in order. A publishing decision
+// counts even if its author's work was stopped later, so the time does not move
+// back when that work is restored.
+function firstPublished(tracker: Tracker): { own: Times; shown: Times } {
   const own: Times = new Map()
-  const byQuestion = new Map<string, Times>()
-  const onAct = (actId: string) => byQuestion.get(actId) ?? byQuestion.set(actId, new Map()).get(actId)!
-  for (const d of decisions) {
-    if (d.alignment === null) continue
-    lower(own, d.act_id, d.decided_at)
-    lower(onAct(d.act_id), d.question_id, d.decided_at)
-  }
-  const decisionsOn = groupBy(decisions, (d) => `${d.act_id} ${d.question_id}`)
-  // Marks can chain, so repeat until no time gets earlier.
-  let changed = true
-  while (changed) {
-    changed = false
-    for (const mark of sameActs) {
-      const marked = onAct(mark.act_id)
-      const shownAs = onAct(mark.same_as_id)
-      for (const [questionId, at] of [...marked]) {
-        const joined = later(at, mark.marked_at)
-        // A decision on the act shown stands over one on the act marked as it, so a published act does not publish one turned down.
-        const isDecided = (decisionsOn.get(`${mark.same_as_id} ${questionId}`) ?? []).some((d) => d.decided_at <= joined)
-        if (!isDecided && lower(shownAs, questionId, joined)) changed = true
+  for (const d of tracker.decisions) if (d.alignment !== null) lower(own, d.act_id, d.decided_at)
+  const shown: Times = new Map(own)
+  const decisionsOn = groupBy(tracker.decisions, (d) => d.act_id)
+  for (const [lastAct, marks] of groupBy(tracker.sameActs, (s) => tracker.shownAs(s.act_id))) {
+    const joined = [...new Set([lastAct, ...marks.map((m) => m.act_id)])]
+    for (const id of joined) shown.delete(id)
+    const decisions = joined.flatMap((id) => decisionsOn.get(id) ?? [])
+    const deciders = new Set(decisions.map((d) => d.decided_by))
+    const stopped = tracker.people.flatMap((p) => (p.reviews_stopped_at && deciders.has(p.id) ? [{ ...p, reviews_stopped_at: p.reviews_stopped_at }] : []))
+    const moments = new Set([...decisions.map((d) => d.decided_at), ...marks.map((m) => m.marked_at), ...stopped.map((p) => p.reviews_stopped_at)])
+    for (const at of moments) {
+      const { shownAs } = asShown({ acts: [], reports: [], reviews: [], sameActs: marks.filter((m) => m.marked_at <= at) })
+      const isStopped = stoppedWork(stopped.filter((p) => p.reviews_stopped_at <= at))
+      const counted = decisions.filter((d) => d.decided_at <= at && (d.alignment !== null || !isStopped(d.decided_by, d.decided_at)))
+      const published = new Set<string>()
+      for (const made of groupBy(counted, (d) => `${shownAs(d.act_id)} ${d.question_id}`).values()) {
+        const actId = shownAs(made[0].act_id)
+        const madeOnShown = made.filter((d) => d.act_id === actId)
+        const [stands] = [...(madeOnShown.length ? madeOnShown : made)].sort(laterDecision)
+        if (stands.alignment !== null) published.add(actId)
       }
-      for (const [questionId, at] of [...shownAs]) if (lower(marked, questionId, later(at, mark.marked_at))) changed = true
+      for (const id of joined) if (published.has(shownAs(id))) lower(shown, id, at)
     }
   }
-  const shown: Times = new Map()
-  for (const [actId, times] of byQuestion) for (const at of times.values()) lower(shown, actId, at)
   return { own, shown }
 }
 
