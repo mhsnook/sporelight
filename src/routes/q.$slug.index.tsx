@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import type { Body, Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
@@ -38,6 +38,7 @@ function Board() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const filterBar = useRef<HTMLDivElement>(null)
+  const results = useHeldHeight()
   const { tracker, isReady } = useTracker()
   const question = tracker.questionBySlug.get(slug)
   const { body } = useViewedBody(question)
@@ -228,8 +229,7 @@ function Board() {
         </div>
       </div>
 
-      {/* A screen tall at least: a page cut short by a filter would scroll the reader up. */}
-      <div className="min-h-dvh space-y-6">
+      <div ref={results} className="space-y-6">
         {statedGroups.length + presumedGroups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
         {undecided.length > 0 && (
           <section>
@@ -350,6 +350,24 @@ function Ask({ question, bodyId }: { question: FramedQuestion; bodyId: string })
       </div>
     </div>
   )
+}
+
+// Keeps an element tall enough for the page to reach the bottom of the window
+// where the reader has scrolled to. Without it, a filter that shortens the page
+// moves them up. Scrolling up gives back the height that is no longer needed.
+function useHeldHeight() {
+  const held = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const hold = () => {
+      if (!held.current) return
+      const page = document.documentElement
+      const belowWindow = Math.max(0, page.scrollHeight - page.clientHeight - window.scrollY)
+      held.current.style.minHeight = `${Math.max(0, held.current.getBoundingClientRect().height - belowWindow)}px`
+    }
+    window.addEventListener('scroll', hold, { passive: true })
+    return () => window.removeEventListener('scroll', hold)
+  }, [])
+  return held
 }
 
 function EditorTools({ question, body }: { question: FramedQuestion; body: Body | undefined }) {

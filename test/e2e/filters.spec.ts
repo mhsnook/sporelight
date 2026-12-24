@@ -103,3 +103,46 @@ test('typing in the middle of the seat search on a body’s admin page keeps the
   await expect(search).toHaveValue('sabcto')
   await expect(page).toHaveURL(/q=sabcto/)
 })
+
+// From the end of the last list on a question's page to the footer.
+async function gapAboveFooter(page: Page) {
+  const list = (await page.getByRole('main').locator('section').last().boundingBox())!
+  const footer = (await page.getByRole('contentinfo').boundingBox())!
+  return footer.y - (list.y + list.height)
+}
+
+test('a question page ends where its lists do, before and after a search', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/q/berth-fee')
+  const search = page.getByRole('searchbox', { name: 'Search' })
+  await expect(search).toBeVisible()
+  expect(await gapAboveFooter(page)).toBeLessThan(100)
+
+  await page.locator('html').evaluate((html) => html.scrollTo({ top: html.scrollHeight, behavior: 'instant' }))
+  const from = await settledScroll(page)
+  expect(from).toBeGreaterThan(200)
+  await search.fill('nobody by this name')
+  await expect(page.getByText('Nobody matches those filters.')).toBeVisible()
+  expect(await settledScroll(page)).toBe(from)
+  await search.fill('')
+  await expect(page.getByText('Nobody matches those filters.')).toBeHidden()
+  expect(await settledScroll(page)).toBe(from)
+  expect(await gapAboveFooter(page)).toBeLessThan(100)
+})
+
+test('a reader further down than the whole list reaches keeps their place, and scrolling up closes the space below it', async ({ page }) => {
+  // Taller than what is under the search box until a search lists everyone.
+  await page.setViewportSize({ width: 1440, height: 1600 })
+  await page.goto('/q/medicare-for-all?q=a')
+  const search = page.getByRole('searchbox', { name: 'Search' })
+  await search.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  const from = await settledScroll(page)
+  await search.fill('')
+  await expect(page.getByRole('button', { name: /^Show all \d+$/ }).first()).toBeVisible()
+  expect(await settledScroll(page)).toBe(from)
+  expect(await gapAboveFooter(page)).toBeGreaterThan(100)
+
+  await page.locator('html').evaluate((html) => html.scrollTo({ top: 0, behavior: 'instant' }))
+  await settledScroll(page)
+  expect(await gapAboveFooter(page)).toBeLessThan(100)
+})
