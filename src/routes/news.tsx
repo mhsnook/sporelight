@@ -66,7 +66,7 @@ function Latest() {
           </label>
           <select id="feed-question" className="field" value={question?.slug ?? ''} onChange={(e) => set({ question: e.target.value || undefined })}>
             <option value="">Every question</option>
-            <QuestionOptions tracker={tracker} />
+            <QuestionOptions tracker={tracker} chosen={question} />
           </select>
         </div>
         <div className="min-w-0 sm:max-w-56 sm:flex-1">
@@ -164,7 +164,7 @@ function WithWaiting({ stories, filter, before, linked }: { stories: Story[]; fi
   return <Feed feed={mergeFeed(stories, waiting)} before={before} linked={isWaiting ? linked : undefined} linkedNote={linkedNote} />
 }
 
-function QuestionOptions({ tracker }: { tracker: Tracker }) {
+function QuestionOptions({ tracker, chosen }: { tracker: Tracker; chosen: FramedQuestion | undefined }) {
   const seen = new Set<string>()
   const option = (q: FramedQuestion, depth: number): ReactNode[] => {
     if (seen.has(q.id)) return []
@@ -177,7 +177,7 @@ function QuestionOptions({ tracker }: { tracker: Tracker }) {
       ...tracker.subQuestionsOf(q.id).filter(tracker.isListed).flatMap((c) => option(c, depth + 1)),
     ]
   }
-  return tracker.bodiesInOrder.map((b) => {
+  const groups = tracker.bodiesInOrder.map((b) => {
     const listed = tracker.questionsIn(b.id).filter((q) => q.body_id === b.id)
     return listed.length === 0 ? null : (
       <optgroup key={b.id} label={b.is_demo ? `${b.name} (demo)` : b.name}>
@@ -185,4 +185,11 @@ function QuestionOptions({ tracker }: { tracker: Tracker }) {
       </optgroup>
     )
   })
+  return (
+    <>
+      {/* An address can name a question no list shows. Without an option for it, the box would read "Every question". */}
+      {chosen && !seen.has(chosen.id) && <option value={chosen.slug}>{framedText(chosen)}</option>}
+      {groups}
+    </>
+  )
 }

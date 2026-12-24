@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
-import { isOpenOn } from '../../shared/schema.ts'
+import { isOpenOn, takesEvidenceOn } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { formatDate } from '../lib/position.ts'
-import { today, useTracker, type KeyPerson } from '../lib/tracker.tsx'
+import { today, useTracker, type KeyPerson, type Tracker } from '../lib/tracker.tsx'
 import { CertaintyTag, StandingPill } from './bits.tsx'
 import { Modal } from './Modal.tsx'
 import { useIsEditor } from '../lib/auth.ts'
@@ -59,14 +59,18 @@ export function KeyPeople({ people }: { people: KeyPerson[] }) {
   )
 }
 
+// The questions under this one that take evidence today, whatever day is being viewed.
+export const takingUnder = (tracker: Tracker, question: FramedQuestion) => tracker.subQuestionsOf(question.id).filter((q) => takesEvidenceOn(q, question, today()))
+
 // How many questions stop taking evidence when the one they are under is closed or archived.
-export function StopsUnder({ question, back }: { question: FramedQuestion; back: string }) {
+export function StopsUnder({ question, noun, by }: { question: FramedQuestion; noun: string; by: 'closing' | 'archiving' }) {
   const { tracker } = useTracker()
-  const count = tracker.subQuestionsOf(question.id).filter(tracker.isListed).length
+  const count = takingUnder(tracker, question).length
   if (count === 0) return null
   return (
     <p className="rounded-xl border-2 border-dashed border-line bg-paper p-3 text-sm">
-      <span className="font-semibold">{count === 1 ? '1 question under this one is archived with it and stops' : `${count} questions under this one are archived with it and stop`} taking evidence.</span> {back}
+      <span className="font-semibold">{count === 1 ? '1 question under this one stops' : `${count} questions under this one stop`} taking evidence{by === 'closing' && ' from the closing date'}.</span>{' '}
+      {by === 'closing' ? 'Reopening' : 'Unarchiving'} this {noun} brings {count === 1 ? 'it' : 'them'} back unchanged.
     </p>
   )
 }
@@ -140,7 +144,7 @@ export function CloseQuestion({ question }: { question: FramedQuestion }) {
             </label>
             <input id="closed_note" name="closed_note" maxLength={300} className="field" />
           </div>
-          <StopsUnder question={question} back={`Reopening this ${noun} brings back what is under it as it was.`} />
+          <StopsUnder question={question} noun={noun} by="closing" />
           {error && <p className="text-sm text-oppose">Not saved: {error}</p>}
           <div className="flex gap-2">
             <button className="btn btn-primary">Close the {noun}</button>

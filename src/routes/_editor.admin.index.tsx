@@ -1,18 +1,18 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState, type ReactNode } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
-import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, type AccountDates, type AccountRole, type Person } from '../../shared/schema.ts'
+import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, takesEvidenceOn, type AccountDates, type AccountRole, type Person } from '../../shared/schema.ts'
 import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
 import { personChoices } from '../lib/role-form.ts'
-import { useTracker } from '../lib/tracker.tsx'
+import { today, useTracker } from '../lib/tracker.tsx'
 import { countPhrases, formatDate, formatDay, plural } from '../lib/position.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { AccountControls, useAccountDates } from '../components/AccountControls.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
-import { StopsUnder } from '../components/Asks.tsx'
+import { StopsUnder, takingUnder } from '../components/Asks.tsx'
 import { Modal } from '../components/Modal.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
@@ -379,8 +379,8 @@ function QuestionRow({ question, grouped }: { question: FramedQuestion; grouped:
   const [confirming, setConfirming] = useState(false)
   const archived = question.archived_at !== null
   // Open or lapsed in its own right, but archived with the question it is under.
-  const withParent = !archived && !tracker.isListed(question)
-  const stopsOthers = tracker.subQuestionsOf(question.id).some(tracker.isListed)
+  const withParent = !archived && !takesEvidenceOn(question, tracker.rootOf(question), today())
+  const stopsOthers = takingUnder(tracker, question).length > 0
   function setArchived(on: boolean) {
     setError(null)
     setConfirming(false)
@@ -427,7 +427,7 @@ function QuestionRow({ question, grouped }: { question: FramedQuestion; grouped:
       </span>
       {stopsOthers && <Modal open={confirming} onClose={() => setConfirming(false)} title="Archive this question" description={framedText(question)}>
         <div className="space-y-4">
-          <StopsUnder question={question} back="Unarchiving it brings back what is under it as it was." />
+          <StopsUnder question={question} noun={nounOf(question, tracker.isAsk(question))} by="archiving" />
           <div className="flex gap-2">
             <button type="button" className="btn btn-primary" onClick={() => setArchived(true)}>
               Archive the question

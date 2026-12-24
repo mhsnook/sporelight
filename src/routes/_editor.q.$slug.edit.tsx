@@ -100,7 +100,7 @@ function SubQuestions({ question }: { question: FramedQuestion }) {
               <span>
                 <span className="tag mr-2">{tracker.isAsk(q) ? 'Ask' : 'Measure'}</span>
                 {q.short_title}
-                {!tracker.isOpen(q) ? <span className="text-faint"> · closed</span> : !tracker.isListed(q) && <span className="text-faint"> · archived</span>}
+                {!tracker.isOpen(q) ? <span className="text-faint"> · closed</span> : !takesEvidenceOn(q, question, today()) && <span className="text-faint"> · archived</span>}
               </span>
               <Link to="/q/$slug/edit" params={{ slug: q.slug }} className="link shrink-0">
                 Edit <span className="sr-only">{q.short_title}</span>

@@ -154,18 +154,19 @@ test('closing or archiving a question says how many under it stop taking evidenc
   const editor = await editorPage(browser)
   await editor.goto('/q/free-ferry/edit')
   await editor.getByRole('button', { name: 'Close this question' }).click()
-  const warning = '2 questions under this one are archived with it and stop taking evidence.'
-  await expect(editor.locator('dialog[open]').getByText(warning)).toBeVisible()
+  const warning = '2 questions under this one stop taking evidence'
+  await expect(editor.locator('dialog[open]').getByText(`${warning} from the closing date.`)).toBeVisible()
   await editor.getByRole('button', { name: 'Cancel' }).click()
 
-  await editor.goto('/admin')
+  // Viewing another day does not change what is asked: archiving acts today.
+  await editor.goto('/admin?as=2027-01-03')
   const titled = (title: string) => editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: title, exact: true }) })
   const ferry = titled('Whether to support a fare-free harbor ferry')
   const archivedHeading = editor.getByRole('heading', { name: /^Archived/ })
   // The question's own button comes before those of the rows under it.
   await ferry.getByRole('button', { name: 'Archive' }).first().click()
   const dialog = editor.locator('dialog[open]')
-  await expect(dialog.getByText(warning)).toBeVisible()
+  await expect(dialog.getByText(`${warning}.`)).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(archivedHeading).toHaveCount(0)
 
@@ -176,6 +177,13 @@ test('closing or archiving a question says how many under it stop taking evidenc
     expect(query(`SELECT count(*) AS n FROM questions WHERE parent_id = 'free-ferry' AND archived_at IS NOT NULL`)).toEqual([{ n: 0 }])
     await ferry.getByText('1 measure, 1 ask under Fare-free ferry').click()
     await expect(ferry.getByText('Archived with its question')).toHaveCount(2)
+
+    // The news page has no option for it in its lists, and still names it when its address asks for it.
+    const visitor = await browser.newPage()
+    const [ordinance] = query<{ slug: string }>(`SELECT slug FROM questions WHERE id = 'free-ferry-ord-26-114'`)
+    await visitor.goto(`/news?question=${ordinance.slug}`)
+    await expect(visitor.getByLabel('Question')).toHaveValue(ordinance.slug)
+    await visitor.close()
   } finally {
     await ferry.getByRole('button', { name: 'Unarchive' }).click()
     await expect(archivedHeading).toHaveCount(0)
