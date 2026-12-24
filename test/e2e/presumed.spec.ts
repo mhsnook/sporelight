@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
-import { TODAY, editorId, insert, partyWrite } from './fixtures.ts'
+import { TODAY, editorId, insert, partyWrite, signInAsEditor } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -95,4 +95,45 @@ test('a presumed member’s pages name the speaker, say the member has not said 
 
   await page.goto(`/p/${slugOf('Tide Member2')}`)
   await expect(page.getByRole('region', { name: 'Questions', exact: true })).not.toContainText('Presumed')
+})
+
+test('an editor limits a bloc to some questions, and it is no longer heard on the others', async ({ page, request }) => {
+  const { key, question } = await addAssembly(request)
+  const other = (id: string, title: string, parent_id: string | null) => ({ ...question, id: `${key}-${id}`, slug: `${key}-${id}`, title, short_title: title, parent_id, sort: 1 })
+  const write = await partyWrite(request, [insert('questions', [other('dredge', 'Should the lake be dredged?', null), other('depth', 'Should it be dredged to six feet?', `${key}-dredge`)])])
+  expect(write.ok(), await write.text()).toBe(true)
+  await signInAsEditor(page)
+  await page.goto(`/admin/blocs/${key}-bloc`)
+
+  const speaksOn = page.getByRole('region', { name: 'What it speaks on' })
+  await expect(speaksOn.getByText(/^None ticked, so it speaks on every question/)).toBeVisible()
+  const under = speaksOn.getByRole('checkbox', { name: /^Should it be dredged to six feet\?/ })
+  const main = speaksOn.getByRole('checkbox', { name: 'Should the lake be dredged?' })
+  await under.check()
+  await main.check()
+  await main.uncheck()
+  await expect(under).toBeChecked()
+  await expect(under).toBeEnabled()
+  await main.check()
+  await expect(under).toBeChecked()
+  await expect(under).toBeDisabled()
+  await speaksOn.getByRole('button', { name: 'Save what it speaks on' }).click()
+  await expect(speaksOn.getByRole('status')).toHaveText('Saved.')
+  await expect(speaksOn.getByText('Limited to 1 question.')).toBeVisible()
+
+  await page.goto(`/admin/bodies/${key}`)
+  await expect(page.getByRole('region', { name: 'Blocs' }).getByRole('listitem')).toContainText('1 member, on 1 question')
+
+  // Tide Member1 is in the bloc, which does not speak on the wells question, so only their party is heard.
+  await page.goto(`/q/${question.slug}`)
+  const row = page.getByRole('region', { name: /^Presumed, not yet on record/ }).getByRole('listitem').filter({ hasText: 'Tide Member1' })
+  await expect(row).toContainText('Presumed from Wren Tidewater, Tidewater')
+  await expect(row).not.toContainText('Orchard bloc')
+
+  await page.goto(`/admin/blocs/${key}-bloc`)
+  await main.uncheck()
+  await speaksOn.getByRole('button', { name: 'Save what it speaks on' }).click()
+  await expect(speaksOn.getByRole('status')).toHaveText('Saved.')
+  await page.goto(`/q/${question.slug}`)
+  await expect(row).toContainText('Presumed no from Hale Highland, Orchard bloc')
 })
