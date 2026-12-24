@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
-import { sendMessage, type ContactTopic } from '../lib/instance.ts'
+import { CONTACT_MESSAGE_MAX, type ContactTopic } from '../../shared/instance.ts'
+import { sendMessage } from '../lib/instance.ts'
 import { Field } from './form.tsx'
 import { Modal } from './Modal.tsx'
 
@@ -44,7 +45,7 @@ export function ContactMaintainers({ topic, label, title, description, className
         ) : (
           <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
             <Field label="Message" id={`${id}-message`}>
-              <textarea id={`${id}-message`} name="message" required maxLength={5000} rows={6} className="field" />
+              <textarea id={`${id}-message`} name="message" required maxLength={CONTACT_MESSAGE_MAX} rows={6} className="field" />
             </Field>
             <Field label="Where can we reply?" id={`${id}-reply`} optional hint="An email address. It is used only to answer you.">
               <input id={`${id}-reply`} name="reply_to" type="email" maxLength={254} autoComplete="email" className="field" />

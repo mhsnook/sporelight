@@ -1,14 +1,4 @@
-// What a running instance says about itself.
-export type Instance = {
-  // Whether the maintainers have a mailbox that messages can be sent to.
-  contact: boolean
-  source_url: string
-  retention: { sign_in_details_days: number }
-  services: { id: string; name: string; purpose: string; note?: string }[]
-}
-
-export type ContactTopic = 'general' | 'removal'
-export type ContactMessage = { topic: ContactTopic; message: string; reply_to?: string; website: string }
+import type { ContactInput, Instance } from '../../shared/instance.ts'
 
 const WAIT_MS = 4000
 
@@ -33,7 +23,7 @@ const REFUSED: Record<number, string> = {
 }
 
 // Returns why the message was not sent, or null when it was.
-export async function sendMessage(message: ContactMessage): Promise<string | null> {
+export async function sendMessage(message: ContactInput & { website: string }): Promise<string | null> {
   try {
     const res = await fetch('/api/contact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(message) })
     return res.status === 204 ? null : (REFUSED[res.status] ?? 'Something went wrong, and the message was not sent. Try again in a moment.')

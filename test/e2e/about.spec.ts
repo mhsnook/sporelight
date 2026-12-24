@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { Instance } from '../../src/lib/instance.ts'
+import type { Instance } from '../../shared/instance.ts'
 import { TODAY } from './fixtures.ts'
 
 const INSTANCE: Instance = {

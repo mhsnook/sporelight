@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMemo, type ReactNode } from 'react'
+import { SOURCE_URL } from '../../shared/instance.ts'
 import { ContactMaintainers } from '../components/ContactMaintainers.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 import { readInstance } from '../lib/instance.ts'
@@ -42,13 +43,9 @@ function About() {
         <Section id="what">
           <p>
             <strong className="rounded-lg bg-mixed box-decoration-clone px-1.5 py-0.5 break-words">{host}</strong> is an instance of a tool called{' '}
-            {instance ? (
-              <a href={instance.source_url} target="_blank" rel="noreferrer" className="link">
-                Sporelight
-              </a>
-            ) : (
-              'Sporelight'
-            )}
+            <a href={instance?.source_url ?? SOURCE_URL} target="_blank" rel="noreferrer" className="link">
+              Sporelight
+            </a>
             . Sporelight is open source software, with each instance being run independently by its own maintainers.{' '}
             {instance && (instance.contact ? 'If the maintainers have set up an incoming mailbox, you can find it here:' : 'The maintainers of this one have not set up an incoming mailbox.')}
           </p>
@@ -57,7 +54,7 @@ function About() {
               topic="general"
               label="Contact the maintainers"
               title="Contact the maintainers"
-              description="This goes by email to the people who run this site."
+              description="This goes by email to the people who run this site. If you are signed in, it says which account sent it."
               className="btn btn-lg btn-primary"
             />
           )}
@@ -147,7 +144,7 @@ function About() {
               topic="removal"
               label="Ask for something to be removed"
               title="Ask for something to be removed"
-              description="Say what it is and where you saw it. A link helps. This goes by email to the people who run this site."
+              description="Say what it is and where you saw it. A link helps. This goes by email to the people who run this site. If you are signed in, it says which account sent it."
             />
           )}
         </Section>
