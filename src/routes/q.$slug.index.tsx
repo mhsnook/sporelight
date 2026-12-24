@@ -151,6 +151,7 @@ function Board() {
             key={c ?? 'all'}
             title={c ?? body?.name ?? 'Seats'}
             rows={rows.filter((r) => r.seat.chamber === c)}
+            votingSeats={everySeat.filter((r) => r.seat.chamber === c && r.seat.is_voting).length}
             question={question}
             isLit={matches}
           />
