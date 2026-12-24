@@ -10,3 +10,9 @@ AUTH_HOSTS=localhost:*
 EMAIL_FROM=sign-in@example.org
 # Optional. When set, only this address can become a new deployment's first editor at /setup. In production `wrangler secret put FIRST_EDITOR_EMAIL`.
 FIRST_EDITOR_EMAIL=
+# Optional. The mailbox that messages from the contact form go to. While it is empty, the form is not offered and /api/contact answers 503.
+# In production `wrangler secret put CONTACT_TO`. Locally the email binding does not deliver mail, so any address will do.
+CONTACT_TO=
+# Optional. `no` when the AI Gateway stores nothing the model is sent or answers, `yes` when it does. The Worker cannot read that setting.
+# While it is empty, the site says nothing about it. See "What the instance says about itself" in the README before setting it.
+AI_GATEWAY_KEEPS_COPIES=
