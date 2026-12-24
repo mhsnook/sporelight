@@ -159,7 +159,7 @@ export function planReview(
     const stands = standingAmong(made, isStopped)
     // Another editor's decision that says the same is not enough: theirs can be stopped, and this editor's would be gone with it.
     if (stands && stands.decided_by === reviewerId && stands.alignment === alignment && stands.weight === weight) return
-    // After every decision on file for the pair, whatever this browser's clock says, so this one stands.
+    // After every decision on file for the pair, so this one stands on the page until the room answers with its own time.
     const latest = [...made].sort(laterDecision)[0]
     const justAfter = latest && new Date(Date.parse(latest.decided_at) + 1).toISOString()
     const row: Decision = { id: newId(), act_id: actId, question_id: questionId, alignment, weight, decided_by: reviewerId, decided_at: justAfter && justAfter > now ? justAfter : now }

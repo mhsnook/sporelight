@@ -701,7 +701,7 @@ export const publicCollections = [
   definePartyCollection({ name: 'reports', key: 'id', schema: reportSchema, access: editorWrites }),
   // Only a review's author writes it. An editor who disagrees makes their own.
   definePartyCollection({ name: 'reviews', key: 'id', schema: reviewSchema, ownerColumn: 'reviewer_id', access: { read: 'public', insert: 'owner', update: 'owner', delete: 'owner' } }),
-  // Added by editors and never changed or removed: a later decision is a new row.
+  // Added by editors and never changed or removed: a later decision is a new row. The room sets `decided_by` and `decided_at` itself; see `SignedWrites`.
   definePartyCollection({ name: 'decisions', key: 'id', schema: decisionSchema, access: { read: 'public', insert: editors } }),
   definePartyCollection({ name: 'same_acts', key: 'act_id', schema: sameActSchema, access: editorWrites }),
   definePartyCollection({ name: 'blocs', key: 'id', schema: blocSchema, access: editorWrites }),
