@@ -23,6 +23,7 @@ import { Route as EditorQuestionsNewRouteImport } from './routes/_editor.questio
 import { Route as QSlugIndexRouteImport } from './routes/q.$slug.index'
 import { Route as QSlugDeciderRouteImport } from './routes/q.$slug.$decider'
 import { Route as EditorAdminAccountsPersonIdRouteImport } from './routes/_editor.admin.accounts.$personId'
+import { Route as EditorAdminBlocsBlocIdRouteImport } from './routes/_editor.admin.blocs.$blocId'
 import { Route as EditorAdminBodiesIndexRouteImport } from './routes/_editor.admin.bodies.index'
 import { Route as EditorAdminBodiesNewRouteImport } from './routes/_editor.admin.bodies.new'
 import { Route as EditorAdminHoldingsHoldingIdRouteImport } from './routes/_editor.admin.holdings.$holdingId'
@@ -109,6 +110,11 @@ const EditorAdminAccountsPersonIdRoute =
     path: '/admin/accounts/$personId',
     getParentRoute: () => EditorRoute,
   } as any)
+const EditorAdminBlocsBlocIdRoute = EditorAdminBlocsBlocIdRouteImport.update({
+  id: '/admin/blocs/$blocId',
+  path: '/admin/blocs/$blocId',
+  getParentRoute: () => EditorRoute,
+} as any)
 const EditorAdminBodiesIndexRoute = EditorAdminBodiesIndexRouteImport.update({
   id: '/admin/bodies/',
   path: '/admin/bodies/',
@@ -204,6 +210,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof EditorAdminIndexRoute
   '/q/$slug/': typeof QSlugIndexRoute
   '/admin/accounts/$personId': typeof EditorAdminAccountsPersonIdRoute
+  '/admin/blocs/$blocId': typeof EditorAdminBlocsBlocIdRoute
   '/admin/bodies/new': typeof EditorAdminBodiesNewRoute
   '/admin/holdings/$holdingId': typeof EditorAdminHoldingsHoldingIdRoute
   '/admin/offices/new': typeof EditorAdminOfficesNewRoute
@@ -234,6 +241,7 @@ export interface FileRoutesByTo {
   '/admin': typeof EditorAdminIndexRoute
   '/q/$slug': typeof QSlugIndexRoute
   '/admin/accounts/$personId': typeof EditorAdminAccountsPersonIdRoute
+  '/admin/blocs/$blocId': typeof EditorAdminBlocsBlocIdRoute
   '/admin/bodies/new': typeof EditorAdminBodiesNewRoute
   '/admin/holdings/$holdingId': typeof EditorAdminHoldingsHoldingIdRoute
   '/admin/offices/new': typeof EditorAdminOfficesNewRoute
@@ -266,6 +274,7 @@ export interface FileRoutesById {
   '/_editor/admin/': typeof EditorAdminIndexRoute
   '/q/$slug/': typeof QSlugIndexRoute
   '/_editor/admin/accounts/$personId': typeof EditorAdminAccountsPersonIdRoute
+  '/_editor/admin/blocs/$blocId': typeof EditorAdminBlocsBlocIdRoute
   '/_editor/admin/bodies/new': typeof EditorAdminBodiesNewRoute
   '/_editor/admin/holdings/$holdingId': typeof EditorAdminHoldingsHoldingIdRoute
   '/_editor/admin/offices/new': typeof EditorAdminOfficesNewRoute
@@ -298,6 +307,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/q/$slug/'
     | '/admin/accounts/$personId'
+    | '/admin/blocs/$blocId'
     | '/admin/bodies/new'
     | '/admin/holdings/$holdingId'
     | '/admin/offices/new'
@@ -328,6 +338,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/q/$slug'
     | '/admin/accounts/$personId'
+    | '/admin/blocs/$blocId'
     | '/admin/bodies/new'
     | '/admin/holdings/$holdingId'
     | '/admin/offices/new'
@@ -359,6 +370,7 @@ export interface FileRouteTypes {
     | '/_editor/admin/'
     | '/q/$slug/'
     | '/_editor/admin/accounts/$personId'
+    | '/_editor/admin/blocs/$blocId'
     | '/_editor/admin/bodies/new'
     | '/_editor/admin/holdings/$holdingId'
     | '/_editor/admin/offices/new'
@@ -488,6 +500,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorAdminAccountsPersonIdRouteImport
       parentRoute: typeof EditorRoute
     }
+    '/_editor/admin/blocs/$blocId': {
+      id: '/_editor/admin/blocs/$blocId'
+      path: '/admin/blocs/$blocId'
+      fullPath: '/admin/blocs/$blocId'
+      preLoaderRoute: typeof EditorAdminBlocsBlocIdRouteImport
+      parentRoute: typeof EditorRoute
+    }
     '/_editor/admin/bodies/': {
       id: '/_editor/admin/bodies/'
       path: '/admin/bodies'
@@ -602,6 +621,7 @@ interface EditorRouteChildren {
   EditorQuestionsNewRoute: typeof EditorQuestionsNewRoute
   EditorAdminIndexRoute: typeof EditorAdminIndexRoute
   EditorAdminAccountsPersonIdRoute: typeof EditorAdminAccountsPersonIdRoute
+  EditorAdminBlocsBlocIdRoute: typeof EditorAdminBlocsBlocIdRoute
   EditorAdminBodiesNewRoute: typeof EditorAdminBodiesNewRoute
   EditorAdminHoldingsHoldingIdRoute: typeof EditorAdminHoldingsHoldingIdRoute
   EditorAdminOfficesNewRoute: typeof EditorAdminOfficesNewRoute
@@ -625,6 +645,7 @@ const EditorRouteChildren: EditorRouteChildren = {
   EditorQuestionsNewRoute: EditorQuestionsNewRoute,
   EditorAdminIndexRoute: EditorAdminIndexRoute,
   EditorAdminAccountsPersonIdRoute: EditorAdminAccountsPersonIdRoute,
+  EditorAdminBlocsBlocIdRoute: EditorAdminBlocsBlocIdRoute,
   EditorAdminBodiesNewRoute: EditorAdminBodiesNewRoute,
   EditorAdminHoldingsHoldingIdRoute: EditorAdminHoldingsHoldingIdRoute,
   EditorAdminOfficesNewRoute: EditorAdminOfficesNewRoute,

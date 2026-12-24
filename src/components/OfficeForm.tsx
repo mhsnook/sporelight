@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useMemo, type FormEvent } from 'react'
-import { inEffect, type Body, type Certainty, type Decider, type Office, type OfficeHolder } from '../../shared/schema.ts'
+import { holdsOn, type Body, type Certainty, type Decider, type Office, type OfficeHolder } from '../../shared/schema.ts'
 import { OFFICE_LIMITS, holdingEdits, holdingInputOf, holdingInserts, holdingProblems, holdingSource, newOffice, officeEdits, officeInputOf, officeProblems, readHoldingForm, readOfficeForm } from '../lib/office-form.ts'
 import { newPerson } from '../lib/person-form.ts'
 import { chambersIn, holderProblems, personChoices, readRoleHolder } from '../lib/role-form.ts'
@@ -132,7 +132,7 @@ export function OfficeList({ offices }: { offices: Office[] }) {
   if (offices.length === 0) return <p className="text-sm">None yet.</p>
   const holdersOf = (office: Office) =>
     tracker.officeHolders
-      .filter((h) => h.office_id === office.id && h.certainty !== 'possible' && inEffect(h, tracker.asOf))
+      .filter((h) => h.office_id === office.id && holdsOn(h, tracker.asOf))
       .flatMap((h) => tracker.deciderById.get(h.decider_id)?.name ?? [])
       .join(', ')
   return (

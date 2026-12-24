@@ -33,6 +33,8 @@ export async function signInAsEditor(page: Page) {
 export const partyWrite = (request: APIRequestContext, data: unknown) =>
   request.post('/parties/tracker/main?proto=party-db', { headers: { cookie: editorCookies().map((c) => `${c.name}=${c.value}`).join('; ') }, data })
 
+export const insert = (channel: string, rows: Record<string, unknown>[]) => ({ channel, ops: rows.map((value) => ({ type: 'insert' as const, value })) })
+
 // Locally the email binding delivers nothing, so the code is read from where
 // Better Auth keeps it: `<code>:<attempts>`, under the address it was sent to.
 export const codeFor = (email: string) => query<{ value: string }>(`SELECT value FROM auth_verifications WHERE identifier = 'sign-in-otp-${email}'`)[0].value.split(':')[0]
