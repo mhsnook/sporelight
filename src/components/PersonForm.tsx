@@ -55,9 +55,24 @@ export function PersonFields({ start, isNew, prefix = '' }: { start: PersonInput
   )
 }
 
+type PersonChoices = readonly { text: string; decider: Decider }[]
+
+export function PersonNameField({ id, name, label, choices }: { id: string; name: string; label: string; choices: PersonChoices }) {
+  return (
+    <Field label={label} id={id} hint="Start typing and choose from the list.">
+      <input id={id} name={name} list={`${id}-list`} autoComplete="off" className="field" />
+      <datalist id={`${id}-list`}>
+        {choices.map((c) => (
+          <option key={c.decider.id} value={c.text} />
+        ))}
+      </datalist>
+    </Field>
+  )
+}
+
 // Who a new role or office holding is for: someone on file, picked by name, or someone added with it.
 // `readRoleHolder` reads its fields from the FormData on submit.
-export function PersonPicker({ choices }: { choices: readonly { text: string; decider: Decider }[] }) {
+export function PersonPicker({ choices }: { choices: PersonChoices }) {
   const [holder, setHolder] = useState<'existing' | 'new'>('existing')
   return (
     <Section title="Who">
@@ -73,14 +88,7 @@ export function PersonPicker({ choices }: { choices: readonly { text: string; de
         </div>
       </fieldset>
       {holder === 'existing' ? (
-        <Field label="Name" id="r-person" hint="Start typing and choose from the list.">
-          <input id="r-person" name="person" list="r-people" autoComplete="off" className="field" />
-          <datalist id="r-people">
-            {choices.map((c) => (
-              <option key={c.decider.id} value={c.text} />
-            ))}
-          </datalist>
-        </Field>
+        <PersonNameField id="r-person" name="person" label="Name" choices={choices} />
       ) : (
         <PersonFields start={personInputOf(null)} isNew prefix="new_" />
       )}

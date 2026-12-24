@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { createPartyDb, partyTransport } from 'party-db/client'
 import { allCollections } from '../../shared/schema.ts'
+import { inSmallBatches } from './small-batches.ts'
 
 // The room knows who is signed in from Better Auth's session cookie, which the
 // browser sends on the socket and on each write.
 const transport = partyTransport({ host: window.location.host, party: 'tracker', room: 'main' })
 
-const party = createPartyDb(transport, [...allCollections])
+const party = createPartyDb({ ...transport, send: (batches) => transport.send(inSmallBatches(batches)) }, [...allCollections])
 
 export const db = party.db
 export const persist = party.persist

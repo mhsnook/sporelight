@@ -5,9 +5,12 @@ import {
   pairId,
   type Act,
   type ActKind,
+  type Bloc,
+  type BlocMember,
   type Body,
   type Decider,
   type Direction,
+  type GroupSpeaker,
   type Office,
   type OfficeHolder,
   type Position,
@@ -33,6 +36,9 @@ import { cameInOf } from './claims.ts'
 
 type Rows = {
   bodies: Body
+  blocs: Bloc
+  bloc_members: BlocMember
+  group_speakers: GroupSpeaker
   seats: Seat
   offices: Office
   office_holders: OfficeHolder

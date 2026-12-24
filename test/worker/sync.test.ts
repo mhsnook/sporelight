@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers'
 import { getServerByName } from 'partyserver'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { EDITORS_ID, type ProposalDraft } from '../../shared/schema.ts'
+import { inSmallBatches } from '../../src/lib/small-batches.ts'
 import type { Tracker } from '../../worker/tracker.ts'
 import { editor, type Frame, partySocket, partyWrite, proposal, reader, rows, seed, setZone, until, noOutsidePages } from './helpers.ts'
 
@@ -142,6 +143,21 @@ describe('writes through the party endpoint', () => {
     }
     expect(await rows(`SELECT id FROM people WHERE id = 'made-up'`)).toEqual([])
     expect(await rows(`SELECT role FROM people WHERE id = ?`, member.personId)).toEqual([{ role: 'member' }])
+  })
+})
+
+describe('a change with more rows than one log statement can bind', () => {
+  const people = Array.from({ length: 120 }, (_, i) => ({ id: `crowd-${i}`, slug: `crowd-${i}`, name: `Crowd ${i}`, sort_name: `Crowd ${i}`, other_names: [], external_id: null, url: null }))
+  const insertAll = (values: typeof people) => inSmallBatches([{ channel: 'deciders', ops: values.map((value) => ({ type: 'insert', value })) }])
+  const crowd = () => rows(`SELECT count(*) AS n FROM deciders WHERE id LIKE 'crowd-%'`)
+
+  it('is refused whole when one row is, and saved whole when none are', async () => {
+    const refused = await partyWrite(insertAll([...people, people[0]]), undefined, editorOne.cookie)
+    expect(refused.ok).toBe(false)
+    expect(await crowd()).toEqual([{ n: 0 }])
+    const saved = await partyWrite(insertAll(people), undefined, editorOne.cookie)
+    expect(saved.status).toBe(200)
+    expect(await crowd()).toEqual([{ n: 120 }])
   })
 })
 
