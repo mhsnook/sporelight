@@ -1,7 +1,7 @@
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Act, Decider, Direction, Proposal, ProposalItem, Reading, Report, SetPosition, Source } from '../../shared/schema.ts'
 import { claimOf, type Claim } from './claims.ts'
-import { asShown, groupBy, laterDecision, stoppedWork, type Tracker } from './build-tracker.ts'
+import { asShown, groupBy, laterDecision, stoppedWork, type Sender, type Tracker } from './build-tracker.ts'
 import type { Standing } from './position.ts'
 
 // `question` keeps stories with a reading on that question or anything under
@@ -29,6 +29,7 @@ export type StoryItem = {
 export type Story = {
   key: string
   source: Source
+  sender: Sender | undefined
   // When editors first published anything in it.
   at: string
   // When its reports were written, which for a proposal is when it came in.
@@ -54,6 +55,8 @@ export type WaitingStory = {
   key: string
   at: string
   proposal: Proposal
+  // Every item of the proposal, also those `items` leaves out.
+  proposed: ProposalItem[]
   source: Source | undefined
   items: WaitingItem[]
   isDemo: boolean
@@ -179,7 +182,8 @@ export function buildStories(tracker: Tracker, filter: FeedFilter = {}): Story[]
     if (story) {
       story.items.push(item)
       story.isDemo ||= isDemo
-    } else byKey.set(key, { key, source, at: times.get(key) ?? report.created_at, arrivedAt: report.created_at, items: [item], isDemo })
+      story.sender ??= tracker.senderOf(report.id)
+    } else byKey.set(key, { key, source, sender: tracker.senderOf(report.id), at: times.get(key) ?? report.created_at, arrivedAt: report.created_at, items: [item], isDemo })
   }
   for (const story of byKey.values()) story.items.sort((a, b) => Number(b.isNew) - Number(a.isNew) || a.decider.sort_name.localeCompare(b.decider.sort_name))
   return [...byKey.values()].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key))
@@ -193,7 +197,8 @@ export function buildWaiting(tracker: Tracker, proposals: Proposal[], items: Pro
   const match = matcher(tracker, filter)
   const proposalById = new Map(proposals.map((p) => [p.id, p]))
   const stories = new Map<string, WaitingStory>()
-  for (const item of [...items].sort((a, b) => a.sort - b.sort)) {
+  const inOrder = [...items].sort((a, b) => a.sort - b.sort)
+  for (const item of inOrder) {
     const proposal = proposalById.get(item.proposal_id)
     const decider = tracker.deciderById.get(item.decider_id)
     const question = tracker.questionById.get(item.question_id)
@@ -202,7 +207,7 @@ export function buildWaiting(tracker: Tracker, proposals: Proposal[], items: Pro
     if (claim.verdict !== 'waiting' || claim.reading === null) continue
     let story = stories.get(proposal.id)
     if (!story) {
-      story = { key: `proposal:${proposal.id}`, at: proposal.created_at, proposal, source: tracker.sourceById.get(proposal.source_id), items: [], isDemo: false }
+      story = { key: `proposal:${proposal.id}`, at: proposal.created_at, proposal, proposed: inOrder.filter((i) => i.proposal_id === proposal.id), source: tracker.sourceById.get(proposal.source_id), items: [], isDemo: false }
       stories.set(proposal.id, story)
     }
     story.isDemo ||= isDemoQuestion(tracker, question)

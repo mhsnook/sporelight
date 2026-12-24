@@ -4,9 +4,9 @@ import { CardStack } from '../components/review/CardStack.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 import { useQueue } from '../lib/queue.ts'
-import { narrowToUnlisted } from '../lib/queue-filter.ts'
+import { narrowToUnlisted, validateCardSearch } from '../lib/queue-filter.ts'
 
-export const Route = createFileRoute('/_editor/news/review_/other')({ component: OtherReview, head: () => headTitle('Review everything else') })
+export const Route = createFileRoute('/_editor/news/review_/other')({ component: OtherReview, head: () => headTitle('Review everything else'), validateSearch: validateCardSearch })
 
 // What waits on no question the review page lists, so none of it is out of reach.
 function OtherReview() {
