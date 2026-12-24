@@ -1,4 +1,4 @@
-import { HeadContent, Link, Outlet, createRootRoute, retainSearchParams, useLocation, useMatch } from '@tanstack/react-router'
+import { HeadContent, Link, Outlet, createRootRoute, retainSearchParams, useLocation, useMatches } from '@tanstack/react-router'
 import { useState } from 'react'
 import { TrackerProvider, useDates, useTracker } from '../lib/tracker.tsx'
 import { dayIn, isCalendarDay } from '../../shared/schema.ts'
@@ -107,13 +107,13 @@ function ViewedDay({ day }: { day: string }) {
   )
 }
 
+// Always as of today: what an editor publishes goes on the record now, and the stages of /start are what is to do now.
+const TODAYS_PAGES = new Set<string>(['/_editor/news/review', '/_editor/news/review_/other', '/_editor/q/$slug/review', '/start'])
+
 function Root() {
   const { as: asked } = Route.useSearch()
-  // What an editor publishes goes on the record now, so the queue is always worked through as of today.
-  const reviewing = useMatch({ from: '/_editor/news/review', shouldThrow: false }) !== undefined
-  // The stages say what is still to do now.
-  const starting = useMatch({ from: '/start', shouldThrow: false }) !== undefined
-  const as = reviewing || starting ? undefined : asked
+  const isToday = useMatches({ select: (matches) => matches.some((m) => TODAYS_PAGES.has(m.routeId)) })
+  const as = isToday ? undefined : asked
   return (
     <TrackerProvider asOf={as}>
       <HeadContent />

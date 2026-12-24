@@ -455,7 +455,6 @@ const PARTNERS: StageText = {
 }
 
 const reviewsText = ({ states, waiting, question }: Start): StageText => {
-  const onlySome = waiting.onQuestion > 0 && waiting.onQuestion < waiting.all
   return {
     fact: (
       <p>
@@ -466,12 +465,12 @@ const reviewsText = ({ states, waiting, question }: Start): StageText => {
     about: 'Reports come from the news reader and from people who send them in. Each one is on the record already, marked as not checked. Compare it with its source, then publish or dismiss it.',
     actions: (
       <>
-        {onlySome && (
-          <Link to="/news/review" search={{ question: question?.slug }} className="btn">
+        {question && waiting.onQuestion > 0 && (
+          <Link to="/q/$slug/review" params={{ slug: question.slug }} className="btn">
             Review the {waiting.onQuestion} on this question
           </Link>
         )}
-        <Link to="/news/review" className={waiting.all > 0 && !onlySome ? 'btn' : more}>
+        <Link to="/news/review" className={waiting.all > 0 && waiting.onQuestion === 0 ? 'btn' : more}>
           The review queue
         </Link>
       </>

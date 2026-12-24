@@ -3,7 +3,8 @@ import type { EntryDraft } from './review-form.ts'
 import type { Write } from './review-plan.ts'
 
 // What the editor had on a card. `publishedOn` is the source's publish date as the editor set it, when they did.
-export type Work = { drafts: EntryDraft[]; reviewNote: string; publishedOn?: string | null }
+// `shownAs` holds, for each act the drafts name, the act it was shown as when the card was opened.
+export type Work = { drafts: EntryDraft[]; reviewNote: string; publishedOn?: string | null; shownAs?: Readonly<Record<string, string>> }
 
 // A card as it is sent. `title` names it in the message if the write fails.
 export type SentCard = { proposalId: string; title: string; sentBy: string; work: Work }

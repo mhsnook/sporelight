@@ -1,6 +1,7 @@
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { EDITORS_ID, type Body, type Person, type Proposal, type ProposalItem } from '../../shared/schema.ts'
-import type { Tracker } from './build-tracker.ts'
+import { groupBy, type Tracker } from './build-tracker.ts'
+import { topQuestionsOf } from './queue-filter.ts'
 
 // The stages of setting a site up, in the order /start recommends them.
 export const STAGES = ['name', 'question', 'roster', 'news', 'people', 'partners', 'reviews'] as const
@@ -70,17 +71,14 @@ export function startOf({ tracker, me, people, proposals, news, asked }: StartRo
 
   const others = everyone.filter((p) => p.id !== me && p.id !== EDITORS_ID && p.kind === 'person' && p.display_name !== null && p.deactivated_at === null)
 
-  const questionsOf = new Map<string, FramedQuestion[]>()
-  for (const item of proposals?.items ?? []) {
-    const on = questionById.get(item.question_id)
-    if (on && isReal(on)) questionsOf.set(item.proposal_id, [...(questionsOf.get(item.proposal_id) ?? []), on])
-  }
-  const realProposals = (proposals?.rows ?? []).filter((p) => questionsOf.has(p.id))
+  const itemsOf = groupBy(proposals?.items ?? [], (i) => i.proposal_id)
+  const questionsOf = (proposal: Proposal) => topQuestionsOf(tracker, itemsOf.get(proposal.id) ?? []).filter(isReal)
+  const realProposals = (proposals?.rows ?? []).filter((p) => questionsOf(p).length > 0)
   const pending = realProposals.filter((p) => p.status === 'pending')
   const decided = tracker.decisions.some((d) => d.decided_by === me && onReal(d))
   // Sending a report in writes the sender's own review of it, which is not a review of a report.
-  const sentIn = new Set((proposals?.rows ?? []).filter((p) => p.submitted_by === me).map((p) => p.id))
-  const ownActs = new Set((proposals?.items ?? []).filter((i) => sentIn.has(i.proposal_id)).map((i) => i.act_id))
+  const sentIn = (proposals?.rows ?? []).filter((p) => p.submitted_by === me)
+  const ownActs = new Set(sentIn.flatMap((p) => itemsOf.get(p.id) ?? []).map((i) => i.act_id))
   const reviewed = decided || realProposals.some((p) => p.reviewed_by === me) || tracker.reviews.some((r) => r.reviewer_id === me && !ownActs.has(r.act_id) && onReal(r))
 
   const states: Start['states'] = {
@@ -102,6 +100,6 @@ export function startOf({ tracker, me, people, proposals, news, asked }: StartRo
     seats,
     unseated,
     others,
-    waiting: { all: pending.length, onQuestion: pending.filter((p) => questionsOf.get(p.id)!.some((q) => tracker.rootOf(q).id === question?.id)).length },
+    waiting: { all: pending.length, onQuestion: pending.filter((p) => questionsOf(p).some((q) => q.id === question?.id)).length },
   }
 }

@@ -9,7 +9,7 @@ import { useSetupCheck } from '../lib/setup.ts'
 export const Route = createFileRoute('/_editor')({ component: Editor })
 
 function sectionOf(pathname: string, hash: string) {
-  if (pathname.startsWith('/news/')) return 'Review'
+  if (/^\/(news|q\/[^/]+\/review)\b/.test(pathname)) return 'Review'
   if (/^\/admin\/(bodies|seats|offices|holdings)\b/.test(pathname)) return 'Bodies'
   if (/^\/admin\/(people|roles)\b/.test(pathname) || hash === 'people') return 'People'
   if (pathname.startsWith('/admin')) return 'Admin'
