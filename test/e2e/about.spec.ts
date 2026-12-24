@@ -184,6 +184,7 @@ test('a form closed while its message is sending says it was sent when it is ope
   await dialog.getByLabel('Message').fill('Hello there')
   await dialog.getByRole('button', { name: 'Send' }).click()
   await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeVisible()
+  await expect(dialog.getByLabel('Message')).not.toBeEditable()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
   const answered = page.waitForResponse('**/api/contact')

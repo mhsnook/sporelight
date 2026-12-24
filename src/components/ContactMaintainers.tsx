@@ -45,10 +45,10 @@ export function ContactMaintainers({ topic, label, title, description, className
         ) : (
           <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
             <Field label="Message" id={`${id}-message`}>
-              <textarea id={`${id}-message`} name="message" required maxLength={CONTACT_MESSAGE_MAX} rows={6} className="field" />
+              <textarea id={`${id}-message`} name="message" required readOnly={state.at === 'sending'} maxLength={CONTACT_MESSAGE_MAX} rows={6} className="field" />
             </Field>
             <Field label="Where can we reply?" id={`${id}-reply`} optional hint="An email address. It is used only to answer you.">
-              <input id={`${id}-reply`} name="reply_to" type="email" maxLength={254} autoComplete="email" className="field" />
+              <input id={`${id}-reply`} name="reply_to" type="email" readOnly={state.at === 'sending'} maxLength={254} autoComplete="email" className="field" />
             </Field>
             <div className="hidden" aria-hidden="true">
               <label>
