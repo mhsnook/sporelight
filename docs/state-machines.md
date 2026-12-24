@@ -4,7 +4,7 @@ An inventory of every state machine, explicit or implicit, found by reading `mai
 
 ## How to read this
 
-- A reference such as `worker/tracker.ts:71` is a path and line in that checkout. Every reference was checked against the file after this was written.
+- A reference such as `worker/tracker.ts:71` is a path and line in that checkout. Every reference into the repository was checked to name a file and a line that exist.
 - A reference that begins `party-db/`, `better-auth/` or `@better-auth/`, or that names a library file alone after one of those, is a path under `node_modules` at the versions in `pnpm-lock.yaml`.
 - "Stored" means a column holds the state. "Derived" means it is worked out from other rows or from a date each time it is needed.
 - "Who" uses five actors: a signed-out reader, a member (any signed-in person who is not an editor), an agent (a `people.kind = 'agent'` account using an API key), an editor, and the Worker on a schedule.
