@@ -33,7 +33,7 @@ test('the footer opens the About page from any page, and every link on it leads 
 
 test('a section opens from the contents, from the footer, and from its address', async ({ page }) => {
   await page.goto('/about')
-  await expect(page).toHaveTitle('About and method · Sporelight')
+  await expect(page).toHaveTitle('About · Sporelight')
   await page.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: 'How the seat charts are drawn' }).click()
   await expectSection(page, 'charts', 'How the seat charts are drawn')
 

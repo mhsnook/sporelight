@@ -8,7 +8,7 @@ import { headTitle } from '../components/PageTitle.tsx'
 import { OPERATOR } from '../lib/operator.ts'
 import { SPECTRUM, WEIGHT_LABEL, standingLabel } from '../lib/position.ts'
 
-export const Route = createFileRoute('/about')({ head: () => headTitle('About and method'), component: About })
+export const Route = createFileRoute('/about')({ head: () => headTitle('About'), component: About })
 
 const SECTIONS: Record<MethodSection, string> = {
   what: 'What this site is',
