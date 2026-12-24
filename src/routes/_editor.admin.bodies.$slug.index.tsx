@@ -1,10 +1,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { framedText } from '../../shared/framing.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import { useMemo, useState, type FormEvent } from 'react'
 import type { Body } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { bodyDependents } from '../lib/body-form.ts'
 import { plural } from '../lib/position.ts'
+import { nounOf } from '../lib/question-form.ts'
 import { byLabel, holderNames } from '../lib/role-form.ts'
 import { SEAT_LIMITS, chamberUse, renameChamber, renameProblems, type ChamberUse } from '../lib/seat-form.ts'
 import { textField } from '../lib/form-input.ts'
@@ -13,6 +14,7 @@ import { NotFound, Syncing } from '../components/bits.tsx'
 import { BodyForm } from '../components/BodyForm.tsx'
 import { Blocs, Parties } from '../components/GroupForm.tsx'
 import { OfficeList } from '../components/OfficeForm.tsx'
+import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
 import { Columns, Field, Problems, Section, notSaved, useSave } from '../components/form.tsx'
 
 // Enough to find a seat by its label; the search narrows the rest.
@@ -213,14 +215,7 @@ function Questions({ body }: { body: Body }) {
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {questions.map((q) => (
-            <li key={q.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-              <Link to="/q/$slug" params={{ slug: q.slug }} search={{ body: body.slug }} className="link">
-                {framedText(q)}
-              </Link>
-              <Link to="/q/$slug/edit" params={{ slug: q.slug }} className="link shrink-0">
-                Edit <span className="sr-only">{q.short_title}</span>
-              </Link>
-            </li>
+            <QuestionItem key={q.id} question={q} body={body} />
           ))}
         </ul>
       )}
@@ -228,6 +223,33 @@ function Questions({ body }: { body: Body }) {
         Add a question
       </Link>
     </Section>
+  )
+}
+
+function QuestionItem({ question, body }: { question: FramedQuestion; body: Body }) {
+  const { tracker } = useTracker()
+  const under = tracker.subQuestionsOf(question.id).filter((q) => q.archived_at === null && tracker.appliesIn(q, body.id))
+  return (
+    <li className="py-2 text-sm">
+      <div className="flex items-start justify-between gap-3">
+        <span>
+          {question.parent_id && <span className="tag mr-2">{nounOf(question, tracker.isAsk(question))}</span>}
+          <Link to="/q/$slug" params={{ slug: question.slug }} search={{ body: body.slug }} className="link">
+            {framedText(question)}
+          </Link>
+        </span>
+        <Link to="/q/$slug/edit" params={{ slug: question.slug }} className="link shrink-0">
+          Edit <span className="sr-only">{question.short_title}</span>
+        </Link>
+      </div>
+      <SubQuestionGroup question={question} under={under} summaryClass="py-2">
+        <ul className="divide-y divide-line border-t border-line pl-4">
+          {under.map((q) => (
+            <QuestionItem key={q.id} question={q} body={body} />
+          ))}
+        </ul>
+      </SubQuestionGroup>
+    </li>
   )
 }
 

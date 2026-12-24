@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { dayIn } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { editorPage, signInWithCode, TODAY } from './fixtures.ts'
+import { editorPage, insert, partyWrite, signInWithCode, TODAY } from './fixtures.ts'
 
 test('an editor makes a signed-in member an editor from /admin, and the member then sees the editor links', async ({ page, browser }) => {
   const stamp = Date.now()
@@ -143,6 +143,30 @@ test('an editor opens a question on /admin to find its sub-questions, and edits 
   await ordinance.getByRole('link', { name: 'Edit' }).click()
   await expect(editor).toHaveURL(/\/q\/[^/]*26-114\/edit$/)
   await editor.context().close()
+})
+
+test('a body’s editor page lists a question’s sub-questions under it, leaves out one put to another body only, and links to edit them', async ({ browser, request }) => {
+  const [ferry] = query<Record<string, unknown>>(`SELECT * FROM questions WHERE slug = 'free-ferry'`)
+  const [port] = query<{ id: string }>(`SELECT id FROM bodies WHERE slug = 'harbor-port-authority'`)
+  const elsewhere = `port-ask-${Date.now()}`
+  const editor = await editorPage(browser)
+  const made = await partyWrite(request, [insert('questions', [{ ...ferry, is_hot: false, id: elsewhere, slug: elsewhere, parent_id: ferry.id, body_id: port.id, title: elsewhere, short_title: elsewhere }])])
+  expect(made.ok(), await made.text()).toBe(true)
+  try {
+    // /admin counts the new one, so the body's page leaves it out on purpose and not because it has yet to arrive.
+    await editor.goto('/admin')
+    await expect(editor.getByText('2 measures, 1 ask under Fare-free ferry')).toBeVisible()
+    await editor.getByRole('link', { name: 'Harbor City Council', exact: true }).click()
+    const questions = editor.getByRole('region', { name: 'Questions' })
+    await expect(questions.getByRole('link', { name: 'Edit Ordinance 26-114' })).toHaveCount(0)
+    await questions.getByText('1 measure, 1 ask under Fare-free ferry').click()
+    await expect(questions.getByRole('link', { name: elsewhere })).toHaveCount(0)
+    await questions.getByRole('link', { name: 'Edit Ordinance 26-114' }).click()
+    await expect(editor.getByRole('heading', { level: 1, name: 'Edit this measure' })).toBeVisible()
+  } finally {
+    await partyWrite(request, [{ channel: 'questions', ops: [{ type: 'delete', value: { id: elsewhere } }] }])
+    await editor.context().close()
+  }
 })
 
 test('an editor changes the site’s time zone on /admin, the day shown follows it, and it is kept', async ({ browser }) => {
