@@ -79,8 +79,9 @@ export function RunLine({ run }: { run: NewsRun }) {
 
 const refusalIn = async (res: Response) => ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error
 
-type Started = { runId: string | null; startFailure: string | null }
-const NOT_STARTED: Started = { runId: null, startFailure: null }
+// `answered`: the request that started the run has ended, and the run with it, whatever its record says.
+type Started = { runId: string | null; startFailure: string | null; answered: boolean }
+const NOT_STARTED: Started = { runId: null, startFailure: null, answered: false }
 // Kept while the editor reviews cards on other pages, so a search still going is shown, and not started twice, when they come back.
 const newsSearchRun = createTabState(NOT_STARTED)
 
@@ -90,24 +91,23 @@ const newsSearchRun = createTabState(NOT_STARTED)
 export function useStartedRun(path: string, what: string, kept?: typeof newsSearchRun) {
   const [own] = useState(() => createTabState(NOT_STARTED))
   const state = kept ?? own
-  const { runId, startFailure } = useTabState(state)
+  const { runId, startFailure, answered } = useTabState(state)
   const { data, failure } = useNewsRun(runId)
   const run = data?.run ?? null
-  const ended = runStatus(run, new Date()).finished || startFailure !== null
+  const ended = runStatus(run, new Date()).finished || answered
 
   async function start(asked: Record<string, unknown> = {}) {
     const id = crypto.randomUUID()
-    state.set({ runId: id, startFailure: null })
-    const couldNotStart = (why: string) => {
-      if (state.get().runId === id) state.set({ runId: id, startFailure: `${what} could not be started${why}` })
-    }
+    state.set({ runId: id, startFailure: null, answered: false })
     const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...asked, run_id: id }) }).catch((err: unknown) => err)
     // The run records its own outcome. Only a request that never reached it needs saying here.
-    if (!(res instanceof Response)) couldNotStart(`: ${String(res)}`)
+    let startFailure: string | null = null
+    if (!(res instanceof Response)) startFailure = `${what} could not be started: ${String(res)}`
     else if (!res.ok && res.status !== 500) {
       const refusal = await refusalIn(res)
-      couldNotStart(` (${res.status}${typeof refusal === 'string' ? `: ${refusal}` : ''}).`)
+      startFailure = `${what} could not be started (${res.status}${typeof refusal === 'string' ? `: ${refusal}` : ''}).`
     }
+    if (state.get().runId === id) state.set({ runId: id, startFailure, answered: true })
   }
 
   return { runId, run, steps: data?.steps ?? [], failure: startFailure ?? failure, ended, running: runId !== null && !ended, start, close: () => state.set(NOT_STARTED) }

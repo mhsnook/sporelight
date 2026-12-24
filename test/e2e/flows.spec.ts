@@ -646,8 +646,16 @@ test('a card that could not be saved comes back named in a message, and the next
   await page.getByRole('link', { name: 'All questions' }).click()
   await message.getByRole('link', { name: 'Open it' }).click()
   await expect(page.getByRole('heading', { name: `Refused ${stamp} no. 1` })).toBeVisible()
+
+  // Once that card is saved, coming back to the same page of the history opens the one that still is not.
   await page.unrouteAll()
-  await setAside(request, first.proposal)
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  await expect.poll(() => statusOf(first.proposal)).toBe('reviewed')
+  await expect(message).toHaveCount(0)
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: `Refused ${stamp} no. 3` })).toBeVisible()
   await setAside(request, third.proposal)
 })
 
@@ -883,7 +891,17 @@ test('work on a card that two questions share is there when the editor goes stra
   await page.evaluate('history.go(-2)')
   await expect(page.getByRole('heading', { name: `Review ${one.short_title}` })).toBeVisible()
   await expect(page.getByLabel(/^Article review note/)).toHaveValue('Said on the pier.')
-  await setAside(request, ids.proposal)
+
+  // The act is marked as the same as one on file while the editor is away, and what they began is then about that one.
+  await page.getByRole('link', { name: 'All questions' }).click()
+  const [onFile] = query<{ id: string }>(`SELECT id FROM acts WHERE decider_id = 'demo-bartholomew-sato' AND id NOT IN (SELECT act_id FROM same_acts) ORDER BY created_at LIMIT 1`)
+  const marked = await partyWrite(request, [insert('same_acts', [{ act_id: ids.act, same_as_id: onFile.id, marked_by: editorId(), marked_at: TODAY.toISOString() }])])
+  expect(marked.ok(), await marked.text()).toBe(true)
+  await page.getByRole('link', { name: new RegExp(`^${one.short_title}`) }).click()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('Said on the pier.')
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  await expect.poll(() => statusOf(ids.proposal)).toBe('reviewed')
+  expect(query(`SELECT act_id FROM decisions WHERE question_id = '${one.id}' AND alignment IS NOT NULL`)).toEqual([{ act_id: onFile.id }])
 })
 
 test('after the last card of a question the editor is told they are caught up and offered other questions, and a new card brings the queue back', async ({ page, request }) => {

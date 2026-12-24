@@ -70,8 +70,9 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
   const unsaved = queue.unsaved.filter((c) => isHere(c.proposalId))
   const unsavedWork = (proposalId: string) => unsaved.find((c) => c.proposalId === proposalId)?.work
   const lastFailure = unsaved.at(-1)?.failure ?? 0
-  // Arriving from a message about one card opens that card, even when a later one failed too.
-  const openedFailure = useRef(openCard ? lastFailure : 0)
+  // Arriving from a message about one card opens that card, even when a later one failed too. The browser keeps
+  // `openCard` with the history entry, so by the time it is read again that card may have been saved.
+  const openedFailure = useRef(unsaved.some((c) => c.proposalId === openCard) ? lastFailure : 0)
   const leaving = sent && !unsavedWork(sent.proposal.id) ? sent : null
   const leavingHere = tab === 'pending' ? leaving : null
   const selected = leavingHere?.proposal ?? list.find((p) => p.id === selectedId) ?? list[0]
@@ -291,16 +292,16 @@ function Desk({
   const reviewerId = useSession().id!
   const { tracker } = useTracker()
   const readOnly = proposal.status !== 'pending'
-  const [drafts, setDrafts] = useState(
-    () =>
+  const [drafts, setDrafts] = useState(() => {
+    const begun =
       restored?.drafts ??
-      draftEntries(claims, contexts).map((d) => {
-        const note = notes.find((n) => n.kind === 'review' && d.items.some((i) => i.id === n.proposal_item_id))?.body ?? ''
-        // An item naming an act since marked as the same as another starts as a report of that one.
-        const shown = tracker.actById.has(d.act_id) ? tracker.actById.get(tracker.shownAs(d.act_id)) : undefined
-        return { ...(shown && shown.id !== d.act_id ? reportingAct(d, shown) : d), note }
-      }),
-  )
+      draftEntries(claims, contexts).map((d) => ({ ...d, note: notes.find((n) => n.kind === 'review' && d.items.some((i) => i.id === n.proposal_item_id))?.body ?? '' }))
+    // An entry naming an act since marked as the same as another opens as a report of that one.
+    return begun.map((d) => {
+      const shown = tracker.actById.has(d.act_id) ? tracker.actById.get(tracker.shownAs(d.act_id)) : undefined
+      return shown && shown.id !== d.act_id ? reportingAct(d, shown) : d
+    })
+  })
   const [reviewNote, setReviewNote] = useState(restored?.reviewNote ?? notes.find((n) => n.kind === 'review' && !n.proposal_item_id)?.body ?? '')
   const [publishedOn, setPublishedOn] = useState(restored?.publishedOn)
   const [error, setError] = useState<string | null>(null)
