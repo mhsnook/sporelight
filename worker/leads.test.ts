@@ -27,6 +27,13 @@ describe('rosterMatcher', () => {
     expect(match('Jason Smith reintroduces the bill')).toEqual(['smith-j'])
   })
 
+  it('does not take a lower-case word after a title for a last name', () => {
+    const named = rosterMatcher([person('may', 'Theresa May', 'May, Theresa'), person('long', 'Billy Long', 'Long, Billy'), person('blasio', 'Bill de Blasio', 'de Blasio, Bill')])
+    expect(named('The senator may decide this week, and the pipe is 10 cm long')).toEqual([])
+    expect(named('Sen. May and Rep. Long decide this week')).toEqual(['may', 'long'])
+    expect(named('Mayor de Blasio decides this week')).toEqual(['blasio'])
+  })
+
   it('does not match a bare last name', () => {
     expect(match('Jayapal reintroduces the bill')).toEqual([])
     expect(match('A minister. Jayapal was not there.')).toEqual([])

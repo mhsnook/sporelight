@@ -105,7 +105,8 @@ type Found = { id: string; from: number; to: number; oneWord: string | null }
 // - a first name then the last name, with at most MAX_MIDDLE_NAMES capitalised
 //   words between them. The sort name, the shown name and each other name are
 //   each read this way.
-// - a title directly before a last name nobody else on the roster has.
+// - a title directly before a last name nobody else on the roster has, written
+//   with a capital letter: "the senator may" is not Senator May.
 // - the whole name, for someone known by one name or an other name of one word.
 //   A single word has to be capitalised, MIN_ONE_WORD letters or more and not
 //   a common word, unless a title comes directly before it. It does not
@@ -153,7 +154,7 @@ export function rosterMatcher(roster: RosterEntry[]): (text: string) => string[]
         if (one ? capital && word.length >= MIN_ONE_WORD && !COMMON_WORDS.has(word) : follows(i + 1, way.last.slice(1))) found.push({ id: way.id, from: i, to: i + way.last.length, oneWord: one ? word : null })
       }
       if (TITLES.has(word)) {
-        for (const way of byTitledLast.get(words[i + 1]?.word ?? '') ?? []) if (follows(i + 1, way.last)) found.push({ id: way.id, from: i + 1, to: i + 1 + way.last.length, oneWord: null })
+        for (const way of byTitledLast.get(words[i + 1]?.word ?? '') ?? []) if (follows(i + 1, way.last) && way.last.some((_, k) => words[i + 1 + k].capital)) found.push({ id: way.id, from: i + 1, to: i + 1 + way.last.length, oneWord: null })
       }
     })
     const longest = found.filter((f) => !found.some((g) => g.id !== f.id && g.from < f.to && f.from < g.to && g.to - g.from > f.to - f.from))
