@@ -58,7 +58,8 @@ export function atomFeed(stories: Story[], meta: AtomMeta): string {
     const people = story.items.length
     return [
       '  <entry>',
-      `    <id>urn:sporelight:story:${x(encodeURIComponent(story.source.id))}:${x(story.at)}</id>`,
+      // An entry's id must never change, so it holds the time the story came in and not the time shown.
+      `    <id>urn:sporelight:story:${x(encodeURIComponent(story.source.id))}:${x(story.arrivedAt)}</id>`,
       `    <title>${x(`${sourceTitle(story)} (${story.source.published_on ? `${publishedText(story)}; ` : ''}${people} ${people === 1 ? 'person' : 'people'})`)}</title>`,
       `    <link rel="alternate" type="text/html" href="${x(story.source.url ?? recordPage(meta.origin, story.items[0]))}"/>`,
       ...story.items.map((item) => `    <link rel="related" type="text/html" title="${x(item.decider.name)}" href="${x(personPage(meta.origin, item))}"/>`),
