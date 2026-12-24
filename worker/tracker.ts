@@ -1,4 +1,4 @@
-import { PartyDbServer, D1Adapter, type PersistenceAdapter } from 'party-db/server'
+import { PartyDbServer, type PersistenceAdapter } from 'party-db/server'
 import {
   NEWS_READER_ID,
   allCollections,
@@ -27,6 +27,7 @@ import { roleOf } from '../shared/account-roles.ts'
 import { auth, isBanned } from './auth.ts'
 import { alreadyProposed, isAutomated, type Proposed } from './leads.ts'
 import { currentTracker, type RecordTracker } from './record.ts'
+import { SignedWrites } from './signed-writes.ts'
 import { claimOf } from '../src/lib/claims.ts'
 
 const MAX_PENDING = 500
@@ -86,7 +87,7 @@ export class Tracker extends PartyDbServer<Env> {
   }
 
   protected createAdapter(): PersistenceAdapter {
-    return new D1Adapter(this.env.DB, this.collections, { oplogRetention: this.oplogRetention })
+    return new SignedWrites(this.env.DB, this.collections, { oplogRetention: this.oplogRetention })
   }
 
   private intake: Promise<unknown> = Promise.resolve()
