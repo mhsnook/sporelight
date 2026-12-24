@@ -11,6 +11,7 @@ import { nounOf } from '../lib/question-form.ts'
 import { AccountControls } from '../components/AccountControls.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
+import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
 
 export const Route = createFileRoute('/_editor/admin/')({ component: Admin })
 
@@ -312,26 +313,16 @@ function QuestionList({ questions }: { questions: Question[] }) {
 function QuestionGroup({ question, ids, grouped = false }: { question: Question; ids: ReadonlySet<string>; grouped?: boolean }) {
   const { tracker } = useTracker()
   const under = tracker.subQuestionsOf(question.id).filter((q) => ids.has(q.id))
-  const asks = under.filter(tracker.isAsk).length
   return (
     <li className="border-t-2 border-dashed border-line first:border-t-0">
       <QuestionRow question={question} grouped={grouped} />
-      {under.length > 0 && (
-        <details>
-          <summary className="-mt-2 cursor-pointer px-4 pt-2 pb-4 text-sm font-semibold text-muted hover:text-ink">
-            {countPhrases([
-              [under.length - asks, 'measure', 'measures'],
-              [asks, 'ask', 'asks'],
-            ]).join(', ')}
-            <span className="sr-only"> under {question.short_title}</span>
-          </summary>
-          <ul className="border-t-2 border-dashed border-line bg-paper pl-4 md:pl-0">
-            {under.map((q) => (
-              <QuestionGroup key={q.id} question={q} ids={ids} grouped />
-            ))}
-          </ul>
-        </details>
-      )}
+      <SubQuestionGroup question={question} under={under} summaryClass="-mt-2 px-4 pt-2 pb-4 text-sm font-semibold">
+        <ul className="border-t-2 border-dashed border-line bg-paper pl-4 md:pl-0">
+          {under.map((q) => (
+            <QuestionGroup key={q.id} question={q} ids={ids} grouped />
+          ))}
+        </ul>
+      </SubQuestionGroup>
     </li>
   )
 }
