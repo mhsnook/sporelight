@@ -1,10 +1,10 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { EDITORS_ID } from '../../shared/schema.ts'
+import { EDITORS_ID, type Act, type Decider, type Question } from '../../shared/schema.ts'
 import { isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { formatDay as day, sourceLabel } from '../lib/position.ts'
 import type { ReviewStanding } from '../lib/posted.ts'
-import { answersLabel, notCountedLine } from '../lib/reviewers.ts'
+import { answersLabel, notCountedLine, notStandingLine } from '../lib/reviewers.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { AccountControls, usePosted } from '../components/AccountControls.tsx'
 import { Columns } from '../components/form.tsx'
@@ -43,7 +43,7 @@ function AccountPosts() {
           {person.role === 'editor' ? 'Editor' : 'Member'} · joined {day(person.created_at)}
           {person.deactivated_at && ` · deactivated ${day(person.deactivated_at)}`}
         </p>
-        {person.reviews_stopped_at && <p className="font-semibold">Their reviews written by {day(person.reviews_stopped_at)} do not count{person.deactivated_at && person.deactivated_at <= person.reviews_stopped_at ? ', nor any of theirs while they stay deactivated' : ''}.</p>}
+        {person.reviews_stopped_at && <p className="font-semibold">Their reviews and decisions written by {day(person.reviews_stopped_at)} do not count{person.deactivated_at && person.deactivated_at <= person.reviews_stopped_at ? ', nor any of theirs while they stay deactivated' : ''}.</p>}
         {person.id !== EDITORS_ID && person.id !== me && <AccountControls person={person} disabled={isLastEditor(byId.values(), person.id)} />}
       </div>
 
@@ -93,25 +93,43 @@ function AccountPosts() {
           }
         >
           <Posts title="Reviews" count={posted.reviews.length} empty="No reviews.">
-            {posted.reviews.map(({ review, act, decider, question, standing }) => (
-              <li key={review.id} className="space-y-1 p-4" data-testid="posted-review">
-                <p className="text-sm text-muted">
-                  <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: decider.slug }} className="link font-semibold">
-                    {decider.name} on {question.short_title}
-                  </Link>{' '}
-                  · {day(review.updated_at)}
-                </p>
-                <p className="line-clamp-3">“{act.body}”</p>
-                <p className="text-sm">
-                  <span className={standing.counts ? 'font-semibold' : 'line-through'}>{answersLabel(review, question)}</span>
-                  <span className="text-muted"> · {standingText(standing)}</span>
-                </p>
-              </li>
+            {posted.reviews.map(({ review, standing, ...on }) => (
+              <PostedOnAct key={review.id} testId="posted-review" {...on} at={review.updated_at}>
+                <span className={standing.counts ? 'font-semibold' : 'line-through'}>{answersLabel(review, on.question)}</span>
+                <span className="text-muted"> · {standingText(standing)}</span>
+              </PostedOnAct>
             ))}
           </Posts>
+
+          {posted.decisions.length > 0 && (
+            <Posts title="Decisions as an editor" count={posted.decisions.length} empty="No decisions.">
+              {posted.decisions.map(({ decision, notStanding, ...on }) => (
+                <PostedOnAct key={decision.id} testId="posted-decision" {...on} at={decision.decided_at}>
+                  <span className={notStanding === 'stopped' ? 'line-through' : notStanding ? '' : 'font-semibold'}>{answersLabel(decision, on.question)}</span>
+                  <span className="text-muted"> · {notStanding ? notStandingLine(notStanding) : 'Stands'}</span>
+                </PostedOnAct>
+              ))}
+            </Posts>
+          )}
         </Columns>
       )}
     </div>
+  )
+}
+
+// A review or decision in the list: whose act and on which question, when, the act's words, and what it says.
+function PostedOnAct({ testId, act, decider, question, at, children }: { testId: string; act: Act; decider: Decider; question: Question; at: string; children: ReactNode }) {
+  return (
+    <li className="space-y-1 p-4" data-testid={testId}>
+      <p className="text-sm text-muted">
+        <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: decider.slug }} className="link font-semibold">
+          {decider.name} on {question.short_title}
+        </Link>{' '}
+        · {day(at)}
+      </p>
+      <p className="line-clamp-3">“{act.body}”</p>
+      <p className="text-sm">{children}</p>
+    </li>
   )
 }
 

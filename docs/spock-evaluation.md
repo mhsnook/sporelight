@@ -14,7 +14,7 @@ The packages on npm are `spock-cli` and `vitest-spock`, both at 0.18.0. There is
 
 ## What was tried
 
-`spock-cli` 0.18.0 was installed in a scratch folder (outside this repo) and run in the cloud sandbox this was written in. A spec of the first interaction in the inventory's list ("a role change rewrites what counts as checked") was written in a few minutes and checked in under a second:
+`spock-cli` 0.18.0 was installed in a scratch folder (outside this repo) and run in the cloud sandbox this was written in. A spec of what was then the first interaction in the inventory's list ("a role change rewrites what counts as checked") was written in a few minutes and checked in under a second. That interaction has since been closed by storing editors' decisions (section 10a of the inventory), and the list now opens with a different one:
 
 ```rust
 // One act on one question. People review it, and an editor can change anyone's role.

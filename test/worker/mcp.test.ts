@@ -27,11 +27,11 @@ beforeAll(async () => {
       `INSERT INTO sources (id, url, title, created_at) VALUES ('src-ann', 'https://news.example/ann-speech', 'Ann speaks', '2026-10-01T00:00:00Z')`,
       `INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-ann', 'ann', 'says', '2026-10-01', 'I support this, plainly.', '2026-10-01T00:00:00Z')`,
       `INSERT INTO reports (id, source_id, act_id, created_at) VALUES ('rep-ann', 'src-ann', 'act-ann', '2026-10-01T00:00:00Z')`,
-      `INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, created_at, updated_at) VALUES ('read-ann', '${EDITORS_ID}', 'act-ann', 'hot', 'aligned', 'clear', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')`,
+      `INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES ('read-ann', 'act-ann', 'hot', 'aligned', 'clear', '${EDITORS_ID}', '2026-10-01T00:00:00Z')`,
       `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, against_parent) VALUES ('weakening', 'weakening', 'congress', 'hot', 'position', 'the weakening amendment', 'Weakening', 1)`,
       `INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-weakening', 'ann', 'says', '2026-10-02', 'Not a fan of the amendment.', '2026-10-02T00:00:00Z')`,
       // Passing, so nothing is carried up to the question the other tests read.
-      `INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, created_at, updated_at) VALUES ('read-weakening', '${EDITORS_ID}', 'act-weakening', 'weakening', 'aligned', 'passing', '2026-10-02T00:00:00Z', '2026-10-02T00:00:00Z')`,
+      `INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES ('read-weakening', 'act-weakening', 'weakening', 'aligned', 'passing', '${EDITORS_ID}', '2026-10-02T00:00:00Z')`,
       `UPDATE roles SET affiliation = 'Unity' WHERE decider_id IN ('ann', 'eve')`,
       `INSERT INTO group_speakers (id, decider_id, body_id, affiliation) SELECT 'speaks-ann', 'ann', s.body_id, 'Unity' FROM roles r JOIN seats s ON s.id = r.seat_id WHERE r.decider_id = 'ann'`,
     ].map((sql) => env.DB.prepare(sql)),
@@ -224,6 +224,41 @@ describe('/mcp: agents sign up and send evidence as people', () => {
       expect.objectContaining({ id: agentsReview, reviewer: 'Eve watcher', counts: false, not_counted_because: 'outranked' }),
     ])
     expect(JSON.stringify(confirmed)).not.toContain('@reader.test')
+  })
+
+  it('says an act is checked from the editor’s stored decision, and says the same after the editor is demoted and the sender is promoted', async () => {
+    const agent = await signUp('Cy watcher')
+    const member = await reader(`mcp-sender-${crypto.randomUUID()}@reader.test`, 'Sam Sender')
+    const deciding = await editor(`mcp-decides-${crypto.randomUUID()}@reader.test`, 'Dee Decider')
+    const other = await editor(`mcp-other-${crypto.randomUUID()}@reader.test`, 'Other Editor')
+    const admin = (body: unknown) => mailbox().call('/api/auth/admin/set-role', body, nextIp(), other.cookie)
+    await call('submit_evidence', evidence({ decider_id: 'fay', quote: 'Fay Zeta said she is against it now.', reading: 'against' }), agent.api_key)
+    type Entry = { words: string; checked: boolean; reading: string; reading_from: string; decisions: Record<string, unknown>[]; reviews: Record<string, unknown>[] }
+    const recordOfFay = async () => ((await call('get_record', { question: 'hot', person: 'fay' })).structuredContent as { record: Entry[] }).record.find((e) => e.words.startsWith('Fay Zeta said she is against'))!
+    const [{ act_id }] = await rows<{ act_id: string }>(`SELECT act_id FROM reviews WHERE id = ?`, (await recordOfFay()).reviews[0].id)
+    const now = new Date().toISOString()
+    const own = { id: crypto.randomUUID(), act_id, question_id: 'hot', alignment: 'against', weight: 'clear', based_on: null, created_at: now, updated_at: now }
+    expect((await partyWrite([{ channel: 'reviews', ops: [{ type: 'insert', value: own }] }], undefined, member.cookie)).status).toBe(200)
+    expect(await recordOfFay()).toMatchObject({ checked: false, reading: 'against', reading_from: 'members', decisions: [] })
+
+    // Promoting the member who reviewed it publishes nothing.
+    expect((await admin({ userId: member.personId, role: 'editor' })).status).toBe(200)
+    expect(await recordOfFay()).toMatchObject({ checked: false, reading: 'against', reading_from: 'members', decisions: [] })
+
+    const decided = { id: crypto.randomUUID(), act_id, question_id: 'hot', alignment: 'mixed', weight: 'passing', decided_by: deciding.personId, decided_at: new Date().toISOString() }
+    expect((await partyWrite([{ channel: 'decisions', ops: [{ type: 'insert', value: decided }] }], undefined, deciding.cookie)).status).toBe(200)
+    const checked = await recordOfFay()
+    expect(checked).toMatchObject({ checked: true, reading: 'mixed', reading_from: 'decision' })
+    expect(checked.decisions).toEqual([expect.objectContaining({ id: decided.id, decided_by: 'Dee Decider', decided_by_deactivated: false, alignment: 'mixed', weight: 'passing', stands: true, not_standing_because: null })])
+    expect(checked.reviews.map((r) => [r.reviewer, r.counts, r.not_counted_because])).toEqual([
+      ['Sam Sender', false, 'decided'],
+      ['Cy watcher', false, 'decided'],
+    ])
+
+    // Demoting the editor who decided it leaves it decided.
+    expect((await admin({ userId: deciding.personId, role: 'member' })).status).toBe(200)
+    expect(await recordOfFay()).toMatchObject({ checked: true, reading: 'mixed', reading_from: 'decision', decisions: [expect.objectContaining({ id: decided.id, stands: true })] })
+    expect(JSON.stringify(await recordOfFay())).not.toContain('@reader.test')
   })
 
   it('gives the same answer as the pages once a member is deactivated and their reviews stop counting: not counted, and no name', async () => {

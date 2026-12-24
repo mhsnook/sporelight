@@ -358,7 +358,7 @@ describe('the seed', () => {
   it('loads into the migrated schema, and loads again without duplicating anything', () => {
     const db = database()
     db.exec(seed)
-    const tables = ['sources', 'acts', 'reports', 'reviews', 'set_positions', 'question_relations', 'questions', 'question_deciders', 'offices', 'office_holders', 'question_offices', 'question_bodies', 'bodies', 'seats', 'roles']
+    const tables = ['sources', 'acts', 'reports', 'reviews', 'decisions', 'set_positions', 'question_relations', 'questions', 'question_deciders', 'offices', 'office_holders', 'question_offices', 'question_bodies', 'bodies', 'seats', 'roles']
     const first = tables.map((t) => count(db, t))
     expect(count(db, 'acts')).toBeGreaterThan(0)
     expect(count(db, 'reports')).toBe(count(db, 'acts'))
@@ -377,17 +377,17 @@ describe('the seed', () => {
   it('accounts for each member of Halifax Regional Council once in its ferry fare vote', () => {
     const db = database()
     db.exec(seed)
-    const votes = all(db, `SELECT r.alignment, COUNT(*) AS n FROM reviews r JOIN acts a ON a.id = r.act_id
+    const votes = all(db, `SELECT r.alignment, COUNT(*) AS n FROM decisions r JOIN acts a ON a.id = r.act_id
       WHERE r.question_id = 'halifax-ferry-fares' AND a.kind = 'does' GROUP BY r.alignment ORDER BY r.alignment`)
     expect(votes).toEqual([{ alignment: 'against', n: 11 }, { alignment: 'aligned', n: 3 }])
     expect(all(db, `SELECT COUNT(*) AS n FROM seats WHERE body_id = 'halifax-regional-council'`)[0].n).toBe(17)
-    expect(all(db, `SELECT COUNT(DISTINCT a.decider_id) AS n FROM acts a JOIN reviews r ON r.act_id = a.id WHERE r.question_id = 'halifax-ferry-fares' AND a.kind = 'does'`)[0].n).toBe(14)
-    expect(all(db, `SELECT COUNT(*) AS n FROM acts a JOIN reviews r ON r.act_id = a.id WHERE r.question_id = 'halifax-ferry-fares' AND a.primary_source_id IS NOT NULL`)[0].n).toBe(0)
+    expect(all(db, `SELECT COUNT(DISTINCT a.decider_id) AS n FROM acts a JOIN decisions r ON r.act_id = a.id WHERE r.question_id = 'halifax-ferry-fares' AND a.kind = 'does'`)[0].n).toBe(14)
+    expect(all(db, `SELECT COUNT(*) AS n FROM acts a JOIN decisions r ON r.act_id = a.id WHERE r.question_id = 'halifax-ferry-fares' AND a.primary_source_id IS NOT NULL`)[0].n).toBe(0)
   })
 
   describe('seed/remove-demo.sql', () => {
     const removeDemo = readFileSync(new URL('seed/remove-demo.sql', root), 'utf8')
-    const tables = ['blocs', 'bloc_members', 'bloc_questions', 'group_speakers', 'bodies', 'seats', 'roles', 'deciders', 'questions', 'set_positions', 'question_relations', 'question_deciders', 'question_bodies', 'question_offices', 'offices', 'office_holders', 'sources', 'acts', 'reports', 'reviews', 'proposals', 'proposal_items', 'proposal_notes', 'proposal_contexts', 'proposal_mentions', 'comments', 'article_reads', 'archive_attempts']
+    const tables = ['blocs', 'bloc_members', 'bloc_questions', 'group_speakers', 'bodies', 'seats', 'roles', 'deciders', 'questions', 'set_positions', 'question_relations', 'question_deciders', 'question_bodies', 'question_offices', 'offices', 'office_holders', 'sources', 'acts', 'reports', 'reviews', 'decisions', 'proposals', 'proposal_items', 'proposal_notes', 'proposal_contexts', 'proposal_mentions', 'comments', 'article_reads', 'archive_attempts']
     const counts = (db: DatabaseSync) => Object.fromEntries(tables.map((t) => [t, count(db, t)]))
 
     it('takes out a demo council and what readers added to it, and leaves every other row', () => {
@@ -444,11 +444,34 @@ describe('the seed', () => {
     expect(all(db, `SELECT COUNT(*) AS n FROM reports WHERE source_id = 'held'`)[0].n).toBeGreaterThan(0)
   })
 
-  it("writes every seeded reading as the editors' review", () => {
+  it('writes every seeded reading as a decision by the editors’ shared account, one per act, and no review', () => {
     const db = database()
     db.exec(seed)
-    expect(count(db, 'reviews')).toBeGreaterThan(0)
-    expect(all(db, `SELECT DISTINCT reviewer_id FROM reviews`)).toEqual([{ reviewer_id: EDITORS_ID }])
+    expect(count(db, 'decisions')).toBe(count(db, 'acts'))
+    expect(all(db, `SELECT DISTINCT decided_by FROM decisions`)).toEqual([{ decided_by: EDITORS_ID }])
+    expect(count(db, 'reviews')).toBe(0)
+  })
+
+  it('replays over a database whose seeded reviews the migration copied into decisions, without a second decision for any act', () => {
+    const db = database('0031')
+    db.exec(seed.replaceAll(/^INSERT INTO decisions .*$/gm, ''))
+    db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at)
+      SELECT id, '${EDITORS_ID}', id, (SELECT id FROM questions LIMIT 1), 'support', 'clear', created_at, created_at FROM acts`)
+    apply(db, '0031_decisions.sql')
+    apply(db, '0032_decision_alignment.sql')
+    const copied = count(db, 'decisions')
+    expect(copied).toBe(count(db, 'acts'))
+    db.exec(seed)
+    expect(count(db, 'decisions')).toBe(copied)
+  })
+
+  it('keeps the time of a decision on file when it is replayed with another date for its act, and takes the reading from the replay', () => {
+    const db = database()
+    db.exec(seed)
+    const [{ id, decided_at }] = all(db, `SELECT id, decided_at FROM decisions WHERE alignment = 'aligned' LIMIT 1`)
+    db.exec(`UPDATE decisions SET alignment = 'against' WHERE id = '${id}'`)
+    db.exec(seed.replaceAll(decided_at, '2031-01-01T00:00:00.000Z'))
+    expect(all(db, `SELECT alignment, decided_at FROM decisions WHERE id = '${id}'`)).toEqual([{ alignment: 'aligned', decided_at }])
   })
 
   it('seeds an open ask of an office in Congress, with a holder now and one from the next term', () => {
@@ -463,7 +486,7 @@ describe('the seed', () => {
       { name: 'Mike Crapo', starts_on: null, ends_on: '2027-01-03' },
       { name: 'Ron Wyden', starts_on: '2027-01-03', ends_on: null },
     ])
-    expect(all(db, `SELECT COUNT(*) AS n FROM reviews WHERE question_id = 'm4a-s1506-markup'`)[0].n).toBe(0)
+    expect(all(db, `SELECT COUNT(*) AS n FROM decisions WHERE question_id = 'm4a-s1506-markup'`)[0].n).toBe(0)
   })
 
   it('moves an ask that named a person onto its office when the asks file is replayed alone', () => {
@@ -1024,6 +1047,142 @@ describe('0027_source_addresses', () => {
   it('drops a source’s other addresses with the source', () => {
     db.exec(`DELETE FROM sources WHERE id = 'plain'`)
     expect(count(db, 'source_addresses')).toBe(0)
+  })
+})
+
+describe('0031_decisions', () => {
+  const db = database('0031')
+  db.exec(`
+    INSERT INTO deciders (id, slug, name, sort_name) VALUES ('ann', 'ann', 'Ann', 'Ann');
+    INSERT INTO bodies (id, slug, name) VALUES ('b', 'b', 'Body');
+    INSERT INTO questions (id, slug, body_id, kind, title, short_title) VALUES ('q', 'q', 'b', 'position', 'Q?', 'Q'), ('other', 'other', 'b', 'position', 'Other?', 'Other');
+    INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('a', 'ann', 'says', '2026-11-01', 'Yes.', 't'), ('b', 'ann', 'says', '2026-11-02', 'No.', 't');
+    INSERT INTO auth_users (id, name, email, emailVerified, createdAt, updatedAt, role, banned) VALUES
+      ('ed', '', 'ed@example.org', 1, 't', 't', 'editor', 0),
+      ('gone', '', 'gone@example.org', 1, 't', 't', 'editor', 1),
+      ('once', '', 'once@example.org', 1, 't', 't', 'member', 0),
+      ('mia', '', 'mia@example.org', 1, 't', 't', 'member', 0);
+    INSERT INTO people (id, kind, display_name, role, deactivated_at, reviews_stopped_at, created_at) VALUES
+      ('ed', 'person', 'Ed', 'editor', NULL, NULL, 't'),
+      ('gone', 'person', 'Gone', 'editor', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 't'),
+      ('once', 'person', 'Once an editor', 'member', NULL, NULL, 't'),
+      ('mia', 'person', 'Mia', 'member', NULL, NULL, 't');
+    INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES
+      ('by-shared', '${EDITORS_ID}', 'a', 'q', 'support', 'concrete', NULL, '2026-11-02T00:00:00.000Z', '2026-11-02T00:00:00.000Z'),
+      ('by-ed', 'ed', 'a', 'q', 'oppose', 'clear', NULL, '2026-11-03T00:00:00.000Z', '2026-11-05T00:00:00.000Z'),
+      ('turned-down', 'ed', 'b', 'q', NULL, NULL, NULL, '2026-11-04T00:00:00.000Z', '2026-11-04T00:00:00.000Z'),
+      ('by-gone', 'gone', 'b', 'other', 'mixed', 'passing', NULL, '2026-11-04T00:00:00.000Z', '2026-11-04T00:00:00.000Z'),
+      ('by-once', 'once', 'a', 'other', 'support', 'clear', NULL, '2026-11-04T00:00:00.000Z', '2026-11-04T00:00:00.000Z'),
+      ('by-mia', 'mia', 'a', 'q', 'support', 'clear', 'by-ed', '2026-11-06T00:00:00.000Z', '2026-11-06T00:00:00.000Z'),
+      ('by-reader', '${NEWS_READER_ID}', 'b', 'q', 'support', 'clear', NULL, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
+  `)
+  const reviewsBefore = all(db, `SELECT * FROM reviews ORDER BY id`)
+  apply(db, '0031_decisions.sql')
+
+  it('copies each review by someone who is an editor into a decision with the same id, at the time it was last changed', () => {
+    expect(all(db, `SELECT id, act_id, question_id, position, weight, decided_by, decided_at FROM decisions ORDER BY id`)).toEqual([
+      { id: 'by-ed', act_id: 'a', question_id: 'q', position: 'oppose', weight: 'clear', decided_by: 'ed', decided_at: '2026-11-05T00:00:00.000Z' },
+      { id: 'by-gone', act_id: 'b', question_id: 'other', position: 'mixed', weight: 'passing', decided_by: 'gone', decided_at: '2026-11-04T00:00:00.000Z' },
+      { id: 'by-shared', act_id: 'a', question_id: 'q', position: 'support', weight: 'concrete', decided_by: EDITORS_ID, decided_at: '2026-11-02T00:00:00.000Z' },
+      { id: 'turned-down', act_id: 'b', question_id: 'q', position: null, weight: null, decided_by: 'ed', decided_at: '2026-11-04T00:00:00.000Z' },
+    ])
+  })
+
+  it('copies nothing by a member, an agent, or someone who was an editor and is not now', () => {
+    expect(all(db, `SELECT decided_by FROM decisions WHERE decided_by IN ('mia', 'once', '${NEWS_READER_ID}')`)).toEqual([])
+  })
+
+  it('leaves every review as it was, for the code deployed before it', () => {
+    expect(all(db, `SELECT * FROM reviews ORDER BY id`)).toEqual(reviewsBefore)
+    expect(all(db, `PRAGMA foreign_key_check`)).toEqual([])
+  })
+
+  it('takes several decisions on one act and question, and one that says nothing', () => {
+    db.exec(`INSERT INTO decisions (id, act_id, question_id, position, weight, decided_by, decided_at) VALUES ('later', 'a', 'q', NULL, NULL, 'ed', '2026-12-10T00:00:00.000Z')`)
+    expect(all(db, `SELECT COUNT(*) AS n FROM decisions WHERE act_id = 'a' AND question_id = 'q'`)[0].n).toBe(3)
+  })
+
+  it('refuses a decision with a position and no weight, one by nobody on file, and one on an act that is not on file', () => {
+    const insert = (values: string) => () => db.exec(`INSERT INTO decisions (id, act_id, question_id, position, weight, decided_by, decided_at) VALUES ${values}`)
+    expect(insert(`('half', 'a', 'q', 'support', NULL, 'ed', 't')`)).toThrow(/CHECK/)
+    expect(insert(`('other-half', 'a', 'q', NULL, 'clear', 'ed', 't')`)).toThrow(/CHECK/)
+    expect(insert(`('odd', 'a', 'q', 'maybe', 'clear', 'ed', 't')`)).toThrow(/CHECK/)
+    expect(insert(`('stranger', 'a', 'q', 'support', 'clear', 'nobody', 't')`)).toThrow(/FOREIGN KEY/)
+    expect(insert(`('no-act', 'gone-act', 'q', 'support', 'clear', 'ed', 't')`)).toThrow(/FOREIGN KEY/)
+  })
+
+  it('applies a second time, as on the Preview database: every decision on file stays as it is, and an editor’s review written since is copied', () => {
+    db.exec(`UPDATE decisions SET position = 'mixed', weight = 'passing' WHERE id = 'by-ed'`)
+    db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('since', 'ed', 'b', 'other', 'oppose', 'clear', NULL, '2026-12-12T00:00:00.000Z', '2026-12-12T00:00:00.000Z')`)
+    const onFile = all(db, `SELECT * FROM decisions ORDER BY id`)
+    apply(db, '0031_decisions.sql')
+    expect(all(db, `SELECT * FROM decisions WHERE id <> 'since' ORDER BY id`)).toEqual(onFile)
+    expect(all(db, `SELECT position, weight, decided_by, decided_at FROM decisions WHERE id = 'since'`)).toEqual([{ position: 'oppose', weight: 'clear', decided_by: 'ed', decided_at: '2026-12-12T00:00:00.000Z' }])
+  })
+})
+
+describe('0032_decision_alignment', () => {
+  const db = database('0032')
+  db.exec(`
+    INSERT INTO deciders (id, slug, name, sort_name) VALUES ('ann', 'ann', 'Ann', 'Ann');
+    INSERT INTO bodies (id, slug, name) VALUES ('b', 'b', 'Body');
+    INSERT INTO questions (id, slug, body_id, kind, title, short_title) VALUES ('q', 'q', 'b', 'position', 'the q', 'Q'), ('other', 'other', 'b', 'position', 'the other', 'Other');
+    INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('a', 'ann', 'says', '2026-11-01', 'Yes.', 't'), ('b', 'ann', 'says', '2026-11-02', 'No.', 't');
+    INSERT INTO auth_users (id, name, email, emailVerified, createdAt, updatedAt, role, banned) VALUES
+      ('ed', '', 'ed@example.org', 1, 't', 't', 'editor', 0),
+      ('mia', '', 'mia@example.org', 1, 't', 't', 'member', 0);
+    INSERT INTO people (id, kind, display_name, role, deactivated_at, reviews_stopped_at, created_at) VALUES
+      ('ed', 'person', 'Ed', 'editor', NULL, NULL, 't'),
+      ('mia', 'person', 'Mia', 'member', NULL, NULL, 't');
+    INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES
+      ('copied', 'ed', 'a', 'q', 'against', 'clear', NULL, '2026-11-03T00:00:00.000Z', '2026-12-20T00:00:00.000Z'),
+      ('since', 'ed', 'b', 'q', 'against', 'clear', NULL, '2026-12-12T00:00:00.000Z', '2026-12-12T00:00:00.000Z'),
+      ('nothing-since', 'ed', 'b', 'other', NULL, NULL, NULL, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z'),
+      ('by-mia', 'mia', 'a', 'other', 'aligned', 'clear', NULL, '2026-12-14T00:00:00.000Z', '2026-12-14T00:00:00.000Z');
+    INSERT INTO decisions (id, act_id, question_id, position, weight, decided_by, decided_at) VALUES
+      ('copied', 'a', 'q', 'support', 'clear', 'ed', '2026-11-03T00:00:00.000Z'),
+      ('made', 'a', 'q', 'oppose', 'concrete', 'ed', '2026-12-01T00:00:00.000Z'),
+      ('leaning', 'a', 'other', 'lean_support', 'passing', 'ed', '2026-12-02T00:00:00.000Z'),
+      ('unsure', 'b', 'other', 'mixed', 'clear', 'ed', '2026-12-03T00:00:00.000Z'),
+      ('nothing', 'b', 'other', NULL, NULL, 'ed', '2026-12-04T00:00:00.000Z');
+  `)
+  const reviewsBefore = all(db, `SELECT * FROM reviews ORDER BY id`)
+  apply(db, '0032_decision_alignment.sql')
+  const decisions = (where: string) => all(db, `SELECT id, act_id, question_id, alignment, weight, decided_by, decided_at FROM decisions WHERE ${where} ORDER BY id`)
+
+  it('keeps every decision on file as it was made, with its direction as alignment with the question', () => {
+    expect(decisions(`id NOT LIKE '%since'`)).toEqual([
+      { id: 'copied', act_id: 'a', question_id: 'q', alignment: 'aligned', weight: 'clear', decided_by: 'ed', decided_at: '2026-11-03T00:00:00.000Z' },
+      { id: 'leaning', act_id: 'a', question_id: 'other', alignment: 'lean_aligned', weight: 'passing', decided_by: 'ed', decided_at: '2026-12-02T00:00:00.000Z' },
+      { id: 'made', act_id: 'a', question_id: 'q', alignment: 'against', weight: 'concrete', decided_by: 'ed', decided_at: '2026-12-01T00:00:00.000Z' },
+      { id: 'nothing', act_id: 'b', question_id: 'other', alignment: null, weight: null, decided_by: 'ed', decided_at: '2026-12-04T00:00:00.000Z' },
+      { id: 'unsure', act_id: 'b', question_id: 'other', alignment: 'mixed', weight: 'clear', decided_by: 'ed', decided_at: '2026-12-03T00:00:00.000Z' },
+    ])
+  })
+
+  it('copies no review written since 0031, an editor’s included, since an editor’s review is no longer their decision', () => {
+    expect(decisions(`id LIKE '%since'`)).toEqual([])
+    expect(count(db, 'decisions')).toBe(5)
+  })
+
+  it('leaves every review as it was, and no row pointing at one that is not there', () => {
+    expect(all(db, `SELECT * FROM reviews ORDER BY id`)).toEqual(reviewsBefore)
+    expect(all(db, `PRAGMA foreign_key_check`)).toEqual([])
+  })
+
+  it('keeps the indexes, and no table or column under the old names', () => {
+    expect(all(db, `SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'decisions' AND name NOT LIKE 'sqlite_%' ORDER BY name`).map((i) => i.name)).toEqual(['decisions_act', 'decisions_decided_by', 'decisions_question'])
+    expect(all(db, `SELECT name FROM pragma_table_info('decisions') ORDER BY cid`).map((c) => c.name)).toEqual(['id', 'act_id', 'question_id', 'alignment', 'weight', 'decided_by', 'decided_at'])
+    expect(all(db, `SELECT name FROM sqlite_master WHERE name = 'decisions_new'`)).toEqual([])
+  })
+
+  it('refuses a decision with a direction and no weight, a direction under its old name, one by nobody on file, and one on an act that is not on file', () => {
+    const insert = (values: string) => () => db.exec(`INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES ${values}`)
+    expect(insert(`('half', 'a', 'q', 'aligned', NULL, 'ed', 't')`)).toThrow(/CHECK/)
+    expect(insert(`('other-half', 'a', 'q', NULL, 'clear', 'ed', 't')`)).toThrow(/CHECK/)
+    expect(insert(`('old-name', 'a', 'q', 'support', 'clear', 'ed', 't')`)).toThrow(/CHECK/)
+    expect(insert(`('stranger', 'a', 'q', 'aligned', 'clear', 'nobody', 't')`)).toThrow(/FOREIGN KEY/)
+    expect(insert(`('no-act', 'gone-act', 'q', 'aligned', 'clear', 'ed', 't')`)).toThrow(/FOREIGN KEY/)
   })
 })
 

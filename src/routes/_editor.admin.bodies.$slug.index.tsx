@@ -17,6 +17,7 @@ import { OfficeList } from '../components/OfficeForm.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
 import { Columns, Field, Problems, Section, notSaved, useSave } from '../components/form.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
+import { SearchInput } from '../components/SearchInput.tsx'
 
 // Enough to find a seat by its label; the search narrows the rest.
 const SHOWN = 50
@@ -153,13 +154,11 @@ function Seats({ body }: { body: Body }) {
               <label className="label" htmlFor="seat-search">
                 Find a seat
               </label>
-              <input
+              <SearchInput
                 id="seat-search"
-                type="search"
                 className="field"
-                value={q ?? ''}
                 autoComplete="off"
-                onChange={(e) => navigate({ search: (prev) => ({ ...prev, q: e.target.value || undefined }), replace: true, resetScroll: false })}
+                onText={(text) => navigate({ search: (prev) => ({ ...prev, q: text }), replace: true, resetScroll: false })}
               />
             </div>
           )}

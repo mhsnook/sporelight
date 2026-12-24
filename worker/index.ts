@@ -8,7 +8,7 @@ import { auth, grantFirstEditor, hasActiveEditor, KeyRefused, signedInAccount, s
 import { handleMcp } from './mcp.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
 import { atomResponse } from './feed.ts'
-import { dryRunArticle, listRuns, NEWS_CRON, planPastSearch, runNewsSearch, runPastSearch, runWithSteps, type Submitter } from './news.ts'
+import { dryRunArticle, listRuns, NEWS_CRON, newsReader, planPastSearch, runNewsSearch, runPastSearch, runWithSteps, type Submitter } from './news.ts'
 import type { Tracker } from './tracker.ts'
 
 export { Tracker } from './tracker.ts'
@@ -196,6 +196,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (url.pathname === '/api/editor/news-search' && req.method === 'POST') return startNewsSearch(req, env, ctx)
     if (url.pathname === '/api/editor/past-search' && req.method === 'POST') return startPastSearch(req, env, ctx)
     if (url.pathname === '/api/editor/news-runs' && req.method === 'GET') return Response.json({ runs: await listRuns(env.DB, url.searchParams.get('past_of')) })
+    if (url.pathname === '/api/editor/news-reader' && req.method === 'GET') return Response.json(await newsReader(env))
     // When each person's latest session was last used, for /admin. A session ends when its person signs out, so this can be missing.
     if (url.pathname === '/api/editor/last-seen' && req.method === 'GET') {
       const seen = await env.DB.prepare(`SELECT "userId" AS id, MAX("updatedAt") AS at FROM auth_sessions GROUP BY "userId"`).all<{ id: string; at: string }>()

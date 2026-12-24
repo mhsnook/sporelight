@@ -1,6 +1,6 @@
-import type { Act, Bloc, BlocMember, BlocQuestion, Body, Decider, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
+import type { Act, Bloc, BlocMember, BlocQuestion, Body, Decider, Decision, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
 import { WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, type Certainty } from '../../shared/schema.ts'
-import { REVIEWER_TIERS, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
+import { REVIEWER_TIERS, average, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
 import { frameQuestions, questionsAbove, type FramedQuestion } from '../../shared/framing.ts'
 import type { Standing } from './position.ts'
 
@@ -28,7 +28,7 @@ export type RecordEntry = {
   // Why a commitment no longer holds on the day viewed, if it does not: it was
   // taken back, or the measure it was made on has closed.
   lapse: 'withdrawn' | 'closed' | null
-  // The editors have reviewed the act, on this question or on the sub-question it was read through, and it is published. See `editorsVerdict`.
+  // An editor has decided what the act shows, on this question or on the sub-question it was read through. See `editorsVerdict`.
   checked: boolean
   // The act binds them on this very question and still holds. See `Signal`.
   onRecord: boolean
@@ -107,7 +107,8 @@ export type PutTo = {
 }
 
 // What the tracker needs of a reviewer's row: the tier their reviews count in, and whether an editor stopped them counting.
-export type Reviewer = Pick<Person, 'id' | 'role' | 'kind' | 'deactivated_at' | 'reviews_stopped_at'>
+// Their role is left out on purpose: nothing on the record changes when it does.
+export type Reviewer = Pick<Person, 'id' | 'kind' | 'deactivated_at' | 'reviews_stopped_at'>
 
 // `P` is the shape of `people`. A browser passes only what decides how reviews count, so a new display name does not rebuild the tracker.
 export type TrackerData<P extends Reviewer = Reviewer> = {
@@ -127,6 +128,7 @@ export type TrackerData<P extends Reviewer = Reviewer> = {
   acts: Act[]
   reports: Report[]
   reviews: Review[]
+  decisions: Decision[]
   sameActs: SameAct[]
   blocs: Bloc[]
   blocMembers: BlocMember[]
@@ -189,79 +191,167 @@ export function asShown(c: Pick<TrackerData, 'acts' | 'reports' | 'reviews' | 's
 
 export type TieredReview = { review: Review; tier: ReviewerTier; stopped: boolean }
 
-// The tier a reviewer's reviews count in, from their row: an editor's role, then
-// whether they are an agent. A reviewer with no row counts in the lowest tier.
+// The tier a reviewer's reviews count in: whether they are a person or an
+// agent. A reviewer with no row counts in the lowest tier.
 export function reviewerTiers(people: readonly Reviewer[]): (reviewerId: string) => ReviewerTier {
-  const tiers = new Map(people.map((p): [string, ReviewerTier] => [p.id, p.role === 'editor' ? 'editor' : p.kind]))
+  const tiers = new Map(people.map((p): [string, ReviewerTier] => [p.id, p.kind]))
   return (reviewerId) => tiers.get(reviewerId) ?? REVIEWER_TIERS[REVIEWER_TIERS.length - 1]
 }
 
-// Whether a review has stopped counting because an editor deactivated its
-// author and chose so. Reviews written by then stay stopped after the author is
-// reactivated, unless the editor restored them; ones written after count. While
-// the author is still deactivated, every review of theirs is stopped, whatever
-// time it carries: a review's time is set by its author's browser.
-export function stoppedReviews(people: readonly Reviewer[]): (review: Review) => boolean {
+// Whether something a person wrote at a time has stopped counting because an
+// editor deactivated them and chose so. What they wrote by then stays stopped
+// after they are reactivated, unless the editor restored it; what they write
+// after counts. While they are still deactivated, everything of theirs is
+// stopped, whatever time it carries: that time is set by its author's browser.
+export function stoppedWork(people: readonly Reviewer[]): (authorId: string, writtenAt: string) => boolean {
   const stops = new Map(
     people.flatMap((p) => (p.reviews_stopped_at ? [[p.id, { at: p.reviews_stopped_at, all: p.deactivated_at != null && p.deactivated_at <= p.reviews_stopped_at }] as const] : [])),
   )
-  return (review) => {
-    const stop = stops.get(review.reviewer_id)
-    return stop !== undefined && (stop.all || review.updated_at <= stop.at)
+  return (authorId, writtenAt) => {
+    const stop = stops.get(authorId)
+    return stop !== undefined && (stop.all || writtenAt <= stop.at)
   }
 }
+
+// Of two decisions on one pair, the one that stands over the other: the later, and by id when they carry the same time.
+export const laterDecision = (a: Decision, b: Decision) => b.decided_at.localeCompare(a.decided_at) || b.id.localeCompare(a.id)
+
+// Of the decisions made on one act and question, the one that stands: the latest whose author's work was not stopped.
+export const standingAmong = (made: Decision[], isStopped: (authorId: string, writtenAt: string) => boolean): Decision | undefined =>
+  [...made].sort(laterDecision).find((d) => !isStopped(d.decided_by, d.decided_at))
 
 // One review as it counts toward the reading of an act on a question: given
 // there, or given on a question under it and carried up.
 type Counted = { review: Review; act_id: string; question_id: string; via: FramedQuestion | null; tier: ReviewerTier; alignment: Direction | null; weight: Weight | null; stopped: boolean }
-type ReadingGroup = { counted: Counted[]; summary: ReturnType<typeof summarize> }
 
-// The reviews that count toward each act's reading on each question, and what
-// they come to. A review that an act is aligned with a sub-question also counts
-// as aligned with its parent, and so on up, by the same reviewer, until a
-// question they reviewed the act on directly. The framing has already turned
-// the sub-question to face the way its parent does. Being against a
-// sub-question says nothing above it. Too loose a review does not carry upward,
-// and neither does one outranked on the sub-question, where it does not count either.
-// A stopped review stays in its group, so the list of reviews shows it, and is
-// left out of what the group comes to.
-function readingGroups(reviews: Review[], questionById: ReadonlyMap<string, FramedQuestion>, tierOf: (reviewerId: string) => ReviewerTier, isStopped: (review: Review) => boolean): Map<string, ReadingGroup> {
-  const readDirectly = new Set(reviews.map((r) => `${r.reviewer_id} ${r.act_id} ${r.question_id}`))
+// One editor's decision as it bears on an act and a question: made there, or
+// made on a question under it and carried up. `standing` is true for the one
+// the reading goes by, or each of several carried up from sub-questions.
+type Decided = { decision: Decision; act_id: string; question_id: string; via: FramedQuestion | null; alignment: Direction | null; weight: Weight | null; stopped: boolean; standing: boolean }
+
+type Summary = { alignment: Position; weight: Weight; from: 'decision' | ReviewerTier }
+type ReadingGroup = { decided: Decided[]; counted: Counted[]; summary: Summary | null }
+
+// A decision with the act it is shown on. `own` is false when it was made on an act shown as that one.
+type ShownDecision = { decision: Decision; act_id: string; own: boolean }
+
+const pairOfAct = (actId: string, questionId: string) => `${actId} ${questionId}`
+
+// What decides each act's reading on each question, and what it comes to.
+//
+// An editor's decision made on the pair stands over everything else there: the
+// one made on the act as shown, or else the latest. A decision that an act is
+// aligned with a sub-question also stands on its parent, and so on up, until a
+// question that has a decision of its own; several carried up to one question
+// are averaged. The framing has already turned the sub-question to face the
+// way its parent does. A decision that an act is against a sub-question says
+// nothing above it, and neither does one too loose to carry. A stopped
+// decision is as if it had not been made.
+//
+// Where no decision stands, the reviews count, by tier. A review that an act is
+// aligned with a sub-question also counts above it, by the same reviewer, until
+// a question they reviewed the act on directly or one an editor has decided.
+// Too loose a review does not carry upward, and neither does one that does not
+// count on the sub-question.
+//
+// Stopped rows, replaced decisions and outranked reviews stay in their group,
+// so the list of who reviewed an act can show them.
+function readingGroups(
+  reviews: Review[],
+  decisions: ShownDecision[],
+  questionById: ReadonlyMap<string, FramedQuestion>,
+  tierOf: (reviewerId: string) => ReviewerTier,
+  isStopped: (authorId: string, writtenAt: string) => boolean,
+): Map<string, ReadingGroup> {
+  const madeOn = groupBy(decisions, (d) => pairOfAct(d.act_id, d.decision.question_id))
+  const direct = new Map<string, Decision>()
+  for (const [pair, made] of madeOn) {
+    const among = (own: boolean) => standingAmong(made.filter((d) => d.own === own).map((d) => d.decision), isStopped)
+    const stands = among(true) ?? among(false)
+    if (stands) direct.set(pair, stands)
+  }
+  const decided: Decided[] = decisions.flatMap(({ decision: d, act_id }): Decided[] => {
+    const own: Decided = { decision: d, act_id, question_id: d.question_id, via: null, alignment: d.alignment, weight: d.weight, stopped: isStopped(d.decided_by, d.decided_at), standing: direct.get(pairOfAct(act_id, d.question_id)) === d }
+    const q = questionById.get(d.question_id)
+    if (!q || !own.standing || d.alignment !== 'aligned' || !d.weight || !carriesUp(d.weight)) return [own]
+    const above = questionsAbove(q, questionById)
+    const decidedAt = above.findIndex((parent) => direct.has(pairOfAct(act_id, parent.id)))
+    // The first question above with a decision of its own lists this one as not standing, and nothing carries past it.
+    return [own, ...(decidedAt === -1 ? above : above.slice(0, decidedAt + 1)).map((parent, i) => ({ ...own, question_id: parent.id, via: q, standing: i !== decidedAt }))]
+  })
+  const decidedOn = groupBy(decided, (d) => pairOfAct(d.act_id, d.question_id))
+  const isDecided = (pair: string) => decidedOn.get(pair)?.some((d) => d.standing) === true
+
+  const readDirectly = new Set(reviews.map((r) => `${r.reviewer_id} ${pairOfAct(r.act_id, r.question_id)}`))
   const rank = (reviewerId: string) => REVIEWER_TIERS.indexOf(tierOf(reviewerId))
   const topRank = new Map<string, number>()
-  for (const r of reviews) if (!isStopped(r)) topRank.set(`${r.act_id} ${r.question_id}`, Math.min(topRank.get(`${r.act_id} ${r.question_id}`) ?? Infinity, rank(r.reviewer_id)))
+  for (const r of reviews) {
+    const pair = pairOfAct(r.act_id, r.question_id)
+    if (!isStopped(r.reviewer_id, r.updated_at)) topRank.set(pair, Math.min(topRank.get(pair) ?? Infinity, rank(r.reviewer_id)))
+  }
   const counted = reviews.flatMap((r): Counted[] => {
-    const tier = tierOf(r.reviewer_id)
-    const own: Counted = { review: r, act_id: r.act_id, question_id: r.question_id, via: null, tier, alignment: r.alignment, weight: r.weight, stopped: isStopped(r) }
+    const pair = pairOfAct(r.act_id, r.question_id)
+    const own: Counted = { review: r, act_id: r.act_id, question_id: r.question_id, via: null, tier: tierOf(r.reviewer_id), alignment: r.alignment, weight: r.weight, stopped: isStopped(r.reviewer_id, r.updated_at) }
     const q = questionById.get(r.question_id)
-    if (!q || r.alignment !== 'aligned' || !r.weight || !carriesUp(r.weight) || rank(r.reviewer_id) > (topRank.get(`${r.act_id} ${r.question_id}`) ?? Infinity)) return [own]
+    if (!q || r.alignment !== 'aligned' || !r.weight || !carriesUp(r.weight) || isDecided(pair) || rank(r.reviewer_id) > (topRank.get(pair) ?? Infinity)) return [own]
     const above = questionsAbove(q, questionById)
-    const direct = above.findIndex((parent) => readDirectly.has(`${r.reviewer_id} ${r.act_id} ${parent.id}`))
-    return [own, ...(direct === -1 ? above : above.slice(0, direct)).map((parent) => ({ ...own, question_id: parent.id, via: q }))]
+    const reviewedAt = above.findIndex((parent) => readDirectly.has(`${r.reviewer_id} ${pairOfAct(r.act_id, parent.id)}`))
+    const decidedAt = above.findIndex((parent) => isDecided(pairOfAct(r.act_id, parent.id)))
+    // The first decided question above lists the review as not counting, and nothing carries past it.
+    const reach = Math.min(reviewedAt === -1 ? above.length : reviewedAt, decidedAt === -1 ? above.length : decidedAt + 1)
+    return [own, ...above.slice(0, reach).map((parent) => ({ ...own, question_id: parent.id, via: q }))]
   })
-  return new Map([...groupBy(counted, (c) => `${c.act_id} ${c.question_id}`)].map(([id, group]) => [id, { counted: group, summary: summarize(group.filter((c) => !c.stopped)) }]))
+  const countedOn = groupBy(counted, (c) => pairOfAct(c.act_id, c.question_id))
+
+  return new Map(
+    [...new Set([...decidedOn.keys(), ...countedOn.keys()])].map((pair) => {
+      const group = { decided: decidedOn.get(pair) ?? [], counted: countedOn.get(pair) ?? [] }
+      return [pair, { ...group, summary: summaryOf(group) }]
+    }),
+  )
 }
 
-// What the reviews come to for each act on each question. See `readingGroups`.
-export function readingsFrom(reviews: Review[], questionById: ReadonlyMap<string, FramedQuestion>, tierOf: (reviewerId: string) => ReviewerTier, isStopped: (review: Review) => boolean): Reading[] {
-  return readingsOf(readingGroups(reviews, questionById, tierOf, isStopped))
+function summaryOf({ decided, counted }: Pick<ReadingGroup, 'decided' | 'counted'>): Summary | null {
+  const standing = decided.filter((d) => d.standing)
+  if (standing.length) {
+    const given = standing.flatMap((d) => (d.alignment && d.weight ? [{ alignment: d.alignment, weight: d.weight }] : []))
+    return given.length ? { ...average(given), from: 'decision' } : null
+  }
+  const summary = summarize(counted.filter((c) => !c.stopped))
+  return summary && { alignment: summary.alignment, weight: summary.weight, from: summary.tier }
+}
+
+// The decisions or reviews a group's reading goes by.
+const usedBy = ({ decided, counted, summary }: ReadingGroup): (Decided | Counted)[] =>
+  summary?.from === 'decision' ? decided.filter((d) => d.standing) : counted.filter((c) => !c.stopped && c.tier === summary?.from && c.alignment !== null)
+
+// What the decisions and reviews come to for each act on each question. See `readingGroups`.
+export function readingsFrom(
+  reviews: Review[],
+  decisions: Decision[],
+  questionById: ReadonlyMap<string, FramedQuestion>,
+  tierOf: (reviewerId: string) => ReviewerTier,
+  isStopped: (authorId: string, writtenAt: string) => boolean,
+): Reading[] {
+  return readingsOf(readingGroups(reviews, decisions.map((decision) => ({ decision, act_id: decision.act_id, own: true })), questionById, tierOf, isStopped))
 }
 
 function readingsOf(groups: Map<string, ReadingGroup>): Reading[] {
-  return [...groups].flatMap(([id, { counted: group, summary }]): Reading[] => {
+  return [...groups].flatMap(([id, group]): Reading[] => {
+    const { summary } = group
     if (!summary) return []
     // Carried up when everything the summary went by was; named by the first such sub-question in question order.
-    const used = group.filter((c) => !c.stopped && c.tier === summary.tier && c.alignment !== null)
+    const used = usedBy(group)
     const via = used.every((c) => c.via) ? used.map((c) => c.via!).sort((x, y) => x.sort - y.sort || x.id.localeCompare(y.id))[0].id : null
-    return [{ id, act_id: group[0].act_id, question_id: group[0].question_id, alignment: summary.alignment, weight: summary.weight, via_question_id: via }]
+    return [{ id, act_id: used[0].act_id, question_id: used[0].question_id, alignment: summary.alignment, weight: summary.weight, via_question_id: via }]
   })
 }
 
 // Why a review behind a reading does not count toward it: an editor stopped its
-// author's reviews counting when deactivating them, a higher tier has reviewed
-// the act, or it says the act says nothing while others in its tier gave a
-// reading, which leaves it out of their average.
-export type NotCounted = { why: 'stopped' } | { why: 'outranked'; by: ReviewerTier } | { why: 'said_nothing' }
+// author's reviews counting when deactivating them, an editor's decision
+// stands, a higher tier has reviewed the act, or it says the act says nothing
+// while others in its tier gave a reading, which leaves it out of their average.
+export type NotCounted = { why: 'stopped' } | { why: 'decided' } | { why: 'outranked' } | { why: 'said_nothing' }
 
 // One review behind a reading, as the list of who reviewed an act shows it.
 export type ReviewerRow = {
@@ -277,9 +367,26 @@ export type ReviewerRow = {
   notCounted: NotCounted | null
 }
 
-// Whose reviews a shown reading comes from: the tier it was worked out in, and
-// every review of the act on the question, those that count first.
-export type Reviewers = { from: ReviewerTier; rows: ReviewerRow[] }
+// Why a decision on file is not the one a reading goes by: its author's work was
+// stopped, a later decision replaced it, or it was made on a sub-question and
+// the question has a decision of its own.
+export type NotStanding = 'stopped' | 'replaced' | 'decided_here'
+const notStanding = (d: Decided): NotStanding | null => (d.stopped ? 'stopped' : d.standing ? null : d.via ? 'decided_here' : 'replaced')
+
+// One editor's decision behind a reading, as the list of who reviewed an act shows it.
+export type DecisionRow = {
+  decision: Decision
+  // The sub-question the decision was made on, when it bears on this question through it.
+  via: FramedQuestion | undefined
+  alignment: Direction | null
+  weight: Weight | null
+  notStanding: NotStanding | null
+}
+
+// Whose word a shown reading comes from: an editor's decision or the tier of
+// reviewers it was worked out in, with every decision and review of the act on
+// the question, those that count first.
+export type Reviewers = { from: 'decision' | ReviewerTier; decisions: DecisionRow[]; rows: ReviewerRow[] }
 
 // A question a group is listed as speaking on covers the ones under it.
 export const isUnderListed = (question: Pick<Question, 'parent_id'>, isListed: (questionId: string) => boolean) => question.parent_id !== null && isListed(question.parent_id)
@@ -296,35 +403,55 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   const seatById = indexBy(c.seats, (s) => s.id)
   const setPositionById = indexBy(c.setPositions, (s) => s.id)
   const sourceById = indexBy(c.sources, (s) => s.id)
-  const shown = asShown(c)
+  // A review the migration to decisions copied into one is left out while it is as it was copied: its row stays
+  // for code deployed before then. Once its author changes it, it is their review again.
+  const decidedAtById = new Map(c.decisions.map((d) => [d.id, d.decided_at]))
+  const reviews = c.reviews.filter((r) => decidedAtById.get(r.id) !== r.updated_at)
+  const shown = asShown({ ...c, reviews })
   // Every act on file, so a proposal or a plan can find one shown as another; a shown act as it is shown.
   const actById = indexBy([...c.acts, ...shown.acts], (a) => a.id)
   const tierOf = reviewerTiers(c.people)
-  const isStopped = stoppedReviews(c.people)
-  const groups = readingGroups(shown.reviews, questionById, tierOf, isStopped)
+  const isStoppedAt = stoppedWork(c.people)
+  const isStopped = (review: Review) => isStoppedAt(review.reviewer_id, review.updated_at)
+  const shownDecisions = c.decisions.map((decision): ShownDecision => {
+    const act_id = shown.shownAs(decision.act_id)
+    return { decision, act_id, own: act_id === decision.act_id }
+  })
+  const groups = readingGroups(shown.reviews, shownDecisions, questionById, tierOf, isStoppedAt)
   const readings = readingsOf(groups)
-  const editorsReviews = groupBy(
-    shown.reviews.filter((r) => tierOf(r.reviewer_id) === 'editor' && !isStopped(r)),
-    (r) => `${r.act_id} ${r.question_id}`,
-  )
-  // What the editors have said of an act on a question, following same-act marks: nothing yet, a
-  // reading (published), or that it says nothing there (turned down). Every "have the editors
+  // The decision that stands on an act as shown and a question, made there and not on a sub-question.
+  const standingDecision = (actId: string, questionId: string): Decision | undefined =>
+    groups.get(pairOfAct(shown.shownAs(actId), questionId))?.decided.find((d) => d.standing && !d.via)?.decision
+  // What the editors' decisions come to on an act as shown and a question, made there or implied from a
+  // sub-question: the one the reading shown agrees with when several are averaged. Undefined where none stands.
+  const decidedAs = (actId: string, questionId: string): Pick<Decided, 'alignment' | 'weight'> | undefined => {
+    const group = groups.get(pairOfAct(shown.shownAs(actId), questionId))
+    const standing = group?.decided.filter((d) => d.standing) ?? []
+    return standing.find((d) => d.alignment === group?.summary?.alignment) ?? standing[0]
+  }
+  // Why a decision is not the one its own act and question go by, or null when it is.
+  const notStandingOf = (decision: Decision): NotStanding | null => {
+    const made = groups.get(pairOfAct(shown.shownAs(decision.act_id), decision.question_id))?.decided.find((d) => d.decision.id === decision.id && !d.via)
+    return made ? notStanding(made) : 'replaced'
+  }
+  // What an editor has decided of an act on a question, following same-act marks: nothing yet, a
+  // reading (published), or that it says nothing there (turned down). Every "has an editor
   // checked this" question asks this.
   const editorsVerdict = (actId: string, questionId: string): 'waiting' | 'published' | 'turned_down' => {
-    const theirs = editorsReviews.get(`${shown.shownAs(actId)} ${questionId}`)
-    return !theirs ? 'waiting' : theirs.some((r) => r.alignment) ? 'published' : 'turned_down'
+    const stands = standingDecision(actId, questionId)
+    return !stands ? 'waiting' : stands.alignment ? 'published' : 'turned_down'
   }
   // Every review of an act as shown on a question, each in its reviewer's tier, stopped or not.
-  const readOn = new Set(readings.map((r) => `${r.act_id} ${r.question_id}`))
-  const reviewsByPair = groupBy(shown.reviews, (r) => `${r.act_id} ${r.question_id}`)
+  const readOn = new Set(readings.map((r) => pairOfAct(r.act_id, r.question_id)))
+  const reviewsByPair = groupBy(shown.reviews, (r) => pairOfAct(r.act_id, r.question_id))
   const reviewsOn = (actId: string, questionId: string): TieredReview[] =>
-    (reviewsByPair.get(`${actId} ${questionId}`) ?? []).map((review) => ({ review, tier: tierOf(review.reviewer_id), stopped: isStopped(review) }))
+    (reviewsByPair.get(pairOfAct(actId, questionId)) ?? []).map((review) => ({ review, tier: tierOf(review.reviewer_id), stopped: isStopped(review) }))
   const reviewById = indexBy(c.reviews, (r) => r.id)
-  // Whose reviews the reading of an act on a question comes from, following same-act marks, or undefined when it has no reading.
+  // Whose word the reading of an act on a question comes from, following same-act marks, or undefined when it has no reading.
   const reviewersOf = (actId: string, questionId: string): Reviewers | undefined => {
-    const group = groups.get(`${shown.shownAs(actId)} ${questionId}`)
+    const group = groups.get(pairOfAct(shown.shownAs(actId), questionId))
     if (!group?.summary) return undefined
-    const from = group.summary.tier
+    const from = group.summary.from
     const rows = group.counted.map(({ review, tier, via, alignment, weight, stopped }): ReviewerRow => ({
       review,
       tier,
@@ -332,11 +459,14 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
       alignment,
       weight,
       confirms: review.based_on ? { id: review.based_on, review: reviewById.get(review.based_on) } : null,
-      notCounted: stopped ? { why: 'stopped' } : tier !== from ? { why: 'outranked', by: from } : alignment === null ? { why: 'said_nothing' } : null,
+      notCounted: stopped ? { why: 'stopped' } : from === 'decision' ? { why: 'decided' } : tier !== from ? { why: 'outranked' } : alignment === null ? { why: 'said_nothing' } : null,
     }))
     const rank = (r: ReviewerRow) => REVIEWER_TIERS.indexOf(r.tier)
     rows.sort((a, b) => Number(a.notCounted !== null) - Number(b.notCounted !== null) || rank(a) - rank(b) || a.review.created_at.localeCompare(b.review.created_at) || a.review.id.localeCompare(b.review.id))
-    return { from, rows }
+    const decisions = group.decided
+      .map((d): DecisionRow => ({ decision: d.decision, via: d.via ?? undefined, alignment: d.alignment, weight: d.weight, notStanding: notStanding(d) }))
+      .sort((a, b) => Number(a.notStanding !== null) - Number(b.notStanding !== null) || laterDecision(a.decision, b.decision))
+    return { from, decisions, rows }
   }
   const seatsByBody = groupBy(c.seats, (s) => s.body_id)
   const SURENESS: Record<Certainty, number> = { certain: 0, likely: 1, possible: 2 }
@@ -438,14 +568,14 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   const recordFor = (question: Question, deciderId: string): RecordEntry[] => entriesByPair.get(pairId(question.id, deciderId)) ?? []
   // Someone's acts that were reviewed on a question, or on a step under it, and
   // left off their record there because the reviews that count say they say
-  // nothing. Where the editors said so, it is settled and not listed.
+  // nothing. Where an editor decided so, it is settled and not listed.
   const saidNothingOn = (question: FramedQuestion, deciderId: string): { act: Act; question: FramedQuestion }[] => {
     const onRecord = new Set(recordFor(question, deciderId).map((e) => e.act.id))
     return (actsByDecider.get(deciderId) ?? []).flatMap((act) => {
       if (onRecord.has(act.id)) return []
       const on = [question, ...subQuestionsOf(question.id)].find((q) => {
-        const reviews = reviewsOn(act.id, q.id).filter((r) => !r.stopped)
-        return reviews.length > 0 && !readOn.has(`${act.id} ${q.id}`) && !reviews.some((r) => r.tier === 'editor')
+        const counting = reviewsOn(act.id, q.id).filter((r) => !r.stopped)
+        return counting.length > 0 && !readOn.has(pairOfAct(act.id, q.id)) && editorsVerdict(act.id, q.id) === 'waiting'
       })
       return on ? [{ act, question: on }] : []
     })
@@ -836,6 +966,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   return {
     ...c,
     questions,
+    reviews,
     readings,
     shownReports: shown.reports,
     shownAs: shown.shownAs,
@@ -847,6 +978,8 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     isStopped,
     saidNothingOn,
     editorsVerdict,
+    decidedAs,
+    notStandingOf,
     deciderById,
     deciderBySlug,
     questionById,
