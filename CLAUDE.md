@@ -7,6 +7,7 @@ The README describes what the app is and how to run it. This file is how changes
 - pnpm only; the version is pinned in `package.json` (`packageManager`). Build-script permissions and the one-day `minimumReleaseAge` live in `pnpm-workspace.yaml`.
 - Before pushing: `pnpm typecheck`, `pnpm test:unit`, `pnpm test:worker`, `pnpm build`, `pnpm test:e2e`. `pnpm typecheck` needs a `.dev.vars` (copy `.dev.vars.example`).
 - `pnpm test:e2e` resets the local database first.
+- Seeds are for a local database. Do not run one against the Preview or production database: a seed replaces whole rows, so it undoes what editors changed on the site. Change data there on the site, or with SQL written for that change and the owner's go-ahead.
 
 ## Pull requests
 
