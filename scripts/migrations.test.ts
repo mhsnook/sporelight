@@ -1160,12 +1160,9 @@ describe('0032_decision_alignment', () => {
     ])
   })
 
-  it('copies an editor’s review written since 0031, and no member’s, and leaves a decision as it is when its review was changed afterwards', () => {
-    expect(decisions(`id LIKE '%since'`)).toEqual([
-      { id: 'nothing-since', act_id: 'b', question_id: 'other', alignment: null, weight: null, decided_by: 'ed', decided_at: '2026-12-13T00:00:00.000Z' },
-      { id: 'since', act_id: 'b', question_id: 'q', alignment: 'against', weight: 'clear', decided_by: 'ed', decided_at: '2026-12-12T00:00:00.000Z' },
-    ])
-    expect(count(db, 'decisions')).toBe(7)
+  it('copies no review written since 0031, an editor’s included, since an editor’s review is no longer their decision', () => {
+    expect(decisions(`id LIKE '%since'`)).toEqual([])
+    expect(count(db, 'decisions')).toBe(5)
   })
 
   it('leaves every review as it was, and no row pointing at one that is not there', () => {

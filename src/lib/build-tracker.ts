@@ -250,8 +250,9 @@ const pairOfAct = (actId: string, questionId: string) => `${actId} ${questionId}
 //
 // Where no decision stands, the reviews count, by tier. A review that an act is
 // aligned with a sub-question also counts above it, by the same reviewer, until
-// a question they reviewed the act on directly. Too loose a review does not
-// carry upward, and neither does one that does not count on the sub-question.
+// a question they reviewed the act on directly or one an editor has decided.
+// Too loose a review does not carry upward, and neither does one that does not
+// count on the sub-question.
 //
 // Stopped rows, replaced decisions and outranked reviews stay in their group,
 // so the list of who reviewed an act can show them.
@@ -295,7 +296,10 @@ function readingGroups(
     if (!q || r.alignment !== 'aligned' || !r.weight || !carriesUp(r.weight) || isDecided(pair) || rank(r.reviewer_id) > (topRank.get(pair) ?? Infinity)) return [own]
     const above = questionsAbove(q, questionById)
     const reviewedAt = above.findIndex((parent) => readDirectly.has(`${r.reviewer_id} ${pairOfAct(r.act_id, parent.id)}`))
-    return [own, ...(reviewedAt === -1 ? above : above.slice(0, reviewedAt)).map((parent) => ({ ...own, question_id: parent.id, via: q }))]
+    const decidedAt = above.findIndex((parent) => isDecided(pairOfAct(r.act_id, parent.id)))
+    // The first decided question above lists the review as not counting, and nothing carries past it.
+    const reach = Math.min(reviewedAt === -1 ? above.length : reviewedAt, decidedAt === -1 ? above.length : decidedAt + 1)
+    return [own, ...above.slice(0, reach).map((parent) => ({ ...own, question_id: parent.id, via: q }))]
   })
   const countedOn = groupBy(counted, (c) => pairOfAct(c.act_id, c.question_id))
 

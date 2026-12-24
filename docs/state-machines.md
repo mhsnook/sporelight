@@ -48,11 +48,11 @@ Sections 1 to 37 describe 48 machines and one shared rule set (section 12). A se
 
 Governs whether a row with `starts_on` and `ends_on` holds on a given day. Roles and office holdings both use it, so it is one machine with two users.
 
-**Where.** `roles.starts_on`, `roles.ends_on` (`migrations/0005_offices_and_terms.sql:7-8`), `office_holders.starts_on`, `office_holders.ends_on` (`migrations/0005_offices_and_terms.sql:29-30`). Predicates: `inEffect` (`shared/schema.ts:146-147`), `stillAhead` (`shared/schema.ts:154-155`), `neverHeld` (`shared/schema.ts:158`). Ordering by stage: `stage` and `byClaim` (`src/lib/build-tracker.ts:641-649`). The same rule written again:
+**Where.** `roles.starts_on`, `roles.ends_on` (`migrations/0005_offices_and_terms.sql:7-8`), `office_holders.starts_on`, `office_holders.ends_on` (`migrations/0005_offices_and_terms.sql:29-30`). Predicates: `inEffect` (`shared/schema.ts:146-147`), `stillAhead` (`shared/schema.ts:154-155`), `neverHeld` (`shared/schema.ts:158`). Ordering by stage: `stage` and `byClaim` (`src/lib/build-tracker.ts:645-653`). The same rule written again:
 
 - In words, for a seat: `claimLabel`, `claimTag`, `spanOf` (`src/lib/position.ts:147-183`).
 - In words, for an office: `holdingLabel` (`src/lib/office-form.ts:148-159`).
-- Inline in the tracker: "has ended" as `ends_on <= asOf` (`src/lib/build-tracker.ts:930`).
+- Inline in the tracker: "has ended" as `ends_on <= asOf` (`src/lib/build-tracker.ts:934`).
 - In SQL, for the article reader: roles at `worker/reader.ts:56`, office holders at `worker/reader.ts:66`. Both are switched off by the `pastCoverage` flag, which counts a seat or office whenever it was held (`worker/reader.ts:33-37`).
 - In SQL, in a test helper: `scripts/migrations.test.ts:577`.
 
@@ -90,12 +90,12 @@ A null start means "since before we kept track"; a null end means "no end known"
 
 Governs who is shown as holding, possibly holding, or due to hold each seat.
 
-**Where.** `roles` (`migrations/0001_init.sql:32-39`, dates from 0005, `certainty` from `migrations/0008_certainty.sql:10`, `contest` from `migrations/0009_one_kind_of_claim.sql:23`). Schema `shared/schema.ts:83-104`. Seat rows: `board` (`src/lib/build-tracker.ts:814-828`), `rolesInEffect` and `upcomingBySeat` (`src/lib/build-tracker.ts:470-475`), `roleIn` (`src/lib/build-tracker.ts:834-839`), `claimsOn` (`src/lib/build-tracker.ts:653-663`), `rosterOf` (`src/lib/build-tracker.ts:628-637`). Writes: `newRole`, `roleInserts`, `roleEdits`, `endRole` (`src/lib/role-form.ts:92-111`), the form `src/components/RoleForm.tsx:68-81`, ending and deleting `src/routes/_editor.admin.roles.$roleId.tsx:64-139`, the page for a new role `src/routes/_editor.admin.roles.new.tsx`, defaults for someone running `nextTermStart` and `runningFor` (`src/lib/role-form.ts:70-81`). The delete guard: `roleDependents` (`src/lib/role-form.ts:149-174`).
+**Where.** `roles` (`migrations/0001_init.sql:32-39`, dates from 0005, `certainty` from `migrations/0008_certainty.sql:10`, `contest` from `migrations/0009_one_kind_of_claim.sql:23`). Schema `shared/schema.ts:83-104`. Seat rows: `board` (`src/lib/build-tracker.ts:818-832`), `rolesInEffect` and `upcomingBySeat` (`src/lib/build-tracker.ts:474-479`), `roleIn` (`src/lib/build-tracker.ts:838-843`), `claimsOn` (`src/lib/build-tracker.ts:657-667`), `rosterOf` (`src/lib/build-tracker.ts:632-641`). Writes: `newRole`, `roleInserts`, `roleEdits`, `endRole` (`src/lib/role-form.ts:92-111`), the form `src/components/RoleForm.tsx:68-81`, ending and deleting `src/routes/_editor.admin.roles.$roleId.tsx:64-139`, the page for a new role `src/routes/_editor.admin.roles.new.tsx`, defaults for someone running `nextTermStart` and `runningFor` (`src/lib/role-form.ts:70-81`). The delete guard: `roleDependents` (`src/lib/role-form.ts:149-174`).
 
 **States.**
 - Stored per role: `certainty` (certain, likely, possible), `contest` (primary, general, runoff, recount, or null), `affiliation`, the two dates.
 - Derived per role: its stage (section 1).
-- Derived per seat on the viewed day (`src/lib/build-tracker.ts:823-825`): `incumbent` is the first in-effect role, surest first, whose certainty is not `possible`; `alternates` are the other in-effect roles; `upcoming` are roles ahead. The question page then splits seats into held (`src/routes/q.$slug.index.tsx:42`), undecided (no incumbent, some alternates, `:50`) and vacant (neither, `:52`).
+- Derived per seat on the viewed day (`src/lib/build-tracker.ts:827-829`): `incumbent` is the first in-effect role, surest first, whose certainty is not `possible`; `alternates` are the other in-effect roles; `upcoming` are roles ahead. The question page then splits seats into held (`src/routes/q.$slug.index.tsx:42`), undecided (no incumbent, some alternates, `:50`) and vacant (neither, `:52`).
 - Derived per role, for deleting: whether anything depends on it (`roleDependents`).
 
 **Transitions.**
@@ -125,7 +125,7 @@ Governs who is shown as holding, possibly holding, or due to hold each seat.
 - `roleDependents` counts offices of the role's body only (`src/lib/role-form.ts:162`). Someone whose only tie to the body is this role and who holds an office at large can have the role deleted, after which the ask put to that office no longer reaches them in this body (`keyPerson`, section 3). Confirmed by reading; not run.
 - `runningFor` uses the site's day to choose the next term's start (`src/routes/_editor.admin.roles.new.tsx:65`). With neither a seat election day nor a body's next term ahead, the claim has no start and is in effect at once as a possible holder; the form's hint says so (`src/routes/_editor.admin.roles.new.tsx:30`).
 
-**Interactions.** Seat rows carry each person's standing (13) and footing (14). The roster for a question (who can be read on it) is everyone with any role, past or future, on a seat the question is put to (`src/lib/build-tracker.ts:628-637`); the news search has its own SQL for this (section 3). Office holders appear in a body only through a role there (section 3). A role points at a person (2a) and a seat (2b), and a seat with any role cannot be removed.
+**Interactions.** Seat rows carry each person's standing (13) and footing (14). The roster for a question (who can be read on it) is everyone with any role, past or future, on a seat the question is put to (`src/lib/build-tracker.ts:632-641`); the news search has its own SQL for this (section 3). Office holders appear in a body only through a role there (section 3). A role points at a person (2a) and a seat (2b), and a seat with any role cannot be removed.
 
 ## 2a. Person: the row a claim or a holding points at
 
@@ -133,7 +133,7 @@ Governs the people who can hold a seat or an office. These are `deciders`, not a
 
 **Where.** `deciders` (`migrations/0001_init.sql:11-18`), schema `shared/schema.ts:57-67`. `src/lib/person-form.ts`, `src/components/PersonForm.tsx` (`PersonForm` `:8-30`, `PersonPicker` `:75-97`), pages `src/routes/_editor.admin.people.new.tsx` and `src/routes/_editor.admin.people.$slug.tsx`, the search on `/admin` (`src/routes/_editor.admin.index.tsx:87-131`). A person is also made in the same commit as a new role (`src/lib/role-form.ts:100-102`) or a new holding (`src/lib/office-form.ts:133`).
 
-**States.** Stored: `name`, `sort_name`, `other_names` (a JSON array of strings, `migrations/0027_other_names.sql:4`), `url`, `slug`, `external_id`. Derived: whether they have any role. Someone with no role is on no question's board, is on no roster, and cannot be proposed about (`isPutTo` needs a claim, `src/lib/build-tracker.ts:803`); their `/p/$slug` page still opens.
+**States.** Stored: `name`, `sort_name`, `other_names` (a JSON array of strings, `migrations/0027_other_names.sql:4`), `url`, `slug`, `external_id`. Derived: whether they have any role. Someone with no role is on no question's board, is on no roster, and cannot be proposed about (`isPutTo` needs a claim, `src/lib/build-tracker.ts:807`); their `/p/$slug` page still opens.
 
 **Transitions.**
 
@@ -186,7 +186,7 @@ Governs the seats of a body: what exists to be held, which chart it is drawn in,
 - The majority line counts held seats, not seats. `Hemicycle` is given only the seats that have an incumbent (`src/routes/q.$slug.index.tsx:42`, `:143`) and, where the question sets no threshold, draws the line at half of those plus one (`src/components/Hemicycle.tsx:46`). A chamber with vacant or undecided seats shows a smaller majority than it has: the seed's own test expects 433 held voting House seats on the next-term day (`scripts/migrations.test.ts:598-608`), which puts the line at 217 where a majority of 435 is 218. A body whose seats are being filled in shows a majority of however many have been entered. Confirmed by reading; not run.
 - A chamber name typed with a different spelling or case makes a second chamber and a second chart. The form lists the body's chambers as suggestions and accepts anything. Confirmed.
 
-**Interactions.** Roles (2) hang from seats. `seats.chamber` decides which seats a question narrowed to a chamber is put to (`src/lib/build-tracker.ts:622-625`, `:815`). `next_election_on` feeds a candidate's default start (2).
+**Interactions.** Roles (2) hang from seats. `seats.chamber` decides which seats a question narrowed to a chamber is put to (`src/lib/build-tracker.ts:626-629`, `:819`). `next_election_on` feeds a candidate's default start (2).
 
 ## 2c. Body, its next term, and its chambers
 
@@ -215,7 +215,7 @@ Governs the bodies questions are put to, the one future changeover each can name
 
 **Invariants.**
 - The slug and `is_demo` never change on the site (`src/lib/body-form.ts:75-81`). The sync room would accept a change.
-- A question's chamber is a chamber of every body it is put to. **Not enforced, and not always possible.** A question put to two bodies carries one chamber name, compared with each body's seats (`src/lib/build-tracker.ts:622-625`). The rename leaves a question listed under another body alone, and changes a question listed here that is also put elsewhere (`src/lib/seat-form.ts:110-115`); the page says which (`src/routes/_editor.admin.bodies.$slug.index.tsx:91-104`).
+- A question's chamber is a chamber of every body it is put to. **Not enforced, and not always possible.** A question put to two bodies carries one chamber name, compared with each body's seats (`src/lib/build-tracker.ts:626-629`). The rename leaves a question listed under another body alone, and changes a question listed here that is also put elsewhere (`src/lib/seat-form.ts:110-115`); the page says which (`src/routes/_editor.admin.bodies.$slug.index.tsx:91-104`).
 - An office's chamber is a chamber of its body. Browser only (`src/lib/office-form.ts:26`). Nothing but lists reads it.
 - `next_term_on` is ahead of today. **Not checked.** A past day is stored and never offered.
 
@@ -260,7 +260,7 @@ Governs which rows a seed run writes over. Bodies, seats, people, roles, offices
 
 Governs who holds each key office on a day, and so who an ask of that office is put to.
 
-**Where.** `office_holders` (`migrations/0005_offices_and_terms.sql:25-33`, `source_id` from `migrations/0006_shared_questions_and_roles_at_large.sql:16`, `certainty` from `migrations/0008_certainty.sql:11`), schema `shared/schema.ts:172-181`. `question_offices` (`migrations/0005_offices_and_terms.sql:37-42`), `question_deciders` (`migrations/0004_evidence_model.sql:17-23`). Writes: `src/lib/office-form.ts:54-145` (`holdingProblems`, `sourceFor`, `holdingSource`, `holdingInserts`, `holdingEdits`, `endHolding`), `HoldingForm` (`src/components/OfficeForm.tsx:66-127`), pages `src/routes/_editor.admin.offices.$officeId.holders.new.tsx` and `src/routes/_editor.admin.holdings.$holdingId.tsx`. Readers: `sittingByOffice` (`src/lib/build-tracker.ts:483-486`), `sittingFor` (`:785-788`), `appliesTo` (`:790-791`), `tenuresOn` (`:795-798`), `isPutTo` (`:803`), `tenuresHeldBy` (`:807-808`), `keyPerson` and `peopleOf` (`:842-855`), `questionsOf` (`:895-948`). The rule again in SQL: which asks are put to which people, for the article reader (`worker/reader.ts:59-68`), and who the news search looks for (`roster`, `worker/news.ts:35-53`). Who holds an office is also worked out in two lists for editors: `OfficeList` (`src/components/OfficeForm.tsx:130-137`) and the question form (`src/components/QuestionForm.tsx:51-52`).
+**Where.** `office_holders` (`migrations/0005_offices_and_terms.sql:25-33`, `source_id` from `migrations/0006_shared_questions_and_roles_at_large.sql:16`, `certainty` from `migrations/0008_certainty.sql:11`), schema `shared/schema.ts:172-181`. `question_offices` (`migrations/0005_offices_and_terms.sql:37-42`), `question_deciders` (`migrations/0004_evidence_model.sql:17-23`). Writes: `src/lib/office-form.ts:54-145` (`holdingProblems`, `sourceFor`, `holdingSource`, `holdingInserts`, `holdingEdits`, `endHolding`), `HoldingForm` (`src/components/OfficeForm.tsx:66-127`), pages `src/routes/_editor.admin.offices.$officeId.holders.new.tsx` and `src/routes/_editor.admin.holdings.$holdingId.tsx`. Readers: `sittingByOffice` (`src/lib/build-tracker.ts:487-490`), `sittingFor` (`:789-792`), `appliesTo` (`:794-795`), `tenuresOn` (`:799-802`), `isPutTo` (`:807`), `tenuresHeldBy` (`:811-812`), `keyPerson` and `peopleOf` (`:846-859`), `questionsOf` (`:899-952`). The rule again in SQL: which asks are put to which people, for the article reader (`worker/reader.ts:59-68`), and who the news search looks for (`roster`, `worker/news.ts:35-53`). Who holds an office is also worked out in two lists for editors: `OfficeList` (`src/components/OfficeForm.tsx:130-137`) and the question form (`src/components/QuestionForm.tsx:51-52`).
 
 **States.** Stored: the holding's dates, certainty and source. Derived: its stage; "sitting" (in effect on the viewed day); whether an ask applies to a person today (named in `question_deciders`, or sitting in an office in `question_offices`); whether an ask is theirs at all (`isPutTo`: a claim on a seat it is put to, and named, sitting, or a holder at any time).
 
@@ -279,9 +279,9 @@ Governs who holds each key office on a day, and so who an ask of that office is 
 
 **Invariants.**
 - A holding's office and person never change. The form does not offer it (`src/lib/office-form.ts:54`, `:140-143`); the sync room would accept it.
-- One holder of an office on a day. Not enforced. Every in-effect holder is listed as asked, `possible` ones included, each with a certainty tag (`src/lib/build-tracker.ts:852`). Adding a holder does not end the one before.
-- An office holder has a seat in the body the ask is viewed through. **Not enforced, and relied on**: `keyPerson` returns nothing for a holder with no role in that body (`src/lib/build-tracker.ts:842-847`), and `isPutTo` is false for them. The holding form offers every person on file and can add a new one with no seat (`src/components/OfficeForm.tsx:69`, `:83-84`).
-- A person's record on an ask stays theirs outside their tenure (`src/lib/build-tracker.ts:793-798`).
+- One holder of an office on a day. Not enforced. Every in-effect holder is listed as asked, `possible` ones included, each with a certainty tag (`src/lib/build-tracker.ts:856`). Adding a holder does not end the one before.
+- An office holder has a seat in the body the ask is viewed through. **Not enforced, and relied on**: `keyPerson` returns nothing for a holder with no role in that body (`src/lib/build-tracker.ts:846-851`), and `isPutTo` is false for them. The holding form offers every person on file and can add a new one with no seat (`src/components/OfficeForm.tsx:69`, `:83-84`).
+- A person's record on an ask stays theirs outside their tenure (`src/lib/build-tracker.ts:797-802`).
 - A holding's source is a row in `sources`, one per address (`sourceFor` goes through `sourceAddress`). A source with no address is kept while the field is empty (`src/lib/office-form.ts:99-111`).
 
 **Gaps.**
@@ -289,7 +289,7 @@ Governs who holds each key office on a day, and so who an ask of that office is 
 - A holding cannot be removed, and every holding counts, whatever its dates. One entered for the wrong person can only be given an end date. It still makes the ask theirs for `isPutTo`, so proposals about them on the ask are taken (`worker/tracker.ts:57-64`), the news search looks for them (`worker/news.ts:46`), and their page for the ask opens (`src/routes/q.$slug.$decider.tsx:38-39`). It also stops the office being removed (3a) and counts against deleting their role (2). Confirmed.
 - Succession is two writes, as for seats: nothing ends the sitting holder when the next is added, and an ask is then put to both. Confirmed.
 - Three lists answer "who holds this office" by three rules: the tracker (viewed day, every certainty), `OfficeList` (viewed day, certain and likely only, else "Vacant"), the question form (the site's today, every certainty). An office with only a possible holder reads "Vacant" to an editor while the ask is put to that holder. Confirmed.
-- The news search's `roster` is a second copy of `isPutTo` in SQL, and differs: it does not narrow to the question's chamber, which `claimsOn` does (`src/lib/build-tracker.ts:622-625`, `:653-663`). For a question narrowed to one chamber the search looks for members of the other; a proposal about one is then refused (`worker/tracker.ts:62`) and, coming from the search or the model, dropped without a message (`worker/tracker.ts:125-128`). Confirmed that the SQL has no chamber test; what a run spends on such people was not traced.
+- The news search's `roster` is a second copy of `isPutTo` in SQL, and differs: it does not narrow to the question's chamber, which `claimsOn` does (`src/lib/build-tracker.ts:626-629`, `:657-667`). For a question narrowed to one chamber the search looks for members of the other; a proposal about one is then refused (`worker/tracker.ts:62`) and, coming from the search or the model, dropped without a message (`worker/tracker.ts:125-128`). Confirmed that the SQL has no chamber test; what a run spends on such people was not traced.
 - An ask whose office has nobody sitting on the viewed day is put to nobody; the page says so. A proposal on that ask is still taken for anyone who has held or will hold the office. A review written through the sync room is not checked against any of this (section 10).
 
 **Interactions.** Decides `isAsk` (section 7) and who evidence is taken about (16, 17). Time-shifted by section 4. A holding's source is a row of section 18 that no proposal made.
@@ -319,7 +319,7 @@ Governs the key roles that asks are put to. An office outlives its holders.
 **Gaps.**
 - An office that has ever had a holding cannot be removed, because a holding cannot be (section 3). Confirmed.
 
-**Interactions.** Holdings and asks hang from it (3). An office at large shows with its holder in every body they sit in (`tenuresHeldBy`, `src/lib/build-tracker.ts:807-808`).
+**Interactions.** Holdings and asks hang from it (3). An office at large shows with its holder in every body they sit in (`tenuresHeldBy`, `src/lib/build-tracker.ts:811-812`).
 
 ## 4. The viewed day (`as`) and the next-term view
 
@@ -331,7 +331,7 @@ Governs which day every dated row and closing date is evaluated on in the browse
 
 **Transitions.** Any reader presses "Now" or the next-term button, follows a link that carries `as`, or types one. `as` is kept on every link by `retainSearchParams` (`src/routes/__root.tsx:22`), including links into editor pages. "Back to today" on the banner clears it.
 
-**What follows the viewed day.** Sections 1, 2, 3 and 5; a commitment's lapse (section 8); footing's clock (section 14, `src/lib/build-tracker.ts:777-780`). The editor pages too: a seat's or office's "Held by" and "Vacant", and the words beside each claim, are worked out on the viewed day.
+**What follows the viewed day.** Sections 1, 2, 3 and 5; a commitment's lapse (section 8); footing's clock (section 14, `src/lib/build-tracker.ts:781-784`). The editor pages too: a seat's or office's "Held by" and "Vacant", and the words beside each claim, are worked out on the viewed day.
 
 **What does not.** Acts are not filtered by the viewed day, so a past day still counts acts dated after it. The banner says only seats, key roles and closing dates follow the day (`src/routes/__root.tsx:93`). The Worker never sees `as`: the MCP tools, the feed and the news search always use today (section 4a).
 
@@ -386,7 +386,7 @@ Governs whether a question is open on a day. Closing stops the daily news search
 **Where.** `questions.status`, `closed_on`, `closed_note` (`migrations/0004_evidence_model.sql:6-8`), schema `shared/schema.ts:218-220`. The rule is `isOpenOn` (`shared/schema.ts:517-518`).
 
 - Writes: `CloseQuestion` (`src/components/Asks.tsx:64-142`), which is shown on the edit page of any question (`src/routes/_editor.q.$slug.edit.tsx:49-56`), on the board of a question or measure and on an ask's page (`EditorTools`, `src/routes/q.$slug.index.tsx:339-355`), and on a person's page for an ask (`src/routes/q.$slug.$decider.tsx:117-122`). A new measure's "Closes on" (`src/lib/question-form.ts:126`, `src/lib/question-form.ts:142-143`; the field at `src/components/QuestionForm.tsx:243-247`). The seed, which writes all three columns for every question it holds (`scripts/build-seed.ts:52-55`; closed rows at `scripts/build-seed.ts:240-242` and from the data files at `scripts/build-seed.ts:482-484`, `scripts/build-seed.ts:542-544`).
-- Readers in the tracker: `isOpen` (`src/lib/build-tracker.ts:512`), `byOpenThenSort`, which puts open asks before closed ones (`src/lib/build-tracker.ts:513`, `src/lib/build-tracker.ts:520-523`), `entryOf` (`src/lib/build-tracker.ts:536-548`), and `questionsOf`, with `closedBeforeThem` (`src/lib/build-tracker.ts:895-948`, `src/lib/build-tracker.ts:904`).
+- Readers in the tracker: `isOpen` (`src/lib/build-tracker.ts:516`), `byOpenThenSort`, which puts open asks before closed ones (`src/lib/build-tracker.ts:517`, `src/lib/build-tracker.ts:524-527`), `entryOf` (`src/lib/build-tracker.ts:540-552`), and `questionsOf`, with `closedBeforeThem` (`src/lib/build-tracker.ts:899-952`, `src/lib/build-tracker.ts:908`).
 - Readers in pages: `AskStatus` and `ClosedNote` (`src/components/Asks.tsx:15-24`, `src/components/Asks.tsx:146-165`), the dimmed card of a closed ask (`src/components/Asks.tsx:39`), the "closed" tag on the edit page's list of sub-questions (`src/routes/_editor.q.$slug.edit.tsx:101`), `relatedChoices` on the review card (`src/lib/review-form.ts:170-174`), the default "To" day of a past-coverage search (`src/routes/_editor.q.$slug.past.tsx:38`), and the admin list, which prints the stored `status` (`src/routes/_editor.admin.index.tsx:366`, `src/routes/_editor.admin.index.tsx:394`).
 - Readers in the Worker: MCP `list_questions` (`worker/mcp.ts:98`, `worker/mcp.ts:102`). The same rule in SQL, three times: `worker/news.ts:261`, `worker/reader.ts:48`, `worker/reader.ts:73`.
 
@@ -404,11 +404,11 @@ What each effective state does:
 | Daily news search, if in the news (section 6) | searched | not searched (`worker/news.ts:261`) |
 | Past-coverage search | allowed | allowed (`worker/news.ts:278-293`) |
 | MCP `list_questions` | listed | left out; a closed top-level question is left out with everything under it (`worker/mcp.ts:98-102`) |
-| A person's page | under "Questions" | under "Past questions", or not at all if it closed on or before the day their role started (`src/lib/build-tracker.ts:904-921`) |
+| A person's page | under "Questions" | under "Past questions", or not at all if it closed on or before the day their role started (`src/lib/build-tracker.ts:908-925`) |
 | Review card, "Related proposals" | offered | not offered (`src/lib/review-form.ts:173`) |
 | As a sub-question or linked question in the reader's context | given to the model | given only for past coverage (`worker/reader.ts:48`, `worker/reader.ts:73`) |
-| A commitment read through it on its parent | holds | lapsed as "closed" (`src/lib/build-tracker.ts:543`) |
-| A commitment on its own record | withdrawal read on the viewed day | withdrawal read on the closing day (`src/lib/build-tracker.ts:539-543`) |
+| A commitment read through it on its parent | holds | lapsed as "closed" (`src/lib/build-tracker.ts:547`) |
+| A commitment on its own record | withdrawal read on the viewed day | withdrawal read on the closing day (`src/lib/build-tracker.ts:543-547`) |
 
 **Transitions.**
 
@@ -423,14 +423,14 @@ What each effective state does:
 There is no control to change a closing date or note in place: the editor reopens and closes again. Nothing checks the state being left: a close sent for a question that is already closed replaces its date and note.
 
 **Invariants.**
-- A status other than open has a `closed_on`. Not enforced by a constraint or the schema (`closed_on` is nullable in both). With a null date, `isOpenOn` reads the question as closed on every day, `entryOf` falls back to the viewed day for its lapse rules (`src/lib/build-tracker.ts:541`), and every commitment read through it on its parent is lapsed on every day (`src/lib/build-tracker.ts:543`).
+- A status other than open has a `closed_on`. Not enforced by a constraint or the schema (`closed_on` is nullable in both). With a null date, `isOpenOn` reads the question as closed on every day, `entryOf` falls back to the viewed day for its lapse rules (`src/lib/build-tracker.ts:545`), and every commitment read through it on its parent is lapsed on every day (`src/lib/build-tracker.ts:547`).
 - `status = 'open'` has no `closed_on`. Not enforced. `isOpenOn` ignores a date there; the past-coverage page's default "To" day reads it whatever the status (`src/routes/_editor.q.$slug.past.tsx:38`).
 - `closed_on` is a calendar day. The schema types it as a string and the column has no check; it is compared as text. Only the date inputs keep it a day.
-- A closed question's commitments are read as they stood on its closing day: `entryOf` uses that day for a withdrawal and for the closing of the sub-question a reading came through (`src/lib/build-tracker.ts:539-543`). Nothing else is frozen. The standing and the footing are worked out on the viewed day from every dated act, including one dated after the closing day (`src/lib/build-tracker.ts:589-590`, `src/lib/build-tracker.ts:777-780`), which is what lets an act found late count.
+- A closed question's commitments are read as they stood on its closing day: `entryOf` uses that day for a withdrawal and for the closing of the sub-question a reading came through (`src/lib/build-tracker.ts:543-547`). Nothing else is frozen. The standing and the footing are worked out on the viewed day from every dated act, including one dated after the closing day (`src/lib/build-tracker.ts:593-594`, `src/lib/build-tracker.ts:781-784`), which is what lets an act found late count.
 - Closing writes the three columns and nothing else. No sub-question, proposal, review or link row changes.
 
 **Gaps.**
-- Closing a question does not close what is under it. A measure or ask can be open under a closed parent. On a person's page `questionsOf` then lists the closed parent under "Past questions" and lists nothing beneath it, open or not (`src/lib/build-tracker.ts:910-915`). MCP `list_questions` leaves the closed parent out with its open sub-questions (`worker/mcp.ts:98-102`). The sub-question's own page and tab still work and it still takes proposals. Confirmed.
+- Closing a question does not close what is under it. A measure or ask can be open under a closed parent. On a person's page `questionsOf` then lists the closed parent under "Past questions" and lists nothing beneath it, open or not (`src/lib/build-tracker.ts:914-919`). MCP `list_questions` leaves the closed parent out with its open sub-questions (`worker/mcp.ts:98-102`). The sub-question's own page and tab still work and it still takes proposals. Confirmed.
 - The lists and the evidence rule disagree on a closed question. `propose` takes an item on it (`worker/tracker.ts:57-64`). MCP `list_questions`, whose description says evidence can be sent on what it lists, does not list it, so an agent finds its id only by already knowing its slug (`worker/mcp.ts:90`, `worker/mcp.ts:98`). The review card offers only open questions as "Related proposals" (`src/lib/review-form.ts:173`), so an editor can read a late-found act on a closed measure only when the proposal came in on that measure; a reading it came in with on a closed related question shows as a stray (`src/components/review/ReviewEntry.tsx:176-179`). Confirmed.
 - "Resolved" with a date ahead is accepted by the dialog and shows as "Closes" until the day comes (`src/components/Asks.tsx:149-152`). The admin list prints the stored status, so a measure with its closing date ahead reads "Lapsed" there while every other page treats it as open (`src/routes/_editor.admin.index.tsx:394`). Confirmed.
 - The label on the reopen button uses today (`src/components/Asks.tsx:91`); the note beside it uses the viewed day (`src/components/Asks.tsx:149`).
@@ -447,14 +447,14 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 
 - Writes: Archive and Unarchive on `/admin` (`src/routes/_editor.admin.index.tsx:373-376`, `src/routes/_editor.admin.index.tsx:412-414`); `is_hot` through the question form (`src/lib/question-form.ts:71`, `src/lib/question-form.ts:138`, `src/lib/question-form.ts:197`; the box at `src/components/QuestionForm.tsx:237-242`); the seed, which writes `archived_at` as null and `is_hot` from its file on every question it holds (`scripts/build-seed.ts:52-55`).
 - The evidence rule: `takesEvidenceOn` and its refusal text (`shared/schema.ts:556-559`). Callers: `refusalOf` in `propose` (`worker/tracker.ts:57-64`), `planPastSearch` (`worker/news.ts:278-293`), the person's page (`src/routes/q.$slug.$decider.tsx:66`), the edit page (`src/routes/_editor.q.$slug.edit.tsx:61`), the past-coverage page (`src/routes/_editor.q.$slug.past.tsx:26`, `src/routes/_editor.q.$slug.past.tsx:77-78`).
-- Lists that read `archived_at`: `questionsIn` (`src/lib/build-tracker.ts:509`), `questionsOf` (`src/lib/build-tracker.ts:898`), `nearbyStandings` (`src/lib/build-tracker.ts:888`), MCP `list_questions` (`worker/mcp.ts:98`), the admin page's two lists (`src/routes/_editor.admin.index.tsx:267-268`).
+- Lists that read `archived_at`: `questionsIn` (`src/lib/build-tracker.ts:513`), `questionsOf` (`src/lib/build-tracker.ts:902`), `nearbyStandings` (`src/lib/build-tracker.ts:892`), MCP `list_questions` (`worker/mcp.ts:98`), the admin page's two lists (`src/routes/_editor.admin.index.tsx:267-268`).
 - Searches: the daily query (`worker/news.ts:258-262`), `planPastSearch` (`worker/news.ts:278-293`) behind `POST /api/editor/past-search` (`worker/index.ts:52-60`, `worker/index.ts:192-197`), `dryRunArticle` (`worker/news.ts:323-340`), and the sub-questions and linked questions the reader is given (`worker/reader.ts:48`, `worker/reader.ts:73`).
 - Readers of `is_hot` besides the daily query: the home page's order (`src/routes/index.tsx:243`), the review queue's list of questions (`src/lib/queue-filter.ts:17`), the reader trial's choice of question (`src/routes/_editor.news.review.tsx:450-452`), the admin list (`src/routes/_editor.admin.index.tsx:398`).
 
 **States.**
 - Stored: archived or not. `archived_at` is a time from the editor's browser clock, or null; only whether it is null is read. In the news or not.
 - Derived, listed: top-level and not archived.
-- Derived, takes evidence: not archived, and its parent not archived. `rootOf` goes up one level (`src/lib/build-tracker.ts:619`); `planPastSearch` joins the parent in SQL to the same effect (`worker/news.ts:285-286`). Status is not part of it.
+- Derived, takes evidence: not archived, and its parent not archived. `rootOf` goes up one level (`src/lib/build-tracker.ts:623`); `planPastSearch` joins the parent in SQL to the same effect (`worker/news.ts:285-286`). Status is not part of it.
 - Derived, per search:
 
 | Search | Started by | The question must be | Sub-questions and linked questions given to the model |
@@ -481,8 +481,8 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 
 **Gaps.**
 - The home page lists archived and closed questions. "Open questions" takes every top-level question, in the news first, and shows the first two; "Browse all" counts them all (`src/routes/index.tsx:241-243`, `src/routes/index.tsx:251`). An archived question marked as in the news is shown first. Confirmed.
-- The evidence rule binds proposals only. A review is written through the sync room, whose rule checks the author and nothing about the question (`shared/schema.ts:703`). On an archived question's record each act still shows the member's own-review control (`src/routes/q.$slug.$decider.tsx:174`), and the review card offers an archived question as a "Related proposal", because `nearbyFor` and `relatedChoices` do not read `archived_at` (`src/lib/build-tracker.ts:869-884`, `src/lib/review-form.ts:170-174`). A proposal that was waiting when its question was archived can still be published. Confirmed that the controls are offered; `src/components/OwnReview.tsx` and `src/lib/review-plan.ts` were searched for a check and not read in full, so the write itself is suspected.
-- Archiving a sub-question takes it off no list. `archived_at` is read on top-level rows only (`src/lib/build-tracker.ts:509`, `src/lib/build-tracker.ts:898`, `worker/mcp.ts:98`). An archived measure or ask keeps its tab (`src/components/QuestionHeader.tsx:16-17`), its key-people cards (`src/lib/build-tracker.ts:858-859`), its line on a person's page (`src/lib/build-tracker.ts:922-934`), its place under its parent in MCP `list_questions` (`worker/mcp.ts:102`) and in the `/news` filter (`src/routes/news.tsx:175`). What archiving it does: no new proposals, no line in `nearbyStandings`, and no daily search of its own. Confirmed.
+- The evidence rule binds proposals only. A review is written through the sync room, whose rule checks the author and nothing about the question (`shared/schema.ts:703`). On an archived question's record each act still shows the member's own-review control (`src/routes/q.$slug.$decider.tsx:174`), and the review card offers an archived question as a "Related proposal", because `nearbyFor` and `relatedChoices` do not read `archived_at` (`src/lib/build-tracker.ts:873-888`, `src/lib/review-form.ts:170-174`). A proposal that was waiting when its question was archived can still be published. Confirmed that the controls are offered; `src/components/OwnReview.tsx` and `src/lib/review-plan.ts` were searched for a check and not read in full, so the write itself is suspected.
+- Archiving a sub-question takes it off no list. `archived_at` is read on top-level rows only (`src/lib/build-tracker.ts:513`, `src/lib/build-tracker.ts:902`, `worker/mcp.ts:98`). An archived measure or ask keeps its tab (`src/components/QuestionHeader.tsx:16-17`), its key-people cards (`src/lib/build-tracker.ts:862-863`), its line on a person's page (`src/lib/build-tracker.ts:926-938`), its place under its parent in MCP `list_questions` (`worker/mcp.ts:102`) and in the `/news` filter (`src/routes/news.tsx:175`). What archiving it does: no new proposals, no line in `nearbyStandings`, and no daily search of its own. Confirmed.
 - The daily query does not look at the parent (`worker/news.ts:258-262`). A sub-question marked as in the news under an archived parent is still searched: each article that names someone is fetched and read by the model, `propose` then leaves every item out because the parent is archived, and the read is recorded as finding nothing (`worker/news.ts:241-245`). The reads count toward the run's limit of 15. Confirmed.
 - The archived test in the reader's context is grouped with the wrong term: `(?3 AND q.archived_at IS NULL) OR q.status = 'open' OR q.closed_on > ?2` (`worker/reader.ts:48`, `worker/reader.ts:73`). For the daily search and the trial, an archived sub-question or linked question that is open is given to the model. For past coverage, only one that is both archived and closed is left out. An act the model returns on such a question takes one of the eight places for an article (`worker/reader.ts:361`) and is then left out by `propose`. Confirmed from the SQL.
 - The daily query has no `parent_id` filter and the form offers "In the news" on any question (`src/components/QuestionForm.tsx:237-242`), so a measure or ask marked as in the news is searched as a question of its own (section 20). `alreadyHandled` counts a proposal on a sub-question of the searched question as handled, and not one on its parent (`worker/news.ts:104-105`), so one article can be read for a question and again for its sub-question. The queue's list of questions shows only top-level ones marked as in the news (`src/lib/queue-filter.ts:17`), and shows them when archived or closed. Confirmed.
@@ -497,7 +497,7 @@ Governs how a question is counted, where it sits under another, and who it is pu
 
 **Where.** `questions.kind` (`migrations/0001_init.sql:48`, `shared/schema.ts:207`), `parent_id` (`migrations/0001_init.sql:47`), `chamber` (`migrations/0001_init.sql:53`), `against_parent` (`migrations/0030_framed_questions.sql`, `shared/schema.ts`), `question_bodies` (`migrations/0006_shared_questions_and_roles_at_large.sql:7-12`), `question_deciders` (`migrations/0004_evidence_model.sql:17-23`), `question_offices` (`migrations/0005_offices_and_terms.sql:37-42`).
 
-- Derivations: `isAsk` (`src/lib/build-tracker.ts:511`), `measuresOf` and `asksOf` (`src/lib/build-tracker.ts:514-523`), `subQuestionsOf` (`src/lib/build-tracker.ts:533`), `rootOf` (`src/lib/build-tracker.ts:619`), `seatsPutTo` (`src/lib/build-tracker.ts:622-625`), `appliesTo` (`src/lib/build-tracker.ts:790-791`), `isPutTo` (`src/lib/build-tracker.ts:803`), `nounOf` (`src/lib/question-form.ts:40`).
+- Derivations: `isAsk` (`src/lib/build-tracker.ts:515`), `measuresOf` and `asksOf` (`src/lib/build-tracker.ts:518-527`), `subQuestionsOf` (`src/lib/build-tracker.ts:537`), `rootOf` (`src/lib/build-tracker.ts:623`), `seatsPutTo` (`src/lib/build-tracker.ts:626-629`), `appliesTo` (`src/lib/build-tracker.ts:794-795`), `isPutTo` (`src/lib/build-tracker.ts:807`), `nounOf` (`src/lib/question-form.ts:40`).
 - "Is an ask" a second and third time, in SQL: `worker/reader.ts:46`, `worker/news.ts:44`. "The parent, or itself" in SQL: `worker/news.ts:286`, and one level down at `worker/news.ts:105`.
 - Writes: `newQuestionRows` (`src/lib/question-form.ts:118-166`), `questionEdits` (`src/lib/question-form.ts:202-235`), the review card's short form through `relatedQuestionRows` (`src/lib/question-form.ts:239-258`), a chamber rename, which rewrites `questions.chamber` on the questions listed under the body (`src/lib/seat-form.ts:143-149`), and the seed.
 - Where a new question is placed: the search of `/questions/new` (`src/routes/_editor.questions.new.tsx:33-46`).
@@ -507,7 +507,7 @@ Governs how a question is counted, where it sits under another, and who it is pu
 - Derived placement: top-level (no parent); measure (a parent, and no rows in `question_deciders` or `question_offices`); ask (a parent, and at least one such row).
 - Kind and placement are independent. The form starts a measure as `formal_act`, and anything else as `position` (`src/components/QuestionForm.tsx:25-25`); either can be changed. The seed holds measures that are `position` (`scripts/build-seed.ts:467-486`).
 - Derived verb (`frameQuestions`, `shared/framing.ts`): `support` on a top-level question; on a sub-question the parent's verb, or the other one when `against_parent` is set. A loop of parents ends at the question it started from. Every reading and standing is about the question asked with its verb, and labels are worded from the two together (`stanceLabel`, `src/lib/position.ts`).
-- What `kind` decides: on a `formal_act` question a person is listed from the acts that bind them and still hold, and a position set by hand is not read (`src/lib/build-tracker.ts:602-605`); the labels read "Has not" and the question's `act_label` (`src/lib/position.ts:56-57`); the model is told the question asks whether they did it (`worker/reader.ts:176`); the review card offers no hand-set position (`src/components/review/ReviewEntry.tsx:624`).
+- What `kind` decides: on a `formal_act` question a person is listed from the acts that bind them and still hold, and a position set by hand is not read (`src/lib/build-tracker.ts:606-609`); the labels read "Has not" and the question's `act_label` (`src/lib/position.ts:56-57`); the model is told the question asks whether they did it (`worker/reader.ts:176`); the review card offers no hand-set position (`src/components/review/ReviewEntry.tsx:624`).
 - What placement decides: a measure is put to every seat in its bodies and chamber and an ask only to the people it names or who hold an office it names (section 3); a board is drawn for a measure and a list for an ask (`src/routes/q.$slug.index.tsx:56`); an aligned reading on a sub-question carries up to its parent (section 11).
 
 **Transitions.**
@@ -525,16 +525,16 @@ Governs how a question is counted, where it sits under another, and who it is pu
 **Invariants.**
 - `isAsk` does not look at `parent_id`. A top-level question with a link row would count as an ask. The form never makes one (`src/lib/question-form.ts:149-154`).
 - `against_parent` is written as false on a question with no parent (`newQuestionRows`, `questionEdits`). Browser only. The verb of a top-level question is `support` whatever the column holds. `implies_on_parent` is still a column, read only by code deployed before `migrations/0030_framed_questions.sql`.
-- Sub-questions are one level deep. `rootOf` goes up one level (`src/lib/build-tracker.ts:619`); readings carry up any number of levels (section 11); the evidence rule looks at one parent (section 6). Nothing in the database prevents a deeper tree or a question that is its own ancestor; `questionFamily` and the `/news` filter walk any depth and stop on a loop (`src/lib/feed.ts:62-71`, `src/routes/news.tsx:165-176`).
+- Sub-questions are one level deep. `rootOf` goes up one level (`src/lib/build-tracker.ts:623`); readings carry up any number of levels (section 11); the evidence rule looks at one parent (section 6). Nothing in the database prevents a deeper tree or a question that is its own ancestor; `questionFamily` and the `/news` filter walk any depth and stop on a loop (`src/lib/feed.ts:62-71`, `src/routes/news.tsx:165-176`).
 - A sub-question is listed under its parent's body (`src/lib/question-form.ts:112`, `src/lib/question-form.ts:121`). The other bodies it is put to start as the parent's (`src/components/QuestionForm.tsx:27`) and are then edited apart from it. Not enforced.
-- `chamber` names a chamber that seats in the question's bodies have. It is matched as text (`src/lib/build-tracker.ts:624`, `src/lib/build-tracker.ts:815`); nothing ties it to a seat. A question whose chamber matches no seat has an empty board.
+- `chamber` names a chamber that seats in the question's bodies have. It is matched as text (`src/lib/build-tracker.ts:628`, `src/lib/build-tracker.ts:819`); nothing ties it to a seat. A question whose chamber matches no seat has an empty board.
 - A slug is unique (`migrations/0001_init.sql:45`). The form picks a free one from its local copy (`src/lib/form-input.ts:32-38`); the constraint refuses a clash between two editors.
 - One link row per question and person, and per question and office (`migrations/0004_evidence_model.sql:22`, `migrations/0005_offices_and_terms.sql:41`). An office with an ask put to it cannot be deleted (foreign key; `src/lib/office-form.ts:46-49`), so an ask does not lose its last link that way.
 
 **Gaps.**
-- Changing `kind` on a question with a record changes every standing on it at once: a formal-act question reads only acts that bind (section 13) and ignores any position set by hand (`src/lib/build-tracker.ts:602-605`). The set-position rows stay. Confirmed.
+- Changing `kind` on a question with a record changes every standing on it at once: a formal-act question reads only acts that bind (section 13) and ignores any position set by hand (`src/lib/build-tracker.ts:606-609`). The set-position rows stay. Confirmed.
 - Changing `against_parent` on a sub-question changes its verb and that of everything under it at once, so every reading there says the opposite of the thing it is about. The stored alignments do not change. The form says so before it is saved.
-- "Is an ask" is worked out in three places from the two link tables (`src/lib/build-tracker.ts:511`, `worker/reader.ts:46`, `worker/news.ts:44`), and what the form treats as fixed when a question is made (`Placement`, `src/lib/question-form.ts:42-45`) is stored nowhere. The three agree at this commit.
+- "Is an ask" is worked out in three places from the two link tables (`src/lib/build-tracker.ts:515`, `worker/reader.ts:46`, `worker/news.ts:44`), and what the form treats as fixed when a question is made (`Placement`, `src/lib/question-form.ts:42-45`) is stored nowhere. The three agree at this commit.
 - The edit form's chamber select offers the chambers of the body the question is listed under (`src/components/QuestionForm.tsx:40`, `src/components/QuestionForm.tsx:222-233`). When the stored chamber is not one of them, or the body has no chambers left, saving any edit writes the chamber as null and puts the question to the whole body (`src/lib/question-form.ts:74`, `src/lib/question-form.ts:214`). Suspected: it depends on the select falling back to its first option.
 - The roster the news search builds for a question ignores its chamber, where the tracker applies it; section 20 has the detail. `propose` applies the tracker's rule, so nothing wrong is queued (`worker/tracker.ts:62`).
 
@@ -547,7 +547,7 @@ Governs which other questions an act on one question may also be read on, and wh
 **Where.** `question_relations` (`migrations/0012_review_model.sql:61-69`), schema `shared/schema.ts:242-253`.
 
 - Writes: the relation row in `newQuestionRows` (`src/lib/question-form.ts:155-164`), reached from the question form opened with `linkTo` (`src/routes/_editor.questions.new.tsx:39-41`, `src/components/QuestionForm.tsx:62`, `src/components/QuestionForm.tsx:106-118`) and from the review card's "Add a related question" (`src/lib/question-form.ts:239-258`, `src/components/review/ReviewEntry.tsx:498`, `src/components/review/ReviewEntry.tsx:757-807`). The seed (`scripts/build-seed.ts:553-555`).
-- Readers in the tracker: `relatedTo` (`src/lib/build-tracker.ts:757-771`), `nearbyFor` (`src/lib/build-tracker.ts:869-884`), `nearbyStandings` (`src/lib/build-tracker.ts:886-890`).
+- Readers in the tracker: `relatedTo` (`src/lib/build-tracker.ts:761-775`), `nearbyFor` (`src/lib/build-tracker.ts:873-888`), `nearbyStandings` (`src/lib/build-tracker.ts:890-894`).
 - Readers in pages: the review card's "Related proposals" through `relatedChoices` (`src/lib/review-form.ts:170-174`, `src/components/review/ReviewEntry.tsx:151`, `src/components/review/ReviewEntry.tsx:173-182`); the board's list (`src/routes/q.$slug.index.tsx:44-48`, `src/routes/q.$slug.index.tsx:88-98`, `src/routes/q.$slug.index.tsx:105`, `src/routes/q.$slug.index.tsx:385-390`); the edit page's list of links (`src/routes/_editor.q.$slug.edit.tsx:122-153`).
 - Reader in the Worker: the linked questions the model is given, in SQL (`worker/reader.ts:69-76`), and how the prompt names them (`worker/reader.ts:166`, `worker/reader.ts:178`).
 
@@ -578,17 +578,17 @@ On the board, holders with no record who have a record on a nearby question are 
 
 **Invariants.**
 - A pair is unique in one direction (`migrations/0012_review_model.sql:67`). A row each way between two questions is allowed, and `relatedTo` would then list the other question twice.
-- Nothing prevents a question being related to itself, or a loop of smaller steps. `nearbyFor` never offers the question itself (`src/lib/build-tracker.ts:878`).
+- Nothing prevents a question being related to itself, or a loop of smaller steps. `nearbyFor` never offers the question itself (`src/lib/build-tracker.ts:882`).
 - Both ends are in the same body. The form only (`src/lib/question-form.ts:112`); the reader's SQL requires it (`worker/reader.ts:73`) and the tracker does not.
-- Both ends exist. Foreign keys; `relatedTo` also skips a missing end (`src/lib/build-tracker.ts:761-768`).
+- Both ends exist. Foreign keys; `relatedTo` also skips a missing end (`src/lib/build-tracker.ts:765-772`).
 
 **Gaps.**
 - A relation is written once and cannot be changed on the site: no page removes a link, changes its kind, or links two questions that already exist. The only write is the insert beside a new question (`src/lib/question-form.ts:169-175`; no other write to `question_relations` in `src/`). A link made by mistake stays, and the question made with it can only be archived. Confirmed by search.
-- The tracker and the reader disagree on which questions are linked. The reader lists only rows where the question it reads for is `question_id` (`worker/reader.ts:69-76`), so when the search reads for a smaller step, the fuller proposal is not given to the model, while the review card offers it for the same act (`src/lib/build-tracker.ts:765-768`). Confirmed.
+- The tracker and the reader disagree on which questions are linked. The reader lists only rows where the question it reads for is `question_id` (`worker/reader.ts:69-76`), so when the search reads for a smaller step, the fuller proposal is not given to the model, while the review card offers it for the same act (`src/lib/build-tracker.ts:769-772`). Confirmed.
 - The review card links a new question to the main question, even when the card's entry is on a sub-question (`src/components/review/ReviewEntry.tsx:173`, `src/components/review/ReviewEntry.tsx:498`). The form's `linkTo` accepts any question (`src/routes/_editor.questions.new.tsx:39-41`), while the edit page lists and offers links on top-level questions only (`src/routes/_editor.q.$slug.edit.tsx:59`), so a link made to a sub-question is listed on no edit page. Confirmed.
 - The review card's short form does not run the question form's checks. Its two fields are `required`, which spaces satisfy; the names are then trimmed, and a question with an empty title and the slug `question` is written (`src/lib/question-form.ts:246-250`, `src/lib/form-input.ts:33`, `src/components/review/ReviewEntry.tsx:761-779`). Confirmed in the code; not run.
 - The review card's new question is committed at once and is not undone if the card is abandoned (`src/components/review/ReviewEntry.tsx:774`, `src/components/review/ReviewEntry.tsx:805`). The card takes the new question as a related reading before the commit is confirmed (`src/components/review/ReviewEntry.tsx:778`); what a failed commit leaves in the entry is section 32's.
-- `nearbyFor` takes a main question's measures by chamber and not by body (`src/lib/build-tracker.ts:875`), where `questionsOf` also requires the measure to be put to the person's body and seat (`src/lib/build-tracker.ts:922`). A linked question is offered whatever its chamber, since `appliesTo` is true for anything that is not an ask (`src/lib/build-tracker.ts:790-791`, `src/lib/build-tracker.ts:880`). `propose` checks `isPutTo`; the review card's related readings do not pass through `propose`. Suspected: whether a reading on a question not put to the person can be published from the card depends on `src/lib/review-plan.ts`, which was not read.
+- `nearbyFor` takes a main question's measures by chamber and not by body (`src/lib/build-tracker.ts:879`), where `questionsOf` also requires the measure to be put to the person's body and seat (`src/lib/build-tracker.ts:926`). A linked question is offered whatever its chamber, since `appliesTo` is true for anything that is not an ask (`src/lib/build-tracker.ts:794-795`, `src/lib/build-tracker.ts:884`). `propose` checks `isPutTo`; the review card's related readings do not pass through `propose`. Suspected: whether a reading on a question not put to the person can be published from the card depends on `src/lib/review-plan.ts`, which was not read.
 - `relatedChoices` filters by the viewed day and does not read `archived_at` (sections 5 and 6).
 
 **Interactions.** Section 32 offers these questions on the review card and section 10 writes the reviews. Section 21 gives the model the linked questions. Section 13 supplies the standings shown as hints. Sections 5 and 6 decide which of them each reader keeps.
@@ -601,14 +601,14 @@ On the board, holders with no record who have a record on a nearby question are 
 
 Governs what one act is and whether it still binds.
 
-**Where.** `acts` (`migrations/0004_evidence_model.sql:40-50`; `kind` CHECK at `migrations/0007_act_nature.sql:15`; `withdrawn_on` at `migrations/0007_act_nature.sql:27`; `occurred_on` made nullable at `migrations/0022_reviews_come_in.sql:52-55`). Schema `shared/schema.ts:300-313`. Derivation: `entryOf` (`src/lib/build-tracker.ts:536-548`), `dated` (`src/lib/build-tracker.ts:586`). Writes: `propose` (`worker/tracker.ts:169`), `planReview` (`src/lib/review-plan.ts:193-204`), `WithdrawAct` (`src/components/MergeAct.tsx:62-90`).
+**Where.** `acts` (`migrations/0004_evidence_model.sql:40-50`; `kind` CHECK at `migrations/0007_act_nature.sql:15`; `withdrawn_on` at `migrations/0007_act_nature.sql:27`; `occurred_on` made nullable at `migrations/0022_reviews_come_in.sql:52-55`). Schema `shared/schema.ts:300-313`. Derivation: `entryOf` (`src/lib/build-tracker.ts:540-552`), `dated` (`src/lib/build-tracker.ts:590`). Writes: `propose` (`worker/tracker.ts:169`), `planReview` (`src/lib/review-plan.ts:193-204`), `WithdrawAct` (`src/components/MergeAct.tsx:62-90`).
 
 **States.**
 - Stored: `kind` in says, commits, does; `occurred_on` or null; `withdrawn_on` or null; `primary_source_id` or null.
 - Derived per act and question on a day:
   - undated: `occurred_on` is null. Shown last on the record with "not counted until dated" (`src/components/RecordItem.tsx:43`), counted toward no standing and no footing.
-  - `lapse`: `withdrawn` if the act is a commitment and `withdrawn_on <= day`; else `closed` if it is a commitment read through a sub-question that is closed on that day; else none. The day is the question's closing day if it has closed, otherwise the viewed day (`src/lib/build-tracker.ts:541-543`).
-  - `onRecord`: dated, the reading's weight is concrete, and the act is a use of office, or a commitment with no lapse (`src/lib/build-tracker.ts:545`).
+  - `lapse`: `withdrawn` if the act is a commitment and `withdrawn_on <= day`; else `closed` if it is a commitment read through a sub-question that is closed on that day; else none. The day is the question's closing day if it has closed, otherwise the viewed day (`src/lib/build-tracker.ts:545-547`).
+  - `onRecord`: dated, the reading's weight is concrete, and the act is a use of office, or a commitment with no lapse (`src/lib/build-tracker.ts:549`).
 
 **Transitions.**
 
@@ -633,7 +633,7 @@ No page deletes an act. No page sets `primary_source_id`: `propose` and `planRev
 
 **Gaps.**
 - An editor who changes an act's kind from commits to says on a card leaves `withdrawn_on` in place (`src/lib/review-plan.ts:194` writes kind, date and words only). The record stops treating it as withdrawn; the feed, the story card and the person's page still say it was. Confirmed by reading; needs that sequence.
-- A lapse of `closed` stops `onRecord` but not the position: `calculate` passes `inForce: e.lapse !== 'withdrawn'` (`src/lib/build-tracker.ts:590`), so a commitment on a measure that has closed still decides the parent's standing as a concrete act. This matches the README ("stay as dated history") only if dated history is meant to decide. Confirmed.
+- A lapse of `closed` stops `onRecord` but not the position: `calculate` passes `inForce: e.lapse !== 'withdrawn'` (`src/lib/build-tracker.ts:594`), so a commitment on a measure that has closed still decides the parent's standing as a concrete act. This matches the README ("stay as dated history") only if dated history is meant to decide. Confirmed.
 - An act dated in the future is accepted from a reader or an agent (`shared/schema.ts:471`; the form's date input has no upper bound, `src/components/SubmitEvidence.tsx:125`) and from an editor (`src/components/review/ReviewEntry.tsx:419`). The model path drops a date after the later of the site's day and the page's own date (`worker/reader.ts:331`, `worker/reader.ts:374`). A future act is the most recent act.
 - An undated act an editor has published is in the published feed. The Atom feed prints its date as "on null" (`worker/atom.ts:42`; `buildStories` does not leave undated acts out, `src/lib/feed.ts:89-121`). Confirmed by reading.
 - A date is compared as a string and never checked by the sync room (section 13), so an editor's write made outside the pages can store any text in `occurred_on` or `withdrawn_on`.
@@ -653,7 +653,7 @@ Governs which acts are shown as one.
 **Precedence when acts are shown as one.**
 - Reports: one per source; the shown act's own report wins (`src/lib/build-tracker.ts:165-174`). A report moved from another act keeps that act's words as its excerpt when they differ.
 - Reviews: one per reviewer and question; the reviewer's review of the shown act wins, otherwise their most recently updated (`src/lib/build-tracker.ts:176-188`). This is decided before a stopped review is left out (section 11).
-- Decisions: every decision made on any of the acts bears on the shown act (`src/lib/build-tracker.ts:412-415`). One stands per question: the latest made on the shown act itself, or where there is none, the latest made on an act shown as it (section 10a). A stopped decision is left out before this is decided, unlike a review.
+- Decisions: every decision made on any of the acts bears on the shown act (`src/lib/build-tracker.ts:416-419`). One stands per question: the latest made on the shown act itself, or where there is none, the latest made on an act shown as it (section 10a). A stopped decision is left out before this is decided, unlike a review.
 - Primary source: the shown act's, else the first found among the acts shown as it (`src/lib/build-tracker.ts:163`).
 - Kind, date, words and `withdrawn_on`: the shown act's own. The other act's are not read.
 
@@ -661,7 +661,7 @@ Governs which acts are shown as one.
 - An act is not marked as itself. Database CHECK (`migrations/0021_reviews.sql:36`).
 - An act has at most one mark. Primary key on `act_id`.
 - Both acts belong to the same person. Browser only: both pickers list one person's acts (`src/components/MergeAct.tsx:17`, `src/components/review/ReviewEntry.tsx:152`). Across people, the reviews of one person's act would count on another's.
-- No loops. Not enforced by the database or the room; handled when read (tested, `src/lib/build-tracker.test.ts:749`). The pages cannot make one: both pickers list `actsByDecider`, which holds only acts shown as themselves, and such an act has no mark of its own. Two editors marking two acts as each other at the same moment could. Confirmed by reading both pickers.
+- No loops. Not enforced by the database or the room; handled when read (tested, `src/lib/build-tracker.test.ts:765`). The pages cannot make one: both pickers list `actsByDecider`, which holds only acts shown as themselves, and such an act has no mark of its own. Two editors marking two acts as each other at the same moment could. Confirmed by reading both pickers.
 - `marked_by` is whoever the writer says: the collection has no owner column, so the room does not stamp it.
 
 **Gaps.**
@@ -680,7 +680,7 @@ Governs what one identity says an act shows on one question.
 
 **States.** Stored, per reviewer, act and question: no row; a row giving a direction and a weight; a row with both null ("says nothing on this question"). `based_on` holds the id of the review it was confirmed from, or null. `created_at` and `updated_at` are set by whoever writes the row: the Worker for a proposal, the browser for everything else.
 
-Derived, per row: copied or not. Migration 0031 copied each review by someone who was an editor that day into a decision with the same id, and left the review. `buildTracker` leaves out a review that has a decision's id while its `updated_at` equals that decision's `decided_at` (`src/lib/build-tracker.ts:404-405`). Once its author changes it, it is their review again.
+Derived, per row: copied or not. Migration 0031 copied each review by someone who was an editor that day into a decision with the same id, and left the review. `buildTracker` leaves out a review that has a decision's id while its `updated_at` equals that decision's `decided_at` (`src/lib/build-tracker.ts:408-409`). Once its author changes it, it is their review again.
 
 **Transitions.**
 
@@ -699,7 +699,7 @@ The owner rule was read in `party-db` 0.2.0. An insert or update whose `reviewer
 - One review per reviewer, act and question. Database UNIQUE (`migrations/0021_reviews.sql:23`), tested (`test/worker/sync.test.ts:410`).
 - Direction and weight are both set or both null. A zod refinement (`shared/schema.ts:346`). No database CHECK: each column is independently nullable (`migrations/0022_reviews_come_in.sql:60-61`). The sync room does not apply the schema to a write: `handleWrite` checks the channel, the shape of each op, the access rule and the owner, then hands the row to the database (`node_modules/party-db/src/server/core.ts:378-517`, read in full; the adapter was read by search only). A trigger refuses a new review with a weight and no direction, which is what a tab opened before `migrations/0030_framed_questions.sql` would leave behind (`reviews_need_a_direction`). Any other row with one of the two is accepted from its author. `summarize` skips it (`shared/standing.ts:128`).
 - Only the author changes a review. Sync room, tested (`test/worker/sync.test.ts:394`, `test/worker/sync.test.ts:401`).
-- The reviewed act is by a person the question is put to, and the question takes evidence. Held for what comes in through `propose`. Not enforced for a review written through the sync room: the foreign keys only require that the act and the question exist. The review card offers related questions put to the person (`src/lib/build-tracker.ts:880`) and open (`src/lib/review-form.ts:170-174`); that is the browser.
+- The reviewed act is by a person the question is put to, and the question takes evidence. Held for what comes in through `propose`. Not enforced for a review written through the sync room: the foreign keys only require that the act and the question exist. The review card offers related questions put to the person (`src/lib/build-tracker.ts:884`) and open (`src/lib/review-form.ts:170-174`); that is the browser.
 - A review is of an act and a question in the same body. Not enforced; follows from the previous point.
 - `based_on` names a review of the same act on the same question. Not enforced: the foreign key accepts any review.
 - A deactivated account writes no review. The room's `auth` refuses a session whose account is banned (`worker/tracker.ts:70-73`), tested for an agent's key (`test/worker/mcp.test.ts:289`).
@@ -711,7 +711,7 @@ The owner rule was read in `party-db` 0.2.0. An insert or update whose `reviewer
 - "Change" keeps `based_on` (`src/components/OwnReview.tsx:54`), so a review made by confirming another can later say something else and is still listed as "Made by confirming" that review (section 11a). Confirmed.
 - When a confirmed review is removed, the database clears `based_on` on the copies and the room logs only the delete. A browser that already holds a copy keeps the old id and shows "Made by confirming a review that has since been removed" (`src/lib/reviewers.ts:104`); a browser that loads afterwards shows no line. Suspected: the client's handling of the delete was not read.
 - An editor has no control to review an act as themselves: `OwnReview` returns nothing for an editor (`src/components/OwnReview.tsx:37`). Their review is written only when they send a proposal, and it counts as a member's. A member who is made an editor loses the control over the reviews they wrote as a member, which go on counting as a member's (section 11).
-- The copied rows are still on file. The review a confirmation points at (`reviewById`, `src/lib/build-tracker.ts:445`) and the reading a proposal's sender gave (`reviewBy`, `src/lib/build-tracker.ts:495-497`) are looked up among all stored reviews, copied ones included, so both go on working for a row whose reading is now a decision. Deleting the copied rows needs those two lookups to go to the decision with the same id first. Until they are deleted, the UNIQUE index refuses a current editor a review of their own on an act and question they decided before the migration.
+- The copied rows are still on file. The review a confirmation points at (`reviewById`, `src/lib/build-tracker.ts:449`) and the reading a proposal's sender gave (`reviewBy`, `src/lib/build-tracker.ts:499-501`) are looked up among all stored reviews, copied ones included, so both go on working for a row whose reading is now a decision. Deleting the copied rows needs those two lookups to go to the decision with the same id first. Until they are deleted, the UNIQUE index refuses a current editor a review of their own on an act and question they decided before the migration.
 - Code deployed before migration 0031 writes an editor's verdict as their review: production until its deploy finishes, a Preview of a branch that has not merged `main`, and a browser tab opened before the deploy. Such a row counts as a member's review. Where it changes a copied row, the copied decision still stands and the changed row is listed under it as not counted.
 - An agent's API key gives it a session in the sync room, and so direct review writes under the owner rule: the key plugin is set to stand for its owner's session (`worker/auth.ts:63`) and the room's `auth` passes the request headers to Better Auth (`worker/tracker.ts:70-73`). The refusal after deactivation is tested; the accepted write is not, and the plugin's code was not read.
 
@@ -721,9 +721,9 @@ The owner rule was read in `party-db` 0.2.0. An insert or update whose `reviewer
 
 Governs what an editor has ruled an act shows on one question, and which ruling stands.
 
-**Where.** `decisions` (`migrations/0031_decisions.sql:9-21`), filled once from editors' reviews (`migrations/0031_decisions.sql:28-34`), and rebuilt with the direction as `alignment` (`migrations/0032_decision_alignment.sql`). Schema `shared/schema.ts:353-363`. Access `shared/schema.ts:705`. Written by `decide` in `planReview` (`src/lib/review-plan.ts:156-168`) and by the seed (`scripts/build-seed.ts:92-96`). Read by `standingAmong` (`src/lib/build-tracker.ts:220-221`) and `readingGroups` (`src/lib/build-tracker.ts:258-308`).
+**Where.** `decisions` (`migrations/0031_decisions.sql:9-21`), filled once from editors' reviews (`migrations/0031_decisions.sql:28-34`), and rebuilt with the direction as `alignment` (`migrations/0032_decision_alignment.sql`). Schema `shared/schema.ts:353-363`. Access `shared/schema.ts:705`. Written by `decide` in `planReview` (`src/lib/review-plan.ts:156-168`) and by the seed (`scripts/build-seed.ts:92-96`). Read by `standingAmong` (`src/lib/build-tracker.ts:220-221`) and `readingGroups` (`src/lib/build-tracker.ts:259-312`).
 
-**States.** Stored, per row: an act, a question, a direction and a weight or both null ("says nothing on this question"), `decided_by` and `decided_at`. Any number of rows per act and question. Derived, per row (`NotStanding`, `src/lib/build-tracker.ts:369-370`):
+**States.** Stored, per row: an act, a question, a direction and a weight or both null ("says nothing on this question"), `decided_by` and `decided_at`. Any number of rows per act and question. Derived, per row (`NotStanding`, `src/lib/build-tracker.ts:373-374`):
 - standing: the one its act and question go by.
 - `stopped`: its author's work was stopped (section 11).
 - `replaced`: a later decision on the same act and question stands.
@@ -746,8 +746,8 @@ Governs what an editor has ruled an act shows on one question, and which ruling 
 - Direction and weight are both set or both null. Database CHECK (`migrations/0032_decision_alignment.sql`), tested (`test/worker/sync.test.ts:482`).
 - The act, the question and `decided_by` exist. Foreign keys with no ON DELETE action, so an act or question with a decision cannot be deleted, as with a review.
 - One decision stands per act as shown and question: the latest whose author's work is not stopped. Two are never averaged. Held in `standingAmong`; tested (`src/lib/build-tracker.test.ts:596`, `src/lib/build-tracker.test.ts:604`).
-- Where acts are marked as the same, a decision made on the act shown stands over one made on an act shown as it, whichever is later (`src/lib/build-tracker.ts:268-270`); tested (`src/lib/build-tracker.test.ts:815`). This keeps the "says nothing" decision written on an incoming act from standing over the record of the act it was found to be (section 9).
-- Whether a decision stands does not depend on its author's role. Nothing the tracker is given about a person includes a role (`Reviewer`, `src/lib/build-tracker.ts:111`). Tested in the tracker (`src/lib/build-tracker.test.ts:803`), through the Worker with real role changes (`test/worker/mcp.test.ts:229`) and in a browser (`test/e2e/reviewers.spec.ts:112`).
+- Where acts are marked as the same, a decision made on the act shown stands over one made on an act shown as it, whichever is later (`src/lib/build-tracker.ts:269-271`); tested (`src/lib/build-tracker.test.ts:831`). This keeps the "says nothing" decision written on an incoming act from standing over the record of the act it was found to be (section 9).
+- Whether a decision stands does not depend on its author's role. Nothing the tracker is given about a person includes a role (`Reviewer`, `src/lib/build-tracker.ts:111`). Tested in the tracker (`src/lib/build-tracker.test.ts:819`), through the Worker with real role changes (`test/worker/mcp.test.ts:229`) and in a browser (`test/e2e/reviewers.spec.ts:112`).
 - A replay of the seed changes what a seeded decision says and leaves its time (`scripts/build-seed.ts:92-96`); tested (`scripts/migrations.test.ts:468`). A review that migration 0031 copied stays left out only while its time equals its decision's (section 10).
 - An editor publishing writes their own decision unless the one standing is theirs and says the same (`src/lib/review-plan.ts:161`). Tested (`src/lib/review-plan.test.ts:176`).
 
@@ -767,7 +767,7 @@ Governs what an editor has ruled an act shows on one question, and which ruling 
 
 Governs what an act shows on a question, and whether an editor has checked it.
 
-**Where.** Not stored (the `readings` table was dropped at `migrations/0021_reviews.sql:49`). `reviewerTiers` (`src/lib/build-tracker.ts:196-199`), `stoppedWork` (`src/lib/build-tracker.ts:206-214`), `standingAmong` (`src/lib/build-tracker.ts:220-221`), `readingGroups` (`src/lib/build-tracker.ts:258-308`), `summaryOf` (`src/lib/build-tracker.ts:310-318`), `readingsFrom` and `readingsOf` (`src/lib/build-tracker.ts:325-344`), `average` and `summarize` (`shared/standing.ts:113-131`), `REVIEWER_TIERS` (`shared/standing.ts:102`), `editorsVerdict` (`src/lib/build-tracker.ts:436-439`), `decidedAs` (`src/lib/build-tracker.ts:423-427`), `saidNothingOn` (`src/lib/build-tracker.ts:568-578`), `reviewToConfirm` (`src/lib/own-review.ts:13-22`). What the tracker is given about a person is `Reviewer` (`src/lib/build-tracker.ts:111`): id, kind and the two stop columns, and no role.
+**Where.** Not stored (the `readings` table was dropped at `migrations/0021_reviews.sql:49`). `reviewerTiers` (`src/lib/build-tracker.ts:196-199`), `stoppedWork` (`src/lib/build-tracker.ts:206-214`), `standingAmong` (`src/lib/build-tracker.ts:220-221`), `readingGroups` (`src/lib/build-tracker.ts:259-312`), `summaryOf` (`src/lib/build-tracker.ts:314-322`), `readingsFrom` and `readingsOf` (`src/lib/build-tracker.ts:329-348`), `average` and `summarize` (`shared/standing.ts:113-131`), `REVIEWER_TIERS` (`shared/standing.ts:102`), `editorsVerdict` (`src/lib/build-tracker.ts:440-443`), `decidedAs` (`src/lib/build-tracker.ts:427-431`), `saidNothingOn` (`src/lib/build-tracker.ts:572-582`), `reviewToConfirm` (`src/lib/own-review.ts:13-22`). What the tracker is given about a person is `Reviewer` (`src/lib/build-tracker.ts:111`): id, kind and the two stop columns, and no role.
 
 **States.** All derived.
 - Per reviewer: a tier, which is their `people.kind`: `person` or `agent`. A reviewer with no row counts as an agent, the lower tier. Neither `role` nor `deactivated_at` plays a part.
@@ -783,7 +783,7 @@ Governs what an act shows on a question, and whether an editor has checked it.
 - Per decision: standing or not (section 10a).
 - Per act and question: no reading, or a reading with an alignment (five values), a weight, and `via_question_id` when everything it rests on was carried up from a sub-question.
 - Editors' verdict per act and question: `waiting` (no decision stands), `published` (the standing decision gives an alignment), `turned_down` (it says nothing). It reads the decision made on that question, following same-act marks, and not one carried up from a sub-question.
-- `checked` on a record entry: the verdict is `published` on the question, or on the sub-question the reading came through (`src/lib/build-tracker.ts:546`).
+- `checked` on a record entry: the verdict is `published` on the question, or on the sub-question the reading came through (`src/lib/build-tracker.ts:550`).
 - "Reviewed as saying nothing" (`saidNothingOn`): an act of the person's with no reading on the question, that has reviews that count on the question or on a sub-question, and no decision there. Listed under the record with the control to review it.
 
 **Rules, in order.**
@@ -793,17 +793,17 @@ Governs what an act shows on a question, and whether an editor has checked it.
 3. Where no decision stands, take the first tier that has any review: person, then agent.
 4. If every review in that tier says nothing, there is no reading, whatever the lower tier says.
 5. Otherwise average the alignments given on a scale from -2 to +2, halves rounding toward mixed, and average the weights, rounding down.
-6. A review of `aligned` on a sub-question also counts as `aligned` on every question above it, by the same reviewer and at the same weight, if its weight is clear or concrete, no decision stands on the sub-question, and the reviewer is in the top tier that counts on the sub-question. It stops at the first question above that the reviewer has reviewed the act on directly (`readingGroups`, `src/lib/build-tracker.ts`). A stopped review, or a says-nothing review, there by the same reviewer still blocks it.
+6. A review of `aligned` on a sub-question also counts as `aligned` on every question above it, by the same reviewer and at the same weight, if its weight is clear or concrete, no decision stands on the sub-question, and the reviewer is in the top tier that counts on the sub-question. It stops before the first question above that the reviewer has reviewed the act on directly, and at the first that has a standing decision, where it is listed as not counting (`readingGroups`, `src/lib/build-tracker.ts`). A stopped review, or a says-nothing review, there by the same reviewer still blocks it.
 
 **Transitions.** A new decision (section 10a), any change to a review (section 10), a same-act mark (section 9), a question's parent (section 7), or an author's `deactivated_at` or `reviews_stopped_at` (section 24). A change of role is not one. A browser rebuilds the tracker when a person's kind or either stop column changes, and not on a new display name or role (`src/lib/tracker.tsx:53`).
 
 **Invariants.**
-- A decision or a review counts the same after its author's role changes. Held: no role reaches the tracker. Tested (`src/lib/build-tracker.test.ts:803`, `test/worker/mcp.test.ts:229`).
+- A decision or a review counts the same after its author's role changes. Held: no role reaches the tracker. Tested (`src/lib/build-tracker.test.ts:819`, `test/worker/mcp.test.ts:229`).
 - A standing decision leaves every review of the pair out, an editor's own review included. Tested (`src/lib/build-tracker.test.ts:592`, `src/lib/build-tracker.test.ts:610`).
 - Within the tier that counts, "says nothing" loses to any alignment: reviews with no alignment are dropped before averaging (`shared/standing.ts:128`).
 - Deactivation does not change a tier or what stands. Whether a deactivated person's work counts is `reviews_stopped_at`, set only when the editor chooses to stop it. The retired `editors` identity is deactivated, and its decisions stand.
-- A stopped review counts toward no reading in any tier, does not carry up from a sub-question, does not make an act "reviewed as saying nothing", and is not offered to confirm. A stopped decision is as if it had not been made: an earlier decision by someone else stands again, or the reviews decide. Tested (`src/lib/build-tracker.test.ts:1179-1303`).
-- The reading and the list of who reviewed it (section 11a) come from the same groups (`src/lib/build-tracker.ts:416-417`, `src/lib/build-tracker.ts:448`).
+- A stopped review counts toward no reading in any tier, does not carry up from a sub-question, does not make an act "reviewed as saying nothing", and is not offered to confirm. A stopped decision is as if it had not been made: an earlier decision by someone else stands again, or the reviews decide. Tested (`src/lib/build-tracker.test.ts:1195-1319`).
+- The reading and the list of who reviewed it (section 11a) come from the same groups (`src/lib/build-tracker.ts:420-421`, `src/lib/build-tracker.ts:452`).
 
 **Gaps.**
 - A decision made on a question stands over one carried up to it, whichever is later (`readingGroups`, `src/lib/build-tracker.ts`). An editor who turns an act down on the parent and later publishes it on a measure leaves it off the parent.
@@ -824,7 +824,7 @@ Governs what an act shows on a question, and whether an editor has checked it.
 
 Governs what is said of each single decision and review behind a reading: that it stands or counts, or why it does not.
 
-**Where.** Not stored. `NotCounted`, `ReviewerRow`, `NotStanding`, `DecisionRow`, `Reviewers` (`src/lib/build-tracker.ts:350-385`), `reviewersOf` (`src/lib/build-tracker.ts:447-465`), `notStandingOf` (`src/lib/build-tracker.ts:429-432`). Wording: `src/lib/reviewers.ts`. Shown by `ReviewedBy` (`src/components/ReviewedBy.tsx:8-30`) on a record entry (`src/components/RecordItem.tsx:28`), a story's reading line (`src/components/Story.tsx:176`) and a person's page (`src/routes/p.$slug.tsx:180`); returned by the MCP `get_record` tool (`worker/mcp.ts:197-233`); and listed per person on `/admin/accounts/<id>` by `postedBy` (`src/lib/posted.ts:13-67`), whose count the deactivation dialog quotes (`src/components/AccountControls.tsx:112`).
+**Where.** Not stored. `NotCounted`, `ReviewerRow`, `NotStanding`, `DecisionRow`, `Reviewers` (`src/lib/build-tracker.ts:354-389`), `reviewersOf` (`src/lib/build-tracker.ts:451-469`), `notStandingOf` (`src/lib/build-tracker.ts:433-436`). Wording: `src/lib/reviewers.ts`. Shown by `ReviewedBy` (`src/components/ReviewedBy.tsx:8-30`) on a record entry (`src/components/RecordItem.tsx:28`), a story's reading line (`src/components/Story.tsx:176`) and a person's page (`src/routes/p.$slug.tsx:180`); returned by the MCP `get_record` tool (`worker/mcp.ts:197-233`); and listed per person on `/admin/accounts/<id>` by `postedBy` (`src/lib/posted.ts:13-67`), whose count the deactivation dialog quotes (`src/components/AccountControls.tsx:112`).
 
 **States.** Derived per act as shown and question, only where the pair has a reading. The list says first whose word the reading is: a decision, or the tier of reviewers it was worked out in.
 
@@ -840,7 +840,7 @@ Per review:
 - `said_nothing`: it gives no alignment while others in its tier do.
 - `no_reading`, on the admin page only: the review is not in the list for its act and question. That is the case when the pair has no reading, and also when the review was set aside by a same-act mark in favour of the reviewer's review of the shown act.
 
-A review's states are checked in that order (`src/lib/build-tracker.ts:458`). Each review row also carries `confirms` (from `based_on`), `via` when it was given on a sub-question and counts here by carrying up, and the alignment and weight it has on this question; a decision row carries `via` and the alignment and weight the same way. Decisions are listed first, the standing ones before the others and then the latest first. Reviews follow, those that count first, then by tier, then by `created_at`.
+A review's states are checked in that order (`src/lib/build-tracker.ts:462`). Each review row also carries `confirms` (from `based_on`), `via` when it was given on a sub-question and counts here by carrying up, and the alignment and weight it has on this question; a decision row carries `via` and the alignment and weight the same way. Decisions are listed first, the standing ones before the others and then the latest first. Reviews follow, those that count first, then by tier, then by `created_at`.
 
 The admin page lists a person's decisions apart from their reviews, each as standing or with the reason it does not stand on its own act and question.
 
@@ -853,10 +853,10 @@ The admin page lists a person's decisions apart from their reviews, each as stan
 - A decider is listed as having decided as an editor, whatever they are now (`deciderOf`, `src/lib/reviewers.ts:90-94`).
 
 **Gaps.**
-- There is a list only where there is a reading. An act an editor turned down, or one whose counting tier all said nothing, shows nobody: `reviewersOf` returns nothing without a summary (`src/lib/build-tracker.ts:449`). Who turned an act down is visible only to an editor, on the decider's admin page.
+- There is a list only where there is a reading. An act an editor turned down, or one whose counting tier all said nothing, shows nobody: `reviewersOf` returns nothing without a summary (`src/lib/build-tracker.ts:453`). Who turned an act down is visible only to an editor, on the decider's admin page.
 - A reviewer whose account holds the editor role is listed beside their review as a member, since the label is the tier (`TIER_LABEL`, `src/lib/reviewers.ts:19`).
 - `postedBy` reports `no_reading` for a review that a same-act mark set aside, although the act has a reading there (`src/lib/posted.ts:21-25`). Confirmed by reading; needs a reviewer with reviews on both acts.
-- `postedBy` says of a decision made on an act shown as another whether it stands on the shown act (`src/lib/build-tracker.ts:430`).
+- `postedBy` says of a decision made on an act shown as another whether it stands on the shown act (`src/lib/build-tracker.ts:434`).
 - `created_at`, which orders the reviews, and `decided_at`, which orders the decisions, are set by the author's browser.
 - "Made by confirming" follows `based_on` and not the answers (section 10).
 
@@ -871,9 +871,9 @@ Not a machine of its own. Two ordered scales that sections 10, 11 and 13 share, 
 - Weight, lowest first: presumed, passing, clear, concrete. `summarize` and the array order define the ranking.
 
 **The coupling rule.** "Concrete" means a vote, a signature, a pledge or another use of office. Three pieces of code assume a concrete reading belongs to a `commits` or `does` act:
-- `onRecord` requires both (`src/lib/build-tracker.ts:545`).
+- `onRecord` requires both (`src/lib/build-tracker.ts:549`).
 - `calculatePosition` looks only at the weight (`shared/standing.ts:79-96`).
-- A formal-act standing looks only at `onRecord` (`src/lib/build-tracker.ts:602-605`).
+- A formal-act standing looks only at `onRecord` (`src/lib/build-tracker.ts:606-609`).
 
 **Where the rule is and is not applied.**
 
@@ -895,7 +895,7 @@ Not a machine of its own. Two ordered scales that sections 10, 11 and 13 share, 
 
 Governs the position shown for a person on a question.
 
-**Where.** Not stored. `calculatePosition` (`shared/standing.ts:79-96`), `together` (`shared/standing.ts:57-62`), `newestOf` (`shared/standing.ts:64-67`), `calculate` (`src/lib/build-tracker.ts:589-590`), `agreed` (`src/lib/build-tracker.ts:580-583`), `listingFor` (`src/lib/build-tracker.ts:598-609`), `Standing` (`src/lib/position.ts:4-6`), `standingLabel` (`src/lib/position.ts:55-59`). Also built in the Worker for the MCP tools (`currentTracker`, `worker/record.ts:61-76`; `worker/mcp.ts:247`).
+**Where.** Not stored. `calculatePosition` (`shared/standing.ts:79-96`), `together` (`shared/standing.ts:57-62`), `newestOf` (`shared/standing.ts:64-67`), `calculate` (`src/lib/build-tracker.ts:593-594`), `agreed` (`src/lib/build-tracker.ts:584-587`), `listingFor` (`src/lib/build-tracker.ts:602-613`), `Standing` (`src/lib/position.ts:4-6`), `standingLabel` (`src/lib/position.ts:55-59`). Also built in the Worker for the MCP tools (`currentTracker`, `worker/record.ts:61-76`; `worker/mcp.ts:247`).
 
 **States.** Six: aligned, lean_aligned, mixed, lean_against, against, unknown. Each listing carries three values: `calculated`, `set` (section 15) and `standing`, which is the set position if one exists, otherwise the calculated one. `listingFor` also takes an entry not on file yet and acts to leave out, which is how a review card and a waiting story show where publishing would leave someone (`src/lib/review-form.ts:156-167`, `src/lib/feed.ts:144`).
 
@@ -908,7 +908,7 @@ Governs the position shown for a person on a question.
 6. With none of those, the most recent day's presumed readings, as a lean at most.
 7. Nothing counted: unknown.
 
-**Rule on a formal-act question.** Take the entries that are on the record (section 8). None: unknown, shown as "Has not". All one position: that position. More than one: mixed. There is no recency rule, and a set position is ignored (`src/lib/build-tracker.ts:602-605`).
+**Rule on a formal-act question.** Take the entries that are on the record (section 8). None: unknown, shown as "Has not". All one position: that position. More than one: mixed. There is no recency rule, and a set position is ignored (`src/lib/build-tracker.ts:606-609`).
 
 **Transitions.** Any change to sections 8 to 11, 15, 7 (kind), 5 (through lapse) or the viewed day.
 
@@ -920,16 +920,16 @@ Governs the position shown for a person on a question.
 **Gaps.**
 - "Most recent" is by day. Two acts on one day are combined, not ordered. A clear statement on the same day as the concrete act does not move the result (`shared/standing.ts:87`).
 - Step 3 compares sides, and mixed is its own side, so a clear mixed statement after a concrete yes moves the result to "probably yes".
-- The record is not cut at any day. `calculate` takes every dated entry on the question, including an act dated after the viewed day and an act dated after a closed question's closing day (`src/lib/build-tracker.ts:564`, `src/lib/build-tracker.ts:589-590`). Only the lapse of a commitment is read as of the closing day (section 8). Confirmed by reading.
+- The record is not cut at any day. `calculate` takes every dated entry on the question, including an act dated after the viewed day and an act dated after a closed question's closing day (`src/lib/build-tracker.ts:568`, `src/lib/build-tracker.ts:593-594`). Only the lapse of a commitment is read as of the closing day (section 8). Confirmed by reading.
 - A reading on a question counts for whoever the act belongs to, whether or not the question is put to them (section 10).
 
-**Interactions.** Read by sections 2 (seat rows), 15, 23, 31 and 32, and by the MCP tools. `nearbyStandings` reads a person's standing on the questions near one, as a hint beside their name under "No record yet"; it changes no standing (`src/lib/build-tracker.ts:886-890`, `src/routes/q.$slug.index.tsx:47`).
+**Interactions.** Read by sections 2 (seat rows), 15, 23, 31 and 32, and by the MCP tools. `nearbyStandings` reads a person's standing on the questions near one, as a hint beside their name under "No record yet"; it changes no standing (`src/lib/build-tracker.ts:890-894`, `src/routes/q.$slug.index.tsx:47`).
 
 ## 14. Footing
 
 Governs how solid a standing's evidence is.
 
-**Where.** Not stored. `footingOf` (`shared/standing.ts:32-41`), thresholds `FRESH_DAYS` and `STALE_DAYS` (`shared/standing.ts:3-4`), `NEEDS_ATTENTION` (`shared/standing.ts:44`), called from `contender` (`src/lib/build-tracker.ts:773-782`).
+**Where.** Not stored. `footingOf` (`shared/standing.ts:32-41`), thresholds `FRESH_DAYS` and `STALE_DAYS` (`shared/standing.ts:3-4`), `NEEDS_ATTENTION` (`shared/standing.ts:44`), called from `contender` (`src/lib/build-tracker.ts:777-786`).
 
 **States.** Six, derived from the dated entries on the person's record on the question and a clock: unknown (no entries), on_record (any entry is on the record), stale (newest older than 730 days), sparse (one entry), fresh (newest within 180 days), established (otherwise). Checked in that order.
 
@@ -938,8 +938,8 @@ Governs how solid a standing's evidence is.
 **Invariants.** `on_record` never goes stale (`shared/standing.ts:34`).
 
 **Gaps.**
-- The clock is midnight UTC of the viewed day (`src/lib/build-tracker.ts:779`), so the next-term view ages every footing forward and a past view makes later acts look fresh.
-- Footing counts every dated entry: a withdrawn commitment, a presumed reading and an unchecked reading each count as an item (`src/lib/build-tracker.ts:778`). A person whose only entry is a withdrawn commitment has a standing of unknown and a footing of sparse or fresh. Confirmed.
+- The clock is midnight UTC of the viewed day (`src/lib/build-tracker.ts:783`), so the next-term view ages every footing forward and a past view makes later acts look fresh.
+- Footing counts every dated entry: a withdrawn commitment, a presumed reading and an unchecked reading each count as an item (`src/lib/build-tracker.ts:782`). A person whose only entry is a withdrawn commitment has a standing of unknown and a footing of sparse or fresh. Confirmed.
 - `onRecord` does not look at `checked`, so a proposal of a vote that no editor has seen gives a footing of "On the record" at once. Confirmed by reading `entryOf`.
 - Footing is computed from the record even when a position is set by hand, so a set position can show beside "No evidence".
 
@@ -949,7 +949,7 @@ Governs how solid a standing's evidence is.
 
 Governs the override editors place on a calculated standing, and what happens when a later act points across it.
 
-**Where.** `set_positions` (`migrations/0012_review_model.sql:47-55`), schema `shared/schema.ts:257-264`, access `shared/schema.ts:698`. Readers: `listingFor` (`src/lib/build-tracker.ts:606-608`), `acrossFor` (`src/lib/build-tracker.ts:613-616`), `isAcross` (`shared/standing.ts:99`). Decision: `PositionDecision` (`src/lib/review-plan.ts:87-90`), `decisionOf` (`src/lib/review-form.ts:232-237`), `proposalIsAcross` (`src/lib/review-form.ts:225-229`), the desk's `decide` (`src/routes/_editor.news.review.tsx:396-399`), the write (`src/lib/review-plan.ts:232-247`), the panel (`src/components/review/ReviewEntry.tsx:538-617`), "Set our position" (`src/components/review/ReviewEntry.tsx:624-636`, `src/components/review/ReviewEntry.tsx:651-680`).
+**Where.** `set_positions` (`migrations/0012_review_model.sql:47-55`), schema `shared/schema.ts:257-264`, access `shared/schema.ts:698`. Readers: `listingFor` (`src/lib/build-tracker.ts:610-612`), `acrossFor` (`src/lib/build-tracker.ts:617-620`), `isAcross` (`shared/standing.ts:99`). Decision: `PositionDecision` (`src/lib/review-plan.ts:87-90`), `decisionOf` (`src/lib/review-form.ts:232-237`), `proposalIsAcross` (`src/lib/review-form.ts:225-229`), the desk's `decide` (`src/routes/_editor.news.review.tsx:396-399`), the write (`src/lib/review-plan.ts:232-247`), the panel (`src/components/review/ReviewEntry.tsx:538-617`), "Set our position" (`src/components/review/ReviewEntry.tsx:624-636`, `src/components/review/ReviewEntry.tsx:651-680`).
 
 **States.** Stored per person and question: not set, or set with a position, a reason and a time. Derived for an incoming reading: across (the set position and the reading are on opposite sides; mixed is across from nothing) or not.
 
@@ -964,7 +964,7 @@ Governs the override editors place on a calculated standing, and what happens wh
 
 **Invariants.**
 - One set position per person and question. Database UNIQUE (`migrations/0012_review_model.sql:54`), tested (`scripts/migrations.test.ts:340`). The room takes the writes from an editor and refuses a member, tested (`test/worker/sync.test.ts:100`).
-- The row's id is `question_id:decider_id`. `buildTracker` finds a set position only by that id (`src/lib/build-tracker.ts:400`, `src/lib/build-tracker.ts:607`). The card and the seed follow it (`src/lib/review-plan.ts:234`, `scripts/build-seed.ts:557`); nothing enforces it.
+- The row's id is `question_id:decider_id`. `buildTracker` finds a set position only by that id (`src/lib/build-tracker.ts:404`, `src/lib/build-tracker.ts:611`). The card and the seed follow it (`src/lib/review-plan.ts:234`, `scripts/build-seed.ts:557`); nothing enforces it.
 - Set positions exist only on position questions. The link is offered only there (`src/components/review/ReviewEntry.tsx:624`); a kind change can leave one behind (section 7).
 - A set position is written only together with an act being published. A dismissed entry carries no decision (`src/lib/review-form.ts:183-186`).
 - A reading across a set position is decided on by an editor before the page changes. Held for the page (the set position is what shows), and for the card's main question only: see the gaps.
@@ -1012,7 +1012,7 @@ Governs one suggested set of changes from one source, from arrival to an editor'
 **Gaps.**
 - An editor's write through the room can still land between a call's read and its commit: `inTurn` orders the Worker's own calls only. A source added at the same address in that gap fails the commit on the unique address and the call is tried once more (`worker/tracker.ts:215`).
 - Two editors can publish the same pending card. See the interactions section at the end.
-- Who is refused: an item whose question is archived, or sits under one that is, or is not put to the person; a closed question still takes evidence (`takesEvidenceOn`, `shared/schema.ts:558`; `isPutTo`, `src/lib/build-tracker.ts:803`). Someone who typed it in is told why with a 400; the search's and the model's refused items are left out and the rest queued (`worker/tracker.ts:125-128`). The rule is read from the record the Worker keeps built on the site's day (`currentTracker`, `worker/record.ts:61-76`; `siteDay`, `worker/record.ts:49`). The day does not change the answer: a claim on a seat or a tenure in an office counts whenever it was held. Confirmed.
+- Who is refused: an item whose question is archived, or sits under one that is, or is not put to the person; a closed question still takes evidence (`takesEvidenceOn`, `shared/schema.ts:558`; `isPutTo`, `src/lib/build-tracker.ts:807`). Someone who typed it in is told why with a 400; the search's and the model's refused items are left out and the rest queued (`worker/tracker.ts:125-128`). The rule is read from the record the Worker keeps built on the site's day (`currentTracker`, `worker/record.ts:61-76`; `siteDay`, `worker/record.ts:49`). The day does not change the answer: a claim on a seat or a tenure in an office counts whenever it was held. Confirmed.
 - The kept record is rebuilt only when `party-db`'s log has moved. `propose` re-reads it when a question or person is unknown (`worker/tracker.ts:120-124`), and not when a row written past the log changed who a question is put to or whether it is archived; that is seen after the next logged write (section 30).
 - A proposal whose sender is an editor waits like anyone's: `propose` writes the sender's review (`worker/tracker.ts:173`), which counts as a member's and is not checked until an editor decides on the card (section 11). The sender can be the editor who decides.
 - A duplicate is answered "We already have that source in the queue" (`src/components/SubmitEvidence.tsx:52-53`) whatever stood in the way, including an item an editor published or one from a reviewed proposal.
@@ -1210,7 +1210,7 @@ Per search hit that names one to three people on the roster (`peopleInHit`, `wor
 - An editor's run lives as long as its request. A request that ends early leaves the row `running`, shown after an hour as not finished. In the browser a failed request shows "could not be started" and frees the button while the run may still be going (`src/components/NewsSearch.tsx:81-87`). Suspected: how long the platform keeps a Worker after its client goes was not verified.
 - After a model call fails, later hits are deferred and nothing is queued for them (`worker/news.ts:182-186`, `:213-217`). The run page says they are left for the next run.
 - A run id the browser sends twice would fail the first insert quietly, attach steps to the earlier run where their sequence numbers are free, and overwrite its outcome. The id is checked for shape only (`worker/index.ts:32-37`), on both endpoints.
-- The roster query takes everyone with any role in the question's bodies and ignores the question's chamber (`worker/news.ts:37-53`); `rosterOf` in the browser applies the chamber (`src/lib/build-tracker.ts:628-637`). The reading context then lets every person passed in be read on the question itself (`worker/reader.ts:98-99`). `propose` refuses such an item, since `isPutTo` applies the chamber, so nothing wrong is queued; the cost is a fetch and a model call, and a read recorded as `no_acts`. Confirmed.
+- The roster query takes everyone with any role in the question's bodies and ignores the question's chamber (`worker/news.ts:37-53`); `rosterOf` in the browser applies the chamber (`src/lib/build-tracker.ts:632-641`). The reading context then lets every person passed in be read on the question itself (`worker/reader.ts:98-99`). `propose` refuses such an item, since `isPutTo` applies the chamber, so nothing wrong is queued; the cost is a fetch and a model call, and a read recorded as `no_acts`. Confirmed.
 - The query for questions in the news does not look at the parent (`worker/news.ts:258-262`). A sub-question marked in the news is searched as a question of its own, and still is when the question above it is archived; `propose` then refuses what is found. The form offers the checkbox on every question (`src/components/QuestionForm.tsx:237-242`). Confirmed for the query; the form was read only at those lines.
 - The skip rule compares `reviewed_at`, which the reviewing editor's browser stamps (`src/routes/_editor.news.review.tsx:402`), with the Worker's clock. A browser clock a day or more out moves the rule by as much. Confirmed.
 - A skipped scheduled run needs an editor's review of an automated proposal to resume. If the only waiting automated proposals are ones no editor will review, the search stays off; an editor's manual run still works. What a past-coverage search queues counts too (`README.md:260`).
@@ -1913,7 +1913,7 @@ Governs how a schema change reaches the database Previews share and then product
 - The Preview database receives a migration from a branch that may never merge. If the branch is abandoned, or its file is edited or renamed after a push, the Preview database keeps the first version and no later build corrects it. Confirmed from the scripts: nothing un-applies. The only repair is by hand.
 - `deploy:ci` migrates and then deploys with `&&`. If the deploy step fails, production has the new schema and the old code, with no rollback. This is the case the "must leave the deployed code working" rule exists for; nothing tests a migration against the previous release's code.
 - `0031_decisions.sql` is the one migration so far that depends on what the deployed code goes on doing. It copies editors' reviews into `decisions` once. Code deployed before it still writes an editor's verdict as a review, and nothing copies those afterwards (section 10, and interaction 13 below). Its rows are also written past the change log (section 30).
-- The decisions migration was renamed and edited after a push, which the invariant above says is not done. It was pushed as `0028_decisions.sql` and applied to the Preview database under that name; `main` then took 0028, 0029 and 0030. The file creates the table and its indexes only where they are missing and copies only reviews that have no decision yet, so it applied to the Preview database a second time, as `0031_decisions.sql`, without changing a row it wrote the first time. The Preview database's list of applied files keeps the old name as well. `0032_decision_alignment.sql` then rebuilds the table on both databases with the direction as `alignment`, the name reviews took in `0030_framed_questions.sql`, and copies the editors' reviews written on the Preview database between the two files; tested (`0032_decision_alignment` in `scripts/migrations.test.ts`).
+- The decisions migration was renamed and edited after a push, which the invariant above says is not done. It was pushed as `0028_decisions.sql` and applied to the Preview database under that name; `main` then took 0028, 0029 and 0030. The file creates the table and its indexes only where they are missing and copies only reviews that have no decision yet, so it applied to the Preview database a second time, as `0031_decisions.sql`, without changing a row it wrote the first time. The Preview database's list of applied files keeps the old name as well. `0032_decision_alignment.sql` then rebuilds the table on both databases with the direction as `alignment`, the name reviews took in `0030_framed_questions.sql`, and copies no review; tested (`0032_decision_alignment` in `scripts/migrations.test.ts`).
 - The Worker tests apply every migration to an empty database (`test/worker/apply-migrations.ts:4`), and the migration tests load rows for some files only. A migration that fails on rows production has, and no test loads, is first met by the production build.
 
 **Interactions.** The sync room serves whatever tables its build lists (section 28) and prunes the change log to those tables on start (section 36). The seed (section 2d) writes to the same databases by hand.
@@ -2025,7 +2025,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
 2. **A cosponsorship contradicts a position set by hand and nobody is asked.** Confirmed.
    1. Editors set a person to "No" on a question, with a reason.
    2. A proposal arrives: the person cosponsored the bill. The item is on the measure.
-   3. The card computes `across` on the entry's question, the measure. A measure is a formal-act question, for which `listingFor` returns no set position (`src/lib/build-tracker.ts:602-605`), so `across` is undefined (`src/routes/_editor.news.review.tsx:396-399`). The queue does not sort the card first and the card shows no decision.
+   3. The card computes `across` on the entry's question, the measure. A measure is a formal-act question, for which `listingFor` returns no set position (`src/lib/build-tracker.ts:606-609`), so `across` is undefined (`src/routes/_editor.news.review.tsx:396-399`). The queue does not sort the card first and the card shows no decision.
    4. The editor publishes. The record on the parent now has a concrete aligned act; the page still shows "Opposes" with the old reason and that the record alone works out to "Supports". No card will offer "Lift" until some later proposal on the parent itself points across.
    
    The same holds for any reading added under "Related proposals".
@@ -2052,14 +2052,14 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
 6. **Weight and kind disagree.** Confirmed.
    1. The model returns a statement (`says`) with weight `concrete`; nothing checks the pair (`worker/reader.ts:128`).
    2. On a position question it decides the standing as a concrete act and supersedes an earlier vote.
-   3. It is not on the record (`src/lib/build-tracker.ts:545`), so footing does not say "On the record", and on a formal-act question it would leave the person as "Has not".
+   3. It is not on the record (`src/lib/build-tracker.ts:549`), so footing does not say "On the record", and on a formal-act question it would leave the person as "Has not".
    
    A member can reach the same state with "Review it yourself" on any act.
 
 7. **A measure closes and its commitments still decide the parent.** Confirmed.
    1. A person cosponsors a bill; the aligned reading carries up to the parent with concrete weight.
    2. The bill's measure closes. On the parent the entry's lapse becomes `closed`, so it is no longer on the record.
-   3. `calculate` still counts it as in force (`src/lib/build-tracker.ts:590`), so it is still the most recent concrete act and still decides the standing, now with a footing drawn from dated signals only.
+   3. `calculate` still counts it as in force (`src/lib/build-tracker.ts:594`), so it is still the most recent concrete act and still decides the standing, now with a footing drawn from dated signals only.
 
 8. **A closing date and two clocks.** Suspected.
    1. A measure closes on a date ahead. The browser treats it as open until the site's day passes that day; so does the Worker.

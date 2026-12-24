@@ -688,6 +688,22 @@ describe('readingsFrom', () => {
     expect(shown([review('a', 'policy', 'against', 'clear', 'a-reader')], [decision('a', 'bill', 'aligned', 'concrete')])).toContainEqual(['a', 'policy', 'aligned', 'concrete', 'bill'])
   })
 
+  it('carries a review up no further than a question an editor has decided, whatever the decision says', () => {
+    const onClause = review('a', 'clause', 'aligned', 'clear', 'one')
+    for (const onBill of [decision('a', 'bill', 'against', 'clear'), decision('a', 'bill', null), decision('a', 'bill', 'aligned', 'passing')]) {
+      expect(shown([onClause], [onBill]).filter((r) => r[1] !== 'bill')).toEqual([['a', 'clause', 'aligned', 'clear', null]])
+    }
+    // With no decision between, it reaches the top.
+    expect(shown([onClause])).toContainEqual(['a', 'policy', 'aligned', 'clear', 'clause'])
+  })
+
+  it('lists a review under the decided question it stopped at as not counting, and not under the question above', () => {
+    const rows = { deciders: [decider('ann')], questions: [policy, bill, clause], acts: [act('a', 'ann')], people: [reviewer(EDITORS_ID), reviewer('one')] }
+    const t = track({ ...rows, reviews: [review('a', 'clause', 'aligned', 'clear', 'one'), review('a', 'policy', 'mixed', 'clear', EDITORS_ID)], decisions: [decision('a', 'bill', 'against', 'clear')] })
+    expect(t.reviewersOf('a', 'bill')!.rows.map((r) => [r.review.reviewer_id, r.via?.id, r.notCounted])).toEqual([['one', 'clause', { why: 'decided' }]])
+    expect(t.reviewersOf('a', 'policy')!.rows.map((r) => r.review.reviewer_id)).toEqual([EDITORS_ID])
+  })
+
   it('carries no review up from a sub-question an editor has decided', () => {
     const supports = review('a', 'bill', 'aligned', 'concrete', 'one')
     expect(shown([supports], [decision('a', 'bill', 'mixed', 'clear')])).toEqual([['a', 'bill', 'mixed', 'clear', null]])
