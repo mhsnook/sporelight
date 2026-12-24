@@ -656,11 +656,14 @@ test('a write still on its way holds the tab open, and if it fails after the edi
   await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Bodies' }).click()
   await expect(page).toHaveURL(/\/admin\/bodies$/)
 
-  const asked = page.waitForEvent('dialog')
-  await page.close({ runBeforeUnload: true })
-  const dialog = await asked
-  expect(dialog.type()).toBe('beforeunload')
-  await dialog.dismiss()
+  const askedToStay = async () => {
+    const asked = page.waitForEvent('dialog')
+    await page.close({ runBeforeUnload: true })
+    const dialog = await asked
+    expect(dialog.type()).toBe('beforeunload')
+    await dialog.dismiss()
+  }
+  await askedToStay()
 
   failWrite()
   await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' }).click()
@@ -672,6 +675,8 @@ test('a write still on its way holds the tab open, and if it fails after the edi
   await page.getByLabel(/^Article review note/).fill('Heard it again.')
   await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Bodies' }).click()
   await expect(page).toHaveURL(/\/admin\/bodies$/)
+  // The work is only in this tab, so closing it still asks.
+  await askedToStay()
   await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' }).click()
   await expect(page.getByLabel(/^Article review note/)).toHaveValue('Heard it again.')
 

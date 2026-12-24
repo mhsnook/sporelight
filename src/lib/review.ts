@@ -35,7 +35,10 @@ async function commitFromQueue(writes: Write[]) {
 
 export const reviewSender = createReviewSender(commitFromQueue)
 
-// Closing or reloading the tab can cancel a request on its way, so the browser asks first.
+// Closing or reloading the tab can cancel a request on its way, and loses the work on a card
+// that was not saved, so the browser asks first. A write reported as failed may have been
+// saved after all, or another editor may have reviewed the card: then there is nothing to lose.
 window.addEventListener('beforeunload', (e) => {
-  if (reviewSender.isWaiting()) e.preventDefault()
+  const stillToSave = reviewSender.unsaved().some((c) => (db.proposals.get(c.proposalId)?.status ?? 'pending') === 'pending')
+  if (reviewSender.isWaiting() || stillToSave) e.preventDefault()
 })
