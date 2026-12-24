@@ -5,7 +5,7 @@
 // from the snapshot).
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { EDITORS_ID, slugOf, usualWeight } from '../shared/schema.ts'
+import { EDITORS_ID, slugOf, sourceAddress, usualWeight } from '../shared/schema.ts'
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../seed/data/${name}`, import.meta.url), 'utf8'))
 const congress = read('us-congress.json')
@@ -40,11 +40,11 @@ function insert(table: string, row: Record<string, unknown>) {
 type SourceRef = { url: string; title: string; kind: string }
 // A database that was migrated or edited before this seed ran already has a row
 // for the URL under another id, so rows that point at a source look it up.
-const sourceId = (url: string) => new Sql(`(SELECT id FROM sources WHERE url = ${sql(url)})`)
+const sourceId = (url: string) => new Sql(`(SELECT id FROM sources WHERE url = ${sql(sourceAddress(url))})`)
 function source(ref: SourceRef, created_at: string) {
   const id = `seed-${createHash('sha1').update(ref.url).digest('hex').slice(0, 12)}`
   lines.push(
-    `INSERT INTO sources (id, url, title, kind, created_at) VALUES (${[id, ref.url, ref.title, ref.kind, created_at].map(sql).join(', ')}) ON CONFLICT (url) DO UPDATE SET title = excluded.title, kind = excluded.kind;`,
+    `INSERT INTO sources (id, url, title, kind, created_at) VALUES (${[id, sourceAddress(ref.url), ref.title, ref.kind, created_at].map(sql).join(', ')}) ON CONFLICT (url) DO UPDATE SET title = excluded.title, kind = excluded.kind;`,
   )
 }
 

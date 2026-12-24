@@ -1,9 +1,9 @@
 import { getServerByName, routePartykitRequest } from 'partyserver'
 import { ARCHIVE_CRON, archiveNow, archiveSources, type Archiver } from './archive.ts'
-import { commentInputSchema, displayNameSchema, issueText, latestDayAnywhere, proposalInputSchema, sourceUrl, type AccountRole, type Person } from '../shared/schema.ts'
+import { commentInputSchema, displayNameSchema, issueText, latestDayAnywhere, proposalInputSchema, sourceAddress, type AccountRole, type Person } from '../shared/schema.ts'
 import { RUN_ID } from '../shared/news-run.ts'
 import { siteDay } from './record.ts'
-import { fetchPublishedOn } from './article.ts'
+import { fetchPageFacts } from './article.ts'
 import { auth, grantFirstEditor, hasActiveEditor, KeyRefused, signedInAccount, signedInPerson } from './auth.ts'
 import { handleMcp } from './mcp.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
@@ -89,7 +89,7 @@ async function handleReadArticle(req: Request, env: Env): Promise<Response> {
   const person = await toolUser(req, env)
   if (person instanceof Response) return person
   const body = (await req.json().catch(() => null)) as { url?: unknown; question_id?: unknown } | null
-  const target = typeof body?.url === 'string' && /^https?:\/\//.test(body.url) ? sourceUrl(body.url) : null
+  const target = typeof body?.url === 'string' && /^https?:\/\//.test(body.url) ? sourceAddress(body.url) : null
   if (!target || typeof body?.question_id !== 'string') return Response.json({ error: 'Expected a url and a question_id.' }, { status: 400 })
   const key = `${body.question_id} ${target}`
   const claim = await claimRun(env.DB, 'read_article', key)
@@ -157,8 +157,8 @@ async function handleProposal(req: Request, env: Env, ctx: ExecutionContext): Pr
 }
 
 async function dateReaderSource(env: Env, url: string) {
-  const published = await fetchPublishedOn(url, latestDayAnywhere()).catch(() => null)
-  if (published) await (await tracker(env)).notePublishedOn(url, published)
+  const facts = await fetchPageFacts(url, latestDayAnywhere()).catch(() => null)
+  if (facts?.published || facts?.canonical) await (await tracker(env)).notePageFacts(url, facts)
 }
 
 async function handleDisplayName(req: Request, env: Env): Promise<Response> {
@@ -230,6 +230,8 @@ export default {
     const now = new Date(controller.scheduledTime)
     if (controller.cron === ARCHIVE_CRON) return console.log('archiving', await archiveSources(env, roomForLongRun(env), now))
     if (controller.cron !== NEWS_CRON) return console.error(`no pass runs on the cron "${controller.cron}"`)
+    // Before the search, so its duplicate checks meet stored addresses in the form they look up.
+    console.log('source addresses', await (await tracker(env)).readdressSources().catch((e: unknown) => ({ error: String(e).slice(0, 200) })))
     console.log('news search', await runNewsSearch(env, roomForLongRun(env), 'cron', now))
   },
 } satisfies ExportedHandler<Env>

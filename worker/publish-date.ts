@@ -1,4 +1,5 @@
-// The day a page says it was published, read from its HTML with HTMLRewriter.
+// What a page says of itself, read from its HTML with HTMLRewriter in one pass:
+// the day it was published and the address it gives as its own.
 
 import { isPublishDay } from '../shared/schema.ts'
 
@@ -76,6 +77,12 @@ function linkedDates(node: unknown, out: { value: string; isArticle: boolean }[]
 // and microdata), then a <time> next to the headline. A date that cannot be
 // right is passed over for the next one.
 export async function publishedOnPage(html: BodyInit, today: string): Promise<string | null> {
+  return (await readPage(html, today)).publishedOn
+}
+
+// `statedAddress` is the page's `<link rel="canonical">`, or else its `og:url`,
+// as written. `canonicalAddress` decides whether it is believed.
+export async function readPage(html: BodyInit, today: string): Promise<{ publishedOn: string | null; statedAddress: string | null }> {
   const meta = new Map<string, string>()
   // Some pages also give `name="og:title"` with the site's title; the `property` form is the Open Graph one.
   const fromProperty = new Set<string>()
@@ -86,6 +93,7 @@ export async function publishedOnPage(html: BodyInit, today: string): Promise<st
   let elements = 0
   let title = ''
   let script = ''
+  let canonicalLink: string | null = null
 
   const rewriter = new HTMLRewriter()
     .on('*', {
@@ -101,6 +109,12 @@ export async function publishedOnPage(html: BodyInit, today: string): Promise<st
         if (!key || !content || fromProperty.has(key) || (meta.has(key) && property === null)) return
         meta.set(key, content)
         if (property !== null) fromProperty.add(key)
+      },
+    })
+    .on('link[rel][href]', {
+      element(el) {
+        const rel = el.getAttribute('rel')!.toLowerCase().split(/\s+/)
+        canonicalLink ??= rel.includes('canonical') ? el.getAttribute('href') : null
       },
     })
     .on('[itemprop="datePublished"]:not(meta)', {
@@ -141,6 +155,19 @@ export async function publishedOnPage(html: BodyInit, today: string): Promise<st
     })
   await rewriter.transform(new Response(html)).arrayBuffer()
 
+  const statedAddress = canonicalLink ?? meta.get('og:url') ?? null
+  return { publishedOn: publishedAmong(meta, linked, microdata, times, headings, title, today), statedAddress }
+}
+
+function publishedAmong(
+  meta: Map<string, string>,
+  linked: { value: string; isArticle: boolean }[],
+  microdata: string[],
+  times: { at: number; value: string; pubdate: boolean }[],
+  headings: { at: number; level: string; text: string }[],
+  title: string,
+  today: string,
+): string | null {
   const fromMeta = META_NAMES.map((name) => meta.get(name))
   const fromLinked = [...linked.filter((d) => d.isArticle), ...linked.filter((d) => !d.isArticle)].map((d) => d.value)
   for (const value of [...fromMeta, ...fromLinked, ...microdata, ...times.filter((t) => t.pubdate).map((t) => t.value)]) {

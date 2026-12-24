@@ -1,7 +1,7 @@
 import { fetchArticle } from './article.ts'
 import { hitPublished, leadFromHit, peopleInHit, rosterMatcher, type RosterEntry, type SearchHit } from './leads.ts'
 import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
-import { dayIn, issueText, latestDayAnywhere, sourceUrl, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
+import { dayIn, issueText, latestDayAnywhere, sourceAddress, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
 import { isOnSite, pastMonths, pastSearchSchema, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
 import { siteDay, siteTimeZone } from './record.ts'
 import type { SubmitResult } from './tracker.ts'
@@ -52,13 +52,14 @@ function roster(db: D1Database, question: { id: string; body_id: string }) {
 
 export type ArticleOutcome =
   | { outcome: 'acts'; context: ReadingContext; acts: ModelAct[]; dropped: Dropped[]; draft: ProposalDraft }
-  | { outcome: 'no_acts'; context: ReadingContext; dropped: Dropped[]; published: FoundPublishedOn | null }
-  // `published` is the page's own date, when the page was fetched and gave one.
-  | { outcome: 'not_read'; reason: string; unread: UnreadReason; modelCallFailed?: boolean; published?: FoundPublishedOn | null }
+  | { outcome: 'no_acts'; context: ReadingContext; dropped: Dropped[]; published: FoundPublishedOn | null; canonical: string | null }
+  // `published` is the page's own date and `canonical` its own address, when the page was fetched and gave one.
+  | { outcome: 'not_read'; reason: string; unread: UnreadReason; modelCallFailed?: boolean; published?: FoundPublishedOn | null; canonical?: string | null }
 
 // Fetches one article and has the model read it for these people on this
 // question. Writes nothing. The page's own publish date, when it has one,
-// takes the place of the date the article came with.
+// takes the place of the date the article came with, and its own address goes
+// with the outcome so the source is stored under it.
 export async function readOneArticle(
   env: Env,
   given: ArticleRef,
@@ -71,31 +72,35 @@ export async function readOneArticle(
 ): Promise<ArticleOutcome> {
   let body = articleText
   let pageDated: FoundPublishedOn | null = null
+  let canonical = given.canonical ?? null
   if (body === undefined) {
     const fetched = await fetchArticle(env, given.url, latestDay)
     pageDated = fetched.published ?? null
-    if (!fetched.ok) return { outcome: 'not_read', reason: fetched.reason, unread: fetched.unread, published: pageDated }
+    canonical = fetched.canonical ?? null
+    if (!fetched.ok) return { outcome: 'not_read', reason: fetched.reason, unread: fetched.unread, published: pageDated, canonical }
     body = fetched.text
   }
-  const article = { ...given, published: pageDated ?? given.published }
+  const article = { ...given, published: pageDated ?? given.published, canonical }
   const context = await readingContext(env.DB, questionId, people, today, pastCoverage)
-  if (!context) return { outcome: 'not_read', reason: 'The question no longer exists.', unread: 'model_failed', published: pageDated }
+  if (!context) return { outcome: 'not_read', reason: 'The question no longer exists.', unread: 'model_failed', published: pageDated, canonical }
   const reading = await readArticle(env, context, { ...article, text: body }, today)
-  if (!reading.ok) return { outcome: 'not_read', reason: reading.reason, unread: 'model_failed', modelCallFailed: reading.callFailed, published: pageDated }
-  if (reading.acts.length === 0) return { outcome: 'no_acts', context, dropped: reading.dropped, published: article.published }
+  if (!reading.ok) return { outcome: 'not_read', reason: reading.reason, unread: 'model_failed', modelCallFailed: reading.callFailed, published: pageDated, canonical }
+  if (reading.acts.length === 0) return { outcome: 'no_acts', context, dropped: reading.dropped, published: article.published, canonical }
   return { outcome: 'acts', context, acts: reading.acts, dropped: reading.dropped, draft: draftFromReading(article, reading.acts, reading.dropped, query, reading.mentions) }
 }
 
 // A hit is skipped once its article has been looked at for the question, or
 // once anything from it has been proposed on the question or a sub-question of
 // it, which is how hits queued before the read log existed are recognised.
+// `url` is a source's address or another address remembered for it.
 async function alreadyHandled(db: D1Database, url: string, questionId: string): Promise<boolean> {
   const row = await db
     .prepare(
-      `SELECT 1 FROM article_reads r JOIN sources s ON s.id = r.source_id WHERE s.url = ?1 AND r.question_id = ?2
+      `WITH found AS (SELECT id FROM sources WHERE url = ?1 UNION SELECT source_id FROM source_addresses WHERE url = ?1)
+       SELECT 1 FROM article_reads r WHERE r.source_id IN (SELECT id FROM found) AND r.question_id = ?2
        UNION ALL
-       SELECT 1 FROM proposal_items i JOIN proposals p ON p.id = i.proposal_id JOIN sources s ON s.id = p.source_id JOIN questions q ON q.id = i.question_id
-       WHERE s.url = ?1 AND (q.id = ?2 OR q.parent_id = ?2)
+       SELECT 1 FROM proposal_items i JOIN proposals p ON p.id = i.proposal_id JOIN questions q ON q.id = i.question_id
+       WHERE p.source_id IN (SELECT id FROM found) AND (q.id = ?2 OR q.parent_id = ?2)
        LIMIT 1`,
     )
     .bind(url, questionId)
@@ -169,7 +174,7 @@ async function searchQuestion(
     const named = items.map((hit) => ({ hit, people: peopleInHit(hit, match) })).filter((h) => h.people.length > 0)
     onStep({ kind: 'searched', question: question.short_title, query, hits: items.length, named: named.length })
     for (const { hit, people } of named) {
-      const url = sourceUrl(hit.url)
+      const url = sourceAddress(hit.url)
       const key = `${url} ${question.id}`
       if (run.tried.has(key) || (await alreadyHandled(env.DB, url, question.id))) continue
       if (run.reads >= MAX_READS_PER_RUN || run.modelDown) {
@@ -192,7 +197,7 @@ async function searchQuestion(
         draft = result.draft
         origin = 'model'
       } else if (result.outcome === 'no_acts') {
-        const catalogued = await tracker.catalogue({ url, title: article.title, published: result.published }).catch((e: unknown) => new Error(String(e).slice(0, 200)))
+        const catalogued = await tracker.catalogue({ url, title: article.title, published: result.published, canonical: result.canonical }).catch((e: unknown) => new Error(String(e).slice(0, 200)))
         // Not recorded, so the next run reads it again.
         if (catalogued instanceof Error) {
           tally.failed++
@@ -209,6 +214,7 @@ async function searchQuestion(
           onStep({ kind: 'stopped_reading', reason: result.reason })
         }
         draft = leadFromHit(hit, question.id, query, match, { unread: result.unread, why: `The article was not read: ${result.reason}` }, result.published ?? undefined)
+        if (draft) draft.source.canonical = result.canonical
         origin = 'news_search'
       }
       if (!draft) {
@@ -327,7 +333,7 @@ export async function dryRunArticle(env: Env, url: string, questionId: string, n
     .map((id) => byId.get(id)!)
   const article = { chars: fetched.text.length, truncated: fetched.truncated, opening: fetched.text.slice(0, 600) }
   if (people.length === 0) return { outcome: 'no_people' as const, model: MODEL, article }
-  const result = await readOneArticle(env, { url: sourceUrl(url), title: null, published: fetched.published }, question.id, people, today, latestDay, null, { articleText: fetched.text })
+  const result = await readOneArticle(env, { url: sourceAddress(url), title: null, published: fetched.published, canonical: fetched.canonical }, question.id, people, today, latestDay, null, { articleText: fetched.text })
   return { ...result, model: MODEL, article, people: people.map((p) => p.name) }
 }
 

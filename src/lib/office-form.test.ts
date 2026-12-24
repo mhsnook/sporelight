@@ -84,9 +84,10 @@ describe('holdings', () => {
     expect(holdingProblems({ ...ok, ends_on: '2027-01-03' }, false)).toEqual([])
   })
 
-  it('reuses the source on file for an address, ignoring the part after #, and makes one otherwise', () => {
+  it('reuses the source on file for an address, ignoring the part after # and tracking parameters, and makes one otherwise', () => {
     const sources = [source('s', 'https://council.example/speaker')]
     expect(sourceFor('https://council.example/speaker#top', sources, NOW)).toEqual({ source: sources[0], isNew: false })
+    expect(sourceFor('https://Council.example/speaker?utm_source=newsletter', sources, NOW)).toEqual({ source: sources[0], isNew: false })
     expect(sourceFor('https://council.example/other', sources, NOW, () => 'new')).toEqual({ source: source('new', 'https://council.example/other'), isNew: true })
     expect(sourceFor(null, sources, NOW)).toBeNull()
   })
