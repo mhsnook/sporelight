@@ -2,7 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import { takesEvidenceOn } from '../../shared/schema.ts'
 import { nounOf } from '../lib/question-form.ts'
-import { useTracker } from '../lib/tracker.tsx'
+import { today, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { CloseQuestion, ClosedNote } from '../components/Asks.tsx'
 import { Columns } from '../components/form.tsx'
@@ -60,7 +60,7 @@ function EditQuestion() {
             {!parent && <SubQuestions question={question} />}
             {!parent && <Linked question={question} />}
 
-            {takesEvidenceOn(question, tracker.rootOf(question)) && (
+            {takesEvidenceOn(question, tracker.rootOf(question), today()) && (
               <section aria-labelledby="past-coverage" className="card space-y-3 p-4 sm:p-6">
                 <div>
                   <h2 id="past-coverage" className="text-lg font-extrabold">
@@ -100,7 +100,7 @@ function SubQuestions({ question }: { question: FramedQuestion }) {
               <span>
                 <span className="tag mr-2">{tracker.isAsk(q) ? 'Ask' : 'Measure'}</span>
                 {q.short_title}
-                {!tracker.isOpen(q) && <span className="text-faint"> · closed</span>}
+                {!tracker.isOpen(q) ? <span className="text-faint"> · closed</span> : !takesEvidenceOn(q, question, today()) && <span className="text-faint"> · archived</span>}
               </span>
               <Link to="/q/$slug/edit" params={{ slug: q.slug }} className="link shrink-0">
                 Edit <span className="sr-only">{q.short_title}</span>
