@@ -1,8 +1,8 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Request } from '@playwright/test'
 import { SPECTRUM, STANDINGS, STANDING_COLOR, standingLabel, type Standing } from '../../src/lib/position.ts'
 import { NEWS_READER_ID } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { TODAY, editorId, editorPage, partyWrite, signInAsEditor, signInWithCode } from './fixtures.ts'
+import { TODAY, codeFor, editorId, editorPage, partyWrite, signInAsEditor, signInWithCode } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -260,6 +260,10 @@ async function queueModelRead(
 // Opens a waiting proposal: it is the open card already, or in the list beside it, on whichever page.
 async function openCard(page: Page, sourceTitle: string) {
   await signInAsEditor(page)
+  await openFromList(page, sourceTitle)
+}
+
+async function openFromList(page: Page, sourceTitle: string) {
   const heading = page.getByRole('heading', { name: sourceTitle })
   const inList = page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle })
   const next = page.getByRole('navigation', { name: 'Pages of what is waiting' }).getByRole('button', { name: 'Next' })
@@ -525,6 +529,169 @@ test('a card whose publish fails comes back as the editor left it', async ({ pag
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
   await expect.poll(() => query(`SELECT rd.alignment FROM reports r JOIN sources s ON s.id = r.source_id JOIN decisions rd ON rd.act_id = r.act_id AND rd.decided_by = '${editorId()}' WHERE s.title = '${sourceTitle}'`)).toEqual([{ alignment: 'mixed' }])
+})
+
+const statusOf = (proposalId: string) => query<{ status: string }>(`SELECT status FROM proposals WHERE id = '${proposalId}'`)[0].status
+
+// Requests signed in as an editor who is not the flows' own.
+async function otherEditor(browser: Browser): Promise<APIRequestContext> {
+  const { request } = await browser.newContext({ extraHTTPHeaders: { origin: 'http://localhost:5179' } })
+  const email = `other-editor-${Date.now()}@example.org`
+  expect((await request.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } })).ok()).toBe(true)
+  expect((await request.post('/api/auth/sign-in/email-otp', { data: { email, otp: codeFor(email) } })).ok()).toBe(true)
+  query(`UPDATE auth_users SET role = 'editor' WHERE email = '${email}'`)
+  return request
+}
+
+const isPartyPost = (request: Request) => request.method() === 'POST' && request.url().includes('/parties/tracker/')
+
+test('a card published just before the editor goes to another page is saved, and its act is checked', async ({ page, request }) => {
+  const quote = `The ferry has to be free by spring. (${Date.now()})`
+  const sourceTitle = `Sato before lunch ${Date.now()}`
+  const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
+  await openCard(page, sourceTitle)
+
+  // The write is slow enough to be confirmed only after the queue has gone.
+  await page.route('**/parties/tracker/**', async (route) => {
+    if (isPartyPost(route.request())) await new Promise((resolve) => setTimeout(resolve, 500))
+    await route.continue()
+  })
+  let askedToStay = false
+  page.on('dialog', (dialog) => {
+    askedToStay = true
+    return dialog.accept()
+  })
+  // The browser asks only on a page someone has clicked on.
+  await page.getByLabel(/^Article review note/).click()
+  // Both clicks in one go, so the card has no time to leave.
+  await page.evaluate(`
+    document.getElementById('approve').click()
+    document.querySelector('nav[aria-label="Editors"] a[href="/admin/bodies"]').click()
+  `)
+  await expect(page).toHaveURL(/\/admin\/bodies$/)
+  await expect.poll(() => statusOf(ids.proposal)).toBe('reviewed')
+  expect(query(`SELECT alignment, decided_by FROM decisions WHERE act_id = '${ids.act}'`)).toEqual([{ alignment: 'aligned', decided_by: editorId() }])
+
+  await page.goto('/q/free-ferry/bartholomew-sato')
+  await expect(page.locator(`#act-${ids.act}`).getByTestId('reviewed-by').locator('summary')).toHaveText(/^Checked by an editor/)
+  expect(askedToStay, 'the write was confirmed, though the queue was not open').toBe(false)
+})
+
+test('a card that could not be saved comes back named in a message, and the next card can still be published', async ({ page, request }) => {
+  const stamp = Date.now()
+  const queued = (n: number) => queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Ferry words ${stamp} ${n}.`, passage: `Ferry words ${stamp} ${n}.`, reading: 'aligned', weight: 'clear', kind: 'says' }, `Refused ${stamp} no. ${n}`)
+  const [first, second] = [await queued(1), await queued(2)]
+  await openCard(page, `Refused ${stamp} no. 1`)
+
+  await page.route('**/parties/tracker/**', (route) => (isPartyPost(route.request()) && route.request().postData()?.includes(first.proposal) ? route.abort() : route.continue()))
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  const message = page.getByRole('alert').filter({ hasText: `Not saved: “Refused ${stamp} no. 1”` })
+  await expect(message).toBeVisible()
+  await expect(page.getByRole('heading', { name: `Refused ${stamp} no. 1` })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Published 1 person' })).toHaveCount(0)
+
+  await openFromList(page, `Refused ${stamp} no. 2`)
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  await expect(page.getByRole('status')).toContainText(`Published 1 person from “Refused ${stamp} no. 2”`)
+  await expect.poll(() => statusOf(second.proposal)).toBe('reviewed')
+  // The first is still waiting, and the page still says so.
+  await expect(message).toBeVisible()
+  expect(statusOf(first.proposal)).toBe('pending')
+})
+
+test('a write still on its way holds the tab open, and if it fails after the editor has left the queue, the card is there with its work when they return', async ({ page, request, browser }) => {
+  const sourceTitle = `Sato on a slow line ${Date.now()}`
+  const quote = 'The ferry is a road, and roads are free.'
+  const { proposal } = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
+  await openCard(page, sourceTitle)
+  await page.getByLabel(/^Article review note/).fill('Heard it myself.')
+
+  let failWrite = () => {}
+  const held = new Promise<void>((resolve) => (failWrite = resolve))
+  await page.route('**/parties/tracker/**', async (route) => {
+    if (!isPartyPost(route.request())) return route.continue()
+    await held
+    await route.abort()
+  })
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Bodies' }).click()
+  await expect(page).toHaveURL(/\/admin\/bodies$/)
+
+  const asked = page.waitForEvent('dialog')
+  await page.close({ runBeforeUnload: true })
+  const dialog = await asked
+  expect(dialog.type()).toBe('beforeunload')
+  await dialog.dismiss()
+
+  failWrite()
+  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` })).toBeVisible()
+  await expect(page.getByRole('heading', { name: sourceTitle })).toBeVisible()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('Heard it myself.')
+
+  // What the editor changes on it now is kept over another visit elsewhere too.
+  await page.getByLabel(/^Article review note/).fill('Heard it again.')
+  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Bodies' }).click()
+  await expect(page).toHaveURL(/\/admin\/bodies$/)
+  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' }).click()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('Heard it again.')
+
+  // Another editor reviews it first: it leaves the queue, and the message says why this one was not saved.
+  const other = await otherEditor(browser)
+  const taken = await other.post('/parties/tracker/main?proto=party-db', { data: [{ channel: 'proposals', ops: [{ type: 'update', value: { id: proposal, status: 'reviewed', reviewed_at: new Date().toISOString() } }] }] })
+  expect(taken.ok()).toBe(true)
+  const overtaken = page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”. Another editor reviewed it first.` })
+  await expect(overtaken).toBeVisible()
+  await overtaken.getByRole('button', { name: 'Close' }).click()
+  await expect(overtaken).toHaveCount(0)
+})
+
+test('R asks before it dismisses a card', async ({ page, request }) => {
+  const sourceTitle = `Dismissed by key ${Date.now()}`
+  const quote = 'I came by ferry.'
+  const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'mixed', weight: 'passing', kind: 'says' }, sourceTitle)
+  const confirm = page.getByRole('group', { name: 'Dismiss this card' })
+  await openCard(page, sourceTitle)
+
+  await page.keyboard.press('r')
+  await expect(confirm).toContainText('Dismiss this card?')
+  // Neither key answers the question.
+  await page.keyboard.press('r')
+  await page.keyboard.press('a')
+  await expect(confirm).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: sourceTitle })).toBeVisible()
+  expect(statusOf(ids.proposal)).toBe('pending')
+
+  await page.keyboard.press('r')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('status')).toContainText(`Dismissed “${sourceTitle}”`)
+  await expect.poll(() => statusOf(ids.proposal)).toBe('reviewed')
+  expect(query(`SELECT alignment FROM decisions WHERE act_id = '${ids.act}'`)).toEqual([{ alignment: null }])
+})
+
+test('"Dismiss all" asks first, and pressing A twice publishes one card', async ({ page, request }) => {
+  const stamp = Date.now()
+  const queued = (n: number) => queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Keyed words ${stamp} ${n}.`, passage: `Keyed words ${stamp} ${n}.`, reading: 'aligned', weight: 'clear', kind: 'says' }, `By keyboard ${stamp} no. ${n}`)
+  const { proposal } = await queued(1)
+  await queued(2)
+  await openCard(page, `By keyboard ${stamp} no. 1`)
+
+  await page.getByRole('button', { name: 'Add another person' }).click()
+  await page.getByRole('button', { name: /^Dismiss all/ }).click()
+  const confirm = page.getByRole('group', { name: 'Dismiss this card' })
+  await expect(confirm).toContainText('Dismiss all 2 entries?')
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('region', { name: /^(?!Bartholomew Sato)/ }).getByRole('button', { name: 'Dismiss' }).last().click()
+
+  const toGo = page.getByRole('button', { name: /^\d+ to go$/ })
+  const waiting = parseInt(await toGo.innerText())
+  await page.keyboard.press('a')
+  await page.keyboard.press('a')
+  await expect(page.getByRole('status')).toContainText(`from “By keyboard ${stamp} no. 1”`)
+  await expect(toGo).toHaveText(`${waiting - 1} to go`)
+  await expect.poll(() => statusOf(proposal)).toBe('reviewed')
 })
 
 test('the list beside the open card pages through every waiting proposal', async ({ page, request }) => {
