@@ -54,6 +54,14 @@ describe('who sent a report in', () => {
     expect(tracker.shownReports.map((r) => [r.act_id, tracker.senderOf(r.id)?.id])).toContainEqual(['b', 'ana'])
   })
 
+  it('is nobody where the review at that moment is an editor’s from before decisions, or the shared editors’ account’s', () => {
+    const copied = sent('ed')
+    expect(copied.senderOf('paper>a')?.id).toBe('ed')
+    const kept = copied.reviews.find((r) => r.reviewer_id === 'ed')!
+    expect(sent('ed', { decisions: [{ ...decision('a', 'policy', 'aligned', 'clear', 'ed', kept.updated_at), id: kept.id }] }).senderOf('paper>a')).toBeUndefined()
+    expect(sent(EDITORS_ID).senderOf('paper>a')).toBeUndefined()
+  })
+
   it('is named where they have a name to show', () => {
     const line = (id: string) => foundByLine(sent(id).senderOf('paper>a')!, names)
     expect(line(NEWS_READER_ID)).toBe('found by the news reader')

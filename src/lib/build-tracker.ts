@@ -1,5 +1,5 @@
 import type { Act, Bloc, BlocMember, BlocQuestion, Body, Decider, Decision, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
-import { WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
+import { EDITORS_ID, WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
 import { REVIEWER_TIERS, average, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
 import { frameQuestions, questionsAbove, type FramedQuestion } from '../../shared/framing.ts'
 import type { Standing } from './position.ts'
@@ -500,7 +500,8 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   const storedReport = new Map(c.reports.map((r) => [`${r.source_id} ${r.act_id}`, r]))
   const storedReview = new Map(c.reviews.map((r) => [`${r.reviewer_id} ${r.act_id} ${r.question_id}`, r]))
   const reportIn = (sourceId: string, actId: string) => storedReport.get(`${sourceId} ${actId}`)
-  const writtenWith = new Map(c.reviews.map((r) => [`${r.act_id} ${r.created_at}`, r.reviewer_id]))
+  // Reviews by the shared editors' account are readings from before reviews had authors, so they name no sender.
+  const writtenWith = new Map(reviews.filter((r) => r.reviewer_id !== EDITORS_ID).map((r) => [`${r.act_id} ${r.created_at}`, r.reviewer_id]))
   const storedReportById = indexBy(c.reports, (r) => r.id)
   // Who sent a report in, where the record tells: an act that comes in is written at one time with its report and the sender's review.
   const senderOf = (reportId: string): Sender | undefined => {

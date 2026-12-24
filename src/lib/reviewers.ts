@@ -89,7 +89,6 @@ export function shownName(personId: string, people: ReadonlyMap<string, Reviewer
 // Who put a report forward, after its source's date and publication.
 export function foundByLine(sender: Sender, people: ReadonlyMap<string, ReviewerPerson>): string {
   if (sender.id === NEWS_READER_ID) return 'found by the news reader'
-  if (sender.id === EDITORS_ID) return 'sent in by the editors'
   if (sender.tier === 'agent') return 'found by an agent'
   return `sent in by ${shownName(sender.id, people).name ?? 'a member'}`
 }

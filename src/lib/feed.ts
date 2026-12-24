@@ -180,6 +180,7 @@ export function buildStories(tracker: Tracker, filter: FeedFilter = {}): Story[]
     if (story) {
       story.items.push(item)
       story.isDemo ||= isDemo
+      story.sender ??= tracker.senderOf(report.id)
     } else byKey.set(key, { key, source, sender: tracker.senderOf(report.id), at: times.get(key) ?? report.created_at, arrivedAt: report.created_at, items: [item], isDemo })
   }
   for (const story of byKey.values()) story.items.sort((a, b) => Number(b.isNew) - Number(a.isNew) || a.decider.sort_name.localeCompare(b.decider.sort_name))

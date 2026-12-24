@@ -134,9 +134,10 @@ export function NewsItem({
 
 // Where the readings put the person, at a glance. Each one's own line says it in words, so these are hidden from a screen reader.
 function ReadingChips({ readings, claimed }: { readings: NewsReading[]; claimed: boolean }) {
-  const byLabel = new Map(readings.map((r) => [standingLabel(r.alignment, r.question), r.alignment]))
-  return [...byLabel].map(([label, alignment]) => (
-    <span key={label} aria-hidden="true">
+  // Opposite alignments share a label where one question asks about support and the other about opposing.
+  const chips = new Map(readings.map((r) => [`${standingLabel(r.alignment, r.question)} ${r.alignment}`, { label: standingLabel(r.alignment, r.question), alignment: r.alignment }]))
+  return [...chips].map(([key, { label, alignment }]) => (
+    <span key={key} aria-hidden="true">
       <PositionChip standing={alignment} dashed={claimed}>
         {label}
       </PositionChip>

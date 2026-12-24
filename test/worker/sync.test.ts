@@ -407,6 +407,19 @@ describe('reviews in the sync room', () => {
     expect(await rows(`SELECT reviewer_id, alignment FROM reviews WHERE id = 'by-member'`)).toEqual([{ reviewer_id: member.personId, alignment: 'mixed' }])
   })
 
+  it('dates a review by the Worker’s clock when it is first stored, and keeps that time whatever a later write sends', async () => {
+    const createdAt = async () => (await rows<{ created_at: string }>(`SELECT created_at FROM reviews WHERE id = 'dated'`))[0].created_at
+    const before = Date.now()
+    expect((await write('insert', { ...review('dated', member.personId), question_id: 'closing' }, member.cookie)).status).toBe(200)
+    const stored = await createdAt()
+    expect(Date.parse(stored)).toBeGreaterThanOrEqual(before)
+    expect((await write('update', { id: 'dated', alignment: 'mixed', created_at: '2026-11-24T00:00:00.000Z' }, member.cookie)).status).toBe(200)
+    expect(await createdAt()).toBe(stored)
+    expect((await write('update', { id: 'dated', created_at: '2026-11-24T00:00:00.000Z' }, member.cookie)).ok).toBe(true)
+    expect(await createdAt()).toBe(stored)
+    expect((await write('delete', { id: 'dated' }, member.cookie)).status).toBe(200)
+  })
+
   it('refuses a second review by one reviewer of one act on one question', async () => {
     expect((await write('insert', review('by-member-again', member.personId, 'against'), member.cookie)).ok).toBe(false)
     expect(await rows(`SELECT id FROM reviews WHERE reviewer_id = ? AND act_id = 'act-reviewed'`, member.personId)).toEqual([{ id: 'by-member' }])
