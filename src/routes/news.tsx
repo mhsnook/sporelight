@@ -54,8 +54,8 @@ function Latest() {
       <header className="space-y-3">
         <h1 className="h-page">Latest</h1>
         <p className="max-w-2xl text-muted">
-          What has been added to the record, newest first. Each story is one source an editor checked, with everyone in it: what they said or did, and what it shows on
-          each question. Dashed lines are put forward and not checked yet.
+          Reports of what people said or did, and what each shows on a question, newest first. Each story is one source, with everyone in it. An editor has checked the
+          stories with a solid outline. Those with a dashed outline have been put forward and not checked yet.
         </p>
       </header>
 
