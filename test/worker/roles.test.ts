@@ -1,8 +1,8 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { EDITORS_ID } from '../../shared/schema.ts'
-import { LAST_EDITOR, SAY_WHICH_REVIEWS } from '../../worker/auth.ts'
-import { askForCode, codeIn, mailbox, nextIp, partySocket, partyWrite, post, reader, rows, seed, until } from './helpers.ts'
+import { auth, LAST_EDITOR, SAY_WHICH_REVIEWS } from '../../worker/auth.ts'
+import { askForCode, codeIn, editor, mailbox, nextIp, partySocket, partyWrite, post, reader, rows, seed, signIn, until } from './helpers.ts'
 
 const mail = mailbox()
 const admin = (path: string, body: unknown, cookie: string) => mail.call(`/api/auth/admin/${path}`, body, nextIp(), cookie)
@@ -86,14 +86,6 @@ describe('changing roles through Better Auth', () => {
     const res = await admin('set-role', { userId: 'agent-1', role: 'editor' }, first.cookie)
     expect(res.status).toBe(400)
     expect(await roleOf('agent-1')).toEqual({ role: 'member', banned: 0 })
-  })
-
-  it('gives an editor no route to anyone’s email address or sessions', async () => {
-    const someone = await reader('private@reader.test')
-    const get = (path: string) => exports.default.fetch(`http://sporelight.test/api/auth/admin/${path}`, { headers: { cookie: first.cookie } })
-    const answers = [await get('list-users'), await get(`get-user?id=${someone.personId}`), await admin('list-user-sessions', { userId: someone.personId }, first.cookie)]
-    expect(answers.map((res) => res.status)).toEqual([403, 403, 403])
-    for (const res of answers) expect(await res.text()).not.toContain('private@reader.test')
   })
 
   it('refuses an editor impersonating someone, so nobody writes as anyone else', async () => {
@@ -216,5 +208,91 @@ describe('deactivating a person', () => {
     const row = await stoppedAt(agentId)
     expect(row.reviews_stopped_at).toBe(row.deactivated_at)
     expect(row.reviews_stopped_at).not.toBeNull()
+  })
+})
+
+describe('email addresses in Better Auth’s answers', () => {
+  // Every route of Better Auth's that the Worker serves under /api/auth, read from the running configuration so an upgrade's new routes are called too.
+  type Endpoint = { path?: string; options: { method: string | string[]; metadata?: { SERVER_ONLY?: boolean } } }
+  const served = (Object.values(auth(env).api) as unknown as Endpoint[]).flatMap(({ path, options }) =>
+    path && !options.metadata?.SERVER_ONLY ? [options.method].flat().map((method) => ({ method, path })) : [],
+  )
+  const adminRoutes = served.filter(({ path }) => path.startsWith('/admin/'))
+  // What an editor may do, and has-permission, which says something only about the caller.
+  const OPEN_TO_EDITORS = ['/admin/ban-user', '/admin/has-permission', '/admin/set-role', '/admin/unban-user']
+
+  // One body that every admin route accepts, so a refusal is about who is asking and not about the shape of the request.
+  const bodyAbout = (userId: string) => ({
+    userId,
+    role: 'member',
+    reviews: 'keep',
+    name: 'Someone',
+    email: 'made-up@reader.test',
+    data: { name: 'Renamed' },
+    sessionToken: 'no-such-session',
+    newPassword: 'a-long-enough-password',
+    permissions: { user: ['set-role'] },
+  })
+  const ask = ({ method, path }: { method: string; path: string }, userId: string, cookie?: string) => {
+    const url = `https://sporelight.test/api/auth${path.replace(/:\w+/, 'x')}`
+    const body = { ...bodyAbout(userId), ...(path === '/admin/unban-user' ? { reviews: 'leave' } : {}) }
+    return exports.default.fetch(method === 'GET' ? `${url}?id=${userId}&userId=${userId}` : url, {
+      method,
+      redirect: 'manual',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': nextIp(), origin: 'https://sporelight.test', ...(cookie ? { cookie } : {}) },
+      ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
+    })
+  }
+
+  it('answers a change of role, a deactivation and a reactivation with the account’s id, role and state only', async () => {
+    const someone = await reader('changed@reader.test')
+    const answer = async (path: string, body: object) => {
+      const res = await admin(path, { userId: someone.personId, ...body }, first.cookie)
+      expect(res.status).toBe(200)
+      return res.json()
+    }
+    expect(await answer('set-role', { role: 'editor' })).toEqual({ user: { id: someone.personId, role: 'editor', banned: false } })
+    expect(await answer('set-role', { role: 'member' })).toEqual({ user: { id: someone.personId, role: 'member', banned: false } })
+    expect(await answer('ban-user', { reviews: 'keep' })).toEqual({ user: { id: someone.personId, role: 'member', banned: true } })
+    expect(await answer('unban-user', {})).toEqual({ user: { id: someone.personId, role: 'member', banned: false } })
+  })
+
+  it('gives an editor nobody else’s address from any route', async () => {
+    const asker = await editor('asking-editor@reader.test')
+    const someone = await reader('private@reader.test')
+    expect(adminRoutes.length).toBeGreaterThan(OPEN_TO_EDITORS.length)
+    const allowed: string[] = []
+    for (const route of served) {
+      // Some routes end the asker's sessions, so each is asked with a new one.
+      const cookie = await signIn(mail, 'asking-editor@reader.test')
+      const res = await ask(route, someone.personId, cookie)
+      const sent = `${await res.text()} ${JSON.stringify([...res.headers])}`
+      expect(sent, `${route.method} ${route.path}`).not.toContain('private@reader.test')
+      if (res.ok && route.path.startsWith('/admin/')) allowed.push(route.path)
+    }
+    expect(allowed.sort()).toEqual(OPEN_TO_EDITORS)
+    expect(await roleOf(asker.personId)).toEqual({ role: 'editor', banned: 0 })
+  })
+
+  it('still gives a signed-in person their own address', async () => {
+    const someone = await reader('own@reader.test')
+    const session = await exports.default.fetch('https://sporelight.test/api/auth/get-session', { headers: { cookie: someone.cookie } })
+    expect(await session.json()).toMatchObject({ user: { id: someone.personId, email: 'own@reader.test' } })
+  })
+
+  it('refuses a member and a signed-out request on every admin route', async () => {
+    const member = await reader('plain-member@reader.test')
+    const someone = await reader('left-alone@reader.test')
+    for (const route of adminRoutes) {
+      const asMember = await ask(route, someone.personId, member.cookie)
+      const text = await asMember.text()
+      expect(text, route.path).not.toContain('left-alone@reader.test')
+      // Says whether the caller themselves may do something, which for a member is no.
+      if (route.path === '/admin/has-permission') expect(JSON.parse(text)).toEqual({ error: null, success: false })
+      // Refuses anyone who is not impersonating, which nobody can be.
+      else expect(asMember.status, route.path).toBe(route.path === '/admin/stop-impersonating' ? 400 : 403)
+      expect((await ask(route, someone.personId)).status, route.path).toBe(401)
+    }
+    expect(await roleOf(someone.personId)).toEqual({ role: 'member', banned: 0 })
   })
 })
