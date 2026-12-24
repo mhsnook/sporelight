@@ -6,7 +6,7 @@ import { holdingLabel, officeDependents } from '../lib/office-form.ts'
 import { formatDate } from '../lib/position.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
-import { Section, notSaved } from '../components/form.tsx'
+import { Columns, Section, notSaved } from '../components/form.tsx'
 import { OfficeForm } from '../components/OfficeForm.tsx'
 
 export const Route = createFileRoute('/_editor/admin/offices/$officeId/')({ component: EditOffice })
@@ -20,7 +20,7 @@ function EditOffice() {
   const body = office.body_id ? tracker.bodyById.get(office.body_id) : undefined
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         {body ? (
           <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
@@ -34,10 +34,17 @@ function EditOffice() {
         <h1 className="h-page">{office.label}</h1>
         <p className="text-muted">{body ? `${office.chamber ? `${office.chamber} · ` : ''}${body.name}` : 'Held at large'}</p>
       </div>
-      <OfficeForm key={office.id} body={body} editing={office} />
-      <Holders office={office} />
-      <Asks office={office} />
-      <DeleteOffice office={office} />
+      <Columns
+        side={
+          <>
+            <Holders office={office} />
+            <Asks office={office} />
+            <DeleteOffice office={office} />
+          </>
+        }
+      >
+        <OfficeForm key={office.id} body={body} editing={office} />
+      </Columns>
     </div>
   )
 }

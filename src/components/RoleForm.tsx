@@ -88,7 +88,7 @@ export function RoleForm({ seat, person, start, editing, startHint, onSaved }: R
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="space-y-6" aria-label={editing ? 'Edit the role' : 'The new role'}>
+    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label={editing ? 'Edit the role' : 'The new role'}>
       <Problems save={save} />
 
       {!person && <PersonPicker choices={choices} />}
@@ -102,7 +102,7 @@ export function RoleForm({ seat, person, start, editing, startHint, onSaved }: R
           </p>
         ) : (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 @xl:grid-cols-3">
               <Field label="Body" id="r-body">
                 <select id="r-body" name="seat_body" className="field" value={bodyId} onChange={(e) => pickBody(e.target.value)}>
                   {tracker.bodiesInOrder.map((b) => (

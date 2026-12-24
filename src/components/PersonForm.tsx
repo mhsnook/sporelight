@@ -19,7 +19,7 @@ export function PersonForm({ editing, onSaved }: { editing?: Decider; onSaved?: 
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="space-y-6" aria-label={editing ? 'Edit the person' : 'The new person'}>
+    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label={editing ? 'Edit the person' : 'The new person'}>
       <Problems save={save} />
       <Section title="The person">
         <PersonFields start={personInputOf(editing ?? null)} isNew={!editing} />
@@ -33,17 +33,25 @@ export function PersonForm({ editing, onSaved }: { editing?: Decider; onSaved?: 
 export function PersonFields({ start, isNew, prefix = '' }: { start: PersonInput; isNew: boolean; prefix?: string }) {
   const id = (name: string) => `p-${prefix}${name}`
   return (
-    <>
+    <div className="field-pair">
       <Field label="Name" id={id('name')} hint={isNew ? 'As it is shown on the site. Their page address is made from it.' : 'As it is shown on the site. Their page address stays as it is.'}>
         <input id={id('name')} name={`${prefix}name`} required maxLength={PERSON_LIMITS.name} defaultValue={start.name} autoComplete="off" className="field" />
       </Field>
       <Field label="Sort name" id={id('sort_name')} optional hint="What lists sort them by. Left empty, it is the last word of the name first, as in “Delgado, Rosa”.">
         <input id={id('sort_name')} name={`${prefix}sort_name`} maxLength={PERSON_LIMITS.sort_name} defaultValue={start.sort_name ?? ''} autoComplete="off" className="field" />
       </Field>
+      <Field
+        label="Other names"
+        id={id('other_names')}
+        optional
+        hint="One to a line: a nickname, a short form or another spelling, written in full as the press writes it, such as “Rosie Delgado”. The news search looks for each. A single word, such as “Rosie”, matches wherever it appears with a capital letter."
+      >
+        <textarea id={id('other_names')} name={`${prefix}other_names`} rows={2} defaultValue={start.other_names.join('\n')} autoComplete="off" className="field" />
+      </Field>
       <Field label="Link" id={id('url')} optional hint="Their official site or campaign site.">
         <input id={id('url')} name={`${prefix}url`} type="url" defaultValue={start.url ?? ''} placeholder="https://" className="field" />
       </Field>
-    </>
+    </div>
   )
 }
 

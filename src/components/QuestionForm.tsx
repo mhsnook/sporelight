@@ -75,7 +75,7 @@ export function QuestionForm(props: QuestionFormProps) {
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="space-y-6" aria-label={question ? 'Edit the question' : 'The new question'}>
+    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label={question ? 'Edit the question' : 'The new question'}>
       <Problems save={save} />
 
       <Section title="The question">

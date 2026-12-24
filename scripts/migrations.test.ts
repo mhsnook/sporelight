@@ -961,6 +961,42 @@ describe('0026_site_time_zone', () => {
   })
 })
 
+describe('0027_other_names', () => {
+  const db = database('0027')
+  db.exec(`INSERT INTO deciders (id, slug, name, sort_name, external_id) VALUES
+    ('ann', 'ann', 'Ann', 'Ann', NULL),
+    ('S000033', 'bernard-sanders', 'Bernard Sanders', 'Sanders, Bernard', 'S000033'),
+    ('G000586', 'jesus-g-chuy-garcia', 'Jesús G. "Chuy" García', 'García, Jesús', 'G000586'),
+    ('C001103', 'someone-else', 'Someone Else', 'Else, Someone', NULL)`)
+  apply(db, '0027_other_names.sql')
+
+  it('gives everyone on file no other names, but the seeded members of Congress whose data has one', () => {
+    expect(all(db, `SELECT id, other_names FROM deciders ORDER BY id`)).toEqual([
+      { id: 'C001103', other_names: '[]' },
+      { id: 'G000586', other_names: '["Chuy García"]' },
+      { id: 'S000033', other_names: '["Bernie Sanders"]' },
+      { id: 'ann', other_names: '[]' },
+    ])
+  })
+
+  it('takes a person written without the column, as the code deployed before it writes one', () => {
+    db.exec(`INSERT INTO deciders (id, slug, name, sort_name, external_id, url) VALUES ('bob', 'bob', 'Bob', 'Bob', NULL, NULL)`)
+    db.exec(`INSERT OR REPLACE INTO deciders (id, slug, name, sort_name, external_id, url) VALUES ('ann', 'ann', 'Ann A.', 'A., Ann', NULL, NULL)`)
+    expect(all(db, `SELECT id, other_names FROM deciders WHERE id IN ('ann', 'bob') ORDER BY id`)).toEqual([
+      { id: 'ann', other_names: '[]' },
+      { id: 'bob', other_names: '[]' },
+    ])
+  })
+
+  it('keeps a list of names, and refuses anything that is not a list', () => {
+    db.exec(`UPDATE deciders SET other_names = '["Annie","A. Nn"]' WHERE id = 'ann'`)
+    expect(all(db, `SELECT value FROM deciders d, json_each(d.other_names) WHERE d.id = 'ann'`)).toEqual([{ value: 'Annie' }, { value: 'A. Nn' }])
+    expect(() => db.exec(`UPDATE deciders SET other_names = 'Annie' WHERE id = 'ann'`)).toThrow(/CHECK/)
+    expect(() => db.exec(`UPDATE deciders SET other_names = '{"a":1}' WHERE id = 'ann'`)).toThrow(/CHECK/)
+    expect(() => db.exec(`UPDATE deciders SET other_names = NULL WHERE id = 'ann'`)).toThrow(/NOT NULL/)
+  })
+})
+
 describe('0027_source_addresses', () => {
   const db = database('0027')
   db.exec(`

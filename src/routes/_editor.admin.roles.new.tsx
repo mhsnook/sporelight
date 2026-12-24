@@ -44,7 +44,7 @@ function NewRole() {
   const from = search.question ? tracker.questionBySlug.get(search.question) : undefined
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="@container space-y-6">
       <div className="space-y-2">
         {from && (
           <Link to="/q/$slug" params={{ slug: from.slug }} className="link text-sm">

@@ -166,14 +166,7 @@ function Queue() {
             {pending.length} to go
           </button>
         </p>
-        <NewsSearch>
-          <Link to="/admin" hash="people" className="btn btn-sm shadow-none">
-            People
-          </Link>
-          <Link to="/admin/bodies" className="btn btn-sm shadow-none">
-            Bodies
-          </Link>
-        </NewsSearch>
+        <NewsSearch />
       </div>
 
       <ReadArticleTrial />
@@ -440,7 +433,7 @@ function Desk({
         onPublish={() => finish(false)}
         onDismissAll={() => finish(true)}
       />
-      <aside className="flex flex-col gap-2.5 lg:sticky lg:top-4">{children}</aside>
+      <aside className="flex flex-col gap-2.5 lg:sticky lg:top-18">{children}</aside>
     </div>
   )
 }

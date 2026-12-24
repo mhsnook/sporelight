@@ -74,6 +74,15 @@ describe('/mcp: reading the record', () => {
     expect(found).toEqual({ deciders: [expect.objectContaining({ id: 'ann', seats: [expect.objectContaining({ body: 'Congress' })], url: expect.stringMatching(/\/p\/ann-alpha$/) })], more: 0 })
   })
 
+  it('finds deciders by an other name, and gives their other names', async () => {
+    const { cookie } = await editor(`mcp-${crypto.randomUUID()}@reader.test`)
+    expect((await partyWrite([{ channel: 'deciders', ops: [{ type: 'update', value: { id: 'eve', other_names: ['Evie Epsilon'] } }] }], undefined, cookie)).status).toBe(200)
+    const found = (await call('find_deciders', { name: 'evie' })).structuredContent as { deciders: { id: string; other_names: string[] }[] }
+    expect(found.deciders.map((d) => [d.id, d.other_names])).toEqual([['eve', ['Evie Epsilon']]])
+    const unnamed = (await call('find_deciders', { name: 'alph' })).structuredContent as { deciders: { other_names: string[] }[] }
+    expect(unnamed.deciders.map((d) => d.other_names)).toEqual([[]])
+  })
+
   it('returns at most FIND_LIMIT deciders, and says how many more matched', async () => {
     const extra = Array.from({ length: FIND_LIMIT + 5 }, (_, i) => ({ id: `many-${i}`, slug: `many-${i}`, name: `Manyname ${i}`, sort_name: `Manyname, ${i}`, external_id: null, url: null }))
     expect((await partyWrite([{ channel: 'deciders', ops: extra.map((value) => ({ type: 'insert', value })) }], undefined, (await editor(`mcp-${crypto.randomUUID()}@reader.test`)).cookie)).status).toBe(200)

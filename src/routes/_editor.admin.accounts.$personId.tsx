@@ -7,6 +7,7 @@ import type { ReviewStanding } from '../lib/posted.ts'
 import { answersLabel, notCountedLine, notStandingLine } from '../lib/reviewers.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { AccountControls, usePosted } from '../components/AccountControls.tsx'
+import { Columns } from '../components/form.tsx'
 
 export const Route = createFileRoute('/_editor/admin/accounts/$personId')({ component: AccountPosts })
 
@@ -27,7 +28,7 @@ function AccountPosts() {
   if (!person) return <NotFound what="person" />
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="space-y-8">
       <div className="space-y-2">
         <Link to="/admin" className="link text-sm">
           ← Admin
@@ -47,7 +48,48 @@ function AccountPosts() {
       {!ready ? (
         <Syncing />
       ) : (
-        <>
+        <Columns
+          side={
+            <>
+              <Posts title="Comments" count={posted.comments.length} empty="No comments.">
+                {posted.comments.map(({ comment, decider, question }) => (
+                  <li key={comment.id} className="space-y-1 p-4" data-testid="posted-comment">
+                    <p className="text-sm text-muted">
+                      <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: decider.slug }} hash="discussion" className="link font-semibold">
+                        {decider.name} on {question.short_title}
+                      </Link>{' '}
+                      · {day(comment.created_at)}
+                    </p>
+                    <p className="whitespace-pre-wrap">{comment.body}</p>
+                  </li>
+                ))}
+              </Posts>
+
+              <Posts title="Proposals sent in" count={posted.proposals.length} empty="No proposals.">
+                {posted.proposals.map(({ proposal, source, claims }) => (
+                  <li key={proposal.id} className="space-y-2 p-4" data-testid="posted-proposal">
+                    {source && <p className="font-semibold">{source.url ? <a href={source.url} target="_blank" rel="noreferrer" className="link">{sourceLabel(source)} ↗</a> : sourceLabel(source)}</p>}
+                    <p className="text-sm text-muted">
+                      <Link to="/news" search={{ proposal: proposal.id }} className="link font-semibold">
+                        {proposal.status === 'pending' ? 'Waiting for review' : 'Reviewed'}, sent {day(proposal.created_at)}
+                      </Link>
+                    </p>
+                    <ul className="space-y-1 text-sm">
+                      {claims.map((c) => (
+                        <li key={c.item.id}>
+                          <Link to="/q/$slug/$decider" params={{ slug: c.question.slug, decider: c.decider.slug }} className="link">
+                            {c.decider.name} on {c.question.short_title}
+                          </Link>
+                          {c.quote && <span className="text-muted">: “{c.quote}”</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </Posts>
+            </>
+          }
+        >
           <Posts title="Reviews" count={posted.reviews.length} empty="No reviews.">
             {posted.reviews.map(({ review, standing, ...on }) => (
               <PostedOnAct key={review.id} testId="posted-review" {...on} at={review.updated_at}>
@@ -67,44 +109,7 @@ function AccountPosts() {
               ))}
             </Posts>
           )}
-
-          <Posts title="Comments" count={posted.comments.length} empty="No comments.">
-            {posted.comments.map(({ comment, decider, question }) => (
-              <li key={comment.id} className="space-y-1 p-4" data-testid="posted-comment">
-                <p className="text-sm text-muted">
-                  <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: decider.slug }} hash="discussion" className="link font-semibold">
-                    {decider.name} on {question.short_title}
-                  </Link>{' '}
-                  · {day(comment.created_at)}
-                </p>
-                <p className="whitespace-pre-wrap">{comment.body}</p>
-              </li>
-            ))}
-          </Posts>
-
-          <Posts title="Proposals sent in" count={posted.proposals.length} empty="No proposals.">
-            {posted.proposals.map(({ proposal, source, claims }) => (
-              <li key={proposal.id} className="space-y-2 p-4" data-testid="posted-proposal">
-                {source && <p className="font-semibold">{source.url ? <a href={source.url} target="_blank" rel="noreferrer" className="link">{sourceLabel(source)} ↗</a> : sourceLabel(source)}</p>}
-                <p className="text-sm text-muted">
-                  <Link to="/news" search={{ proposal: proposal.id }} className="link font-semibold">
-                    {proposal.status === 'pending' ? 'Waiting for review' : 'Reviewed'}, sent {day(proposal.created_at)}
-                  </Link>
-                </p>
-                <ul className="space-y-1 text-sm">
-                  {claims.map((c) => (
-                    <li key={c.item.id}>
-                      <Link to="/q/$slug/$decider" params={{ slug: c.question.slug, decider: c.decider.slug }} className="link">
-                        {c.decider.name} on {c.question.short_title}
-                      </Link>
-                      {c.quote && <span className="text-muted">: “{c.quote}”</span>}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </Posts>
-        </>
+        </Columns>
       )}
     </div>
   )

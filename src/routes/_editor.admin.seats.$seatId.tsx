@@ -6,7 +6,7 @@ import { claimLabel, plural } from '../lib/position.ts'
 import { seatClaims } from '../lib/seat-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
-import { Section, notSaved } from '../components/form.tsx'
+import { Columns, Section, notSaved } from '../components/form.tsx'
 import { SeatForm } from '../components/SeatForm.tsx'
 
 export const Route = createFileRoute('/_editor/admin/seats/$seatId')({ component: EditSeat })
@@ -21,7 +21,7 @@ function EditSeat() {
   const claims = seatClaims(seat, tracker.roles).sort((a, b) => (a.starts_on ?? '').localeCompare(b.starts_on ?? '') || a.id.localeCompare(b.id))
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="seats" className="link text-sm">
           ← {body.name}
@@ -32,9 +32,16 @@ function EditSeat() {
           {body.name}
         </p>
       </div>
-      <SeatForm key={seat.id} seat={seat} body={body} />
-      <Claims seat={seat} claims={claims} />
-      <DeleteSeat seat={seat} claims={claims} bodySlug={body.slug} />
+      <Columns
+        side={
+          <>
+            <Claims seat={seat} claims={claims} />
+            <DeleteSeat seat={seat} claims={claims} bodySlug={body.slug} />
+          </>
+        }
+      >
+        <SeatForm key={seat.id} seat={seat} body={body} />
+      </Columns>
     </div>
   )
 }

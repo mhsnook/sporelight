@@ -6,7 +6,7 @@ import { formatDate } from '../lib/position.ts'
 import { commit } from '../lib/review.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
-import { Section, notSaved } from '../components/form.tsx'
+import { Columns, Section, notSaved } from '../components/form.tsx'
 import { HoldingForm } from '../components/OfficeForm.tsx'
 
 export const Route = createFileRoute('/_editor/admin/holdings/$holdingId')({ component: EditHolding })
@@ -22,7 +22,7 @@ function EditHolding() {
   if (!holder || !office || !person) return <NotFound what="holding" />
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin/offices/$officeId" params={{ officeId: office.id }} hash="holders" className="link text-sm">
           ← {office.label}
@@ -37,8 +37,9 @@ function EditHolding() {
           </Link>
         </p>
       </div>
-      <HoldingForm key={ends} office={office} editing={{ holder, person }} />
-      <EndHolding holder={holder} onEnded={() => setEnds((n) => n + 1)} />
+      <Columns side={<EndHolding holder={holder} onEnded={() => setEnds((n) => n + 1)} />}>
+        <HoldingForm key={ends} office={office} editing={{ holder, person }} />
+      </Columns>
     </div>
   )
 }
@@ -54,7 +55,7 @@ function EndHolding({ holder, onEnded }: { holder: OfficeHolder; onEnded: () => 
   return (
     <Section id="end-holding" title="Ending" hint="When they leave the office. The holding stays on file with its dates, and an ask put to the office goes to whoever holds it next.">
       {holder.ends_on ? (
-        <p className="text-sm">Ends on {formatDate(holder.ends_on)}. Clear the end date above to undo it.</p>
+        <p className="text-sm">Ends on {formatDate(holder.ends_on)}. Clear the end date in the form to undo it.</p>
       ) : (
         <form
           className="flex flex-wrap items-end gap-3"
