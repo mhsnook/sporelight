@@ -1024,9 +1024,17 @@ describe('0027_source_addresses', () => {
 })
 
 describe('the files in migrations/', () => {
-  // 0027 has two files. Both were applied under those names before this rule, and renaming either would apply it again.
-  it('gives each file after 0027 a number no other file has', () => {
-    const numbers = migrations.map((name) => name.split('_')[0]).filter((number) => number > '0027')
-    expect(numbers).toEqual([...new Set(numbers)])
+  // 0027_other_names.sql has the same number. Both were applied under these names before numbers had to differ, and renaming either would apply it again.
+  const SECOND_0027 = '0027_source_addresses.sql'
+  const numberOf = (name: string) => Number.parseInt(name, 10)
+
+  it('starts each file name with its number', () => {
+    expect(migrations.filter((name) => !Number.isInteger(numberOf(name)))).toEqual([])
+  })
+
+  it('gives each file a number no other file has', () => {
+    const names = migrations.filter((name) => name !== SECOND_0027)
+    const numbers = names.map(numberOf)
+    expect(names.filter((_, i) => numbers.indexOf(numbers[i]) !== i)).toEqual([])
   })
 })

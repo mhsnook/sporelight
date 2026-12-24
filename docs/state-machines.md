@@ -1839,7 +1839,7 @@ Governs how a schema change reaches the database Previews share and then product
 **Invariants.**
 - A migration leaves the code already deployed working. Not enforced. It is a written rule (`CLAUDE.md`), because Previews from other branches, and production until its deploy finishes, run older code against the new schema.
 - Each file applies cleanly after the ones before it, and the seed loads into the result. Tested (`scripts/migrations.test.ts`, "the seed" at `:351`).
-- No two files after `0027` share a number. Tested (`scripts/migrations.test.ts`, "the files in migrations/"). `0027_other_names.sql` and `0027_source_addresses.sql` share theirs; they do not depend on each other and apply in name order.
+- No two files share a number, apart from `0027_other_names.sql` and `0027_source_addresses.sql`, which do not depend on each other and apply in name order. Tested (`scripts/migrations.test.ts`, "the files in migrations/").
 - A file is not edited after it has been applied anywhere. Not enforced and not written down.
 
 **Gaps.**
