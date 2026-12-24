@@ -54,7 +54,7 @@ export function SubmitEvidence({ question, decider, onDone }: { question: Framed
           <p className="tag text-muted">{duplicate ? 'Already sent' : published ? 'On the record · checked' : 'Sent · not checked yet'}</p>
           <p className="mt-1 font-display text-[22px] leading-[1.15] font-black">
             {duplicate
-              ? 'We already have that source for this person and question.'
+              ? 'We already have that source for this person and question. If no editor has checked it yet, it is in the review queue.'
               : published
                 ? 'It is on the record, checked by you.'
                 : 'Thank you. It is on the record as your reading, and an editor will check it.'}
