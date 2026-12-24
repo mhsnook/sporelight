@@ -48,7 +48,7 @@ function Bodies() {
       </ul>
       <Section id="at-large" title="Held at large" hint="Roles that belong to their holder in their own right, such as leading an outside organisation. Each shows with its holder in every body they sit in.">
         <OfficeList offices={tracker.offices.filter((o) => o.body_id === null).sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label))} />
-        <Link to="/offices/new" className="btn btn-sm">
+        <Link to="/admin/offices/new" className="btn btn-sm">
           Add an office held at large
         </Link>
       </Section>

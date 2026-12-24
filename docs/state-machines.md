@@ -71,7 +71,7 @@ A null start means "since before we kept track"; a null end means "no end known"
 
 Governs who is shown as holding, possibly holding, or due to hold each seat.
 
-**Where.** `roles` (`migrations/0001_init.sql:32-39`, dates from 0005, `certainty` from `migrations/0008_certainty.sql:10`, `contest` from `migrations/0009_one_kind_of_claim.sql:23`). Schema `shared/schema.ts:78-98`. Seat rows: `board` (`src/lib/build-tracker.ts:501-515`), `rolesInEffect` and `upcomingBySeat` (`src/lib/build-tracker.ts:234-239`), `roleIn` (`src/lib/build-tracker.ts:521-526`), `claimsOn` (`src/lib/build-tracker.ts:417-427`). Writes: `roleInserts`, `roleEdits`, `endRole` (`src/lib/role-form.ts:102-113`), the form `src/components/RoleForm.tsx:73-86`, ending and deleting `src/routes/_editor.roles.$roleId.tsx:57-131`, defaults for someone running `runningFor` (`src/lib/role-form.ts:77-83`).
+**Where.** `roles` (`migrations/0001_init.sql:32-39`, dates from 0005, `certainty` from `migrations/0008_certainty.sql:10`, `contest` from `migrations/0009_one_kind_of_claim.sql:23`). Schema `shared/schema.ts:78-98`. Seat rows: `board` (`src/lib/build-tracker.ts:501-515`), `rolesInEffect` and `upcomingBySeat` (`src/lib/build-tracker.ts:234-239`), `roleIn` (`src/lib/build-tracker.ts:521-526`), `claimsOn` (`src/lib/build-tracker.ts:417-427`). Writes: `roleInserts`, `roleEdits`, `endRole` (`src/lib/role-form.ts:102-113`), the form `src/components/RoleForm.tsx:73-86`, ending and deleting `src/routes/_editor.admin.roles.$roleId.tsx:57-131`, defaults for someone running `runningFor` (`src/lib/role-form.ts:77-83`).
 
 **States.**
 - Stored per role: `certainty` (certain, likely, possible), `contest` (primary, general, runoff, recount, or null), the two dates.
@@ -97,8 +97,8 @@ Governs who is shown as holding, possibly holding, or due to hold each seat.
 
 **Gaps.**
 - Deleting a role through any path but the page skips the dependents check. A person's page under a question is reached through a role (`src/routes/q.$slug.$decider.tsx:37`), so their record, comments and set position become unreachable, though the rows stay. Confirmed that the guard is browser-only.
-- The dependents check reads proposal items, mentions and comments as loaded at that moment (`src/routes/_editor.roles.$roleId.tsx:96-101`). A proposal arriving between the check and the click is not seen. Suspected.
-- `runningFor` uses the site's day to choose the next term's start (`src/routes/_editor.roles.new.tsx:64`).
+- The dependents check reads proposal items, mentions and comments as loaded at that moment (`src/routes/_editor.admin.roles.$roleId.tsx:96-101`). A proposal arriving between the check and the click is not seen. Suspected.
+- `runningFor` uses the site's day to choose the next term's start (`src/routes/_editor.admin.roles.new.tsx:64`).
 
 **Interactions.** Seat rows carry each person's standing (13) and footing (14). The roster for a question (who can be read on it, who the news search looks for) is everyone with any role, past or future, on a seat the question is put to (`src/lib/build-tracker.ts:392-401`). Office holders appear in a body only through a role there (section 3).
 
@@ -1039,7 +1039,7 @@ Each is a few states in one component. None stores anything itself.
 | Feed paging | `src/lib/feed.ts:161-184`, `src/routes/news.tsx:110-142` | newest page; a page after a cursor; the page holding a linked proposal | a cursor names a place in the order, so it survives the story being reviewed |
 
 **Gaps.**
-- The comment form, the reader form and the archive button each disable themselves while sending; the role "End the role" form does not, and resets the form above before the write is confirmed (`src/routes/_editor.roles.$roleId.tsx:59-63`).
+- The comment form, the reader form and the archive button each disable themselves while sending; the role "End the role" form does not, and resets the form above before the write is confirmed (`src/routes/_editor.admin.roles.$roleId.tsx:59-63`).
 - `SubmitEvidence` is kept mounted through an accidental close (`src/routes/q.$slug.$decider.tsx:199`), so its "sent" state persists until "Done" or "Send another".
 
 ---

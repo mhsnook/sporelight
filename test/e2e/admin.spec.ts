@@ -43,7 +43,7 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   await editor.context().close()
 })
 
-test('an editor reaches a body’s page and a person’s page from /admin by clicking', async ({ browser }) => {
+test('an editor reaches a body’s page, a seat’s page and a person’s page from /admin by clicking', async ({ browser }) => {
   const editor = await editorPage(browser)
   const countIn = (table: string) => query<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)[0].n
   await editor.goto('/')
@@ -55,8 +55,11 @@ test('an editor reaches a body’s page and a person’s page from /admin by cli
   await expect(editor).toHaveURL(/\/admin\/bodies$/)
   await editor.getByRole('link', { name: 'Edit Harbor City Council' }).click()
   await expect(editor.getByRole('heading', { level: 1, name: 'Harbor City Council' })).toBeVisible()
-  await expect(editor.getByRole('region', { name: 'Seats' })).toBeVisible()
+  await editor.getByRole('region', { name: 'Seats' }).getByRole('link', { name: 'Edit Ward 4' }).click()
+  await expect(editor).toHaveURL(/\/admin\/seats\/[^/]+$/)
+  await expect(editor.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible()
 
+  await editor.getByRole('link', { name: '← Harbor City Council' }).click()
   await editor.getByRole('link', { name: '← Bodies' }).click()
   await editor.getByRole('link', { name: '← Admin' }).click()
   const search = editor.getByLabel('Find someone')

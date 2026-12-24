@@ -178,7 +178,7 @@ test('a body made on the site with no chambers draws one chart, a seat put in a 
   await expect(figure.getByRole('img')).toHaveAttribute('aria-label', `${name}. No record yet: 4. 3 is a majority.`)
 
   // One seat put in a chamber is drawn apart, and the seats in none stay on a chart under the body's name.
-  await page.goto(`/seats/${seats.find((s) => s.label === 'W4')!.id}`)
+  await page.goto(`/admin/seats/${seats.find((s) => s.label === 'W4')!.id}`)
   await page.getByLabel(/^Chamber/).fill('North')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
@@ -250,7 +250,7 @@ test('an editor gives a body an office and a holder, puts an ask to it, and the 
   await expect(keyPeople.getByRole('link')).toContainText('Council president')
 
   // The holder leaves today and the next starts today, with a source.
-  await page.goto(`/offices/${office.id}`)
+  await page.goto(`/admin/offices/${office.id}`)
   await holders.getByRole('link', { name: `Edit the holding of ${first}` }).click()
   await expect(page.getByRole('heading', { level: 1, name: `${first} as Council president` })).toBeVisible()
   await page.getByRole('button', { name: 'End the holding' }).click()
@@ -278,6 +278,6 @@ test('an editor gives a body an office and a holder, puts an ask to it, and the 
   await expect(page.getByRole('link', { name: /Council president/ })).toHaveAttribute('href', `https://example.org/cedar-falls/${stamp}`)
 
   // The office has holders and an ask, so it stays.
-  await page.goto(`/offices/${office.id}`)
+  await page.goto(`/admin/offices/${office.id}`)
   await expect(page.getByRole('region', { name: 'Removing' })).toContainText('This office cannot be removed while it has 2 holders, 1 ask put to it.')
 })

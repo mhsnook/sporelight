@@ -17,27 +17,27 @@ import { Route as QuestionsRouteImport } from './routes/questions'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as PSlugRouteImport } from './routes/p.$slug'
 import { Route as EditorAdminIndexRouteImport } from './routes/_editor.admin.index'
-import { Route as EditorHoldingsHoldingIdRouteImport } from './routes/_editor.holdings.$holdingId'
 import { Route as EditorNewsReviewRouteImport } from './routes/_editor.news.review'
 import { Route as EditorNewsRunsRouteImport } from './routes/_editor.news.runs'
-import { Route as EditorOfficesNewRouteImport } from './routes/_editor.offices.new'
 import { Route as EditorQuestionsNewRouteImport } from './routes/_editor.questions.new'
-import { Route as EditorRolesRoleIdRouteImport } from './routes/_editor.roles.$roleId'
-import { Route as EditorRolesNewRouteImport } from './routes/_editor.roles.new'
-import { Route as EditorSeatsSeatIdRouteImport } from './routes/_editor.seats.$seatId'
 import { Route as QSlugIndexRouteImport } from './routes/q.$slug.index'
 import { Route as QSlugDeciderRouteImport } from './routes/q.$slug.$decider'
 import { Route as EditorAdminAccountsPersonIdRouteImport } from './routes/_editor.admin.accounts.$personId'
 import { Route as EditorAdminBodiesIndexRouteImport } from './routes/_editor.admin.bodies.index'
 import { Route as EditorAdminBodiesNewRouteImport } from './routes/_editor.admin.bodies.new'
+import { Route as EditorAdminHoldingsHoldingIdRouteImport } from './routes/_editor.admin.holdings.$holdingId'
+import { Route as EditorAdminOfficesNewRouteImport } from './routes/_editor.admin.offices.new'
 import { Route as EditorAdminPeopleSlugRouteImport } from './routes/_editor.admin.people.$slug'
 import { Route as EditorAdminPeopleNewRouteImport } from './routes/_editor.admin.people.new'
-import { Route as EditorOfficesOfficeIdIndexRouteImport } from './routes/_editor.offices.$officeId.index'
+import { Route as EditorAdminRolesRoleIdRouteImport } from './routes/_editor.admin.roles.$roleId'
+import { Route as EditorAdminRolesNewRouteImport } from './routes/_editor.admin.roles.new'
+import { Route as EditorAdminSeatsSeatIdRouteImport } from './routes/_editor.admin.seats.$seatId'
 import { Route as EditorQSlugEditRouteImport } from './routes/_editor.q.$slug.edit'
 import { Route as EditorQSlugPastRouteImport } from './routes/_editor.q.$slug.past'
 import { Route as EditorAdminBodiesSlugIndexRouteImport } from './routes/_editor.admin.bodies.$slug.index'
-import { Route as EditorOfficesOfficeIdHoldersNewRouteImport } from './routes/_editor.offices.$officeId.holders.new'
+import { Route as EditorAdminOfficesOfficeIdIndexRouteImport } from './routes/_editor.admin.offices.$officeId.index'
 import { Route as EditorAdminBodiesSlugSeatsNewRouteImport } from './routes/_editor.admin.bodies.$slug.seats.new'
+import { Route as EditorAdminOfficesOfficeIdHoldersNewRouteImport } from './routes/_editor.admin.offices.$officeId.holders.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -78,11 +78,6 @@ const EditorAdminIndexRoute = EditorAdminIndexRouteImport.update({
   path: '/admin/',
   getParentRoute: () => EditorRoute,
 } as any)
-const EditorHoldingsHoldingIdRoute = EditorHoldingsHoldingIdRouteImport.update({
-  id: '/holdings/$holdingId',
-  path: '/holdings/$holdingId',
-  getParentRoute: () => EditorRoute,
-} as any)
 const EditorNewsReviewRoute = EditorNewsReviewRouteImport.update({
   id: '/news/review',
   path: '/news/review',
@@ -93,29 +88,9 @@ const EditorNewsRunsRoute = EditorNewsRunsRouteImport.update({
   path: '/news/runs',
   getParentRoute: () => EditorRoute,
 } as any)
-const EditorOfficesNewRoute = EditorOfficesNewRouteImport.update({
-  id: '/offices/new',
-  path: '/offices/new',
-  getParentRoute: () => EditorRoute,
-} as any)
 const EditorQuestionsNewRoute = EditorQuestionsNewRouteImport.update({
   id: '/questions/new',
   path: '/questions/new',
-  getParentRoute: () => EditorRoute,
-} as any)
-const EditorRolesRoleIdRoute = EditorRolesRoleIdRouteImport.update({
-  id: '/roles/$roleId',
-  path: '/roles/$roleId',
-  getParentRoute: () => EditorRoute,
-} as any)
-const EditorRolesNewRoute = EditorRolesNewRouteImport.update({
-  id: '/roles/new',
-  path: '/roles/new',
-  getParentRoute: () => EditorRoute,
-} as any)
-const EditorSeatsSeatIdRoute = EditorSeatsSeatIdRouteImport.update({
-  id: '/seats/$seatId',
-  path: '/seats/$seatId',
   getParentRoute: () => EditorRoute,
 } as any)
 const QSlugIndexRoute = QSlugIndexRouteImport.update({
@@ -144,6 +119,17 @@ const EditorAdminBodiesNewRoute = EditorAdminBodiesNewRouteImport.update({
   path: '/admin/bodies/new',
   getParentRoute: () => EditorRoute,
 } as any)
+const EditorAdminHoldingsHoldingIdRoute =
+  EditorAdminHoldingsHoldingIdRouteImport.update({
+    id: '/admin/holdings/$holdingId',
+    path: '/admin/holdings/$holdingId',
+    getParentRoute: () => EditorRoute,
+  } as any)
+const EditorAdminOfficesNewRoute = EditorAdminOfficesNewRouteImport.update({
+  id: '/admin/offices/new',
+  path: '/admin/offices/new',
+  getParentRoute: () => EditorRoute,
+} as any)
 const EditorAdminPeopleSlugRoute = EditorAdminPeopleSlugRouteImport.update({
   id: '/admin/people/$slug',
   path: '/admin/people/$slug',
@@ -154,12 +140,21 @@ const EditorAdminPeopleNewRoute = EditorAdminPeopleNewRouteImport.update({
   path: '/admin/people/new',
   getParentRoute: () => EditorRoute,
 } as any)
-const EditorOfficesOfficeIdIndexRoute =
-  EditorOfficesOfficeIdIndexRouteImport.update({
-    id: '/offices/$officeId/',
-    path: '/offices/$officeId/',
-    getParentRoute: () => EditorRoute,
-  } as any)
+const EditorAdminRolesRoleIdRoute = EditorAdminRolesRoleIdRouteImport.update({
+  id: '/admin/roles/$roleId',
+  path: '/admin/roles/$roleId',
+  getParentRoute: () => EditorRoute,
+} as any)
+const EditorAdminRolesNewRoute = EditorAdminRolesNewRouteImport.update({
+  id: '/admin/roles/new',
+  path: '/admin/roles/new',
+  getParentRoute: () => EditorRoute,
+} as any)
+const EditorAdminSeatsSeatIdRoute = EditorAdminSeatsSeatIdRouteImport.update({
+  id: '/admin/seats/$seatId',
+  path: '/admin/seats/$seatId',
+  getParentRoute: () => EditorRoute,
+} as any)
 const EditorQSlugEditRoute = EditorQSlugEditRouteImport.update({
   id: '/q/$slug/edit',
   path: '/q/$slug/edit',
@@ -176,16 +171,22 @@ const EditorAdminBodiesSlugIndexRoute =
     path: '/admin/bodies/$slug/',
     getParentRoute: () => EditorRoute,
   } as any)
-const EditorOfficesOfficeIdHoldersNewRoute =
-  EditorOfficesOfficeIdHoldersNewRouteImport.update({
-    id: '/offices/$officeId/holders/new',
-    path: '/offices/$officeId/holders/new',
+const EditorAdminOfficesOfficeIdIndexRoute =
+  EditorAdminOfficesOfficeIdIndexRouteImport.update({
+    id: '/admin/offices/$officeId/',
+    path: '/admin/offices/$officeId/',
     getParentRoute: () => EditorRoute,
   } as any)
 const EditorAdminBodiesSlugSeatsNewRoute =
   EditorAdminBodiesSlugSeatsNewRouteImport.update({
     id: '/admin/bodies/$slug/seats/new',
     path: '/admin/bodies/$slug/seats/new',
+    getParentRoute: () => EditorRoute,
+  } as any)
+const EditorAdminOfficesOfficeIdHoldersNewRoute =
+  EditorAdminOfficesOfficeIdHoldersNewRouteImport.update({
+    id: '/admin/offices/$officeId/holders/new',
+    path: '/admin/offices/$officeId/holders/new',
     getParentRoute: () => EditorRoute,
   } as any)
 
@@ -196,28 +197,28 @@ export interface FileRoutesByFullPath {
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/p/$slug': typeof PSlugRoute
-  '/holdings/$holdingId': typeof EditorHoldingsHoldingIdRoute
   '/news/review': typeof EditorNewsReviewRoute
   '/news/runs': typeof EditorNewsRunsRoute
-  '/offices/new': typeof EditorOfficesNewRoute
   '/questions/new': typeof EditorQuestionsNewRoute
-  '/roles/$roleId': typeof EditorRolesRoleIdRoute
-  '/roles/new': typeof EditorRolesNewRoute
-  '/seats/$seatId': typeof EditorSeatsSeatIdRoute
   '/q/$slug/$decider': typeof QSlugDeciderRoute
   '/admin/': typeof EditorAdminIndexRoute
   '/q/$slug/': typeof QSlugIndexRoute
   '/admin/accounts/$personId': typeof EditorAdminAccountsPersonIdRoute
   '/admin/bodies/new': typeof EditorAdminBodiesNewRoute
+  '/admin/holdings/$holdingId': typeof EditorAdminHoldingsHoldingIdRoute
+  '/admin/offices/new': typeof EditorAdminOfficesNewRoute
   '/admin/people/$slug': typeof EditorAdminPeopleSlugRoute
   '/admin/people/new': typeof EditorAdminPeopleNewRoute
+  '/admin/roles/$roleId': typeof EditorAdminRolesRoleIdRoute
+  '/admin/roles/new': typeof EditorAdminRolesNewRoute
+  '/admin/seats/$seatId': typeof EditorAdminSeatsSeatIdRoute
   '/q/$slug/edit': typeof EditorQSlugEditRoute
   '/q/$slug/past': typeof EditorQSlugPastRoute
   '/admin/bodies/': typeof EditorAdminBodiesIndexRoute
-  '/offices/$officeId/': typeof EditorOfficesOfficeIdIndexRoute
-  '/offices/$officeId/holders/new': typeof EditorOfficesOfficeIdHoldersNewRoute
   '/admin/bodies/$slug/': typeof EditorAdminBodiesSlugIndexRoute
+  '/admin/offices/$officeId/': typeof EditorAdminOfficesOfficeIdIndexRoute
   '/admin/bodies/$slug/seats/new': typeof EditorAdminBodiesSlugSeatsNewRoute
+  '/admin/offices/$officeId/holders/new': typeof EditorAdminOfficesOfficeIdHoldersNewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -226,28 +227,28 @@ export interface FileRoutesByTo {
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/p/$slug': typeof PSlugRoute
-  '/holdings/$holdingId': typeof EditorHoldingsHoldingIdRoute
   '/news/review': typeof EditorNewsReviewRoute
   '/news/runs': typeof EditorNewsRunsRoute
-  '/offices/new': typeof EditorOfficesNewRoute
   '/questions/new': typeof EditorQuestionsNewRoute
-  '/roles/$roleId': typeof EditorRolesRoleIdRoute
-  '/roles/new': typeof EditorRolesNewRoute
-  '/seats/$seatId': typeof EditorSeatsSeatIdRoute
   '/q/$slug/$decider': typeof QSlugDeciderRoute
   '/admin': typeof EditorAdminIndexRoute
   '/q/$slug': typeof QSlugIndexRoute
   '/admin/accounts/$personId': typeof EditorAdminAccountsPersonIdRoute
   '/admin/bodies/new': typeof EditorAdminBodiesNewRoute
+  '/admin/holdings/$holdingId': typeof EditorAdminHoldingsHoldingIdRoute
+  '/admin/offices/new': typeof EditorAdminOfficesNewRoute
   '/admin/people/$slug': typeof EditorAdminPeopleSlugRoute
   '/admin/people/new': typeof EditorAdminPeopleNewRoute
+  '/admin/roles/$roleId': typeof EditorAdminRolesRoleIdRoute
+  '/admin/roles/new': typeof EditorAdminRolesNewRoute
+  '/admin/seats/$seatId': typeof EditorAdminSeatsSeatIdRoute
   '/q/$slug/edit': typeof EditorQSlugEditRoute
   '/q/$slug/past': typeof EditorQSlugPastRoute
   '/admin/bodies': typeof EditorAdminBodiesIndexRoute
-  '/offices/$officeId': typeof EditorOfficesOfficeIdIndexRoute
-  '/offices/$officeId/holders/new': typeof EditorOfficesOfficeIdHoldersNewRoute
   '/admin/bodies/$slug': typeof EditorAdminBodiesSlugIndexRoute
+  '/admin/offices/$officeId': typeof EditorAdminOfficesOfficeIdIndexRoute
   '/admin/bodies/$slug/seats/new': typeof EditorAdminBodiesSlugSeatsNewRoute
+  '/admin/offices/$officeId/holders/new': typeof EditorAdminOfficesOfficeIdHoldersNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -258,28 +259,28 @@ export interface FileRoutesById {
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/p/$slug': typeof PSlugRoute
-  '/_editor/holdings/$holdingId': typeof EditorHoldingsHoldingIdRoute
   '/_editor/news/review': typeof EditorNewsReviewRoute
   '/_editor/news/runs': typeof EditorNewsRunsRoute
-  '/_editor/offices/new': typeof EditorOfficesNewRoute
   '/_editor/questions/new': typeof EditorQuestionsNewRoute
-  '/_editor/roles/$roleId': typeof EditorRolesRoleIdRoute
-  '/_editor/roles/new': typeof EditorRolesNewRoute
-  '/_editor/seats/$seatId': typeof EditorSeatsSeatIdRoute
   '/q/$slug/$decider': typeof QSlugDeciderRoute
   '/_editor/admin/': typeof EditorAdminIndexRoute
   '/q/$slug/': typeof QSlugIndexRoute
   '/_editor/admin/accounts/$personId': typeof EditorAdminAccountsPersonIdRoute
   '/_editor/admin/bodies/new': typeof EditorAdminBodiesNewRoute
+  '/_editor/admin/holdings/$holdingId': typeof EditorAdminHoldingsHoldingIdRoute
+  '/_editor/admin/offices/new': typeof EditorAdminOfficesNewRoute
   '/_editor/admin/people/$slug': typeof EditorAdminPeopleSlugRoute
   '/_editor/admin/people/new': typeof EditorAdminPeopleNewRoute
+  '/_editor/admin/roles/$roleId': typeof EditorAdminRolesRoleIdRoute
+  '/_editor/admin/roles/new': typeof EditorAdminRolesNewRoute
+  '/_editor/admin/seats/$seatId': typeof EditorAdminSeatsSeatIdRoute
   '/_editor/q/$slug/edit': typeof EditorQSlugEditRoute
   '/_editor/q/$slug/past': typeof EditorQSlugPastRoute
   '/_editor/admin/bodies/': typeof EditorAdminBodiesIndexRoute
-  '/_editor/offices/$officeId/': typeof EditorOfficesOfficeIdIndexRoute
-  '/_editor/offices/$officeId/holders/new': typeof EditorOfficesOfficeIdHoldersNewRoute
   '/_editor/admin/bodies/$slug/': typeof EditorAdminBodiesSlugIndexRoute
+  '/_editor/admin/offices/$officeId/': typeof EditorAdminOfficesOfficeIdIndexRoute
   '/_editor/admin/bodies/$slug/seats/new': typeof EditorAdminBodiesSlugSeatsNewRoute
+  '/_editor/admin/offices/$officeId/holders/new': typeof EditorAdminOfficesOfficeIdHoldersNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -290,28 +291,28 @@ export interface FileRouteTypes {
     | '/questions'
     | '/setup'
     | '/p/$slug'
-    | '/holdings/$holdingId'
     | '/news/review'
     | '/news/runs'
-    | '/offices/new'
     | '/questions/new'
-    | '/roles/$roleId'
-    | '/roles/new'
-    | '/seats/$seatId'
     | '/q/$slug/$decider'
     | '/admin/'
     | '/q/$slug/'
     | '/admin/accounts/$personId'
     | '/admin/bodies/new'
+    | '/admin/holdings/$holdingId'
+    | '/admin/offices/new'
     | '/admin/people/$slug'
     | '/admin/people/new'
+    | '/admin/roles/$roleId'
+    | '/admin/roles/new'
+    | '/admin/seats/$seatId'
     | '/q/$slug/edit'
     | '/q/$slug/past'
     | '/admin/bodies/'
-    | '/offices/$officeId/'
-    | '/offices/$officeId/holders/new'
     | '/admin/bodies/$slug/'
+    | '/admin/offices/$officeId/'
     | '/admin/bodies/$slug/seats/new'
+    | '/admin/offices/$officeId/holders/new'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -320,28 +321,28 @@ export interface FileRouteTypes {
     | '/questions'
     | '/setup'
     | '/p/$slug'
-    | '/holdings/$holdingId'
     | '/news/review'
     | '/news/runs'
-    | '/offices/new'
     | '/questions/new'
-    | '/roles/$roleId'
-    | '/roles/new'
-    | '/seats/$seatId'
     | '/q/$slug/$decider'
     | '/admin'
     | '/q/$slug'
     | '/admin/accounts/$personId'
     | '/admin/bodies/new'
+    | '/admin/holdings/$holdingId'
+    | '/admin/offices/new'
     | '/admin/people/$slug'
     | '/admin/people/new'
+    | '/admin/roles/$roleId'
+    | '/admin/roles/new'
+    | '/admin/seats/$seatId'
     | '/q/$slug/edit'
     | '/q/$slug/past'
     | '/admin/bodies'
-    | '/offices/$officeId'
-    | '/offices/$officeId/holders/new'
     | '/admin/bodies/$slug'
+    | '/admin/offices/$officeId'
     | '/admin/bodies/$slug/seats/new'
+    | '/admin/offices/$officeId/holders/new'
   id:
     | '__root__'
     | '/'
@@ -351,28 +352,28 @@ export interface FileRouteTypes {
     | '/questions'
     | '/setup'
     | '/p/$slug'
-    | '/_editor/holdings/$holdingId'
     | '/_editor/news/review'
     | '/_editor/news/runs'
-    | '/_editor/offices/new'
     | '/_editor/questions/new'
-    | '/_editor/roles/$roleId'
-    | '/_editor/roles/new'
-    | '/_editor/seats/$seatId'
     | '/q/$slug/$decider'
     | '/_editor/admin/'
     | '/q/$slug/'
     | '/_editor/admin/accounts/$personId'
     | '/_editor/admin/bodies/new'
+    | '/_editor/admin/holdings/$holdingId'
+    | '/_editor/admin/offices/new'
     | '/_editor/admin/people/$slug'
     | '/_editor/admin/people/new'
+    | '/_editor/admin/roles/$roleId'
+    | '/_editor/admin/roles/new'
+    | '/_editor/admin/seats/$seatId'
     | '/_editor/q/$slug/edit'
     | '/_editor/q/$slug/past'
     | '/_editor/admin/bodies/'
-    | '/_editor/offices/$officeId/'
-    | '/_editor/offices/$officeId/holders/new'
     | '/_editor/admin/bodies/$slug/'
+    | '/_editor/admin/offices/$officeId/'
     | '/_editor/admin/bodies/$slug/seats/new'
+    | '/_editor/admin/offices/$officeId/holders/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -445,13 +446,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorAdminIndexRouteImport
       parentRoute: typeof EditorRoute
     }
-    '/_editor/holdings/$holdingId': {
-      id: '/_editor/holdings/$holdingId'
-      path: '/holdings/$holdingId'
-      fullPath: '/holdings/$holdingId'
-      preLoaderRoute: typeof EditorHoldingsHoldingIdRouteImport
-      parentRoute: typeof EditorRoute
-    }
     '/_editor/news/review': {
       id: '/_editor/news/review'
       path: '/news/review'
@@ -466,39 +460,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorNewsRunsRouteImport
       parentRoute: typeof EditorRoute
     }
-    '/_editor/offices/new': {
-      id: '/_editor/offices/new'
-      path: '/offices/new'
-      fullPath: '/offices/new'
-      preLoaderRoute: typeof EditorOfficesNewRouteImport
-      parentRoute: typeof EditorRoute
-    }
     '/_editor/questions/new': {
       id: '/_editor/questions/new'
       path: '/questions/new'
       fullPath: '/questions/new'
       preLoaderRoute: typeof EditorQuestionsNewRouteImport
-      parentRoute: typeof EditorRoute
-    }
-    '/_editor/roles/$roleId': {
-      id: '/_editor/roles/$roleId'
-      path: '/roles/$roleId'
-      fullPath: '/roles/$roleId'
-      preLoaderRoute: typeof EditorRolesRoleIdRouteImport
-      parentRoute: typeof EditorRoute
-    }
-    '/_editor/roles/new': {
-      id: '/_editor/roles/new'
-      path: '/roles/new'
-      fullPath: '/roles/new'
-      preLoaderRoute: typeof EditorRolesNewRouteImport
-      parentRoute: typeof EditorRoute
-    }
-    '/_editor/seats/$seatId': {
-      id: '/_editor/seats/$seatId'
-      path: '/seats/$seatId'
-      fullPath: '/seats/$seatId'
-      preLoaderRoute: typeof EditorSeatsSeatIdRouteImport
       parentRoute: typeof EditorRoute
     }
     '/q/$slug/': {
@@ -536,6 +502,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorAdminBodiesNewRouteImport
       parentRoute: typeof EditorRoute
     }
+    '/_editor/admin/holdings/$holdingId': {
+      id: '/_editor/admin/holdings/$holdingId'
+      path: '/admin/holdings/$holdingId'
+      fullPath: '/admin/holdings/$holdingId'
+      preLoaderRoute: typeof EditorAdminHoldingsHoldingIdRouteImport
+      parentRoute: typeof EditorRoute
+    }
+    '/_editor/admin/offices/new': {
+      id: '/_editor/admin/offices/new'
+      path: '/admin/offices/new'
+      fullPath: '/admin/offices/new'
+      preLoaderRoute: typeof EditorAdminOfficesNewRouteImport
+      parentRoute: typeof EditorRoute
+    }
     '/_editor/admin/people/$slug': {
       id: '/_editor/admin/people/$slug'
       path: '/admin/people/$slug'
@@ -550,11 +530,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorAdminPeopleNewRouteImport
       parentRoute: typeof EditorRoute
     }
-    '/_editor/offices/$officeId/': {
-      id: '/_editor/offices/$officeId/'
-      path: '/offices/$officeId'
-      fullPath: '/offices/$officeId/'
-      preLoaderRoute: typeof EditorOfficesOfficeIdIndexRouteImport
+    '/_editor/admin/roles/$roleId': {
+      id: '/_editor/admin/roles/$roleId'
+      path: '/admin/roles/$roleId'
+      fullPath: '/admin/roles/$roleId'
+      preLoaderRoute: typeof EditorAdminRolesRoleIdRouteImport
+      parentRoute: typeof EditorRoute
+    }
+    '/_editor/admin/roles/new': {
+      id: '/_editor/admin/roles/new'
+      path: '/admin/roles/new'
+      fullPath: '/admin/roles/new'
+      preLoaderRoute: typeof EditorAdminRolesNewRouteImport
+      parentRoute: typeof EditorRoute
+    }
+    '/_editor/admin/seats/$seatId': {
+      id: '/_editor/admin/seats/$seatId'
+      path: '/admin/seats/$seatId'
+      fullPath: '/admin/seats/$seatId'
+      preLoaderRoute: typeof EditorAdminSeatsSeatIdRouteImport
       parentRoute: typeof EditorRoute
     }
     '/_editor/q/$slug/edit': {
@@ -578,11 +572,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorAdminBodiesSlugIndexRouteImport
       parentRoute: typeof EditorRoute
     }
-    '/_editor/offices/$officeId/holders/new': {
-      id: '/_editor/offices/$officeId/holders/new'
-      path: '/offices/$officeId/holders/new'
-      fullPath: '/offices/$officeId/holders/new'
-      preLoaderRoute: typeof EditorOfficesOfficeIdHoldersNewRouteImport
+    '/_editor/admin/offices/$officeId/': {
+      id: '/_editor/admin/offices/$officeId/'
+      path: '/admin/offices/$officeId'
+      fullPath: '/admin/offices/$officeId/'
+      preLoaderRoute: typeof EditorAdminOfficesOfficeIdIndexRouteImport
       parentRoute: typeof EditorRoute
     }
     '/_editor/admin/bodies/$slug/seats/new': {
@@ -592,53 +586,61 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorAdminBodiesSlugSeatsNewRouteImport
       parentRoute: typeof EditorRoute
     }
+    '/_editor/admin/offices/$officeId/holders/new': {
+      id: '/_editor/admin/offices/$officeId/holders/new'
+      path: '/admin/offices/$officeId/holders/new'
+      fullPath: '/admin/offices/$officeId/holders/new'
+      preLoaderRoute: typeof EditorAdminOfficesOfficeIdHoldersNewRouteImport
+      parentRoute: typeof EditorRoute
+    }
   }
 }
 
 interface EditorRouteChildren {
-  EditorHoldingsHoldingIdRoute: typeof EditorHoldingsHoldingIdRoute
   EditorNewsReviewRoute: typeof EditorNewsReviewRoute
   EditorNewsRunsRoute: typeof EditorNewsRunsRoute
-  EditorOfficesNewRoute: typeof EditorOfficesNewRoute
   EditorQuestionsNewRoute: typeof EditorQuestionsNewRoute
-  EditorRolesRoleIdRoute: typeof EditorRolesRoleIdRoute
-  EditorRolesNewRoute: typeof EditorRolesNewRoute
-  EditorSeatsSeatIdRoute: typeof EditorSeatsSeatIdRoute
   EditorAdminIndexRoute: typeof EditorAdminIndexRoute
   EditorAdminAccountsPersonIdRoute: typeof EditorAdminAccountsPersonIdRoute
   EditorAdminBodiesNewRoute: typeof EditorAdminBodiesNewRoute
+  EditorAdminHoldingsHoldingIdRoute: typeof EditorAdminHoldingsHoldingIdRoute
+  EditorAdminOfficesNewRoute: typeof EditorAdminOfficesNewRoute
   EditorAdminPeopleSlugRoute: typeof EditorAdminPeopleSlugRoute
   EditorAdminPeopleNewRoute: typeof EditorAdminPeopleNewRoute
+  EditorAdminRolesRoleIdRoute: typeof EditorAdminRolesRoleIdRoute
+  EditorAdminRolesNewRoute: typeof EditorAdminRolesNewRoute
+  EditorAdminSeatsSeatIdRoute: typeof EditorAdminSeatsSeatIdRoute
   EditorQSlugEditRoute: typeof EditorQSlugEditRoute
   EditorQSlugPastRoute: typeof EditorQSlugPastRoute
   EditorAdminBodiesIndexRoute: typeof EditorAdminBodiesIndexRoute
-  EditorOfficesOfficeIdIndexRoute: typeof EditorOfficesOfficeIdIndexRoute
-  EditorOfficesOfficeIdHoldersNewRoute: typeof EditorOfficesOfficeIdHoldersNewRoute
   EditorAdminBodiesSlugIndexRoute: typeof EditorAdminBodiesSlugIndexRoute
+  EditorAdminOfficesOfficeIdIndexRoute: typeof EditorAdminOfficesOfficeIdIndexRoute
   EditorAdminBodiesSlugSeatsNewRoute: typeof EditorAdminBodiesSlugSeatsNewRoute
+  EditorAdminOfficesOfficeIdHoldersNewRoute: typeof EditorAdminOfficesOfficeIdHoldersNewRoute
 }
 
 const EditorRouteChildren: EditorRouteChildren = {
-  EditorHoldingsHoldingIdRoute: EditorHoldingsHoldingIdRoute,
   EditorNewsReviewRoute: EditorNewsReviewRoute,
   EditorNewsRunsRoute: EditorNewsRunsRoute,
-  EditorOfficesNewRoute: EditorOfficesNewRoute,
   EditorQuestionsNewRoute: EditorQuestionsNewRoute,
-  EditorRolesRoleIdRoute: EditorRolesRoleIdRoute,
-  EditorRolesNewRoute: EditorRolesNewRoute,
-  EditorSeatsSeatIdRoute: EditorSeatsSeatIdRoute,
   EditorAdminIndexRoute: EditorAdminIndexRoute,
   EditorAdminAccountsPersonIdRoute: EditorAdminAccountsPersonIdRoute,
   EditorAdminBodiesNewRoute: EditorAdminBodiesNewRoute,
+  EditorAdminHoldingsHoldingIdRoute: EditorAdminHoldingsHoldingIdRoute,
+  EditorAdminOfficesNewRoute: EditorAdminOfficesNewRoute,
   EditorAdminPeopleSlugRoute: EditorAdminPeopleSlugRoute,
   EditorAdminPeopleNewRoute: EditorAdminPeopleNewRoute,
+  EditorAdminRolesRoleIdRoute: EditorAdminRolesRoleIdRoute,
+  EditorAdminRolesNewRoute: EditorAdminRolesNewRoute,
+  EditorAdminSeatsSeatIdRoute: EditorAdminSeatsSeatIdRoute,
   EditorQSlugEditRoute: EditorQSlugEditRoute,
   EditorQSlugPastRoute: EditorQSlugPastRoute,
   EditorAdminBodiesIndexRoute: EditorAdminBodiesIndexRoute,
-  EditorOfficesOfficeIdIndexRoute: EditorOfficesOfficeIdIndexRoute,
-  EditorOfficesOfficeIdHoldersNewRoute: EditorOfficesOfficeIdHoldersNewRoute,
   EditorAdminBodiesSlugIndexRoute: EditorAdminBodiesSlugIndexRoute,
+  EditorAdminOfficesOfficeIdIndexRoute: EditorAdminOfficesOfficeIdIndexRoute,
   EditorAdminBodiesSlugSeatsNewRoute: EditorAdminBodiesSlugSeatsNewRoute,
+  EditorAdminOfficesOfficeIdHoldersNewRoute:
+    EditorAdminOfficesOfficeIdHoldersNewRoute,
 }
 
 const EditorRouteWithChildren =

@@ -9,7 +9,7 @@ import { NotFound, Syncing } from '../components/bits.tsx'
 import { Section, notSaved } from '../components/form.tsx'
 import { OfficeForm } from '../components/OfficeForm.tsx'
 
-export const Route = createFileRoute('/_editor/offices/$officeId/')({ component: EditOffice })
+export const Route = createFileRoute('/_editor/admin/offices/$officeId/')({ component: EditOffice })
 
 function EditOffice() {
   const { officeId } = Route.useParams()
@@ -58,7 +58,7 @@ function Holders({ office }: { office: Office }) {
                   <span className="font-medium">{person?.name ?? 'Someone no longer on file'}</span>
                   <span className="block text-xs text-muted first-letter:uppercase">{holdingLabel(h, tracker.asOf, formatDate)}</span>
                 </span>
-                <Link to="/holdings/$holdingId" params={{ holdingId: h.id }} className="link shrink-0">
+                <Link to="/admin/holdings/$holdingId" params={{ holdingId: h.id }} className="link shrink-0">
                   Edit <span className="sr-only">the holding of {person?.name}</span>
                 </Link>
               </li>
@@ -66,7 +66,7 @@ function Holders({ office }: { office: Office }) {
           })}
         </ul>
       )}
-      <Link to="/offices/$officeId/holders/new" params={{ officeId: office.id }} className="btn btn-sm">
+      <Link to="/admin/offices/$officeId/holders/new" params={{ officeId: office.id }} className="btn btn-sm">
         Give someone this office
       </Link>
     </Section>
