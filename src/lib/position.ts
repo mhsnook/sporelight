@@ -133,6 +133,9 @@ export function timeAgo(publishedOn: string | null, today: string): string | nul
   return `${n} ${unit}${n === 1 ? '' : 's'} ago`
 }
 
+// Who published a source, or nothing where its address already stands in for a headline.
+export const publicationOf = (source: { title: string | null; url: string | null; publisher: string | null }) => source.publisher ?? (source.title ? hostOf(source.url) : null)
+
 // What to call a source in a list or a heading.
 export const sourceLabel = (source: { title: string | null; url: string | null }) => source.title ?? (source.url ? hostOf(source.url) : 'A document with no public link')
 

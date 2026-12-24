@@ -174,6 +174,8 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   const onRecord = page.getByRole('listitem').filter({ hasText: quote })
   await expect(onRecord).toBeVisible()
   await expect(onRecord.getByText('Not checked by an editor')).toBeVisible()
+  // The source leads: its headline, its publication and who sent it in, then the words, then the date they were said.
+  await expect(onRecord).toContainText(new RegExp(`^Supports${sourceTitle}\\s*↗\\s*example\\.com · sent in by a member.*Statement on Nov 12, 2026`, 's'))
 
   // The address the reader was given opens Latest on that report, already opened.
   const friend = await context.newPage()

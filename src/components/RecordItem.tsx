@@ -1,13 +1,15 @@
 import { Link } from '@tanstack/react-router'
-import { useId, useState, type ReactNode } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { isWebAddress, type Act, type Decider, type Position, type Source, type Weight } from '../../shared/schema.ts'
 import { ArchiveControls } from './ArchiveControls.tsx'
 import { ReviewedBy } from './ReviewedBy.tsx'
-import { PositionChip } from './bits.tsx'
+import { PositionChip, Token } from './bits.tsx'
 import { useIsEditor, useSession } from '../lib/auth.ts'
-import type { RecordEntry } from '../lib/tracker.tsx'
-import { KIND_LABEL, actDate, beforeTitle, formatDate, publishedLine, sourceLabel, stanceLabel, standingLabel } from '../lib/position.ts'
+import type { Sender } from '../lib/build-tracker.ts'
+import { foundByLine } from '../lib/reviewers.ts'
+import { today, useTracker, type RecordEntry } from '../lib/tracker.tsx'
+import { KIND_LABEL, actDate, beforeTitle, formatDate, publicationOf, publishedLine, sourceLabel, stanceLabel, standingLabel, timeAgo } from '../lib/position.ts'
 
 type NewsVariant = 'record' | 'feed' | 'waiting'
 
@@ -63,39 +65,52 @@ export function NewsItem({
   children?: ReactNode
 }) {
   const editor = useIsEditor()
+  const member = useSession().id !== undefined && !editor
+  const { tracker } = useTracker()
   const onRecord = variant === 'record'
   const showsSomething = !!position || readings.length > 0
   const undated = variant === 'waiting' ? null : onRecord && showsSomething ? NOT_COUNTED : actDate(null)
   const [editing, setEditing] = useState(false)
   const panelId = useId()
+  // A source with a headline leads the card. Without one the act does.
+  const lead = onRecord && reports[0]?.source.title ? reports[0] : undefined
+  const chips = position ?? <ReadingChips readings={readings} claimed={variant === 'waiting'} />
+  const actLine = (
+    <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+      <ActDateAndKind act={act} undated={undated} />
+      {tags}
+    </div>
+  )
   const hasEditorPanel = editor && (reports.length > 0 || !!editorControls)
   return (
     <li id={id} className={onRecord ? `scroll-mt-20 rounded-2xl border-2 border-ink bg-surface px-4 py-3.5 sm:px-5 ${checked ? '' : 'border-dashed'}` : 'py-4'}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          {!onRecord && decider && (
+      <div className="flow-root">
+        <div className="float-right mb-1 ml-3 flex max-w-1/2 flex-wrap justify-end gap-1">{chips}</div>
+        {lead ? (
+          <SourceHead source={lead.source} sender={tracker.senderOf(lead.report.id)} />
+        ) : onRecord ? (
+          actLine
+        ) : (
+          decider && (
             <Link to="/p/$slug" params={{ slug: decider.slug }} className="font-display text-xl leading-tight font-extrabold hover:underline">
               {decider.name}
             </Link>
-          )}
-          <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-            <ActDateAndKind act={act} undated={undated} />
-            {tags}
-          </div>
-        </div>
-        {position}
+          )
+        )}
       </div>
-      <div className="mt-2.5">
-        <ActWords kind={act.kind} words={words} passage={passage} />
+      <div className="mt-2.5 mb-2">
+        <ActWords kind={act.kind} words={words} passage={passage ?? lead?.report.passage} />
       </div>
+      {(lead || !onRecord) && actLine}
       {decider && readings.length > 0 && (
-        <ul className="mt-2.5 space-y-1.5 text-sm">
+        <ul className="mt-1.5 space-y-1.5 text-sm">
           {readings.map(({ key, ...reading }) => (
             <ReadingLine key={key} decider={decider} claimed={variant === 'waiting'} {...reading} />
           ))}
         </ul>
       )}
-      {reports.length > 0 && <SourceList reports={reports} />}
+      {member && lead && <ArchiveControls source={lead.source} />}
+      <SourceList reports={lead ? reports.slice(1) : reports} also={!!lead} />
       {(reviewedBy || hasEditorPanel) && (
         <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-line pt-2.5">
           {reviewedBy && <ReviewedBy {...reviewedBy} className="min-w-0 flex-1 py-0.5 open:basis-full" />}
@@ -117,13 +132,23 @@ export function NewsItem({
   )
 }
 
+// Where the readings put the person, at a glance. Each one's own line says it in words, so these are hidden from a screen reader.
+function ReadingChips({ readings, claimed }: { readings: NewsReading[]; claimed: boolean }) {
+  const byLabel = new Map(readings.map((r) => [standingLabel(r.alignment, r.question), r.alignment]))
+  return [...byLabel].map(([label, alignment]) => (
+    <span key={label} aria-hidden="true">
+      <PositionChip standing={alignment} dashed={claimed}>
+        {label}
+      </PositionChip>
+    </span>
+  ))
+}
+
 function ReadingLine({ decider, alignment, question, via, weight, claimed, checked = true, reviewedBy }: Omit<NewsReading, 'key'> & { decider: Pick<Decider, 'slug'>; claimed: boolean }) {
   return (
     <li className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-      {claimed && <span className="text-muted">Claimed:</span>}
-      <PositionChip standing={alignment} dashed={claimed}>
-        {standingLabel(alignment, question)}
-      </PositionChip>
+      {claimed ? <span className="text-muted">Claimed:</span> : <Token standing={alignment} className="size-3" />}
+      <span className="font-semibold">{standingLabel(alignment, question)}</span>
       {beforeTitle(alignment, question) && <span className="text-muted">{beforeTitle(alignment, question)}</span>}
       <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: decider.slug }} className="link">
         {question.title}
@@ -187,43 +212,98 @@ export function Note({ children }: { children: ReactNode }) {
   return <span className="rounded bg-paper px-1.5 py-0.5">{children}</span>
 }
 
-// `undated` stands where the date would. Null leaves it out.
+// Says which date this is, since a source's publish date is often beside it. `undated` stands where the date would, and null leaves it out.
 export function ActDateAndKind({ act, undated }: { act: Pick<Act, 'kind' | 'occurred_on'>; undated: string | null }) {
   return (
-    <>
-      {act.occurred_on ? (
-        <time dateTime={act.occurred_on} className="font-semibold text-ink">
-          {formatDate(act.occurred_on)}
-        </time>
-      ) : (
-        undated && <span className="font-semibold text-ink">{undated}</span>
+    <span>
+      {KIND_LABEL[act.kind]}
+      {act.occurred_on ? ' on ' : undated && ' · '}
+      <span className="font-semibold text-ink">{act.occurred_on ? <time dateTime={act.occurred_on}>{formatDate(act.occurred_on)}</time> : undated}</span>
+    </span>
+  )
+}
+
+// The source's publish date, the first date on a story, and how long ago that was.
+export function Published({ source, className = '' }: { source: Pick<Source, 'published_on' | 'published_on_from'>; className?: string }) {
+  const age = timeAgo(source.published_on, today())
+  return (
+    <span className={className} data-testid="published">
+      <span className="font-bold text-ink">{publishedLine(source)}</span>
+      {age && (
+        <>
+          {' · '}
+          <span className="rounded-full bg-mixed/40 px-1.5 font-bold text-ink">{age}</span>
+        </>
       )}
-      {(act.occurred_on || undated) && <span>·</span>}
-      <span>{KIND_LABEL[act.kind]}</span>
+    </span>
+  )
+}
+
+function SourceLink({ source, className }: { source: Source; className: string }) {
+  return source.url ? (
+    <a href={source.url} target="_blank" rel="noreferrer" className={`font-serif underline decoration-2 underline-offset-4 hover:text-accent ${className}`}>
+      {sourceLabel(source)}
+      {'\u00a0'}↗
+    </a>
+  ) : (
+    <span className={`font-serif ${className}`}>{sourceLabel(source)}</span>
+  )
+}
+
+// A source as the top of a card: its headline, then when and where it was published and who found it. `children` add to that line.
+export function SourceHead({ source, sender, saysUndated, children }: { source: Source; sender?: Sender; saysUndated?: boolean; children?: ReactNode }) {
+  return (
+    <>
+      <p className="text-xl leading-snug font-bold sm:text-[22px]">
+        <SourceLink source={source} className="" />
+      </p>
+      <p className="mt-1 text-[13px] text-muted">
+        <SourceFacts source={source} sender={sender} saysUndated={saysUndated} />
+        {children}
+        <ArchivedCopy source={source} />
+      </p>
     </>
   )
 }
 
-function SourceList({ reports }: { reports: RecordEntry['reports'] }) {
+// `saysUndated` also says so where there is no publish date.
+function SourceFacts({ source, sender, saysUndated = false }: { source: Source; sender?: Sender; saysUndated?: boolean }) {
+  const { people } = useTracker()
+  const publication = publicationOf(source)
+  const facts = [
+    (source.published_on || saysUndated) && <Published source={source} />,
+    publication && <strong>{publication}</strong>,
+    sender && foundByLine(sender, people),
+  ].filter(Boolean)
+  return facts.map((fact, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' · '}
+      {fact}
+    </Fragment>
+  ))
+}
+
+// The sources under an act. `also` is for those after the one that leads the card.
+function SourceList({ reports, also }: { reports: RecordEntry['reports']; also: boolean }) {
   const { id, role } = useSession()
+  const { tracker } = useTracker()
+  if (reports.length === 0) return null
   return (
-    <ul className="mt-2.5 space-y-1 text-[13px] text-muted">
-      {reports.map(({ report, source }) => (
-        <li key={report.id}>
-          {source.url ? (
-            <a href={source.url} target="_blank" rel="noreferrer" className="link font-serif text-base font-semibold text-ink">
-              {sourceLabel(source)}{'\u00a0'}↗
-            </a>
-          ) : (
-            <span className="font-serif text-base font-semibold">{sourceLabel(source)}</span>
-          )}
-          {source.published_on && <span> · {publishedLine(source)}</span>}
-          <ArchivedCopy source={source} />
-          {/* An editor's are with the entry's other editor controls. */}
-          {id !== undefined && role !== 'editor' && <ArchiveControls source={source} />}
-        </li>
-      ))}
-    </ul>
+    <div className="mt-2.5 text-[13px] text-muted">
+      {also && <p className="font-semibold">Also reported in</p>}
+      <ul className="space-y-1">
+        {reports.map(({ report, source }) => (
+          <li key={report.id}>
+            <SourceLink source={source} className="text-base font-semibold text-ink" />
+            <br />
+            <SourceFacts source={source} sender={tracker.senderOf(report.id)} />
+            <ArchivedCopy source={source} />
+            {/* An editor's are with the entry's other editor controls. */}
+            {id !== undefined && role !== 'editor' && <ArchiveControls source={source} />}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

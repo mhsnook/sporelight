@@ -52,7 +52,7 @@ export function MergeAct({ act }: { act: Act }) {
           </select>
         </div>
       )}
-      {error && <span className="font-semibold text-ink">Not saved: {error}</span>}
+      {error && <span className="text-oppose">Not saved: {error}</span>}
     </div>
   )
 }
@@ -85,7 +85,7 @@ export function WithdrawAct({ act }: { act: Act }) {
           <button className="underline underline-offset-2">Save</button>
         </>
       )}
-      {error && <span className="font-semibold text-ink">Not saved: {error}</span>}
+      {error && <span className="text-oppose">Not saved: {error}</span>}
     </form>
   )
 }

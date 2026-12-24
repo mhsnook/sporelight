@@ -138,6 +138,8 @@ export type TrackerData<P extends Reviewer = Reviewer> = {
   people: P[]
 }
 
+export type Sender = { id: string; tier: ReviewerTier }
+
 // The record as readers see it: an act an editor found to be the same as
 // another is shown as that one. Its reports go there, keeping the words their
 // source printed, and its reviews count there, each reviewer once. A loop of
@@ -498,6 +500,14 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   const storedReport = new Map(c.reports.map((r) => [`${r.source_id} ${r.act_id}`, r]))
   const storedReview = new Map(c.reviews.map((r) => [`${r.reviewer_id} ${r.act_id} ${r.question_id}`, r]))
   const reportIn = (sourceId: string, actId: string) => storedReport.get(`${sourceId} ${actId}`)
+  const writtenWith = new Map(c.reviews.map((r) => [`${r.act_id} ${r.created_at}`, r.reviewer_id]))
+  const storedReportById = indexBy(c.reports, (r) => r.id)
+  // Who sent a report in, where the record tells: an act that comes in is written at one time with its report and the sender's review.
+  const senderOf = (reportId: string): Sender | undefined => {
+    const report = storedReportById.get(reportId)
+    const id = report && writtenWith.get(`${report.act_id} ${report.created_at}`)
+    return id ? { id, tier: tierOf(id) } : undefined
+  }
   const reviewBy = (reviewerId: string, actId: string, questionId: string) => storedReview.get(`${reviewerId} ${actId} ${questionId}`)
   const namedIn = groupBy(c.questionDeciders, (l) => l.question_id)
 
@@ -978,6 +988,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     sameActsOf,
     reportIn,
     reviewBy,
+    senderOf,
     reviewsOn,
     reviewersOf,
     isStopped,

@@ -1,7 +1,7 @@
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Act, Decider, Direction, Proposal, ProposalItem, Reading, Report, SetPosition, Source } from '../../shared/schema.ts'
 import { claimOf, type Claim } from './claims.ts'
-import { asShown, groupBy, laterDecision, stoppedWork, type Tracker } from './build-tracker.ts'
+import { asShown, groupBy, laterDecision, stoppedWork, type Sender, type Tracker } from './build-tracker.ts'
 import type { Standing } from './position.ts'
 
 // `question` keeps stories with a reading on that question or anything under
@@ -29,6 +29,7 @@ export type StoryItem = {
 export type Story = {
   key: string
   source: Source
+  sender: Sender | undefined
   // When editors first published anything in it.
   at: string
   // When its reports were written, which for a proposal is when it came in.
@@ -179,7 +180,7 @@ export function buildStories(tracker: Tracker, filter: FeedFilter = {}): Story[]
     if (story) {
       story.items.push(item)
       story.isDemo ||= isDemo
-    } else byKey.set(key, { key, source, at: times.get(key) ?? report.created_at, arrivedAt: report.created_at, items: [item], isDemo })
+    } else byKey.set(key, { key, source, sender: tracker.senderOf(report.id), at: times.get(key) ?? report.created_at, arrivedAt: report.created_at, items: [item], isDemo })
   }
   for (const story of byKey.values()) story.items.sort((a, b) => Number(b.isNew) - Number(a.isNew) || a.decider.sort_name.localeCompare(b.decider.sort_name))
   return [...byKey.values()].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key))

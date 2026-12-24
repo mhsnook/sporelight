@@ -1,12 +1,14 @@
-import { today } from '../lib/tracker.tsx'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
-import type { Decider, Position, Proposal, SetPosition, Source } from '../../shared/schema.ts'
+import type { Decider, Position, Proposal, SetPosition } from '../../shared/schema.ts'
 import type { Story, WaitingStory } from '../lib/feed.ts'
-import { SPECTRUM, STANDING_COLOR, timeAgo, formatDate, hostOf, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
+import { SPECTRUM, STANDING_COLOR, formatDate, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
 import { Token } from './bits.tsx'
-import { ArchivedCopy, NewsItem, Note, SMALL_TAG } from './RecordItem.tsx'
+import { ArchivedCopy, NewsItem, Note, SMALL_TAG, SourceHead } from './RecordItem.tsx'
+
+// The review queue takes it from here.
+export { Published } from './RecordItem.tsx'
 
 // Replies shown before a reader opens the rest of a story.
 const FOLDED = 3
@@ -27,17 +29,6 @@ const ORIGIN: Record<Proposal['origin'], string> = {
   news_search: 'Found by the news search',
   partner: 'Sent in by a partner',
   model: 'Read from the article by a model',
-}
-
-function SourceLink({ source }: { source: Pick<Source, 'title' | 'url'> }) {
-  const className = 'block font-serif text-xl leading-snug font-bold sm:text-2xl sm:leading-snug'
-  return source.url ? (
-    <a href={source.url} target="_blank" rel="noreferrer" className={`${className} underline decoration-2 underline-offset-4 hover:text-accent`}>
-      {sourceLabel(source)}{'\u00a0'}↗
-    </a>
-  ) : (
-    <span className={className}>{sourceLabel(source)}</span>
-  )
 }
 
 // One token per person, from aligned to against, so a story's split reads at a glance.
@@ -67,36 +58,16 @@ function Folded<T>({ items, render }: { items: T[]; render: (item: T) => ReactNo
   )
 }
 
-// The source's publish date, the first date on a story, and how long ago that was.
-export function Published({ source, className = '' }: { source: Pick<Source, 'published_on' | 'published_on_from'>; className?: string }) {
-  const age = timeAgo(source.published_on, today())
-  return (
-    <span className={className} data-testid="published">
-      <span className="font-bold text-ink">{publishedLine(source)}</span>
-      {age && (
-        <>
-          {' · '}
-          <span className="rounded-full bg-mixed/40 px-1.5 font-bold text-ink">
-            {age}
-          </span>
-        </>
-      )}
-    </span>
-  )
-}
-
 export function StoryCard({ story }: { story: Story }) {
   const people = story.items.length
   return (
     <article className="card overflow-hidden" aria-label={sourceLabel(story.source)}>
       <header className="flex items-start justify-between gap-4 border-b-2 border-ink bg-paper/60 px-4 py-4 sm:px-6">
-        <div className="min-w-0 space-y-1.5">
-          <SourceLink source={story.source} />
-          <p className="text-[13px] text-muted">
-            <Published source={story.source} /> · <strong>{hostOf(story.source.url)}</strong> · added {formatDate(story.at)} · {people} {people === 1 ? 'person' : 'people'}
+        <div className="min-w-0">
+          <SourceHead source={story.source} sender={story.sender} saysUndated>
+            {' · '}added {formatDate(story.at)} · {people} {people === 1 ? 'person' : 'people'}
             {story.isDemo && ' · demo data'}
-            <ArchivedCopy source={story.source} />
-          </p>
+          </SourceHead>
         </div>
         {people > 1 && <Dots positions={story.items.map((i) => i.readings[0].reading.alignment)} />}
       </header>
@@ -144,7 +115,7 @@ export function AcrossNotice({ decider, question, set, yours = false }: { decide
   )
 }
 
-// Unchecked, so it stays one line until a reader opens it, and then asks them to check it.
+// Unchecked, so it keeps to its source and claims until a reader opens it, and then asks them to check it.
 // `linked` is for the proposal a link asked for: it starts open and is scrolled to.
 export function WaitingStoryCard({ story, linked = false }: { story: WaitingStory; linked?: boolean }) {
   const [open, setOpen] = useState(linked)
@@ -155,33 +126,45 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
   const claims = story.items.flatMap(({ decider, claims }) => claims.map((claim) => ({ decider, claim })))
   return (
     <article ref={card} className="scroll-mt-4 rounded-2xl border-2 border-dashed border-ink bg-surface text-sm" aria-label={`Not checked yet: ${story.source ? sourceLabel(story.source) : 'a proposal'}`} data-waiting>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="block w-full cursor-pointer space-y-1 px-4 py-3.5 text-left text-[13px] sm:px-6">
-        <span className="flex items-center gap-x-2">
-          <span className={`${SMALL_TAG} shrink-0`}>Not checked yet</span>
-          <span className="min-w-0 flex-1 truncate text-muted">
-            {story.isDemo && 'demo · '}
-            {story.source?.url && `${hostOf(story.source.url)} · `}
-            {FROM[story.proposal.origin]}
-          </span>
-          <span className="shrink-0 text-sm font-bold underline decoration-2 underline-offset-[3px]">{open ? 'Hide' : 'Review'}</span>
-        </span>
-        <span className={`block font-serif text-lg leading-snug font-bold ${open ? '' : 'truncate'}`}>{story.source ? sourceLabel(story.source) : 'A source with no link'}</span>
-        {story.source && <Published source={story.source} className="block truncate" />}
-        {!open &&
-          claims.slice(0, CLAIM_LINES).map(({ decider, claim }) => (
-            <span key={claim.item.id} className="flex items-baseline gap-x-1.5">
-              <span className="size-2.5 shrink-0 rounded-full border-2 border-dashed" style={{ borderColor: STANDING_COLOR[claim.reading] }} />
-              <span className="min-w-0">
-                <span className="font-semibold">{decider.name}</span> {standingLabel(claim.reading, claim.question).toLowerCase()}{' '}
-                <span className="text-muted">
-                  {titleAfter(claim.reading, claim.question)} · without this report: {claim.before === claim.reading && 'also '}
-                  {standingLabel(claim.before, claim.question).toLowerCase()}
+      <div className="px-4 py-3.5 sm:px-6">
+        <div className="flow-root">
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="btn btn-sm float-right mb-1 ml-3">
+            {open ? 'Hide' : 'Review'}
+          </button>
+          {story.source ? (
+            <SourceHead source={story.source} saysUndated>
+              {' · '}
+              {FROM[story.proposal.origin]}
+              {story.isDemo && ' · demo data'}
+            </SourceHead>
+          ) : (
+            <>
+              <p className="text-xl leading-snug font-bold sm:text-[22px]">A source with no link</p>
+              <p className="mt-1 text-[13px] text-muted">{FROM[story.proposal.origin]}</p>
+            </>
+          )}
+        </div>
+        <p className="mt-2">
+          <span className={SMALL_TAG}>Not checked yet</span>
+        </p>
+        {!open && (
+          <ul className="mt-2 space-y-1 text-[13px]">
+            {claims.slice(0, CLAIM_LINES).map(({ decider, claim }) => (
+              <li key={claim.item.id} className="flex items-baseline gap-x-1.5">
+                <span className="size-2.5 shrink-0 rounded-full border-2 border-dashed" style={{ borderColor: STANDING_COLOR[claim.reading] }} />
+                <span className="min-w-0">
+                  <span className="font-semibold">{decider.name}</span> {standingLabel(claim.reading, claim.question).toLowerCase()}{' '}
+                  <span className="text-muted">
+                    {titleAfter(claim.reading, claim.question)} · without this report: {claim.before === claim.reading && 'also '}
+                    {standingLabel(claim.before, claim.question).toLowerCase()}
+                  </span>
                 </span>
-              </span>
-            </span>
-          ))}
-        {!open && claims.length > CLAIM_LINES && <span className="block text-muted">+{claims.length - CLAIM_LINES} more</span>}
-      </button>
+              </li>
+            ))}
+            {claims.length > CLAIM_LINES && <li className="text-muted">+{claims.length - CLAIM_LINES} more</li>}
+          </ul>
+        )}
+      </div>
       {open && (
         <div className="border-t-2 border-dashed border-ink">
           <ol className="divide-y divide-line px-4 sm:px-6">
