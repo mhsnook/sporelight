@@ -11,7 +11,7 @@ import { RoleForm } from '../components/RoleForm.tsx'
 // question page the editor came from, which they go back to once it is saved.
 type NewRoleSearch = { seat?: string; person?: string; running?: boolean; question?: string }
 
-export const Route = createFileRoute('/_editor/roles/new')({
+export const Route = createFileRoute('/_editor/admin/roles/new')({
   component: NewRole,
   validateSearch: (s: Record<string, unknown>): NewRoleSearch => ({
     seat: typeof s.seat === 'string' && s.seat ? s.seat : undefined,

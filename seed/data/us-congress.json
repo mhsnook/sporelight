@@ -29,6 +29,9 @@
    "bioguide": "S000033",
    "name": "Bernard Sanders",
    "sort_name": "Sanders, Bernard",
+   "other_names": [
+    "Bernie Sanders"
+   ],
    "chamber": "Senate",
    "state": "VT",
    "district": null,

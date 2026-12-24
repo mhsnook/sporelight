@@ -21,10 +21,13 @@ const legislators = await getJson('https://unitedstates.github.io/congress-legis
 const members = legislators.map((l: any) => {
   const term = l.terms.at(-1)
   const senate = term.type === 'sen'
+  const name = l.name.official_full ?? `${l.name.first} ${l.name.last}`
+  const nicknamed = l.name.nickname ? `${l.name.nickname} ${l.name.last}` : name
   return {
     bioguide: l.id.bioguide,
-    name: l.name.official_full ?? `${l.name.first} ${l.name.last}`,
+    name,
     sort_name: `${l.name.last}, ${l.name.first}`,
+    ...(nicknamed === name ? {} : { other_names: [nicknamed] }),
     chamber: senate ? 'Senate' : 'House',
     state: term.state,
     district: senate ? null : term.district,

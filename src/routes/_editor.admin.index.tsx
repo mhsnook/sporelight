@@ -86,7 +86,7 @@ function People() {
   const [typed, setTyped] = useState('')
   const needle = typed.trim().toLowerCase()
   const everyone = useMemo(() => personChoices(tracker.deciders), [tracker.deciders])
-  const matching = needle ? everyone.filter(({ decider }) => decider.name.toLowerCase().includes(needle) || decider.sort_name.toLowerCase().includes(needle)) : []
+  const matching = needle ? everyone.filter(({ decider }) => [decider.name, decider.sort_name, ...decider.other_names].some((n) => n.toLowerCase().includes(needle))) : []
   const seatsOf = (deciderId: string) =>
     [...new Set((tracker.everyRoleByDecider.get(deciderId) ?? []).flatMap((r) => tracker.seatById.get(r.seat_id)?.label ?? []))].join(', ')
 
@@ -113,7 +113,10 @@ function People() {
                   <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="link font-semibold">
                     {text}
                   </Link>{' '}
-                  <span className="text-sm text-muted">{seatsOf(decider.id) || 'No seat'}</span>
+                  <span className="text-sm text-muted">
+                    {decider.other_names.length > 0 && `${decider.other_names.join(', ')} · `}
+                    {seatsOf(decider.id) || 'No seat'}
+                  </span>
                 </li>
               ))}
             </ul>

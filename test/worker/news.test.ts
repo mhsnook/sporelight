@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { SearchHit } from '../../worker/leads.ts'
 import { searchNews } from '../../worker/news.ts'
 import type { Tracker } from '../../worker/tracker.ts'
-import { claims, rows, seed } from './helpers.ts'
+import { claims, editor, partyWrite, rows, seed } from './helpers.ts'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
 
@@ -102,6 +102,22 @@ describe('searchNews', () => {
     const { env } = stubbedEnv(() => Promise.reject(new Error('network down')))
     const report = await searchNews(env, await tracker(), NOW)
     expect(report.error).toBe('Web search failed (Error: network down)')
+  })
+
+  it('finds someone by an other name an editor gave them, and not by it before', async () => {
+    const hit = (n: number): SearchHit => ({ url: `https://news.example/evie-${n}`, title: 'Evie Epsilon backs the plan', description: 'She said so on Monday in a long interview.' })
+    const queuedFor = async (n: number) => (await leads()).filter((l) => l.url === hit(n).url).map((l) => [l.question_id, l.decider_id])
+    await searchNews(stubbedEnv(() => Response.json({ items: [hit(1)] })).env, await tracker(), NOW)
+    expect(await queuedFor(1)).toEqual([])
+
+    const { cookie } = await editor(`news-${crypto.randomUUID()}@reader.test`)
+    expect((await partyWrite([{ channel: 'deciders', ops: [{ type: 'update', value: { id: 'eve', other_names: ['Evie Epsilon'] } }] }], undefined, cookie)).status).toBe(200)
+    expect(await rows(`SELECT other_names FROM deciders WHERE id = 'eve'`)).toEqual([{ other_names: '["Evie Epsilon"]' }])
+    await searchNews(stubbedEnv(() => Response.json({ items: [hit(2)] })).env, await tracker(), NOW)
+    expect(await queuedFor(2)).toEqual([
+      ['closing', 'eve'],
+      ['hot', 'eve'],
+    ])
   })
 
   describe('on the site’s calendar', () => {
