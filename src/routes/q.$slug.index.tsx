@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import type { Body, Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
@@ -38,6 +38,7 @@ function Board() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const filterBar = useRef<HTMLDivElement>(null)
+  const results = useHeldHeight()
   const { tracker, isReady } = useTracker()
   const question = tracker.questionBySlug.get(slug)
   const { body } = useViewedBody(question)
@@ -228,77 +229,79 @@ function Board() {
         </div>
       </div>
 
-      {/* A screen tall at least: a page cut short by a filter would scroll the reader up. */}
-      <div className="min-h-dvh space-y-6">
-        {statedGroups.length + presumedGroups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
-        {undecided.length > 0 && (
-          <section>
-            <h2 className="mb-3 text-lg font-semibold">Not decided yet</h2>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {undecided.map((row) => (
-                <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
-                  <span className="block text-xs text-muted">{row.seat.label}</span>
-                  {row.alternates.map((a, i) => (
-                    <span key={a.decider.id}>
-                      {i > 0 && ' or '}
-                      <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: a.decider.slug }} className="link font-medium">
-                        {a.decider.name}
-                      </Link>
-                    </span>
-                  ))}
-                  <AddRunning seat={row.seat} question={question} compact />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {vacant.length > 0 && (
-          <section>
-            <h2 className="mb-3 text-lg font-semibold">Vacant</h2>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {vacant.map((row) => (
-                <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
-                  <span className="block text-xs text-muted">{row.seat.label}</span>
-                  {row.upcoming.length === 0 && <span className="text-sm text-muted">Nobody holds this seat.</span>}
-                  {row.upcoming.map((c) => (
-                    <span key={c.role.id} className="block text-sm">
-                      <span className="text-muted">{claimTag(c.role, tracker.asOf)}:</span>{' '}
-                      <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: c.decider.slug }} className="link font-medium">
-                        {c.decider.name}
-                      </Link>
-                    </span>
-                  ))}
-                  <AddRunning seat={row.seat} question={question} compact />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {statedGroups.filter((g) => g.standing !== 'unknown').map(statedSection)}
-        {presumedGroups.length > 0 && (
-          <section aria-labelledby="presumed" className="space-y-5">
-            <div>
-              <h2 id="presumed" className="flex items-center gap-2 text-lg font-semibold">
-                Presumed, not yet on record
-                <span className="font-sans text-sm font-normal text-muted tabular-nums">{presumedGroups.reduce((n, g) => n + g.rows.length, 0)}</span>
-              </h2>
-              <p className="max-w-3xl text-sm text-muted">
-                These people have not said where they stand. Someone who speaks for their party or for a bloc they are in has, so they are presumed to agree until they say so themselves.
-              </p>
-            </div>
-            {presumedGroups.map((group) => (
-              <div key={group.standing}>
-                <h3 className="mb-3 flex items-center gap-2 font-semibold">
-                  <StandingDot standing={group.standing} presumed />
-                  {placementLabel(group, question)}
-                  <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
-                </h3>
-                {listOf(group)}
+      <div ref={results}>
+        {/* A screen tall while the list is narrowed, so that coming back to it can scroll to where the reader was. */}
+        <div className={`space-y-6 ${visible.length < rows.length ? 'min-h-dvh' : ''}`}>
+          {statedGroups.length + presumedGroups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
+          {undecided.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Not decided yet</h2>
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {undecided.map((row) => (
+                  <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                    <span className="block text-xs text-muted">{row.seat.label}</span>
+                    {row.alternates.map((a, i) => (
+                      <span key={a.decider.id}>
+                        {i > 0 && ' or '}
+                        <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: a.decider.slug }} className="link font-medium">
+                          {a.decider.name}
+                        </Link>
+                      </span>
+                    ))}
+                    <AddRunning seat={row.seat} question={question} compact />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {vacant.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-lg font-semibold">Vacant</h2>
+              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {vacant.map((row) => (
+                  <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                    <span className="block text-xs text-muted">{row.seat.label}</span>
+                    {row.upcoming.length === 0 && <span className="text-sm text-muted">Nobody holds this seat.</span>}
+                    {row.upcoming.map((c) => (
+                      <span key={c.role.id} className="block text-sm">
+                        <span className="text-muted">{claimTag(c.role, tracker.asOf)}:</span>{' '}
+                        <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: c.decider.slug }} className="link font-medium">
+                          {c.decider.name}
+                        </Link>
+                      </span>
+                    ))}
+                    <AddRunning seat={row.seat} question={question} compact />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {statedGroups.filter((g) => g.standing !== 'unknown').map(statedSection)}
+          {presumedGroups.length > 0 && (
+            <section aria-labelledby="presumed" className="space-y-5">
+              <div>
+                <h2 id="presumed" className="flex items-center gap-2 text-lg font-semibold">
+                  Presumed, not yet on record
+                  <span className="font-sans text-sm font-normal text-muted tabular-nums">{presumedGroups.reduce((n, g) => n + g.rows.length, 0)}</span>
+                </h2>
+                <p className="max-w-3xl text-sm text-muted">
+                  These people have not said where they stand. Someone who speaks for their party or for a bloc they are in has, so they are presumed to agree until they say so themselves.
+                </p>
               </div>
-            ))}
-          </section>
-        )}
-        {statedGroups.filter((g) => g.standing === 'unknown').map(statedSection)}
+              {presumedGroups.map((group) => (
+                <div key={group.standing}>
+                  <h3 className="mb-3 flex items-center gap-2 font-semibold">
+                    <StandingDot standing={group.standing} presumed />
+                    {placementLabel(group, question)}
+                    <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
+                  </h3>
+                  {listOf(group)}
+                </div>
+              ))}
+            </section>
+          )}
+          {statedGroups.filter((g) => g.standing === 'unknown').map(statedSection)}
+        </div>
       </div>
     </div>
   )
@@ -350,6 +353,37 @@ function Ask({ question, bodyId }: { question: FramedQuestion; bodyId: string })
       </div>
     </div>
   )
+}
+
+// Keeps an element tall enough for the page to reach the bottom of the window
+// where the reader has scrolled to. Without it, a filter that shortens the page
+// moves them up. Scrolling up gives back the height that is no longer needed.
+function useHeldHeight() {
+  const held = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const hold = () => {
+      if (!held.current) return
+      const page = document.documentElement
+      // On a phone whose address bar has slid away, only innerHeight counts the room it left.
+      const windowHeight = Math.max(window.innerHeight, page.clientHeight)
+      const belowWindow = Math.max(0, page.scrollHeight - windowHeight - window.scrollY)
+      held.current.style.minHeight = `${Math.max(0, held.current.getBoundingClientRect().height - belowWindow)}px`
+    }
+    // At a new width the lists have a new height of their own, so the old one is let go before measuring.
+    let width = window.innerWidth
+    const onResize = () => {
+      if (held.current && window.innerWidth !== width) held.current.style.minHeight = ''
+      width = window.innerWidth
+      hold()
+    }
+    window.addEventListener('scroll', hold, { passive: true })
+    window.addEventListener('resize', onResize)
+    return () => {
+      window.removeEventListener('scroll', hold)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [])
+  return held
 }
 
 function EditorTools({ question, body }: { question: FramedQuestion; body: Body | undefined }) {
