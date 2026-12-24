@@ -1131,7 +1131,7 @@ Governs one run of the news search: scheduled, started by an editor for every qu
 
 The scheduled run first moves source addresses (section 18a), whether or not it then skips. It searches each question that is in the news, not archived, not in a demo body, and open or closing after the site's day, with four queries naming the month in the site's time zone (`worker/news.ts:255-270`, `:30-33`).
 
-Per search hit that names one to three people on the roster (`peopleInHit`, `worker/leads.ts:171-176`): skip if tried this run or already handled (section 21); defer if 15 articles were read or the model is down; else read it and record a step.
+Per search hit that names one to three people on the roster (`peopleInHit`, `worker/leads.ts:171-176`; a person is found by their name, their sort name or one of their other names, `rosterMatcher`, `worker/leads.ts:117`): skip if tried this run or already handled (section 21); defer if 15 articles were read or the model is down; else read it and record a step.
 
 **Invariants.**
 - Steps are written in order, one at a time (`worker/news.ts:378-381`).
