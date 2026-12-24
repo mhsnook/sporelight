@@ -4,6 +4,7 @@ import type { Body, Question } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { bodyDependents } from '../lib/body-form.ts'
 import { plural } from '../lib/position.ts'
+import { nounOf } from '../lib/question-form.ts'
 import { byLabel, holderNames } from '../lib/role-form.ts'
 import { SEAT_LIMITS, chamberUse, renameChamber, renameProblems, type ChamberUse } from '../lib/seat-form.ts'
 import { textField } from '../lib/form-input.ts'
@@ -231,7 +232,7 @@ function QuestionItem({ question, body }: { question: Question; body: Body }) {
     <li className="py-2 text-sm">
       <div className="flex items-start justify-between gap-3">
         <span>
-          {question.parent_id && <span className="tag mr-2">{tracker.isAsk(question) ? 'Ask' : 'Measure'}</span>}
+          {question.parent_id && <span className="tag mr-2">{nounOf(question, tracker.isAsk(question))}</span>}
           <Link to="/q/$slug" params={{ slug: question.slug }} search={{ body: body.slug }} className="link">
             {question.title}
           </Link>
