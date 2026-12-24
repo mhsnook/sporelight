@@ -11,7 +11,7 @@ import { NotFound, Syncing } from '../components/bits.tsx'
 import { Section, notSaved } from '../components/form.tsx'
 import { RoleForm } from '../components/RoleForm.tsx'
 
-export const Route = createFileRoute('/_editor/roles/$roleId')({ component: EditRole })
+export const Route = createFileRoute('/_editor/admin/roles/$roleId')({ component: EditRole })
 
 function EditRole() {
   const { roleId } = Route.useParams()

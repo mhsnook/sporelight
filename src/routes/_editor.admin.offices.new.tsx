@@ -5,7 +5,7 @@ import { OfficeForm } from '../components/OfficeForm.tsx'
 
 // `in` is the slug of the body the office belongs to. Without it, the office is held at large.
 // It is not `body`, which the root route carries along every link as the body a question is viewed through.
-export const Route = createFileRoute('/_editor/offices/new')({
+export const Route = createFileRoute('/_editor/admin/offices/new')({
   component: NewOffice,
   validateSearch: (s: Record<string, unknown>): { in?: string } => ({ in: typeof s.in === 'string' && s.in ? s.in : undefined }),
 })
@@ -33,7 +33,7 @@ function NewOffice() {
         <h1 className="h-page">{body ? `A new office in ${body.name}` : 'A new office held at large'}</h1>
         <p className="text-muted">Once it is added, give it a holder.</p>
       </div>
-      <OfficeForm body={body} onSaved={(made) => navigate({ to: '/offices/$officeId', params: { officeId: made.id } })} />
+      <OfficeForm body={body} onSaved={(made) => navigate({ to: '/admin/offices/$officeId', params: { officeId: made.id } })} />
     </div>
   )
 }

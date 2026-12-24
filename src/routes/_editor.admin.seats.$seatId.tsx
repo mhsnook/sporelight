@@ -9,7 +9,7 @@ import { NotFound, Syncing } from '../components/bits.tsx'
 import { Section, notSaved } from '../components/form.tsx'
 import { SeatForm } from '../components/SeatForm.tsx'
 
-export const Route = createFileRoute('/_editor/seats/$seatId')({ component: EditSeat })
+export const Route = createFileRoute('/_editor/admin/seats/$seatId')({ component: EditSeat })
 
 function EditSeat() {
   const { seatId } = Route.useParams()
@@ -57,7 +57,7 @@ function Claims({ seat, claims }: { seat: Seat; claims: Role[] }) {
                     {r.affiliation && ` · ${r.affiliation}`}
                   </span>
                 </span>
-                <Link to="/roles/$roleId" params={{ roleId: r.id }} className="link shrink-0">
+                <Link to="/admin/roles/$roleId" params={{ roleId: r.id }} className="link shrink-0">
                   Edit <span className="sr-only">the role of {decider?.name}</span>
                 </Link>
               </li>
@@ -65,7 +65,7 @@ function Claims({ seat, claims }: { seat: Seat; claims: Role[] }) {
           })}
         </ul>
       )}
-      <Link to="/roles/new" search={{ seat: seat.id }} className="btn btn-sm">
+      <Link to="/admin/roles/new" search={{ seat: seat.id }} className="btn btn-sm">
         Give someone a role on this seat
       </Link>
     </Section>

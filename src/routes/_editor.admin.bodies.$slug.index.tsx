@@ -163,7 +163,7 @@ function Seats({ body }: { body: Body }) {
                     {!s.is_voting && <span className="text-muted"> · non-voting</span>}
                     <span className="block text-xs text-muted">{held ? `Held by ${held}` : 'Vacant'}</span>
                   </span>
-                  <Link to="/seats/$seatId" params={{ seatId: s.id }} className="link shrink-0">
+                  <Link to="/admin/seats/$seatId" params={{ seatId: s.id }} className="link shrink-0">
                     Edit <span className="sr-only">{s.label}</span>
                   </Link>
                 </li>
@@ -185,7 +185,7 @@ function Offices({ body }: { body: Body }) {
   return (
     <Section id="offices" title="Offices" hint="Key roles in the body, such as a committee chair. An ask put to an office goes to whoever holds it on the day viewed.">
       <OfficeList offices={offices} />
-      <Link to="/offices/new" search={{ in: body.slug }} className="btn btn-sm">
+      <Link to="/admin/offices/new" search={{ in: body.slug }} className="btn btn-sm">
         Add an office
       </Link>
     </Section>
