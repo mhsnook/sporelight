@@ -215,6 +215,9 @@ export const questionSchema = z.object({
   // Seats needed to carry the question. null means a simple majority.
   threshold: z.number().int().positive().nullable(),
   act_label: z.string().nullable(),
+  // What supporting and opposing the thing in the title are called here, in place of "Supports" and "Opposes".
+  support_label: z.string().nullable(),
+  oppose_label: z.string().nullable(),
   status: z.enum(['open', 'resolved', 'lapsed']),
   closed_on: z.string().nullable(),
   closed_note: z.string().nullable(),

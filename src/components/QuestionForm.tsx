@@ -154,6 +154,24 @@ export function QuestionForm(props: QuestionFormProps) {
             <input id="q-act-label" name="act_label" maxLength={LIMITS.act_label} defaultValue={start.act_label ?? ''} className="field" />
           </Field>
         )}
+        {kind === 'position' && (
+          <fieldset>
+            <legend className="label">
+              Names for the two directions <span className="font-normal">(optional)</span>
+            </legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {(['support_label', 'oppose_label'] as const).map((name) => (
+                <div key={name}>
+                  <label className="mb-1 block text-xs font-bold" htmlFor={`q-${name}`}>
+                    In place of “{name === 'support_label' ? 'Supports' : 'Opposes'}”
+                  </label>
+                  <input id={`q-${name}`} name={name} maxLength={LIMITS.direction_label} defaultValue={start[name] ?? ''} placeholder={name === 'support_label' ? 'Keep the buffer' : 'Shrink the buffer'} className="field" />
+                </div>
+              ))}
+            </div>
+            <p className="mt-1 text-[13px] text-faint">What someone wants who supports the thing above, and who opposes it. A less certain position has “Probably” in front.</p>
+          </fieldset>
+        )}
       </Section>
 
       {isAsk && (
