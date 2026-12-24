@@ -23,11 +23,11 @@ function EditOffice() {
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
         {body ? (
-          <Link to="/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
+          <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
             ← {body.name}
           </Link>
         ) : (
-          <Link to="/bodies" hash="at-large" className="link text-sm">
+          <Link to="/admin/bodies" hash="at-large" className="link text-sm">
             ← Bodies
           </Link>
         )}
@@ -107,7 +107,7 @@ function DeleteOffice({ office }: { office: Office }) {
     setError(null)
     // Not optimistic: the office stays on this page until the server has deleted it.
     db.offices.delete(office.id, { optimistic: false }).isPersisted.promise.then(
-      () => (body ? navigate({ to: '/bodies/$slug', params: { slug: body.slug }, hash: 'offices' }) : navigate({ to: '/bodies', hash: 'at-large' })),
+      () => (body ? navigate({ to: '/admin/bodies/$slug', params: { slug: body.slug }, hash: 'offices' }) : navigate({ to: '/admin/bodies', hash: 'at-large' })),
       (err: unknown) => setError(notSaved(err)),
     )
   }

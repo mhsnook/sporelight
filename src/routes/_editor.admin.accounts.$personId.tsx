@@ -8,7 +8,7 @@ import { answersLabel, notCountedLine } from '../lib/reviewers.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { AccountControls, usePosted } from '../components/AccountControls.tsx'
 
-export const Route = createFileRoute('/_editor/admin_/people/$personId')({ component: PersonPosts })
+export const Route = createFileRoute('/_editor/admin/accounts/$personId')({ component: AccountPosts })
 
 function standingText(standing: ReviewStanding) {
   if (standing.counts) return 'Counts toward the reading'
@@ -17,7 +17,7 @@ function standingText(standing: ReviewStanding) {
 }
 
 // Everything one person or agent has posted in public, each linking to where it shows.
-function PersonPosts() {
+function AccountPosts() {
   const { personId } = Route.useParams()
   const { byId, isReady: peopleReady } = usePeople()
   const me = useSession().id

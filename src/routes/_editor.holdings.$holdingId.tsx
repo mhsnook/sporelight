@@ -32,7 +32,7 @@ function EditHolding() {
         </h1>
         <p className="text-muted first-letter:uppercase">{holdingLabel(holder, tracker.asOf, formatDate)}</p>
         <p>
-          <Link to="/people/$slug" params={{ slug: person.slug }} className="link">
+          <Link to="/admin/people/$slug" params={{ slug: person.slug }} className="link">
             {person.name}
           </Link>
         </p>

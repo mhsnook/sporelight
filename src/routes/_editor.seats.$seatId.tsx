@@ -23,7 +23,7 @@ function EditSeat() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
-        <Link to="/bodies/$slug" params={{ slug: body.slug }} hash="seats" className="link text-sm">
+        <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="seats" className="link text-sm">
           ← {body.name}
         </Link>
         <h1 className="h-page">{seat.label}</h1>
@@ -82,7 +82,7 @@ function DeleteSeat({ seat, claims, bodySlug }: { seat: Seat; claims: Role[]; bo
     setError(null)
     // Not optimistic: the seat stays on this page until the server has deleted it.
     db.seats.delete(seat.id, { optimistic: false }).isPersisted.promise.then(
-      () => navigate({ to: '/bodies/$slug', params: { slug: bodySlug }, hash: 'seats' }),
+      () => navigate({ to: '/admin/bodies/$slug', params: { slug: bodySlug }, hash: 'seats' }),
       (err: unknown) => setError(notSaved(err)),
     )
   }

@@ -243,7 +243,7 @@ function DeciderOnQuestion() {
           )}
           {editor && (
             <div className="space-y-1 text-sm">
-              <Link to="/people/$slug" params={{ slug: decider.slug }} className="block link">
+              <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="block link">
                 Edit {decider.name}
               </Link>
               <Link to="/roles/$roleId" params={{ roleId: me.role.id }} className="block link">

@@ -22,11 +22,11 @@ function NewOffice() {
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
         {body ? (
-          <Link to="/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
+          <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
             ← {body.name}
           </Link>
         ) : (
-          <Link to="/bodies" hash="at-large" className="link text-sm">
+          <Link to="/admin/bodies" hash="at-large" className="link text-sm">
             ← Bodies
           </Link>
         )}

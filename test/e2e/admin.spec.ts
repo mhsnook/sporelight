@@ -43,6 +43,32 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   await editor.context().close()
 })
 
+test('an editor reaches a body’s page and a person’s page from /admin by clicking', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  const countIn = (table: string) => query<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)[0].n
+  await editor.goto('/')
+  await editor.getByRole('banner').getByRole('link', { name: 'Admin', exact: true }).click()
+  await expect(editor.getByRole('heading', { name: `Bodies ${countIn('bodies')}`, exact: true })).toBeVisible()
+  await expect(editor.getByRole('heading', { name: `People ${countIn('deciders')}`, exact: true })).toBeVisible()
+
+  await editor.getByRole('link', { name: 'All bodies' }).click()
+  await expect(editor).toHaveURL(/\/admin\/bodies$/)
+  await editor.getByRole('link', { name: 'Edit Harbor City Council' }).click()
+  await expect(editor.getByRole('heading', { level: 1, name: 'Harbor City Council' })).toBeVisible()
+  await expect(editor.getByRole('region', { name: 'Seats' })).toBeVisible()
+
+  await editor.getByRole('link', { name: '← Bodies' }).click()
+  await editor.getByRole('link', { name: '← Admin' }).click()
+  const search = editor.getByLabel('Find someone')
+  await search.fill('nobody by this name')
+  await expect(editor.getByText('0 people', { exact: true })).toBeVisible()
+  await search.fill('whitlock')
+  await editor.getByRole('list', { name: 'People found' }).getByRole('link', { name: 'Tomas Whitlock' }).click()
+  await expect(editor).toHaveURL(/\/admin\/people\/tomas-whitlock$/)
+  await expect(editor.getByRole('heading', { level: 1, name: 'Tomas Whitlock' })).toBeVisible()
+  await editor.context().close()
+})
+
 test('an editor archives a question from /admin, which leaves /questions while its page still works, and unarchives it', async ({ page, browser }) => {
   const editor = await editorPage(browser)
   await editor.goto('/admin')

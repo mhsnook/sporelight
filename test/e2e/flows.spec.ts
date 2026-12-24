@@ -934,7 +934,7 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
   await form.getByLabel(/^Link/).fill('https://example.org/ines')
   await form.getByRole('button', { name: 'Add the person' }).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/people/ines-okonkwo-${stamp}$`))
+  await expect(page).toHaveURL(new RegExp(`/admin/people/ines-okonkwo-${stamp}$`))
   expect(query(`SELECT sort_name, url FROM deciders WHERE slug = 'ines-okonkwo-${stamp}'`)).toEqual([{ sort_name: 'Okonkwo, Ines', url: 'https://example.org/ines' }])
 
   await page.getByRole('link', { name: 'Give them a role on a seat' }).click()
