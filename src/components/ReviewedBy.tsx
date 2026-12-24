@@ -12,7 +12,7 @@ export function ReviewedBy({ actId, questionId, className = '' }: { actId: strin
   if (!reviewers || !question) return null
   return (
     <details className={`text-sm ${className}`} data-testid="reviewed-by">
-      <summary className="cursor-pointer text-xs text-muted hover:text-ink">{reviewedByLine(reviewers)}</summary>
+      <summary className="cursor-pointer text-[13px] text-muted hover:text-ink">{reviewedByLine(reviewers)}</summary>
       <div className="mt-2 space-y-3 rounded-lg border border-line bg-paper/60 p-3">
         <p>{readingFromLine(reviewers)}</p>
         <ul className="space-y-2.5">

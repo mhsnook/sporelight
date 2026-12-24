@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { NewsRun, NewsStep, ReadOutcome } from '../../shared/news-run.ts'
 import { pastLine, runStatus, runSummary, traceOf, traceTotals, type TraceRow } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
+import { createTabState, useTabState } from '../lib/tab-state.ts'
 import { ProgressBar } from './bits.tsx'
 import { useDates } from '../lib/tracker.tsx'
 
@@ -80,29 +81,38 @@ export function RunLine({ run }: { run: NewsRun }) {
 
 const refusalIn = async (res: Response) => ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error
 
+// `answered`: the request that started the run has ended, and the run with it, whatever its record says.
+type Started = { runId: string | null; startFailure: string | null; answered: boolean }
+const NOT_STARTED: Started = { runId: null, startFailure: null, answered: false }
+// Kept while the editor reviews cards on other pages, so a search still going is shown, and not started twice, when they come back.
+const newsSearchRun = createTabState(NOT_STARTED)
+
 // Starts a run at an editor endpoint, under an id chosen here so its steps can be followed while the request is still open.
-// `what` names the search in the message shown when it could not be started.
-export function useStartedRun(path: string, what: string) {
-  const [runId, setRunId] = useState<string | null>(null)
-  const [startFailure, setStartFailure] = useState<string | null>(null)
+// `what` names the search in the message shown when it could not be started. The run is forgotten when the page is
+// left, unless `kept` is given to hold it.
+export function useStartedRun(path: string, what: string, kept?: typeof newsSearchRun) {
+  const [own] = useState(() => createTabState(NOT_STARTED))
+  const state = kept ?? own
+  const { runId, startFailure, answered } = useTabState(state)
   const { data, failure } = useNewsRun(runId)
   const run = data?.run ?? null
-  const ended = runStatus(run, new Date()).finished || startFailure !== null
+  const ended = runStatus(run, new Date()).finished || answered
 
   async function start(asked: Record<string, unknown> = {}) {
     const id = crypto.randomUUID()
-    setStartFailure(null)
-    setRunId(id)
+    state.set({ runId: id, startFailure: null, answered: false })
     const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...asked, run_id: id }) }).catch((err: unknown) => err)
     // The run records its own outcome. Only a request that never reached it needs saying here.
-    if (!(res instanceof Response)) setStartFailure(`${what} could not be started: ${String(res)}`)
+    let startFailure: string | null = null
+    if (!(res instanceof Response)) startFailure = `${what} could not be started: ${String(res)}`
     else if (!res.ok && res.status !== 500) {
       const refusal = await refusalIn(res)
-      setStartFailure(`${what} could not be started (${res.status}${typeof refusal === 'string' ? `: ${refusal}` : ''}).`)
+      startFailure = `${what} could not be started (${res.status}${typeof refusal === 'string' ? `: ${refusal}` : ''}).`
     }
+    if (state.get().runId === id) state.set({ runId: id, startFailure, answered: true })
   }
 
-  return { runId, run, steps: data?.steps ?? [], failure: startFailure ?? failure, ended, running: runId !== null && !ended, start, close: () => setRunId(null) }
+  return { runId, run, steps: data?.steps ?? [], failure: startFailure ?? failure, ended, running: runId !== null && !ended, start, close: () => state.set(NOT_STARTED) }
 }
 
 // The run a page started, with a link to it among every run and, once it has ended, a way to put it away.
@@ -131,7 +141,7 @@ export function StartedRun({ started }: { started: ReturnType<typeof useStartedR
 
 // The button that starts a run, and the run it started below, on a row of its own.
 export function NewsSearch() {
-  const started = useStartedRun('/api/editor/news-search', 'The news search')
+  const started = useStartedRun('/api/editor/news-search', 'The news search', newsSearchRun)
   return (
     <>
       <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">

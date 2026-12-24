@@ -174,6 +174,8 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   const onRecord = page.getByRole('listitem').filter({ hasText: quote })
   await expect(onRecord).toBeVisible()
   await expect(onRecord.getByText('Not checked by an editor')).toBeVisible()
+  // The source leads: its headline, its publication and who sent it in, then the words, then the date they were said.
+  await expect(onRecord).toContainText(new RegExp(`^Supports${sourceTitle}\\s*↗\\s*example\\.com · sent in by a member.*Statement on Nov 12, 2026`, 's'))
 
   // The address the reader was given opens Latest on that report, already opened.
   const friend = await context.newPage()
@@ -189,8 +191,9 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   await expect(sender.getByRole('heading', { name: 'Review queue' })).toHaveCount(0)
   await sender.close()
   const editor = await editorPage(browser)
-  await editor.goto('/news/review')
-  await expect(editor.getByRole('heading', { name: 'Review queue' })).toBeVisible()
+  await editor.goto('/q/free-ferry/review')
+  await expect(editor.getByRole('heading', { name: 'Review Fare-free ferry' })).toBeVisible()
+  await expect(editor.getByRole('article').first()).toBeVisible()
 
   const upNext = editor.getByRole('button').filter({ hasText: sourceTitle })
   if (await upNext.count()) await upNext.click()
@@ -260,6 +263,7 @@ async function queueModelRead(
 // Opens a waiting proposal: it is the open card already, or in the list beside it, on whichever page.
 async function openCard(page: Page, sourceTitle: string) {
   await signInAsEditor(page)
+  await page.goto('/q/free-ferry/review')
   await openFromList(page, sourceTitle)
 }
 
@@ -328,9 +332,11 @@ test('an old article leads with its publish date on the card, in the queue and o
 
   await openCard(page, sourceTitle)
   const card = page.getByRole('article', { name: sourceTitle })
-  const published = card.getByTestId('published')
+  // The article's own heading. Entries already on the record, further down the card, show their own dates.
+  const heading = card.locator('> header')
+  const published = heading.getByTestId('published')
   await expect(published).toHaveText('Published Jul 19, 2018')
-  await expect(card.getByText('8 years ago', { exact: true })).toBeVisible()
+  await expect(heading.getByText('8 years ago', { exact: true })).toBeVisible()
   await expect(card.getByText('from the page', { exact: true })).toBeVisible()
   // The read date is there, below the publish date.
   const read = card.getByText('Read by a model on Nov 19, 2026')
@@ -344,7 +350,17 @@ test('an old article leads with its publish date on the card, in the queue and o
   await expect(waiting.getByTestId('published')).toHaveText('Published Jul 19, 2018 · 8 years ago')
   await expect(waiting.getByText('Published Jul 19, 2018. Read from the article by a model on Nov 19, 2026.')).toBeVisible()
   await page.goto(`/news?proposal=${undated.proposal}`)
-  await expect(page.getByRole('article', { name: `Not checked yet: ${other}` }).getByTestId('published')).toHaveText('Publish date not known')
+  const undatedStory = page.getByRole('article', { name: `Not checked yet: ${other}` })
+  await expect(undatedStory.getByTestId('published')).toHaveText('Publish date not known')
+  // For an editor the story leads to its own card, though the other one is ahead of it in the queue.
+  await undatedStory.getByRole('link', { name: `Review ${other}` }).click()
+  await expect(page).toHaveURL(`/q/free-ferry/review?proposal=${undated.proposal}`)
+  await expect(page.getByRole('article', { name: other })).toBeVisible()
+  // The address is enough on its own, as in a new tab.
+  await page.reload()
+  await expect(page.getByRole('article', { name: other })).toBeVisible()
+  await page.goto('/q/free-ferry/review?proposal=gone')
+  await expect(page.getByRole('status').filter({ hasText: 'The proposal this link is for is not waiting here.' })).toBeVisible()
 })
 
 test('an editor sets the publish date of an undated article on the card, and it is saved when the card is published', async ({ page, request }) => {
@@ -354,20 +370,22 @@ test('an editor sets the publish date of an undated article on the card, and it 
 
   await openCard(page, sourceTitle)
   const card = page.getByRole('article', { name: sourceTitle })
-  await expect(card.getByTestId('published')).toHaveText('Publish date not known')
-  await expect(card.getByText(/ ago$/)).toHaveCount(0)
+  // The article's own heading. Entries already on the record, further down the card, show their own dates.
+  const heading = card.locator('> header')
+  await expect(heading.getByTestId('published')).toHaveText('Publish date not known')
+  await expect(heading.getByText(/ ago$/)).toHaveCount(0)
   await card.getByText('Set the date').click()
   // The queue's single-key shortcuts are letters, and none of them works from the date box.
   const publishDate = card.getByLabel('Publish date')
   await publishDate.pressSequentially('kjra')
   await expect(publishDate).toHaveValue('kjra')
-  await expect(card.getByTestId('published')).toHaveText('Publish date not known')
+  await expect(heading.getByTestId('published')).toHaveText('Publish date not known')
   await publishDate.fill('')
   await publishDate.pressSequentially('1/2/2025')
   await publishDate.press('Enter')
-  await expect(card.getByTestId('published')).toHaveText('Published Jan 2, 2025')
+  await expect(heading.getByTestId('published')).toHaveText('Published Jan 2, 2025')
   await expect(card.getByText('set by an editor')).toBeVisible()
-  await expect(card.getByText('1 year ago', { exact: true })).toBeVisible()
+  await expect(heading.getByText('1 year ago', { exact: true })).toBeVisible()
   // Not written until the card is.
   expect(query(`SELECT published_on, published_on_from FROM sources WHERE id = '${ids.source}'`)).toEqual([{ published_on: null, published_on_from: null }])
 
@@ -636,7 +654,7 @@ test('a card published just before the editor goes to another page is saved, and
 test('a card that could not be saved comes back named in a message, and the next card can still be published', async ({ page, request }) => {
   const stamp = Date.now()
   const queued = (n: number) => queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Ferry words ${stamp} ${n}.`, passage: `Ferry words ${stamp} ${n}.`, reading: 'aligned', weight: 'clear', kind: 'says' }, `Refused ${stamp} no. ${n}`)
-  const [first, second] = [await queued(1), await queued(2)]
+  const [first, second, third] = [await queued(1), await queued(2), await queued(3)]
   await openCard(page, `Refused ${stamp} no. 1`)
 
   await page.route('**/parties/tracker/**', (route) => (isPartyPost(route.request()) && route.request().postData()?.includes(first.proposal) ? route.abort() : route.continue()))
@@ -653,7 +671,26 @@ test('a card that could not be saved comes back named in a message, and the next
   // The first is still waiting, and the page still says so.
   await expect(message).toBeVisible()
   expect(statusOf(first.proposal)).toBe('pending')
-  await setAside(request, first.proposal)
+
+  // With a later card not saved either, the message for each leads to its own card.
+  await page.route('**/parties/tracker/**', (route) => (isPartyPost(route.request()) ? route.abort() : route.continue()))
+  await openFromList(page, `Refused ${stamp} no. 3`)
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  await expect(page.getByRole('alert').filter({ hasText: `“Refused ${stamp} no. 3”` })).toBeVisible()
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await message.getByRole('link', { name: 'Open it' }).click()
+  await expect(page.getByRole('heading', { name: `Refused ${stamp} no. 1` })).toBeVisible()
+
+  // Once that card is saved, coming back to the same page of the history opens the one that still is not.
+  await page.unrouteAll()
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  await expect.poll(() => statusOf(first.proposal)).toBe('reviewed')
+  await expect(message).toHaveCount(0)
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: `Refused ${stamp} no. 3` })).toBeVisible()
+  await setAside(request, third.proposal)
 })
 
 test('a write still on its way holds the tab open, and if it fails after the editor has left the queue, the card is there with its work when they return', async ({ page, request, browser }) => {
@@ -684,7 +721,10 @@ test('a write still on its way holds the tab open, and if it fails after the edi
   await askedToStay()
 
   failWrite()
+  // The message is on the list of questions, and leads to the card.
   await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' }).click()
+  await page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` }).getByRole('link', { name: 'Open it' }).click()
+  await expect(page).toHaveURL(/\/q\/free-ferry\/review$/)
   await expect(page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` })).toBeVisible()
   await expect(page.getByRole('heading', { name: sourceTitle })).toBeVisible()
   await expect(page.getByLabel(/^Article review note/)).toHaveValue('Heard it myself.')
@@ -696,6 +736,7 @@ test('a write still on its way holds the tab open, and if it fails after the edi
   // The work is only in this tab, so closing it still asks.
   await askedToStay()
   await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' }).click()
+  await page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` }).getByRole('link', { name: 'Open it' }).click()
   await expect(page.getByLabel(/^Article review note/)).toHaveValue('Heard it again.')
 
   // Another editor reviews it first: it leaves the queue, and the message says why this one was not saved.
@@ -706,6 +747,13 @@ test('a write still on its way holds the tab open, and if it fails after the edi
   await expect(overtaken).toBeVisible()
   await overtaken.getByRole('button', { name: 'Close' }).click()
   await expect(overtaken).toHaveCount(0)
+
+  // Its reviewed card shows what the other editor left, and not the work begun here.
+  await page.getByRole('button', { name: /^\d+ reviewed$/ }).click()
+  await page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle }).click()
+  await expect(page.getByRole('heading', { name: sourceTitle })).toBeVisible()
+  await expect(page.getByLabel(/^Article review note/)).toBeDisabled()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('')
 })
 
 test('R asks before it dismisses a card', async ({ page, request }) => {
@@ -757,7 +805,12 @@ test('"Dismiss all" asks first, and pressing A twice publishes one card', async 
   await setAside(request, next.proposal)
 })
 
-test('the list beside the open card pages through every waiting proposal', async ({ page, request }) => {
+// SQL for how many proposals have an item on a question or one under it, with a status that matches.
+const proposalsOn = (questionId: string, status: string) =>
+  `(SELECT COUNT(DISTINCT p.id) FROM proposals p JOIN proposal_items i ON i.proposal_id = p.id JOIN questions q ON q.id = i.question_id
+    WHERE p.status ${status} AND (q.id = '${questionId}' OR q.parent_id = '${questionId}'))`
+
+test('the list beside the open card pages through every proposal waiting on its question', async ({ page, request }) => {
   const stamp = Date.now()
   const title = (n: number) => `Paged ${stamp} no. ${String(n).padStart(2, '0')}`
   // More than two pages' worth, whatever earlier tests left waiting.
@@ -767,8 +820,9 @@ test('the list beside the open card pages through every waiting proposal', async
   }
   insertReviews(reviewRows)
   await signInAsEditor(page)
+  await page.goto('/q/free-ferry/review')
   const pages = page.getByRole('navigation', { name: 'Pages of what is waiting' })
-  const waiting = query<{ n: number }>(`SELECT COUNT(*) AS n FROM proposals WHERE status = 'pending'`)[0].n
+  const waiting = query<{ n: number }>(`SELECT ${proposalsOn('free-ferry', `= 'pending'`)} AS n`)[0].n
   await expect(pages).toContainText(`1–12 of ${waiting}`)
   await expect(pages.getByRole('button', { name: 'Previous' })).toBeDisabled()
 
@@ -791,39 +845,36 @@ test('the list beside the open card pages through every waiting proposal', async
   await expect(page.getByRole('article').getByRole('heading').first()).toContainText(lastTitle.match(/Paged \d+ no\. \d+/)![0])
 })
 
-test('the queue narrows to one question and what is under it, kept in the URL, and clearing it brings back every proposal', async ({ page, request }) => {
+test('each question has its own cards and its own count, with what is under it, and the queue’s old address for a question still leads to it', async ({ page, request }) => {
   const stamp = Date.now()
   const lead = (n: number, question_id: string) =>
     queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Words for narrowing ${stamp} ${n}.`, passage: `Words for narrowing ${stamp} ${n}.`, reading: 'aligned', weight: 'passing', kind: 'says', question_id }, `Narrowed ${stamp} no. ${n}`)
   await Promise.all([lead(1, 'berth-fee'), lead(2, 'berth-fee'), lead(3, 'free-ferry-fiscal-note')])
 
-  // Waiting proposals with an item on a question or one under it, read in one query since each one starts wrangler.
-  const waitingOn = (id: string) =>
-    `(SELECT COUNT(DISTINCT p.id) FROM proposals p JOIN proposal_items i ON i.proposal_id = p.id JOIN questions q ON q.id = i.question_id
-      WHERE p.status = 'pending' AND (q.id = '${id}' OR q.parent_id = '${id}'))`
-  const [counts] = query<{ berthFee: number; freeFerry: number; everything: number }>(
-    `SELECT ${waitingOn('berth-fee')} AS berthFee, ${waitingOn('free-ferry')} AS freeFerry, (SELECT COUNT(*) FROM proposals WHERE status = 'pending') AS everything`,
+  // Read in one query, since each one starts wrangler.
+  const [counts] = query<{ berthFee: number; berthFeeReviewed: number; freeFerry: number; everything: number }>(
+    `SELECT ${proposalsOn('berth-fee', `= 'pending'`)} AS berthFee, ${proposalsOn('berth-fee', `<> 'pending'`)} AS berthFeeReviewed,
+      ${proposalsOn('free-ferry', `= 'pending'`)} AS freeFerry, (SELECT COUNT(*) FROM proposals WHERE status = 'pending') AS everything`,
   )
 
   await signInAsEditor(page)
-  const byQuestion = page.getByRole('group', { name: 'Questions with proposals waiting' })
-  const berth = byQuestion.getByRole('button', { name: /^Cruise ship berth fee/ })
+  await expect(page.getByText(`${counts.everything} proposals waiting`)).toBeVisible()
+  const questions = page.getByRole('list', { name: 'Questions to review' })
+  const berth = questions.getByRole('link', { name: /^Cruise ship berth fee/ })
   await expect(berth).toContainText(`${counts.berthFee} waiting`)
-  const ferry = byQuestion.getByRole('button', { name: /^Fare-free ferry/ })
-  await expect(ferry).toContainText(`${counts.freeFerry} waiting`)
-  await expect(byQuestion.getByRole('button', { name: /^Fiscal note/ })).toHaveCount(0)
+  await expect(questions.getByRole('link', { name: /^Fare-free ferry/ })).toContainText(`${counts.freeFerry} waiting`)
+  await expect(questions.getByRole('link', { name: /^Fiscal note/ })).toHaveCount(0)
 
   await berth.click()
-  await expect(page).toHaveURL(/[?&]question=berth-fee/)
-  await expect(berth).toHaveAttribute('aria-pressed', 'true')
-  const aside = page.getByRole('complementary')
-  const waiting = aside.getByRole('listitem')
-  const pages = page.getByRole('navigation', { name: 'Pages of what is waiting' })
-  // How many proposals the list holds: its own count once it runs to pages, or its rows.
-  const shownCount = async () => ((await pages.count()) ? Number((await pages.textContent())!.match(/of (\d+)/)![1]) : waiting.count())
+  await expect(page).toHaveURL(/\/q\/berth-fee\/review$/)
+  await expect(page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('main').getByRole('link', { name: 'Cruise ship berth fee' }).first()).toHaveAttribute('href', '/q/berth-fee')
+  await expect(page.getByRole('button', { name: `${counts.berthFee} to go` })).toBeVisible()
+  await expect(page.getByRole('button', { name: `${counts.berthFeeReviewed} reviewed` })).toBeVisible()
+  const waiting = page.getByRole('complementary').getByRole('listitem')
   await expect(waiting).toHaveCount(counts.berthFee)
-  for (const text of await waiting.allTextContents()) expect(text).not.toContain('Narrowed ' + stamp + ' no. 3')
-  await expect(aside.getByRole('button').filter({ hasText: `Narrowed ${stamp} no. 1` })).toBeVisible()
+  for (const text of await waiting.allTextContents()) expect(text).not.toContain(`Narrowed ${stamp} no. 3`)
+  await expect(waiting.filter({ hasText: `Narrowed ${stamp} no. 1` })).toBeVisible()
 
   // J and K stay inside the question.
   const isOpen = (row: Locator) => expect(row.getByRole('button')).toHaveAttribute('aria-current', 'true')
@@ -835,17 +886,123 @@ test('the queue narrows to one question and what is under it, kept in the URL, a
   for (let n = 1; n < counts.berthFee; n++) await page.keyboard.press('k')
   await isOpen(waiting.first())
 
-  // A top-level question takes in what is waiting on its sub-questions, and the choice survives a reload.
-  await page.goto('/news/review?question=free-ferry')
-  await expect(ferry).toHaveAttribute('aria-pressed', 'true')
-  await expect(waiting.first()).toBeVisible()
-  expect(await shownCount()).toBe(counts.freeFerry)
+  // Work on a card is kept while the editor looks at another question.
+  await page.getByLabel(/^Article review note/).fill(`Kept over a visit ${stamp}`)
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await questions.getByRole('link', { name: /^Fare-free ferry/ }).click()
+  await expect(page.getByRole('button', { name: `${counts.freeFerry} to go` })).toBeVisible()
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await berth.click()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue(`Kept over a visit ${stamp}`)
 
-  await page.getByRole('button', { name: 'Show every question' }).click()
-  await expect(page).not.toHaveURL(/question=/)
-  await expect(ferry).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByText('Showing Fare-free ferry only.')).toHaveCount(0)
-  expect(await shownCount()).toBe(counts.everything)
+  // A sub-question is reviewed with the question it is under.
+  await page.goto('/news/review?question=free-ferry')
+  await expect(page).toHaveURL(/\/q\/free-ferry\/review$/)
+  await expect(page.getByRole('button', { name: `${counts.freeFerry} to go` })).toBeVisible()
+  await page.goto('/news/review?question=free-ferry-fiscal-note')
+  await expect(page).toHaveURL(/\/q\/free-ferry\/review$/)
+  await page.goto('/q/no-such-question/review')
+  await expect(page.getByText('No question here.')).toBeVisible()
+})
+
+test('work on a card that two questions share is there when the editor goes straight from one question to the other', async ({ page, request }) => {
+  const stamp = Date.now()
+  const [ferry] = query<Record<string, unknown>>(`SELECT * FROM questions WHERE id = 'free-ferry'`)
+  const [one, two] = ['Pier rail', 'Pier lamps'].map((name) => ({ ...ferry, is_hot: false, id: `${name}-${stamp}`.toLowerCase().replace(' ', '-'), slug: `${name}-${stamp}`.toLowerCase().replace(' ', '-'), title: name, short_title: `${name} ${stamp}`, description: null }))
+  const made = await partyWrite(request, [insert('questions', [one, two])])
+  expect(made.ok(), await made.text()).toBe(true)
+  const quote = `The pier needs both. (${stamp})`
+  const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says', question_id: one.id }, `Pier ${stamp}`)
+  const statement = page.getByLabel('Which statement is this?').first()
+  const shared = await partyWrite(request, [insert('proposal_items', [{ id: `item-two-${stamp}`, proposal_id: ids.proposal, sort: 1, decider_id: 'demo-bartholomew-sato', question_id: two.id, act_id: ids.act, excerpt: null }])])
+  expect(shared.ok(), await shared.text()).toBe(true)
+
+  await signInAsEditor(page)
+  await page.getByRole('link', { name: new RegExp(`^${one.short_title}`) }).click()
+  await expect(page.getByRole('heading', { name: `Pier ${stamp}` })).toBeVisible()
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await page.getByRole('link', { name: new RegExp(`^${two.short_title}`) }).click()
+  await page.getByLabel(/^Article review note/).fill('Said on the pier.')
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByRole('heading', { name: `Review ${one.short_title}` })).toBeVisible()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('Said on the pier.')
+
+  // The act is marked as the same as one on file while the editor is away, and what they began is then about that one.
+  await page.getByRole('link', { name: 'All questions' }).click()
+  const [onFile] = query<{ id: string }>(`SELECT id FROM acts WHERE decider_id = 'demo-bartholomew-sato' AND id NOT IN (SELECT act_id FROM same_acts) ORDER BY created_at LIMIT 1`)
+  const marked = await partyWrite(request, [insert('same_acts', [{ act_id: ids.act, same_as_id: onFile.id, marked_by: editorId(), marked_at: TODAY.toISOString() }])])
+  expect(marked.ok(), await marked.text()).toBe(true)
+  await page.getByRole('link', { name: new RegExp(`^${one.short_title}`) }).click()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('Said on the pier.')
+  await expect(statement).toHaveValue(onFile.id)
+
+  // An editor who then chooses the statement as it came in keeps that choice.
+  await statement.selectOption(ids.act)
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await page.getByRole('link', { name: new RegExp(`^${one.short_title}`) }).click()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('Said on the pier.')
+  await expect(statement).toHaveValue(ids.act)
+
+  await statement.selectOption(onFile.id)
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  await expect.poll(() => statusOf(ids.proposal)).toBe('reviewed')
+  expect(query(`SELECT act_id FROM decisions WHERE question_id = '${one.id}' AND alignment IS NOT NULL`)).toEqual([{ act_id: onFile.id }])
+})
+
+test('after the last card of a question the editor is told they are caught up and offered other questions, and a new card brings the queue back', async ({ page, request }) => {
+  const stamp = Date.now()
+  const id = `dock-lights-${stamp}`
+  const shortName = `Dock lights ${stamp}`
+  const [ferry] = query<Record<string, unknown>>(`SELECT * FROM questions WHERE id = 'free-ferry'`)
+  const made = await partyWrite(request, [insert('questions', [{ ...ferry, is_hot: false, id, slug: id, title: 'lights on the dock at night', short_title: shortName, description: null }])])
+  expect(made.ok(), await made.text()).toBe(true)
+  const lead = (n: number, question_id = id) => {
+    const quote = `The dock needs lights, for the ${n}th time. (${stamp})`
+    return queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says', question_id }, `Lights ${stamp} no. ${n}`)
+  }
+  await lead(1)
+  await lead(2)
+  const elsewhere = await lead(3, 'berth-fee')
+
+  await signInAsEditor(page)
+  await page.getByRole('link', { name: new RegExp(`^${shortName}`) }).click()
+  await expect(page.getByRole('button', { name: '2 to go' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '0 reviewed' })).toBeVisible()
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  await expect(page.getByRole('status')).toContainText(`from “Lights ${stamp} no. 1”`)
+  await expect(page.getByRole('button', { name: '1 reviewed' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: `Lights ${stamp} no. 2` })).toBeVisible()
+  const caughtUp = page.getByRole('heading', { name: `You are caught up on ${shortName}.` })
+  await expect(caughtUp).toHaveCount(0)
+  await page.getByRole('button', { name: 'Dismiss [R]' }).click()
+
+  await expect(caughtUp).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/q/${id}/review$`))
+  await expect(page.getByText('You reviewed 2 proposals on it in the last 7 days.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'See the question’s page' })).toHaveAttribute('href', `/q/${id}`)
+  await expect(page.getByRole('main').getByRole('link', { name: 'Bartholomew Sato' })).toHaveAttribute('href', `/q/${id}/bartholomew-sato#discussion`)
+  const others = page.getByRole('list', { name: 'Other questions with proposals waiting' })
+  await expect(others.getByRole('link', { name: /^Cruise ship berth fee/ })).toContainText('waiting')
+  await expect(others.getByRole('link', { name: new RegExp(`^${shortName}`) })).toHaveCount(0)
+  const waits = (await others.getByText(/^\d+ waiting$/).allTextContents()).map((text) => parseInt(text))
+  expect(waits).toEqual([...waits].sort((a, b) => b - a))
+
+  await lead(4)
+  await expect(page.getByRole('heading', { name: `Lights ${stamp} no. 4` })).toBeVisible()
+  await expect(caughtUp).toHaveCount(0)
+
+  // Once the question is archived, what waits on it is under "Everything else" and can still be reviewed.
+  const archived = await partyWrite(request, [{ channel: 'questions', ops: [{ type: 'update', value: { id, archived_at: TODAY.toISOString() } }] }])
+  expect(archived.ok(), await archived.text()).toBe(true)
+  await page.getByRole('link', { name: 'All questions' }).click()
+  const everythingElse = page.getByRole('list', { name: 'Questions to review' }).getByRole('link', { name: /^Everything else/ })
+  await expect(everythingElse).toContainText('1 waiting')
+  await expect(page.getByRole('link', { name: new RegExp(`^${shortName}`) })).toHaveCount(0)
+  await everythingElse.click()
+  await expect(page.getByRole('heading', { name: `Lights ${stamp} no. 4` })).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss [R]' }).click()
+  await expect(page.getByRole('heading', { name: 'Nothing else is waiting.' })).toBeVisible()
+  await setAside(request, elsewhere.proposal)
 })
 
 test('work on a card is kept while another card is open, and a question added from a card can be read on at once', async ({ page, request }) => {
@@ -948,6 +1105,12 @@ test('a news search shows each search and article as a step, with what became of
   await expect(rows.nth(2)).toContainText('Not queued: D1 is down. The next run tries it again.')
   await expect(rows.nth(3)).toContainText('Not read, queued as a lead: The site answered 403.')
   await expect(rows.nth(4)).toContainText('4 results, 0 naming someone on the roster')
+
+  // The run is still here after a visit to a question's cards.
+  await page.getByRole('link', { name: /^Fare-free ferry/ }).click()
+  await expect(page.getByRole('heading', { name: 'Review Fare-free ferry' })).toBeVisible()
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await expect(run.getByRole('heading', { name: 'The news search finished' })).toBeVisible()
 
   await run.getByRole('button', { name: 'Close' }).click()
   await expect(run).toHaveCount(0)
@@ -1323,7 +1486,10 @@ test('an editor shows one act as the same as another, sees one entry with both s
   await expect(entry(again)).toBeVisible()
 
   page.once('dialog', (dialog) => dialog.accept())
+  const openControls = (words: string) => entry(words).getByRole('button', { name: /^Editors/ }).click()
+  await openControls(again)
   await entry(again).getByLabel('Same act as').selectOption(acts[0].id)
+  await openControls(first)
   await expect(entry(first).getByText(`Also recorded as`)).toBeVisible()
   await expect(entry(first)).toContainText(`Source src-${stamp}-b`)
   await expect(entry(again)).toHaveCount(0)

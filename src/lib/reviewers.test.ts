@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { EDITORS_ID, NEWS_READER_ID, type Decision, type Review } from '../../shared/schema.ts'
 import type { Reviewer } from './build-tracker.ts'
-import { act, decider, decision, question, review, reviewer, track } from './fixtures.ts'
-import { confirmsLine, deciderOf, notCountedLine, notStandingLine, readingFromLine, reviewedByLine, reviewerOf, type ReviewerPerson } from './reviewers.ts'
+import { act, decider, decision, question, report, review, reviewer, source, track } from './fixtures.ts'
+import { confirmsLine, deciderOf, foundByLine, notCountedLine, notStandingLine, readingFromLine, reviewedByLine, reviewerOf, type ReviewerPerson } from './reviewers.ts'
 
 const policy = question('policy')
 const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', sort: 1 })
@@ -29,6 +29,49 @@ const reviewersOf = (reviews: Review[], actId = 'a', questionId = 'policy', deci
   track({ deciders: [decider('sato')], questions: [policy, bill], acts: [act('a', 'sato')], reviews, decisions, people: reviewers }).reviewersOf(actId, questionId)
 const decidedOf = (decisions: Decision[], reviews: Review[] = [], questionId = 'policy') => reviewersOf(reviews, 'a', questionId, decisions)!
 const LATER = '2026-11-21T00:00:00.000Z'
+
+describe('who sent a report in', () => {
+  const sent = (senderId: string, over: Partial<Parameters<typeof track>[0]> = {}) =>
+    track({
+      deciders: [decider('sato')],
+      questions: [policy],
+      sources: [source('paper'), source('wire')],
+      acts: [act('a', 'sato')],
+      reports: [report('paper', 'a'), report('wire', 'a', { created_at: LATER })],
+      reviews: [at(review('a', 'policy', 'aligned', 'clear', 'ben'), 5), review('a', 'policy', 'aligned', 'clear', senderId)],
+      people: [...reviewers, reviewer('bot', 'agent')],
+      ...over,
+    })
+
+  it('is whoever wrote a review at the moment the report was written, not a later reviewer', () => {
+    const tracker = sent('ana')
+    expect(tracker.senderOf('paper>a')).toEqual({ id: 'ana', tier: 'person' })
+    expect(tracker.senderOf('wire>a')).toBeUndefined()
+  })
+
+  it('stays with the report when an editor shows its act as another', () => {
+    const tracker = sent('ana', { acts: [act('a', 'sato'), act('b', 'sato')], sameActs: [{ act_id: 'a', same_as_id: 'b', marked_by: 'ed', marked_at: LATER }] })
+    expect(tracker.shownReports.map((r) => [r.act_id, tracker.senderOf(r.id)?.id])).toContainEqual(['b', 'ana'])
+  })
+
+  it('is nobody where the review at that moment is an editor’s from before decisions, or the shared editors’ account’s', () => {
+    const copied = sent('ed')
+    expect(copied.senderOf('paper>a')?.id).toBe('ed')
+    const kept = copied.reviews.find((r) => r.reviewer_id === 'ed')!
+    expect(sent('ed', { decisions: [{ ...decision('a', 'policy', 'aligned', 'clear', 'ed', kept.updated_at), id: kept.id }] }).senderOf('paper>a')).toBeUndefined()
+    expect(sent(EDITORS_ID).senderOf('paper>a')).toBeUndefined()
+  })
+
+  it('is named where they have a name to show', () => {
+    const line = (id: string) => foundByLine(sent(id).senderOf('paper>a')!, names)
+    expect(line(NEWS_READER_ID)).toBe('found by the news reader')
+    expect(line('bot')).toBe('found by an agent')
+    expect(line('ana')).toBe('sent in by Ana Ruiz')
+    expect(line('unnamed')).toBe('sent in by a member')
+    const hidden = new Map(names).set('ana', { id: 'ana', display_name: 'Ana Ruiz', deactivated_at: LATER })
+    expect(foundByLine({ id: 'ana', tier: 'person' }, hidden)).toBe('sent in by a member')
+  })
+})
 
 describe('whose word a reading is', () => {
   it('lists the reviews of one group, all counting, and names the group by how many reviewed', () => {
