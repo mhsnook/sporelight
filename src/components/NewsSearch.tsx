@@ -114,8 +114,8 @@ export function StartedRun({ started }: { started: ReturnType<typeof useStartedR
   )
 }
 
-// The button that starts a run, beside `children`, and the run it started below, on a row of its own.
-export function NewsSearch({ children }: { children: ReactNode }) {
+// The button that starts a run, and the run it started below, on a row of its own.
+export function NewsSearch() {
   const started = useStartedRun('/api/editor/news-search', 'The news search')
   return (
     <>
@@ -126,7 +126,6 @@ export function NewsSearch({ children }: { children: ReactNode }) {
         <Link to="/news/runs" className="link text-sm font-semibold">
           Past runs
         </Link>
-        {children}
       </div>
       {started.runId && (
         <div className="basis-full">

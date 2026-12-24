@@ -20,15 +20,17 @@ export function BodyForm({ editing, onSaved }: { editing?: Body; onSaved?: (save
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="space-y-6" aria-label={editing ? 'Edit the body' : 'The new body'}>
+    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label={editing ? 'Edit the body' : 'The new body'}>
       <Problems save={save} />
       <Section title="The body">
-        <Field label="Name" id="b-name" hint={editing ? 'Its page address stays as it is.' : 'Its page address is made from it.'}>
-          <input id="b-name" name="name" required maxLength={BODY_LIMITS.name} defaultValue={start.name} placeholder="Lakeview City Council" autoComplete="off" className="field" />
-        </Field>
-        <Field label="Jurisdiction" id="b-jurisdiction" optional hint="The place it governs.">
-          <input id="b-jurisdiction" name="jurisdiction" maxLength={BODY_LIMITS.jurisdiction} defaultValue={start.jurisdiction ?? ''} autoComplete="off" className="field" />
-        </Field>
+        <div className="field-pair">
+          <Field label="Name" id="b-name" hint={editing ? 'Its page address stays as it is.' : 'Its page address is made from it.'}>
+            <input id="b-name" name="name" required maxLength={BODY_LIMITS.name} defaultValue={start.name} placeholder="Lakeview City Council" autoComplete="off" className="field" />
+          </Field>
+          <Field label="Jurisdiction" id="b-jurisdiction" optional hint="The place it governs.">
+            <input id="b-jurisdiction" name="jurisdiction" maxLength={BODY_LIMITS.jurisdiction} defaultValue={start.jurisdiction ?? ''} autoComplete="off" className="field" />
+          </Field>
+        </div>
         <Field label="Description" id="b-description" optional hint="Shown under its name on the questions page.">
           <textarea id="b-description" name="description" rows={3} maxLength={BODY_LIMITS.description} defaultValue={start.description ?? ''} className="field" />
         </Field>

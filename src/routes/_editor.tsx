@@ -1,10 +1,55 @@
-import { Link, Outlet, createFileRoute } from '@tanstack/react-router'
+import { Link, Outlet, createFileRoute, useLocation } from '@tanstack/react-router'
+import type { MouseEvent } from 'react'
 import { openSignIn } from '../components/SignIn.tsx'
 import { useSession } from '../lib/auth.ts'
 import { useSyncGeneration } from '../lib/db.ts'
 
 // Every route under this layout is for editors only, whatever its address.
 export const Route = createFileRoute('/_editor')({ component: Editor })
+
+function sectionOf(pathname: string, hash: string) {
+  if (pathname.startsWith('/news/')) return 'Review'
+  if (/^\/admin\/(bodies|seats|offices|holdings)\b/.test(pathname)) return 'Bodies'
+  if (/^\/admin\/(people|roles)\b/.test(pathname) || hash === 'people') return 'People'
+  if (pathname.startsWith('/admin')) return 'Admin'
+}
+
+// The router keeps the scroll position on a click on a link to the address the page is already at.
+function scrollToStart(e: MouseEvent<HTMLAnchorElement>) {
+  const { href, hash } = e.currentTarget
+  if (href !== window.location.href || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  const start = document.getElementById(hash.slice(1)) ?? document.documentElement
+  start.scrollIntoView()
+}
+
+function EditorNav() {
+  const section = useLocation({ select: (l) => sectionOf(l.pathname, l.hash) })
+  const linkTo = (name: string) => ({
+    className: `flex min-h-9 items-center rounded-full px-2 sm:px-3 ${section === name ? 'bg-ink text-paper' : 'hover:underline'}`,
+    'aria-current': section === name ? ('page' as const) : undefined,
+    // Without these the router marks both links to /admin as current on every page under it.
+    activeOptions: { exact: true, includeHash: true },
+    onClick: scrollToStart,
+  })
+  return (
+    <nav aria-label="Editors" className="editor-band">
+      <span className="editor-tag mr-2 hidden sm:inline-flex">Editors</span>
+      <Link to="/news/review" {...linkTo('Review')}>
+        Review
+      </Link>
+      <Link to="/admin/bodies" {...linkTo('Bodies')}>
+        Bodies
+      </Link>
+      <Link to="/admin" hash="people" {...linkTo('People')}>
+        People
+      </Link>
+      <Link to="/admin" {...linkTo('Admin')}>
+        Admin
+      </Link>
+    </nav>
+  )
+}
 
 function Editor() {
   const { id, role, isPending } = useSession()
@@ -14,9 +59,7 @@ function Editor() {
   if (role === 'editor')
     return (
       <>
-        <p className="editor-band -mt-8 mb-8">
-          <span className="editor-tag">Editors</span> Only editors can open this page.
-        </p>
+        <EditorNav />
         <Outlet key={generation} />
       </>
     )

@@ -27,27 +27,29 @@ export function OfficeForm({ body, editing, onSaved }: { body: Body | undefined;
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="space-y-6" aria-label={editing ? 'Edit the office' : 'The new office'}>
+    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label={editing ? 'Edit the office' : 'The new office'}>
       <Problems save={save} />
       <Section title="The office" hint={body ? `An office of ${body.name}. Asks put to it go to whoever holds it on the day viewed.` : 'Held at large: it belongs to its holder in their own right and shows with them in every body they sit in.'}>
-        <Field label="Name" id="o-label" hint="As it is shown beside its holder, such as “Chair, Finance Committee”.">
-          <input id="o-label" name="label" required maxLength={OFFICE_LIMITS.label} defaultValue={start.label} autoComplete="off" className="field" />
-        </Field>
-        {chambers.length > 0 && (
-          <Field label="Chamber" id="o-chamber">
-            <select id="o-chamber" name="chamber" defaultValue={start.chamber ?? ''} className="field">
-              <option value="">The whole body</option>
-              {chambers.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+        <div className="field-pair">
+          <Field label="Name" id="o-label" hint="As it is shown beside its holder, such as “Chair, Finance Committee”.">
+            <input id="o-label" name="label" required maxLength={OFFICE_LIMITS.label} defaultValue={start.label} autoComplete="off" className="field" />
           </Field>
-        )}
-        <Field label="Order" id="o-sort" optional hint={editing ? 'Offices are listed from the lowest number. Left empty, it keeps its place.' : 'Offices are listed from the lowest number. Left empty, it goes after the others.'}>
-          <input id="o-sort" name="sort" type="number" step={1} inputMode="numeric" defaultValue={start.sort ?? ''} className="field max-w-40" />
-        </Field>
+          {chambers.length > 0 && (
+            <Field label="Chamber" id="o-chamber">
+              <select id="o-chamber" name="chamber" defaultValue={start.chamber ?? ''} className="field">
+                <option value="">The whole body</option>
+                {chambers.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <Field label="Order" id="o-sort" optional hint={editing ? 'Offices are listed from the lowest number. Left empty, it keeps its place.' : 'Offices are listed from the lowest number. Left empty, it goes after the others.'}>
+            <input id="o-sort" name="sort" type="number" step={1} inputMode="numeric" defaultValue={start.sort ?? ''} className="field max-w-40" />
+          </Field>
+        </div>
       </Section>
       <SaveBar save={save} label={editing ? 'Save changes' : 'Add the office'} isEdit={!!editing} />
     </form>
@@ -84,7 +86,7 @@ export function HoldingForm({ office, editing, onSaved }: { office: Office; edit
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="space-y-6" aria-label={editing ? 'Edit the holding' : 'The new holding'}>
+    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label={editing ? 'Edit the holding' : 'The new holding'}>
       <Problems save={save} />
       {!editing && <PersonPicker choices={choices} />}
       <Section title="The holding" hint="One stretch of time someone holds the office. One holder can end on the day the next starts.">
@@ -137,9 +139,11 @@ export function OfficeList({ offices }: { offices: Office[] }) {
     <ul className="divide-y divide-line border-y border-line">
       {offices.map((o) => (
         <li key={o.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-          <span>
-            <span className="font-medium">{o.label}</span>
-            {o.chamber && <span className="text-muted"> · {o.chamber}</span>}
+          <span className="min-w-0 flex-1 gap-x-4 @2xl:grid @2xl:grid-cols-2">
+            <span>
+              <span className="font-medium">{o.label}</span>
+              {o.chamber && <span className="text-muted"> · {o.chamber}</span>}
+            </span>
             <span className="block text-xs text-muted">{holdersOf(o) ? `Held by ${holdersOf(o)}` : 'Vacant'}</span>
           </span>
           <Link to="/admin/offices/$officeId" params={{ officeId: o.id }} className="link shrink-0">

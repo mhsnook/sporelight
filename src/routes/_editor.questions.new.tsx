@@ -46,7 +46,7 @@ function NewQuestion() {
   const from = parent ?? linkTo
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="@container space-y-6">
       <div className="space-y-2">
         {from && (
           <Link to="/q/$slug/edit" params={{ slug: from.slug }} className="link text-sm">

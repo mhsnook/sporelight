@@ -8,7 +8,7 @@ import { commit } from '../lib/review.ts'
 import { claimLabel, formatDate } from '../lib/position.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
-import { Section, notSaved } from '../components/form.tsx'
+import { Columns, Section, notSaved } from '../components/form.tsx'
 import { RoleForm } from '../components/RoleForm.tsx'
 
 export const Route = createFileRoute('/_editor/admin/roles/$roleId')({ component: EditRole })
@@ -26,7 +26,7 @@ function EditRole() {
   const question = tracker.questionsIn(seat.body_id)[0]
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="link text-sm">
           ← {decider.name}
@@ -46,9 +46,16 @@ function EditRole() {
         )}
       </div>
 
-      <RoleForm key={ends} seat={seat} person={decider} start={roleInputOf(role)} editing={role} />
-      <EndRole role={role} onEnded={() => setEnds((n) => n + 1)} />
-      <DeleteRole role={role} personSlug={decider.slug} />
+      <Columns
+        side={
+          <>
+            <EndRole role={role} onEnded={() => setEnds((n) => n + 1)} />
+            <DeleteRole role={role} personSlug={decider.slug} />
+          </>
+        }
+      >
+        <RoleForm key={ends} seat={seat} person={decider} start={roleInputOf(role)} editing={role} />
+      </Columns>
     </div>
   )
 }
@@ -64,7 +71,7 @@ function EndRole({ role, onEnded }: { role: Role; onEnded: () => void }) {
   return (
     <Section id="end-role" title="Ending" hint="When they leave the seat, lose a race or stop running. The claim stays on file with its dates, and their record stays theirs.">
       {role.ends_on ? (
-        <p className="text-sm">Ends on {formatDate(role.ends_on)}. Clear the end date above to undo it.</p>
+        <p className="text-sm">Ends on {formatDate(role.ends_on)}. Clear the end date in the form to undo it.</p>
       ) : (
         <form
           className="flex flex-wrap items-end gap-3"

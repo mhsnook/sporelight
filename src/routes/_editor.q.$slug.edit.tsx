@@ -4,6 +4,7 @@ import { nounOf } from '../lib/question-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { CloseQuestion, ClosedNote } from '../components/Asks.tsx'
+import { Columns } from '../components/form.tsx'
 import { QuestionForm } from '../components/QuestionForm.tsx'
 
 export const Route = createFileRoute('/_editor/q/$slug/edit')({ component: EditQuestion })
@@ -26,7 +27,7 @@ function EditQuestion() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         {parent && (
           <Link to="/q/$slug/edit" params={{ slug: parent.slug }} className="link text-sm">
@@ -41,33 +42,39 @@ function EditQuestion() {
         </p>
       </div>
 
-      <QuestionForm key={question.id} editing={{ question, links }} />
+      <Columns
+        side={
+          <>
+            <section aria-labelledby="closing" className="card space-y-3 p-4 sm:p-6">
+              <h2 id="closing" className="text-lg font-extrabold">
+                Closing
+              </h2>
+              {question.status === 'open' && <p className="text-sm text-muted">Open.</p>}
+              <ClosedNote question={question} />
+              <CloseQuestion question={question} />
+            </section>
 
-      <section aria-labelledby="closing" className="card space-y-3 p-4 sm:p-6">
-        <h2 id="closing" className="text-lg font-extrabold">
-          Closing
-        </h2>
-        {question.status === 'open' && <p className="text-sm text-muted">Open.</p>}
-        <ClosedNote question={question} />
-        <CloseQuestion question={question} />
-      </section>
+            {!parent && <SubQuestions question={question} />}
+            {!parent && <Linked question={question} />}
 
-      {!parent && <SubQuestions question={question} />}
-      {!parent && <Linked question={question} />}
-
-      {takesEvidenceOn(question, tracker.rootOf(question)) && (
-        <section aria-labelledby="past-coverage" className="card space-y-3 p-4 sm:p-6">
-          <div>
-            <h2 id="past-coverage" className="text-lg font-extrabold">
-              Past coverage
-            </h2>
-            <p className="text-sm text-muted">Search the news from an earlier stretch of time for this {noun}, open or closed. What is found goes to the review queue.</p>
-          </div>
-          <Link to="/q/$slug/past" params={{ slug: question.slug }} className="btn btn-sm">
-            Search past coverage
-          </Link>
-        </section>
-      )}
+            {takesEvidenceOn(question, tracker.rootOf(question)) && (
+              <section aria-labelledby="past-coverage" className="card space-y-3 p-4 sm:p-6">
+                <div>
+                  <h2 id="past-coverage" className="text-lg font-extrabold">
+                    Past coverage
+                  </h2>
+                  <p className="text-sm text-muted">Search the news from an earlier stretch of time for this {noun}, open or closed. What is found goes to the review queue.</p>
+                </div>
+                <Link to="/q/$slug/past" params={{ slug: question.slug }} className="btn btn-sm">
+                  Search past coverage
+                </Link>
+              </section>
+            )}
+          </>
+        }
+      >
+        <QuestionForm key={question.id} editing={{ question, links }} />
+      </Columns>
     </div>
   )
 }

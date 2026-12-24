@@ -11,7 +11,7 @@ import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { BodyForm } from '../components/BodyForm.tsx'
 import { OfficeList } from '../components/OfficeForm.tsx'
-import { Field, Problems, Section, notSaved, useSave } from '../components/form.tsx'
+import { Columns, Field, Problems, Section, notSaved, useSave } from '../components/form.tsx'
 
 // Enough to find a seat by its label; the search narrows the rest.
 const SHOWN = 50
@@ -29,7 +29,7 @@ function EditBody() {
   if (!body) return <NotFound what="body" />
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin/bodies" className="link text-sm">
           ← Bodies
@@ -37,11 +37,18 @@ function EditBody() {
         <h1 className="h-page">{body.name}</h1>
         {body.is_demo && <p className="text-muted">Demo data, not real.</p>}
       </div>
-      <BodyForm key={body.id} editing={body} />
-      <Chambers body={body} />
-      <Seats body={body} />
-      <Offices body={body} />
-      <Questions body={body} />
+      <Columns
+        side={
+          <>
+            <Seats body={body} />
+            <Offices body={body} />
+            <Questions body={body} />
+          </>
+        }
+      >
+        <BodyForm key={body.id} editing={body} />
+        <Chambers body={body} />
+      </Columns>
       <DeleteBody body={body} />
     </div>
   )
