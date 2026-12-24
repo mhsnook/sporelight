@@ -246,10 +246,10 @@ function DeciderOnQuestion() {
               <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="block link">
                 Edit {decider.name}
               </Link>
-              <Link to="/roles/$roleId" params={{ roleId: me.role.id }} className="block link">
+              <Link to="/admin/roles/$roleId" params={{ roleId: me.role.id }} className="block link">
                 Edit their role on {seat.label}
               </Link>
-              <Link to="/roles/new" search={{ seat: seat.id, running: true, question: question.slug }} className="block link">
+              <Link to="/admin/roles/new" search={{ seat: seat.id, running: true, question: question.slug }} className="block link">
                 Add someone running for {seat.label}
               </Link>
             </div>

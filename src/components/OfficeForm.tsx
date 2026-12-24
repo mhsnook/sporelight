@@ -142,7 +142,7 @@ export function OfficeList({ offices }: { offices: Office[] }) {
             {o.chamber && <span className="text-muted"> · {o.chamber}</span>}
             <span className="block text-xs text-muted">{holdersOf(o) ? `Held by ${holdersOf(o)}` : 'Vacant'}</span>
           </span>
-          <Link to="/offices/$officeId" params={{ officeId: o.id }} className="link shrink-0">
+          <Link to="/admin/offices/$officeId" params={{ officeId: o.id }} className="link shrink-0">
             Edit <span className="sr-only">{o.label}</span>
           </Link>
         </li>
