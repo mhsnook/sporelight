@@ -157,7 +157,7 @@ function Seats({ body }: { body: Body }) {
                 className="field"
                 value={q ?? ''}
                 autoComplete="off"
-                onChange={(e) => navigate({ search: (prev) => ({ ...prev, q: e.target.value || undefined }), replace: true })}
+                onChange={(e) => navigate({ search: (prev) => ({ ...prev, q: e.target.value || undefined }), replace: true, resetScroll: false })}
               />
             </div>
           )}

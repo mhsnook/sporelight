@@ -43,7 +43,7 @@ function Latest() {
     )
   }
 
-  const set = (patch: Partial<typeof search>) => navigate({ search: (prev) => ({ ...prev, before: undefined, proposal: undefined, ...patch }), replace: true })
+  const set = (patch: Partial<typeof search>) => navigate({ search: (prev) => ({ ...prev, before: undefined, proposal: undefined, ...patch }), replace: true, resetScroll: false })
   const atom = atomHref({ question: question?.slug, body: body?.slug })
 
   return (
