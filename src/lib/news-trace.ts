@@ -1,5 +1,6 @@
 import type { NewsReader, NewsReport, NewsRun, NewsStep, PastSearch, ReadOutcome } from '../../shared/news-run.ts'
-import { formatDate, plural } from './position.ts'
+import type { Dates } from '../../shared/dates.ts'
+import { plural } from './position.ts'
 
 export type TraceRow =
   | { kind: 'search'; question: string; query: string; hits: number; named: number }
@@ -71,7 +72,7 @@ export function runStatus(run: NewsRun | null, now: Date): RunStatus {
 }
 
 // What a search of past coverage searched for, in a line.
-export const pastLine = (past: PastSearch) => `${past.terms}, ${formatDate(past.from)} to ${formatDate(past.to)}${past.site ? `, on ${past.site}` : ''}`
+export const pastLine = (past: PastSearch, formatDate: Dates['formatDate']) => `${past.terms}, ${formatDate(past.from)} to ${formatDate(past.to)}${past.site ? `, on ${past.site}` : ''}`
 
 // What a run added up to, in a few words, for a list of runs.
 export function runSummary(run: NewsRun, now: Date): string {
@@ -83,10 +84,6 @@ export function runSummary(run: NewsRun, now: Date): string {
   return `${sum('read')} read · ${sum('queued')} queued${failed ? ` · ${failed} not queued` : ''}${deferred ? ` · ${deferred} left to read` : ''}${error ? ' · stopped early' : ''}`
 }
 
-const timeFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
-const formatTime = (at: string) => timeFormat.format(new Date(at))
-export const startedAt = (run: NewsRun) => formatTime(run.started_at)
-
 // A cron expression in words. Only a time of day is put into words; any other is given as it is written.
 export function scheduleText(cron: string): string {
   const [, minute, hour] = /^(\d+) (\d+) \* \* \*$/.exec(cron) ?? []
@@ -94,7 +91,7 @@ export function scheduleText(cron: string): string {
 }
 
 // Why the daily search is paused, or why it is not.
-export function queueReason({ paused, waiting, reviewed_at, review_lasts_hours }: NewsReader['queue']): string {
+export function queueReason({ paused, waiting, reviewed_at, review_lasts_hours }: NewsReader['queue'], formatTime: Dates['formatTime']): string {
   if (waiting === 0) return 'No automated proposal is waiting for review.'
   const waits = plural(waiting, 'automated proposal is', 'automated proposals are')
   if (!reviewed_at) return `${waits} waiting for review, and none has been reviewed yet.`

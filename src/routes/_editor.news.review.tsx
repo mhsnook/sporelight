@@ -2,10 +2,10 @@ import { Link, createFileRoute, redirect, useLocation } from '@tanstack/react-ro
 import { useState, type FormEvent } from 'react'
 import type { Direction } from '../../shared/schema.ts'
 import { postAsReader } from '../lib/auth.ts'
-import { formatDate, KIND_LABEL, plural, stanceLabel, WEIGHT_LABEL } from '../lib/position.ts'
+import { KIND_LABEL, plural, stanceLabel, WEIGHT_LABEL } from '../lib/position.ts'
 import { useQueue } from '../lib/queue.ts'
 import { trialView, type TrialResponse, type TrialView } from '../lib/reader-trial.ts'
-import { useTracker } from '../lib/tracker.tsx'
+import { useDates, useTracker } from '../lib/tracker.tsx'
 import { Marked, splitPassage } from '../components/RecordItem.tsx'
 import { NewsSearch } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
@@ -136,6 +136,7 @@ function ReadArticleTrial() {
 }
 
 function TrialResult({ view }: { view: TrialView }) {
+  const { formatDate } = useDates()
   const pageText = view.article && (
     <details className="text-sm">
       <summary className="cursor-pointer font-semibold">

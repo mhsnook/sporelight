@@ -1,10 +1,10 @@
-import { today } from '../lib/tracker.tsx'
+import { today, useDates } from '../lib/tracker.tsx'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Decider, Position, Proposal, SetPosition, Source, Weight } from '../../shared/schema.ts'
 import type { Story, StoryItem, WaitingStory } from '../lib/feed.ts'
-import { beforeTitle, KIND_LABEL, SPECTRUM, STANDING_COLOR, timeAgo, actDate, formatDate, hostOf, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
+import { DATE_NOT_FOUND, beforeTitle, KIND_LABEL, SPECTRUM, STANDING_COLOR, timeAgo, actDate, hostOf, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
 import { Token } from './bits.tsx'
 import { ActWords, ArchivedCopy, UncheckedTag, WeightTag } from './RecordItem.tsx'
 import { ReviewedBy } from './ReviewedBy.tsx'
@@ -105,10 +105,11 @@ function Folded<T>({ items, render }: { items: T[]; render: (item: T) => ReactNo
 
 // The source's publish date, the first date on a story, and how long ago that was.
 export function Published({ source, className = '' }: { source: Pick<Source, 'published_on' | 'published_on_from'>; className?: string }) {
+  const { formatDate } = useDates()
   const age = timeAgo(source.published_on, today())
   return (
     <span className={className} data-testid="published">
-      <span className="font-bold text-ink">{publishedLine(source)}</span>
+      <span className="font-bold text-ink">{publishedLine(source, formatDate)}</span>
       {age && (
         <>
           {' · '}
@@ -122,6 +123,7 @@ export function Published({ source, className = '' }: { source: Pick<Source, 'pu
 }
 
 export function StoryCard({ story }: { story: Story }) {
+  const { formatDate } = useDates()
   const people = story.items.length
   return (
     <article className="card overflow-hidden" aria-label={sourceLabel(story.source)}>
@@ -150,7 +152,7 @@ export function StoryCard({ story }: { story: Story }) {
                   {item.decider.name}
                 </Link>
                 <span className="text-xs text-muted">
-                  {KIND_LABEL[item.act.kind]} · {item.act.occurred_on ? <time dateTime={item.act.occurred_on}>{formatDate(item.act.occurred_on)}</time> : actDate(null)}
+                  {KIND_LABEL[item.act.kind]} · {item.act.occurred_on ? <time dateTime={item.act.occurred_on}>{formatDate(item.act.occurred_on)}</time> : DATE_NOT_FOUND}
                   {item.act.withdrawn_on && ` · withdrawn ${formatDate(item.act.withdrawn_on)}`}
                   {!item.isNew && ' · already on the record'}
                 </span>
@@ -182,6 +184,7 @@ export function StoryCard({ story }: { story: Story }) {
 // Says that a report waiting for review sits across from a position editors
 // set. `yours` is for the reader who just sent it.
 export function AcrossNotice({ decider, question, set, yours = false }: { decider: Pick<Decider, 'name'>; question: FramedQuestion; set: SetPosition; yours?: boolean }) {
+  const { formatDate } = useDates()
   return (
     <div className="flex flex-col gap-1.5 rounded-[14px] border-2 border-ink bg-surface px-4 py-3.5 shadow-hard-md">
       <p className="text-[17px] font-extrabold">This report would change the position we recorded for {decider.name}.</p>
@@ -195,6 +198,7 @@ export function AcrossNotice({ decider, question, set, yours = false }: { decide
 // Unchecked, so it stays one line until a reader opens it, and then asks them to check it.
 // `linked` is for the proposal a link asked for: it starts open and is scrolled to.
 export function WaitingStoryCard({ story, linked = false }: { story: WaitingStory; linked?: boolean }) {
+  const { formatDate } = useDates()
   const [open, setOpen] = useState(linked)
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -270,7 +274,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
           <div className="space-y-2 border-t-2 border-dashed border-ink bg-mint/50 px-4 py-3">
             <p className="font-bold">Can you review this?</p>
             <p>
-              {story.source && `${publishedLine(story.source)}. `}
+              {story.source && `${publishedLine(story.source, formatDate)}. `}
               {ORIGIN[story.proposal.origin]} on {formatDate(story.proposal.created_at)}. No editor has checked it yet. It counts toward positions now, as the reading
               of whoever sent it, marked as not checked. Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.
             </p>

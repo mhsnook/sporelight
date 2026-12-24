@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import type { Body, Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
-import { isHeld, useTracker, useViewedBody, type HeldSeat, type NearbyStanding } from '../lib/tracker.tsx'
-import { SPECTRUM, STANDINGS, STANDING_BG, claimTag, formatDate, standingLabel, type Standing } from '../lib/position.ts'
+import { isHeld, useDates, useTracker, useViewedBody, type HeldSeat, type NearbyStanding } from '../lib/tracker.tsx'
+import { SPECTRUM, STANDINGS, STANDING_BG, claimTag, standingLabel, type Standing } from '../lib/position.ts'
 import { countIn, placementLabel, placementOf, tally, type Placement } from '../lib/presumed.ts'
 import { CertaintyTag, FilterIcon, FootingTag, NotFound, SearchIcon, StandingDot, StandingPill, Syncing, Token, hatched } from '../components/bits.tsx'
 import { PresumedSources } from '../components/Presumed.tsx'
@@ -34,6 +34,7 @@ export const Route = createFileRoute('/q/$slug/')({
 })
 
 function Board() {
+  const { formatDate } = useDates()
   const { slug } = Route.useParams()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -265,7 +266,7 @@ function Board() {
                     {row.upcoming.length === 0 && <span className="text-sm text-muted">Nobody holds this seat.</span>}
                     {row.upcoming.map((c) => (
                       <span key={c.role.id} className="block text-sm">
-                        <span className="text-muted">{claimTag(c.role, tracker.asOf)}:</span>{' '}
+                        <span className="text-muted">{claimTag(c.role, tracker.asOf, formatDate)}:</span>{' '}
                         <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: c.decider.slug }} className="link font-medium">
                           {c.decider.name}
                         </Link>
@@ -310,6 +311,7 @@ function Board() {
 
 // An ask is put to a few named people, so it gets a list in place of a seat chart.
 function Ask({ question, bodyId }: { question: FramedQuestion; bodyId: string }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const parent = question.parent_id ? tracker.questionById.get(question.parent_id) : undefined
   const people = tracker.peopleOf(question, bodyId)
@@ -418,6 +420,7 @@ function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolea
 }
 
 function SeatCard({ row, question, nearby }: { row: HeldSeat; question: FramedQuestion; nearby: NearbyStanding[] }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const inc = row.incumbent
   const placed = placementOf(inc)
@@ -471,7 +474,7 @@ function SeatCard({ row, question, nearby }: { row: HeldSeat; question: FramedQu
                 <span className="min-w-0">
                   <span className="block">{c.decider.name}</span>
                   <span className="block text-muted">
-                    {claimTag(c.role, tracker.asOf)} · {standingLabel(c.standing, question)}
+                    {claimTag(c.role, tracker.asOf, formatDate)} · {standingLabel(c.standing, question)}
                   </span>
                 </span>
               </Link>

@@ -5,11 +5,12 @@ import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import { takesEvidenceOn, takesNoEvidence } from '../../shared/schema.ts'
 import { StartedRun, useRunList, useStartedRun } from '../components/NewsSearch.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
+import { DayInput } from '../components/DayInput.tsx'
 import { Columns, Field } from '../components/form.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
-import { pastLine, runSummary, startedAt } from '../lib/news-trace.ts'
+import { pastLine, runSummary } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
-import { today, useTracker } from '../lib/tracker.tsx'
+import { today, useDates, useTracker } from '../lib/tracker.tsx'
 
 export const Route = createFileRoute('/_editor/q/$slug/past')({ component: PastCoverage })
 
@@ -44,7 +45,7 @@ function PastSearchPage({ question, bodyName, refusal }: { question: FramedQuest
   const started = useStartedRun('/api/editor/past-search', 'The search')
   // The list is read again when a run starts and when it ends, since it is recorded a moment after it is asked for.
   const earlier = useRunList(question.id, `${started.runId} ${started.ended}`)
-  const set = (field: keyof Asked) => (e: { target: { value: string } }) => setAsked({ ...asked, [field]: e.target.value })
+  const set = (field: 'terms' | 'site') => (e: { target: { value: string } }) => setAsked({ ...asked, [field]: e.target.value })
   const searches = pastMonths(asked, day).length
 
   function submit(e: React.FormEvent) {
@@ -95,10 +96,10 @@ function PastSearchPage({ question, bodyName, refusal }: { question: FramedQuest
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="From" id="from">
-                <input id="from" type="date" className="field" value={asked.from} onChange={set('from')} max={day} required />
+                <DayInput id="from" value={asked.from} onChange={(from) => setAsked({ ...asked, from })} max={day} required />
               </Field>
               <Field label="To" id="to">
-                <input id="to" type="date" className="field" value={asked.to} onChange={set('to')} required />
+                <DayInput id="to" value={asked.to} onChange={(to) => setAsked({ ...asked, to })} required />
               </Field>
             </div>
             <Field label="Only on this site" id="site" optional hint="A host name such as example.com, or the address of any page on the site. Results from anywhere else are left unread.">
@@ -123,6 +124,7 @@ function PastSearchPage({ question, bodyName, refusal }: { question: FramedQuest
 }
 
 const EarlierSearches = memo(function EarlierSearches({ runs, failure, onRefill }: { runs: NewsRun[] | undefined; failure: string | null; onRefill: (asked: Asked) => void }) {
+  const { formatDate, formatTime } = useDates()
   return (
     <section aria-labelledby="earlier-searches" className="card space-y-3 p-4 sm:p-6">
       <h2 id="earlier-searches" className="text-lg font-extrabold">
@@ -138,10 +140,10 @@ const EarlierSearches = memo(function EarlierSearches({ runs, failure, onRefill 
           {runs.map((run) => {
             const { past } = run
             if (!past) return null
-            const started = startedAt(run)
+            const started = formatTime(run.started_at)
             return (
               <li key={run.id} className="space-y-1 py-2 text-sm">
-                <p className="font-bold">{pastLine(past)}</p>
+                <p className="font-bold">{pastLine(past, formatDate)}</p>
                 <p className="text-muted">
                   {started} · {runSummary(run, new Date())}
                 </p>

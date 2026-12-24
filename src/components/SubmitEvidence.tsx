@@ -4,6 +4,7 @@ import { ACT_KINDS, DIRECTIONS, type Decider, type Direction } from '../../share
 import { KIND_CHOICE, stanceLabel } from '../lib/position.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { postAsReader } from '../lib/auth.ts'
+import { DayInput } from './DayInput.tsx'
 import { SignedInOnly } from './SignIn.tsx'
 import { AcrossNotice } from './Story.tsx'
 
@@ -122,7 +123,7 @@ export function SubmitEvidence({ question, decider, onDone }: { question: Framed
             <label className="label" htmlFor="occurred_on">
               Date it happened
             </label>
-            <input id="occurred_on" name="occurred_on" type="date" className="field" />
+            <DayInput id="occurred_on" name="occurred_on" />
           </div>
           <div>
             <label className="label" htmlFor="kind">

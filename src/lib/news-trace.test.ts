@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { NewsRun, NewsStep, ReadOutcome } from '../../shared/news-run.ts'
 import { pastLine, queueReason, runStatus, runSummary, scheduleText, traceOf, traceTotals } from './news-trace.ts'
-import { formatDate } from './position.ts'
+import { datesIn } from '../../shared/dates.ts'
+
+const { formatDate, formatTime } = datesIn('month_first')
 
 const reading = (url: string): NewsStep => ({ kind: 'reading', question: 'Ferry', url, title: url })
 const read = (url: string, outcome: ReadOutcome, queued = 0, detail: string | null = null): NewsStep => ({ kind: 'read', question: 'Ferry', url, title: url, outcome, queued, detail })
@@ -88,8 +90,8 @@ describe('pastLine', () => {
   const past = { question_id: 'q', terms: 'Tank Conservation Amendment Bill', from: '2025-08-01', to: '2026-02-18', site: null }
 
   it('gives the words and the range, and the site when there is one', () => {
-    expect(pastLine(past)).toBe(`Tank Conservation Amendment Bill, ${formatDate(past.from)} to ${formatDate(past.to)}`)
-    expect(pastLine({ ...past, site: 'news.example' })).toMatch(/, on news\.example$/)
+    expect(pastLine(past, formatDate)).toBe('Tank Conservation Amendment Bill, Aug 1, 2025 to Feb 18, 2026')
+    expect(pastLine({ ...past, site: 'news.example' }, formatDate)).toMatch(/, on news\.example$/)
   })
 })
 
@@ -103,9 +105,9 @@ describe('scheduleText', () => {
 
 describe('queueReason', () => {
   it('says how many proposals are waiting and when the last review was, or how long it lasts', () => {
-    expect(queueReason({ paused: false, waiting: 0, reviewed_at: '2026-11-01T09:00:00Z', review_lasts_hours: 24 })).toBe('No automated proposal is waiting for review.')
-    expect(queueReason({ paused: true, waiting: 1, reviewed_at: null, review_lasts_hours: 24 })).toBe('1 automated proposal is waiting for review, and none has been reviewed yet.')
-    expect(queueReason({ paused: true, waiting: 3, reviewed_at: '2026-11-01T09:00:00Z', review_lasts_hours: 24 })).toMatch(/^3 automated proposals are waiting for review, and none has been reviewed since .*2026/)
-    expect(queueReason({ paused: false, waiting: 3, reviewed_at: '2026-11-20T09:00:00Z', review_lasts_hours: 24 })).toMatch(/^3 automated proposals are waiting for review\. The search pauses on Nov 21, 2026.*, 24 hours after the last review, unless an editor/)
+    expect(queueReason({ paused: false, waiting: 0, reviewed_at: '2026-11-01T09:00:00Z', review_lasts_hours: 24 }, formatTime)).toBe('No automated proposal is waiting for review.')
+    expect(queueReason({ paused: true, waiting: 1, reviewed_at: null, review_lasts_hours: 24 }, formatTime)).toBe('1 automated proposal is waiting for review, and none has been reviewed yet.')
+    expect(queueReason({ paused: true, waiting: 3, reviewed_at: '2026-11-01T09:00:00Z', review_lasts_hours: 24 }, formatTime)).toMatch(/^3 automated proposals are waiting for review, and none has been reviewed since .*2026/)
+    expect(queueReason({ paused: false, waiting: 3, reviewed_at: '2026-11-20T09:00:00Z', review_lasts_hours: 24 }, formatTime)).toMatch(/^3 automated proposals are waiting for review\. The search pauses on Nov 21, 2026.*, 24 hours after the last review, unless an editor/)
   })
 })

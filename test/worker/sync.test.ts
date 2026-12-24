@@ -1,7 +1,7 @@
 import { env, exports } from 'cloudflare:workers'
 import { getServerByName } from 'partyserver'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { EDITORS_ID, type ProposalDraft } from '../../shared/schema.ts'
+import { DEFAULT_DATE_STYLE, EDITORS_ID, type ProposalDraft } from '../../shared/schema.ts'
 import { inSmallBatches } from '../../src/lib/small-batches.ts'
 import type { Tracker } from '../../worker/tracker.ts'
 import { PARTY, editor, type Frame, mailbox, mcpClient, nextIp, partySocket, partyWrite, proposal, reader, rows, seed, setZone, until, noOutsidePages } from './helpers.ts'
@@ -202,7 +202,7 @@ describe('the site’s time zone in the sync room', () => {
     expect(await zoneNow()).toEqual(['UTC'])
     const reader = await partySocket()
     await until(() => reader.channels().has('site'))
-    expect(rowsOn(reader.frames, 'site')).toEqual([{ id: 'site', time_zone: 'UTC' }])
+    expect(rowsOn(reader.frames, 'site')).toEqual([{ id: 'site', time_zone: 'UTC', date_style: DEFAULT_DATE_STYLE }])
     reader.close()
   })
 
@@ -223,6 +223,21 @@ describe('the site’s time zone in the sync room', () => {
       expect((await partyWrite(batches, undefined, editorOne.cookie)).status).toBe(403)
     }
     expect(await rows(`SELECT id FROM site`)).toEqual([{ id: 'site' }])
+  })
+})
+
+describe('the site’s date style in the sync room', () => {
+  const setStyle = (date_style: string) => [{ channel: 'site', ops: [{ type: 'update', value: { id: 'site', date_style } }] }]
+  const siteNow = () => rows(`SELECT time_zone, date_style FROM site`)
+
+  it('is changed by an editor alone, and a write that names only the time zone leaves it', async () => {
+    expect((await partyWrite(setStyle('day_first'))).status).toBe(401)
+    expect((await partyWrite(setStyle('day_first'), undefined, member.cookie)).status).toBe(403)
+    expect(await siteNow()).toEqual([{ time_zone: 'UTC', date_style: DEFAULT_DATE_STYLE }])
+    expect((await partyWrite(setStyle('day_first'), undefined, editorOne.cookie)).status).toBe(200)
+    expect((await partyWrite(setZone('Asia/Kolkata'), undefined, editorOne.cookie)).status).toBe(200)
+    expect(await siteNow()).toEqual([{ time_zone: 'Asia/Kolkata', date_style: 'day_first' }])
+    for (const batches of [setStyle(DEFAULT_DATE_STYLE), setZone('UTC')]) expect((await partyWrite(batches, undefined, editorOne.cookie)).status).toBe(200)
   })
 })
 

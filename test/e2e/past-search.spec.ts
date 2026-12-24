@@ -42,7 +42,7 @@ test('an editor searches past coverage for a closed question from its edit page,
   const form = page.getByRole('form', { name: 'Search past coverage' })
   await expect(form.getByLabel('Search for')).toHaveValue('"Fiscal note" Harbor City Council')
   // The range ends on the day the question closed.
-  await expect(form.getByLabel('To')).toHaveValue('2026-10-30')
+  await expect(form.getByLabel('To')).toHaveValue('10/30/2026')
   await form.getByLabel('Search for').fill(past.terms)
   await form.getByLabel('From').fill('2026-11-02')
   await form.getByRole('button', { name: 'Search past coverage' }).click()

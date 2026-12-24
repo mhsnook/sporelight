@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react'
 import { useSearch } from '@tanstack/react-router'
-import { DEFAULT_TIME_ZONE, dayIn, type Body, type Question } from '../../shared/schema.ts'
+import { datesIn } from '../../shared/dates.ts'
+import { DEFAULT_TIME_ZONE, dateStyleOf, dayIn, type Body, type DateStyle, type Question } from '../../shared/schema.ts'
 import { useLiveQuery } from '@tanstack/react-db'
 import { db } from './db.ts'
 import { buildTracker, type Tracker } from './build-tracker.ts'
@@ -16,7 +17,7 @@ let siteTimeZone = DEFAULT_TIME_ZONE
 // Today on the site's calendar.
 export const today = () => dayIn(siteTimeZone)
 
-const TrackerContext = createContext<{ tracker: Tracker; isReady: boolean; people: ReadonlyMap<string, ReviewerPerson>; timeZone: string } | null>(null)
+const TrackerContext = createContext<{ tracker: Tracker; isReady: boolean; people: ReadonlyMap<string, ReviewerPerson>; timeZone: string; dateStyle: DateStyle } | null>(null)
 
 // Every public collection is synced whole and joined here in memory, so every
 // page reads from the same local copy and updates the moment a row changes.
@@ -90,7 +91,7 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
   )
   const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, decisions, sameActs, blocs, blocMembers, blocQuestions, groupSpeakers, people, site].every((q) => q.isReady)
 
-  return <TrackerContext value={{ tracker, isReady, people: peopleById, timeZone: siteTimeZone }}>{children}</TrackerContext>
+  return <TrackerContext value={{ tracker, isReady, people: peopleById, timeZone: siteTimeZone, dateStyle: dateStyleOf(site.data[0]?.date_style) }}>{children}</TrackerContext>
 }
 
 export function useTracker() {
@@ -98,6 +99,9 @@ export function useTracker() {
   if (!ctx) throw new Error('useTracker must be used inside TrackerProvider')
   return ctx
 }
+
+// Writes and reads dates in the site's date style: `const { formatDate } = useDates()`.
+export const useDates = () => datesIn(useTracker().dateStyle)
 
 // While `held`, what is inside goes on reading the tracker as it was before.
 export function HeldTracker({ held, children }: { held: boolean; children: ReactNode }) {

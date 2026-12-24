@@ -3,6 +3,7 @@ import type { Body, Seat } from '../../shared/schema.ts'
 import { chambersIn } from '../lib/role-form.ts'
 import { SEATS_AT_ONCE, SEAT_LIMITS, newSeats, readSeatForm, readSeatsForm, seatEdits, seatInputOf, seatInserts, seatProblems, seatsProblems } from '../lib/seat-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
+import { DayInput } from './DayInput.tsx'
 import { Field, Problems, SaveBar, Section, useSave } from './form.tsx'
 
 // A chamber is a name on each seat: one the body already has, or a new one typed in.
@@ -40,7 +41,9 @@ function VoteAndElection({ start }: { start: { is_voting: boolean; next_election
         </span>
       </label>
       <Field label="Next election on" id="s-next-election-on" optional hint="Someone added as running for the seat starts from this day. Left empty, they start when the body's next term does.">
-        <input id="s-next-election-on" name="next_election_on" type="date" defaultValue={start.next_election_on ?? ''} className="field max-w-56" />
+        <div className="max-w-56">
+          <DayInput id="s-next-election-on" name="next_election_on" defaultValue={start.next_election_on ?? ''} />
+        </div>
       </Field>
     </>
   )

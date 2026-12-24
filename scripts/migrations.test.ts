@@ -1274,3 +1274,13 @@ describe('the files in migrations/', () => {
     expect(names.filter((_, i) => numbers.indexOf(numbers[i]) !== i)).toEqual([])
   })
 })
+
+describe('0033_site_date_style', () => {
+  const db = database('0033')
+  db.exec(`UPDATE site SET time_zone = 'Asia/Kolkata'`)
+  apply(db, '0033_site_date_style.sql')
+
+  it('writes dates month first, as the site did before, and keeps the time zone', () => {
+    expect(all(db, `SELECT id, time_zone, date_style FROM site`)).toEqual([{ id: 'site', time_zone: 'Asia/Kolkata', date_style: 'month_first' }])
+  })
+})
