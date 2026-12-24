@@ -55,7 +55,7 @@ export const useIsEditor = () => useSession().role === 'editor'
 export function useSignedIn() {
   const { id, role, isPending } = useSession()
   const people = usePeople()
-  return { signedIn: id !== undefined, role, person: id ? people.byId.get(id) : undefined, isPending, peopleReady: people.isReady }
+  return { id, signedIn: id !== undefined, role, person: id ? people.byId.get(id) : undefined, isPending, peopleReady: people.isReady }
 }
 
 // A post only a signed-in person may make. A 401 means the session ended

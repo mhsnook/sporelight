@@ -30,7 +30,7 @@ function Admin() {
       )}
       <Accounts />
       <Questions />
-      <SiteTimeZone />
+      {isReady && <SiteTimeZone />}
     </div>
   )
 }
@@ -330,6 +330,7 @@ function QuestionGroup({ question, ids, grouped = false }: { question: Question;
 // Every zone this browser knows. UTC is not in that list on every browser.
 const TIME_ZONES = [...new Set([DEFAULT_TIME_ZONE, ...Intl.supportedValuesOf('timeZone')])]
 
+// Rendered once synced: before the site's row has arrived the zone is only the default, and an update throws.
 function SiteTimeZone() {
   const { timeZone } = useTracker()
   const [error, setError] = useState<string | null>(null)
