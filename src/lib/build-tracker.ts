@@ -1,6 +1,6 @@
-import type { Act, Body, Decider, Direction, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
-import { carriesUp, inEffect, isOpenOn, pairId, stillAhead, type Certainty } from '../../shared/schema.ts'
-import { REVIEWER_TIERS, calculatePosition, footingOf, isAcross, summarize, type Footing, type ReviewerTier } from '../../shared/standing.ts'
+import type { Act, Bloc, BlocMember, Body, Decider, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
+import { WEIGHTS, carriesUp, inEffect, isOpenOn, isParty, pairId, stillAhead, type Certainty } from '../../shared/schema.ts'
+import { REVIEWER_TIERS, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
 import type { Standing } from './position.ts'
 
 export function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
@@ -46,11 +46,30 @@ export type NearbyQuestion = RelatedQuestion | { question: Question; kind: 'main
 
 export type NearbyStanding = { question: Question; standing: Standing }
 
+// People someone speaks for: a party in a body, or a bloc.
+export type SpokenFor = { key: string; kind: 'party' | 'bloc'; name: string }
+
+// A speaker's own position on a question, as it bears on someone in a group they speak for.
+export type PresumedFrom = {
+  speaker: Decider
+  group: SpokenFor
+  position: Position
+  // The speaker's act it rests on most. Undefined when editors set the speaker's position and no act of theirs is on that side.
+  entry: RecordEntry | undefined
+}
+
+// Where someone with no record on a question is presumed to stand, worked out
+// from who speaks for them and never stored. `position` is null when their
+// speakers are on different sides, which presumes nothing either way.
+export type Presumption = { position: Position | null; from: PresumedFrom[] }
+
 export type Contender = Listing & {
   decider: Decider
   role: Role
   record: RecordEntry[]
   footing: Footing
+  // Set only for someone with no record and no set position here, whose `standing` stays unknown.
+  presumed: Presumption | undefined
 }
 
 export type SeatRow = {
@@ -108,6 +127,9 @@ export type TrackerData<P extends Reviewer = Reviewer> = {
   reports: Report[]
   reviews: Review[]
   sameActs: SameAct[]
+  blocs: Bloc[]
+  blocMembers: BlocMember[]
+  groupSpeakers: GroupSpeaker[]
   // Who wrote each review, for the tier it counts in.
   people: P[]
 }
@@ -511,6 +533,67 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
       .sort((a, b) => byClaim(a, b) || bodyRank(a) - bodyRank(b))
   }
 
+  const partyKey = (bodyId: string | null, affiliation: string | null) => `party ${bodyId} ${affiliation}`
+  const blocById = indexBy(c.blocs, (b) => b.id)
+  const blocsByMember = groupBy(c.blocMembers, (m) => m.decider_id)
+  const speakersByGroup = groupBy(c.groupSpeakers, (s) => (s.bloc_id !== null ? `bloc ${s.bloc_id}` : partyKey(s.body_id, s.affiliation)))
+
+  // The parties and blocs someone is in through the seats they hold that a question is put to.
+  function groupsOf(question: Question, deciderId: string): SpokenFor[] {
+    const held = claimsOn(question, deciderId).filter((r) => inEffect(r, asOf) && r.certainty !== 'possible')
+    const groups = new Map<string, SpokenFor>()
+    const heldIn = new Set<string>()
+    for (const { seat_id, affiliation } of held) {
+      const bodyId = seatById.get(seat_id)!.body_id
+      heldIn.add(bodyId)
+      const key = partyKey(bodyId, affiliation)
+      if (isParty(affiliation)) groups.set(key, { key, kind: 'party', name: affiliation })
+    }
+    for (const { bloc_id } of blocsByMember.get(deciderId) ?? []) {
+      const bloc = blocById.get(bloc_id)
+      if (bloc && heldIn.has(bloc.body_id)) groups.set(`bloc ${bloc.id}`, { key: `bloc ${bloc.id}`, kind: 'bloc', name: bloc.name })
+    }
+    return [...groups.values()]
+  }
+
+  // A speaker's own position on a question and the act it rests on most: the
+  // weightiest, then the newest. Only acts the editors have published count,
+  // since one claim about a speaker reaches everyone they speak for. Someone
+  // else's account of a speaker is not the speaker speaking.
+  const speakerPositions = new Map<string, Pick<PresumedFrom, 'position' | 'entry'> | null>()
+  function speakerPosition(question: Question, deciderId: string) {
+    const key = pairId(question.id, deciderId)
+    const known = speakerPositions.get(key)
+    if (known !== undefined) return known
+    const own = recordFor(question, deciderId).filter((e) => e.checked && e.reading.weight !== 'presumed')
+    const set = setPositionById.get(key)
+    const position = set?.position ?? calculate(own)
+    const basis = dated(own).filter((e) => e.lapse !== 'withdrawn' && (!set || sideOf(e.reading.position) === sideOf(set.position)))
+    const entry = basis.reduce<RecordEntry | undefined>((best, e) => (best && WEIGHTS.indexOf(best.reading.weight) >= WEIGHTS.indexOf(e.reading.weight) ? best : e), undefined)
+    const found = position === 'unknown' ? null : { position, entry }
+    speakerPositions.set(key, found)
+    return found
+  }
+
+  // Where someone is presumed to stand on a question. Anything of their own on
+  // it, dated or not, rules a presumption out. So does a question about a thing
+  // each person has or has not done, and an ask, which is put to one person
+  // about what they will do. As with any reading, a speaker's position on a
+  // question says nothing about the questions under it.
+  function presumedFor(question: Question, deciderId: string): Presumption | undefined {
+    if (c.groupSpeakers.length === 0 || question.kind !== 'position' || isAsk(question) || recordFor(question, deciderId).length > 0 || setPositionById.has(pairId(question.id, deciderId))) return undefined
+    const from = groupsOf(question, deciderId).flatMap((group) =>
+      (speakersByGroup.get(group.key) ?? []).flatMap((s): PresumedFrom[] => {
+        const speaker = deciderById.get(s.decider_id)
+        const found = speaker && speakerPosition(question, speaker.id)
+        return found ? [{ speaker, group, ...found }] : []
+      }),
+    )
+    if (from.length === 0) return undefined
+    const positions = from.map((f) => f.position)
+    return { position: new Set(positions.map(sideOf)).size > 1 ? null : together(positions), from }
+  }
+
   // Every seat and office someone has a claim on, past, present or to come, by
   // body. A role held at large belongs to no body and is listed apart.
   function seatsAndOfficesOf(deciderId: string) {
@@ -555,7 +638,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
       dated(record).map((e) => ({ occurred_on: e.act.occurred_on, onRecord: e.onRecord })),
       new Date(asOf),
     )
-    return { decider, role, ...listingFor(question, decider.id), record, footing }
+    return { decider, role, ...listingFor(question, decider.id), record, footing, presumed: presumedFor(question, decider.id) }
   }
 
   // The offices an ask is put to, each with whoever sits in it on the day viewed.
@@ -783,6 +866,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     standingFor,
     listingFor,
     acrossFor,
+    presumedFor,
     entryOf,
     rootOf,
     rosterOf,
