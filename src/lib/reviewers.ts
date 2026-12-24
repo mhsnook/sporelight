@@ -62,7 +62,7 @@ export function readingFromLine(reviewers: Reviewers): string {
 }
 
 export const ORDER_NOTE =
-  'An editor’s decision stands over every review, and the latest decision stands over earlier ones. Where no editor has decided, the reviews of signed-in members count, then those of the news reader and other agents. Within the group that counts, each reviewer counts once. A decision or a review counts the same after its author’s role changes.'
+  'An editor’s decision stands over every review, and the latest decision stands over earlier ones. Where no editor has decided, the reviews of signed-in members count, then those of the news reader and other agents. A decision or a review counts the same after its author’s role changes.'
 
 const STOPPED_LINE = 'Stopped counting when an editor deactivated this account.'
 
