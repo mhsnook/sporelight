@@ -309,20 +309,23 @@ export function ReviewCard({
 // written with it, like the rest of the editor's changes.
 function PublishedOnControl({ value, edited, onChange }: { value: string | null; edited: boolean; onChange: (day: string | null) => void }) {
   const id = useId()
+  // Counted to drop any text left in the box that was not a day.
+  const [cleared, setCleared] = useState(0)
   return (
     <details className="text-[13px] text-muted">
       <summary className="cursor-pointer underline underline-offset-2">{value ? 'Change the date' : 'Set the date'}</summary>
       <span className="mt-1 flex flex-wrap items-center gap-2">
         <label htmlFor={id}>Publish date</label>
         <DayInput
+          key={cleared}
           id={id}
           value={value ?? ''}
           max={latestDayAnywhere()}
-          // A day input reads empty while a day is half typed; only "Not known" says the date is not known.
+          // Only "Not known" says the date is not known, so an emptied box shows the date it had.
           onChange={(day) => day && onChange(day)}
           compact
         />
-        <button type="button" className="underline underline-offset-2" onClick={() => onChange(null)}>
+        <button type="button" className="underline underline-offset-2" onClick={() => (onChange(null), setCleared(cleared + 1))}>
           Not known
         </button>
         <span>{edited ? 'Saved when this card is published or dismissed.' : ''}</span>

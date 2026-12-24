@@ -391,7 +391,7 @@ Governs what "today" is everywhere, in every browser and in the Worker, and how 
 | --- | --- | --- | --- |
 | style A → style B | the select on `/admin` | editor | sync room, as for the zone. That the value is a known style is checked only in the editor's browser. |
 
-**What a day field holds.** The day (`YYYY-MM-DD` or none) and the text typed. Typing sets the day when the text is a day that exists, in the site's order, with `-`, `/` or `.` between its parts; until then the field holds no day, as a native date input does. Four digits first are always read as the year. On leaving the field, a day is written out again in the site's style, and other text stays with an error under it. A form with native checks is not sent while the error stands. A form that checks its own fields (`noValidate`) is given the text, which it refuses as not a date.
+**What a day field holds.** The day (`YYYY-MM-DD` or none) and any text typed over it. Text is read as a day when it is one that exists, in the site's order, with `-`, `/` or `.` between its parts. Four digits first are always read as the year. The form or card around the field is given the day when the field is left, when Enter is pressed, or when one is picked from the calendar, and not while it is typed: a day half deleted can be another day. On leaving, a day is written out again in the site's style, and other text stays with an error under it. A form with native checks is not sent while the error stands. A form that checks its own fields (`noValidate`) reads the text and refuses it as not a date. A review card cannot be published while an entry's date is such text (`dateMisread`, `src/lib/review-form.ts`). Until it is touched, a field in an edit form follows the stored row, as the other fields do.
 
 **Invariants.**
 - The style changes no stored day, no address, no `?as=`, none of the feed's own timestamps and nothing the MCP tools return.
@@ -400,7 +400,7 @@ Governs what "today" is everywhere, in every browser and in the Worker, and how 
 - A style can be chosen only once the `site` row has arrived. Tested.
 
 **Gaps.**
-- Changing the style changes what `01-02-2025` means to someone part-way through typing it. A day the field has already read is kept.
+- Changing the style changes what `01-02-2025` means to someone still typing it.
 - Text stored with a date in it keeps the form it was written in: the reason a scheduled search was skipped, why the reader dropped a date, an archive attempt's error, and descriptions typed or seeded.
 - The Atom feed follows a change within five minutes, when its cached copy expires.
 

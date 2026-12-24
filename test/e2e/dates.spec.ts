@@ -101,6 +101,15 @@ test('a day picked from the browser’s calendar is written in the site’s styl
   await signInAsEditor(page)
   await page.goto(`/admin/seats/${encodeURIComponent(seat)}`)
   const day = page.getByLabel(/^Next election on/)
+  const setElection = (next_election_on: string | null) => partyWrite(request, [{ channel: 'seats', ops: [{ type: 'update', value: { id: seat, next_election_on } }] }])
+
+  // Until it is touched, the field follows the row, so saving the form does not undo what someone else has just changed.
+  await expect(day).toBeVisible()
+  await setElection('2027-05-04')
+  await expect(day).toHaveValue('04-05-2027')
+  await setElection(before)
+  await expect(day).toHaveValue(before ? datesIn('day_first').formatDigits(before) : '')
+
   await page.getByRole('button', { name: 'Open the calendar' }).click()
   await page.keyboard.press('Escape')
   await page.locator('input[type=date]').fill('2027-08-31')
@@ -115,6 +124,6 @@ test('a day picked from the browser’s calendar is written in the site’s styl
   await day.press('Enter')
   await expect(page.getByText('Saved.')).toBeVisible()
   await expect.poll(electionOnFile).toBe('2027-09-30')
-  await partyWrite(request, [{ channel: 'seats', ops: [{ type: 'update', value: { id: seat, next_election_on: before } }] }])
+  await setElection(before)
   expect(thrown).toEqual([])
 })

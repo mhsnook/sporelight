@@ -360,16 +360,28 @@ test('an editor sets the publish date of an undated article on the card, and it 
   await expect(card.getByTestId('published')).toHaveText('Publish date not known')
   await publishDate.fill('')
   await publishDate.pressSequentially('1/2/2025')
+  await publishDate.press('Enter')
   await expect(card.getByTestId('published')).toHaveText('Published Jan 2, 2025')
   await expect(card.getByText('set by an editor')).toBeVisible()
   await expect(card.getByText('1 year ago', { exact: true })).toBeVisible()
   // Not written until the card is.
   expect(query(`SELECT published_on, published_on_from FROM sources WHERE id = '${ids.source}'`)).toEqual([{ published_on: null, published_on_from: null }])
 
+  // An act's date that is not a day holds the card back, rather than publishing the act undated.
+  const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
+  await entry.getByRole('button', { name: 'Change', exact: true }).click()
+  await entry.getByLabel('Date it happened').fill('15/11/2026')
+  await entry.getByLabel('Kind').focus()
+  await expect(entry.getByText('Not a day. Type it as MM/DD/YYYY.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Publish needs a valid date' })).toBeDisabled()
+  await entry.getByLabel('Date it happened').fill('11/14/2026')
+
   // Later than every other story the flows publish at TODAY, so it is first on Latest.
   await page.clock.setFixedTime(new Date(TODAY.getTime() + 60 * 60 * 1000))
+  await entry.getByLabel('Kind').focus()
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
+  await expect.poll(() => query(`SELECT occurred_on FROM acts WHERE id = '${ids.act}'`)).toEqual([{ occurred_on: '2026-11-14' }])
   await expect.poll(() => query(`SELECT published_on, published_on_from FROM sources WHERE id = '${ids.source}'`)).toEqual([{ published_on: '2025-01-02', published_on_from: 'editor' }])
 
   await page.goto('/news?question=free-ferry')

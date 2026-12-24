@@ -376,7 +376,7 @@ export function ReviewEntry({
                 {onFile && ' · an act already on the record'}
               </span>
               {!readOnly && !entry.occurred_on && offer && (
-                <button type="button" onClick={() => onChange({ occurred_on: offer.date })} className={LINK_SMALL}>
+                <button type="button" onClick={() => onChange({ occurred_on: offer.date, dateMisread: false })} className={LINK_SMALL}>
                   Use {formatDate(offer.date)}, {OFFER_FROM[offer.from]}
                 </button>
               )}
@@ -429,7 +429,7 @@ export function ReviewEntry({
                   <label className="label" htmlFor={`${entry.key}:date`}>
                     Date it happened
                   </label>
-                  <DayInput id={`${entry.key}:date`} value={entry.occurred_on} disabled={onFile} onChange={(day) => onChange({ occurred_on: day })} />
+                  <DayInput key={entry.act_id} id={`${entry.key}:date`} value={entry.occurred_on} disabled={onFile} onChange={(day, dateMisread) => onChange({ occurred_on: day, dateMisread })} />
                 </div>
               </div>
             </Reveal>

@@ -6,8 +6,9 @@ type DayInputProps = {
   // Days in and out are YYYY-MM-DD, and '' is no day. Given `value`, the parent holds the day; without it, a form reads it under `name`.
   value?: string
   defaultValue?: string
-  // Called with '' while what is typed is not a day, as a native date input's change event is.
-  onChange?: (day: string) => void
+  // Called when a day is picked, or when the field is left or Enter pressed after typing. `misread` says the text left
+  // in the field is not a day, so that '' is not taken for a field left empty on purpose.
+  onChange?: (day: string, misread: boolean) => void
   name?: string
   max?: string
   required?: boolean
@@ -35,39 +36,34 @@ function afterPress(run: () => void) {
 // a page cannot change, so here one only opens the calendar.
 export function DayInput({ id, value, defaultValue = '', onChange, name, max, required, disabled, compact }: DayInputProps) {
   const { placeholder, formatDigits, parseDay } = useDates()
-  const [day, setDay] = useState(value ?? defaultValue)
-  // What has been typed and not yet settled into a day, or null to show the day itself.
+  // The day chosen here, which `value` overrides. Until there is one, the field follows `defaultValue`, as a native input does.
+  const [chosen, setChosen] = useState<string | null>(null)
+  // What has been typed and not yet taken as a day, or null to show the day held.
   const [typed, setTyped] = useState<string | null>(null)
   const [given, setGiven] = useState(value)
   const [editing, setEditing] = useState(false)
   const box = useRef<HTMLInputElement>(null)
   const calendar = useRef<HTMLInputElement>(null)
 
-  // Follow a day the parent changed itself. While someone types, a change to the day just read from the typing is their own.
+  // A day the parent sets replaces what is typed. '' may be its answer to text that is not a day, which stays to be corrected.
   if (value !== given) {
     setGiven(value)
-    if (value !== undefined && (value !== day || !editing)) {
-      setDay(value)
-      setTyped(null)
-    }
+    if (value) setTyped(null)
   }
 
+  const held = value ?? chosen ?? defaultValue
+  const day = typed === null ? held : (parseDay(typed) ?? '')
   const problem = typed && !day ? `Not a day. Type it as ${placeholder}.` : max && day > max ? `Choose ${formatDigits(max)} or earlier.` : ''
   useEffect(() => box.current?.setCustomValidity(problem), [problem])
 
-  function take(next: string) {
-    if (next === day) return
-    setDay(next)
-    onChange?.(next)
+  function take(next: string, misread = false) {
+    if (!misread) setTyped(null)
+    setChosen(next)
+    onChange?.(next, misread)
   }
-
-  function leave() {
-    // By the time a press ends, focus may be back in the field.
-    afterPress(() => document.activeElement !== box.current && setEditing(false))
-    // Text that is not a day stays to be corrected. An emptied box shows the parent's day again if the parent kept it.
-    if (typed === null || (typed.trim() && !day)) return
-    setTyped(null)
-    if (value !== undefined) setDay(value)
+  // Typing is taken only once it is done: a day being deleted or typed can pass through another day on the way.
+  function takeTyped() {
+    if (typed !== null) take(day, typed.trim() !== '' && !day)
   }
 
   const shownProblem = editing ? '' : problem
@@ -80,17 +76,19 @@ export function DayInput({ id, value, defaultValue = '', onChange, name, max, re
           type="text"
           autoComplete="off"
           placeholder={placeholder}
-          value={typed ?? formatDigits(day)}
+          value={typed ?? formatDigits(held)}
           required={required}
           disabled={disabled}
           aria-invalid={shownProblem ? true : undefined}
           aria-describedby={shownProblem ? `${id}-problem` : undefined}
           onFocus={() => setEditing(true)}
-          onBlur={leave}
-          onChange={(e) => {
-            setTyped(e.target.value)
-            take(parseDay(e.target.value) ?? '')
+          onBlur={() => {
+            takeTyped()
+            // By the time a press ends, focus may be back in the field.
+            afterPress(() => document.activeElement !== box.current && setEditing(false))
           }}
+          onKeyDown={(e) => e.key === 'Enter' && takeTyped()}
+          onChange={(e) => setTyped(e.target.value)}
           className={`field ${compact ? 'w-36 py-1 pr-9 text-[13px]' : 'pr-12'}`}
         />
         <input
@@ -101,10 +99,7 @@ export function DayInput({ id, value, defaultValue = '', onChange, name, max, re
           value={day}
           max={max}
           disabled={disabled}
-          onChange={(e) => {
-            setTyped(null)
-            take(e.target.value)
-          }}
+          onChange={(e) => take(e.target.value)}
           className="pointer-events-none absolute inset-0 opacity-0"
         />
         <button
