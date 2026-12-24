@@ -1690,7 +1690,7 @@ Governs which question an editor is reviewing, which card of it they have open a
   - `listPage`: which twelve of the list are shown beside the card.
   - `sent`: none, or the proposal that is leaving, as its row was when it was sent, and whether it was published or dismissed. `leaving` is `sent` unless that card's write has failed (`src/components/review/CardStack.tsx`).
   - `toast`, and the two timers.
-- In `src/lib/started-work.ts`, which lives as long as the tab: the work kept on each card an editor turned away from (drafts, the article note, the publish date), by person and proposal.
+- In `src/lib/started-work.ts`, which lives as long as the tab: what an editor has changed on each card they have not sent (drafts, the article note, the publish date), by person and proposal.
 - Card phase: arriving, in, publishing, dismissing (`src/components/review/ReviewCard.tsx`). In `ReviewCard`, `asking`: whether the card is asking the editor to confirm dismissing all of it (`src/components/review/ReviewCard.tsx`).
 - In `Desk` (`src/components/review/CardStack.tsx`): `drafts`, `reviewNote`, `publishedOn` (untouched, a day, or "not known"), `error`, and a flag, `touched`. The desk is read-only when the proposal is not pending.
 - Router state `setUpBy`, set by /setup to the id of the person who set the site up, shows a banner on `/news/review` while that person is signed in (`QuestionsToReview`). The browser keeps it with the history entry, so it can outlive the visit.
@@ -1700,8 +1700,8 @@ Governs which question an editor is reviewing, which card of it they have open a
 | Transition | Trigger | Who | Enforced |
 | --- | --- | --- | --- |
 | no card → a card open | the list has an entry: the selected one if it is still in the list, else the first (`src/components/review/CardStack.tsx`) | browser | browser |
-| card A → card B | a click in the list, `J`, `K` (`src/components/review/CardStack.tsx`) | editor | browser. The desk is keyed by list and proposal (`src/components/review/CardStack.tsx`), so it remounts, and on unmount hands back its work if anything was touched (`src/components/review/CardStack.tsx`) |
-| untouched → touched | any change to a draft, the article note or the publish date (`src/components/review/CardStack.tsx`) | editor | browser |
+| card A → card B | a click in the list, `J`, `K` (`src/components/review/CardStack.tsx`) | editor | browser. The desk is keyed by list and proposal (`src/components/review/CardStack.tsx`), so it remounts with the work kept for that card |
+| untouched → touched | any change to a draft, the article note or the publish date. The work is kept at each change (`Desk`, `src/components/review/CardStack.tsx`; `keepStartedWork`) | editor | browser |
 | open → asking → open | `R`, or "Dismiss all" on a card with more than one entry; Cancel or Escape goes back (`src/components/review/ReviewCard.tsx`) | editor | browser. While it asks, `A` does nothing |
 | open → leaving | Publish, by button or `A`; Dismiss on a card with one entry; the answer to the question above. The desk builds the verdict and the plan from the tracker as it is at that moment, and `send` calls `commit` in the same event (`src/components/review/CardStack.tsx`, `src/lib/review-sender.ts`) | editor | the sync room, for the writes of sections 8 to 18. `verdictOf` and `planReview` throw for a missing piece, and the message is shown under the article note (`src/components/review/CardStack.tsx`) |
 | leaving → gone | 470 ms later: the next card comes up and a toast shows for 4.2 s (`src/components/review/CardStack.tsx`) | browser | browser. Only what is shown waits on this timer |

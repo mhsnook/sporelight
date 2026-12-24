@@ -1,23 +1,18 @@
-import { useSyncExternalStore } from 'react'
 import type { Work } from './review-sender.ts'
+import { createTabState, useTabState } from './tab-state.ts'
 
-// What each editor had on a card they turned away from. It lives outside the
-// pages, so it is kept while they go from one question's cards to another's.
-let started: Readonly<Record<string, Work>> = {}
-const listeners = new Set<() => void>()
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
+// What each editor has changed on cards they have not sent, by person and proposal.
+const startedWork = createTabState<Readonly<Record<string, Work>>>({})
 const keyOf = (personId: string, proposalId: string) => `${personId} ${proposalId}`
 
-export function keepStartedWork(personId: string, proposalId: string, work: Work | undefined) {
-  const { [keyOf(personId, proposalId)]: _, ...rest } = started
-  started = work ? { ...rest, [keyOf(personId, proposalId)]: work } : rest
-  listeners.forEach((listener) => listener())
+export const keepStartedWork = (personId: string, proposalId: string, work: Work) => startedWork.set({ ...startedWork.get(), [keyOf(personId, proposalId)]: work })
+
+export function forgetStartedWork(personId: string, proposalId: string) {
+  const { [keyOf(personId, proposalId)]: _, ...rest } = startedWork.get()
+  startedWork.set(rest)
 }
 
 export function useStartedWork(personId: string) {
-  const all = useSyncExternalStore(subscribe, () => started)
+  const all = useTabState(startedWork)
   return (proposalId: string): Work | undefined => all[keyOf(personId, proposalId)]
 }

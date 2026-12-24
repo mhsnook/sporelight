@@ -863,6 +863,29 @@ test('each question has its own cards and its own count, with what is under it, 
   await expect(page.getByText('No question here.')).toBeVisible()
 })
 
+test('work on a card that two questions share is there when the editor goes straight from one question to the other', async ({ page, request }) => {
+  const stamp = Date.now()
+  const [ferry] = query<Record<string, unknown>>(`SELECT * FROM questions WHERE id = 'free-ferry'`)
+  const [one, two] = ['Pier rail', 'Pier lamps'].map((name) => ({ ...ferry, is_hot: false, id: `${name}-${stamp}`.toLowerCase().replace(' ', '-'), slug: `${name}-${stamp}`.toLowerCase().replace(' ', '-'), title: name, short_title: `${name} ${stamp}`, description: null }))
+  const made = await partyWrite(request, [insert('questions', [one, two])])
+  expect(made.ok(), await made.text()).toBe(true)
+  const quote = `The pier needs both. (${stamp})`
+  const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says', question_id: one.id }, `Pier ${stamp}`)
+  const shared = await partyWrite(request, [insert('proposal_items', [{ id: `item-two-${stamp}`, proposal_id: ids.proposal, sort: 1, decider_id: 'demo-bartholomew-sato', question_id: two.id, act_id: ids.act, excerpt: null }])])
+  expect(shared.ok(), await shared.text()).toBe(true)
+
+  await signInAsEditor(page)
+  await page.getByRole('link', { name: new RegExp(`^${one.short_title}`) }).click()
+  await expect(page.getByRole('heading', { name: `Pier ${stamp}` })).toBeVisible()
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await page.getByRole('link', { name: new RegExp(`^${two.short_title}`) }).click()
+  await page.getByLabel(/^Article review note/).fill('Said on the pier.')
+  await page.evaluate('history.go(-2)')
+  await expect(page.getByRole('heading', { name: `Review ${one.short_title}` })).toBeVisible()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('Said on the pier.')
+  await setAside(request, ids.proposal)
+})
+
 test('after the last card of a question the editor is told they are caught up and offered other questions, and a new card brings the queue back', async ({ page, request }) => {
   const stamp = Date.now()
   const id = `dock-lights-${stamp}`
@@ -1019,6 +1042,12 @@ test('a news search shows each search and article as a step, with what became of
   await expect(rows.nth(2)).toContainText('Not queued: D1 is down. The next run tries it again.')
   await expect(rows.nth(3)).toContainText('Not read, queued as a lead: The site answered 403.')
   await expect(rows.nth(4)).toContainText('4 results, 0 naming someone on the roster')
+
+  // The run is still here after a visit to a question's cards.
+  await page.getByRole('link', { name: /^Fare-free ferry/ }).click()
+  await expect(page.getByRole('heading', { name: 'Review Fare-free ferry' })).toBeVisible()
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await expect(run.getByRole('heading', { name: 'The news search finished' })).toBeVisible()
 
   await run.getByRole('button', { name: 'Close' }).click()
   await expect(run).toHaveCount(0)

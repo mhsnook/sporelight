@@ -12,7 +12,7 @@ import { decisionOf, draftEntries, outlook, reportingAct, verdictOf, type EntryD
 import { planReview, type Write } from '../../lib/review-plan.ts'
 import type { SentCard, Work } from '../../lib/review-sender.ts'
 import { reviewSender } from '../../lib/review.ts'
-import { keepStartedWork, useStartedWork } from '../../lib/started-work.ts'
+import { forgetStartedWork, keepStartedWork, useStartedWork } from '../../lib/started-work.ts'
 import { HeldTracker, useTracker } from '../../lib/tracker.tsx'
 import { Published } from '../Story.tsx'
 import { ProgressBar, Syncing, Token } from '../bits.tsx'
@@ -120,6 +120,7 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
   function finish(proposal: Proposal, { card, writes, how, message }: Finish) {
     if (leaving) return
     void reviewSender.send(card, writes)
+    forgetStartedWork(personId, proposal.id)
     setSent({ proposal, how })
     setSelectedId(null)
     // If this card was sent before and failed, what was said of it then is over.
@@ -178,9 +179,9 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
         <Desk
           key={`${tab}:${selected.id}`}
           restored={startedWork(selected) ?? unsavedWork(selected.id)}
-          onLeave={(work) => {
+          onWork={(work) => {
             keepStartedWork(personId, selected.id, work)
-            if (work) reviewSender.keepWork(selected.id, work)
+            reviewSender.keepWork(selected.id, work)
           }}
           proposal={selected}
           source={selectedSource}
@@ -268,7 +269,7 @@ function Desk({
   behind,
   leaving,
   restored,
-  onLeave,
+  onWork,
   onFinish,
   children,
 }: {
@@ -281,8 +282,8 @@ function Desk({
   behind: number
   leaving: Finish['how'] | null
   restored: Work | undefined
-  // Called when the editor turns to another card: with their work if they changed anything, or nothing.
-  onLeave: (work: Work | undefined) => void
+  // Called with everything on the card whenever the editor changes something.
+  onWork: (work: Work) => void
   onFinish: (done: Finish) => void
   children: ReactNode
 }) {
@@ -303,11 +304,10 @@ function Desk({
   const [reviewNote, setReviewNote] = useState(restored?.reviewNote ?? notes.find((n) => n.kind === 'review' && !n.proposal_item_id)?.body ?? '')
   const [publishedOn, setPublishedOn] = useState(restored?.publishedOn)
   const [error, setError] = useState<string | null>(null)
-  // What to hand back on leaving. A card that was sent hands back nothing: its work is kept only if the write fails.
-  const leaveWith = useRef<Work | undefined>(restored)
-  const touched = useRef(restored !== undefined)
-  leaveWith.current = touched.current && !leaving ? { drafts, reviewNote, publishedOn } : undefined
-  useEffect(() => () => onLeave(leaveWith.current), [])
+  const touched = useRef(false)
+  useEffect(() => {
+    if (touched.current) onWork({ drafts, reviewNote, publishedOn })
+  }, [drafts, reviewNote, publishedOn])
   const changeDrafts = (update: (drafts: EntryDraft[]) => EntryDraft[]) => {
     touched.current = true
     setDrafts(update)
