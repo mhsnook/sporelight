@@ -271,10 +271,13 @@ export type PublishedOnFrom = (typeof PUBLISHED_ON_FROM)[number]
 // A date found for an article, before any editor has seen it.
 export type FoundPublishedOn = { on: string; from: Exclude<PublishedOnFrom, 'editor'> }
 
+// A day that exists, as YYYY-MM-DD: 2026-02-31 is not one.
+export const isCalendarDay = (day: string) => z.iso.date().safeParse(day).success
+
 // Before this, a page's metadata date is a placeholder, not when the page was
 // published, and an editor's date is a typing mistake.
 export const EARLIEST_PUBLISHED = '1991-01-01'
-export const isPublishDay = (day: string, today: string) => z.iso.date().safeParse(day).success && day >= EARLIEST_PUBLISHED && day <= today
+export const isPublishDay = (day: string, today: string) => isCalendarDay(day) && day >= EARLIEST_PUBLISHED && day <= today
 
 // Whether a date from `next` should replace what a source has. An editor's
 // word, a date or an empty one, ranks above any automated one.

@@ -331,16 +331,16 @@ Governs which day every dated row and closing date is evaluated on in the browse
 
 **Transitions.** Any reader presses "Now" or the next-term button, follows a link that carries `as`, or types one. `as` is kept on every link by `retainSearchParams` (`src/routes/__root.tsx:22`), including links into editor pages. "Back to today" on the banner clears it.
 
-**What follows the viewed day.** Sections 1, 2, 3 and 5; a commitment's lapse (section 8); footing's clock (section 14, `src/lib/build-tracker.ts:781-784`). The editor pages too: a seat's or office's "Held by" and "Vacant", and the words beside each claim, are worked out on the viewed day.
+**What follows the viewed day.** Sections 1, 2, 3 and 5; a commitment's lapse (section 8); footing's clock (section 14, `src/lib/build-tracker.ts:781-784`). The editor pages too, apart from the review queue: a seat's or office's "Held by" and "Vacant", and the words beside each claim, are worked out on the viewed day.
 
 **What does not.** Acts are not filtered by the viewed day, so a past day still counts acts dated after it. The banner says only seats, key roles and closing dates follow the day (`src/routes/__root.tsx:93`). The Worker never sees `as`: the MCP tools, the feed and the news search always use today (section 4a).
 
 **Invariants.**
-- `as` is a real date. Only the pattern `\d{4}-\d{2}-\d{2}` is checked (`src/routes/__root.tsx:19`). `?as=2026-13-45` passes. The tracker compares it as text and builds; `footingOf` is given an invalid `Date`, so no record is ever fresh or stale (`shared/standing.ts:35-40`); and the banner calls `formatDate`, which throws a `RangeError` (`src/lib/position.ts:110`). Confirmed by evaluating `new Date(...)` and the formatter in Node 22; the app was not run, `src/` defines no error component, and what the router shows in its place was not read. `?as=2026-02-31` is read by V8 as 3 March; other engines were not checked.
+- `as` is a day that exists. `isCalendarDay` (`shared/schema.ts`) checks it as the address is read (`src/routes/__root.tsx`), and any other value is dropped, so the page shows today. Tested in `shared/site-day.test.ts` and `test/e2e/viewed-day.spec.ts`.
+- The review queue is always worked through as of today. The root ignores `as` while `/news/review` is open: the tracker is built for today and the banner is not shown. `as` stays in the address, so links out of the queue return to the viewed day. Tested in `test/e2e/viewed-day.spec.ts`.
 
 **Gaps.**
 - The provider reads `today()` when it renders. A tab left open across the site's midnight keeps yesterday until something re-renders the provider. Suspected.
-- An editor who opens the review queue with `as` set reviews against the viewed day: which related questions are offered as open (`src/lib/review-form.ts:170-174`), which seat a person resolves to (`src/components/review/ReviewEntry.tsx:159`), and the "then listed as" preview (`outlook`, `src/lib/review-form.ts:156-166`). The banner is shown. A search of `src/lib/review-plan.ts` finds no use of the viewed day in what is written; that file was not read end to end for this part (section 31).
 - Some places use today beside values computed on the viewed day: the question form's list of an office's holders (`src/components/QuestionForm.tsx:52`), the label of the reopen button (`src/components/Asks.tsx:91`, beside `src/components/Asks.tsx:149`), and whether the next-term view is offered (`src/components/QuestionHeader.tsx:65-66`).
 
 **Interactions.** A time-shifted view of sections 1, 2, 3, 5, 8, 13 and 14. It is not a second set of machines. "Today" is section 4a.
@@ -2008,7 +2008,7 @@ Stake is what a reader or an editor would be misled about if the machine were wr
 | 3, 3a | Office holding, and office | who an ask is put to | medium | no one-holder rule; a holder with no seat is not shown; a holding cannot be deleted |
 | 31, 32 | Review queue and entry draft | an editor's unsaved work; which act a published entry names | medium | work is in memory only; the write waits on a timer; an entry moved to another person keeps the first person's act |
 | 13 | Standing | the headline of every page | low in itself | a pure function with tests; its risk is its inputs |
-| 4, 4a | The viewed day, and the site's day | everything dated | medium | pattern-only check on `as`; the zone is not checked on write; several clocks |
+| 4, 4a | The viewed day, and the site's day | everything dated | medium | the zone is not checked on write; several clocks |
 | 7, 7a | Question kind, and relations | how a question is counted; which questions are offered beside it | medium | a kind change recounts a whole question; relations are insert-only and read by two rules that differ |
 | 9 | Same-act marks | which reviews count | medium | same person by picker only; loops handled on read |
 | 20, 20a, 21 | News run, past-coverage search and article read | what is queued | low | nothing is published without review, but it counts at once; no lock across three starters; `not_read` is final |
@@ -2068,7 +2068,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
 
 7. **A closing date and two clocks.** Suspected.
    1. A measure closes on a date ahead. The browser treats it as open until the site's day passes that day; so does the Worker.
-   2. An editor with `as` set to the next term opens the review queue. `relatedChoices` filters by the viewed day (`src/lib/review-form.ts:173`), so the measure is not offered though it is open today. A reading it came in with shows as a stray (`src/components/review/ReviewEntry.tsx:176-179`).
+   2. The review queue is not affected: it ignores `as` and works as of today (section 4).
 
 8. **A failed read is final, and a failed model call ends the run's reading.** Confirmed.
    1. A model call fails. `modelDown` is set and that one article is queued as a lead, with an `article_reads` row whose outcome is `not_read`.
