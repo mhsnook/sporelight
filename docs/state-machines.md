@@ -347,7 +347,7 @@ Governs which day every dated row and closing date is evaluated on in the browse
 
 Governs what "today" is everywhere: in every browser and in the Worker.
 
-**Where.** The `site` table, one row (`migrations/0026_site_time_zone.sql:5-10`). `SITE_ID`, `DEFAULT_TIME_ZONE`, `isTimeZone`, `siteSchema`, `dayIn` (`shared/schema.ts:462-492`), `siteCollection` (`shared/schema.ts:688`). Browser: the zone is read in `TrackerProvider` and kept in a module variable that `today()` reads (`src/lib/tracker.tsx:14-17`, `:45-46`); the setting is `SiteTimeZone` on `/admin` (`src/routes/_editor.admin.index.tsx:302-334`). Worker: `siteTimeZone` and `siteDay` (`worker/record.ts:37-44`), `currentTracker` (`worker/record.ts:56-71`). Tests of `dayIn`: `shared/site-day.test.ts`.
+**Where.** The `site` table, one row (`migrations/0026_site_time_zone.sql:5-10`). `SITE_ID`, `DEFAULT_TIME_ZONE`, `isTimeZone`, `siteSchema`, `dayIn` (`shared/schema.ts:462-492`), `siteCollection` (`shared/schema.ts:688`). Browser: the zone is read in `TrackerProvider` and kept in a module variable that `today()` reads (`src/lib/tracker.tsx:14-17`, `:45-46`); the setting is `SiteTimeZone` on `/admin` (`src/routes/_editor.admin.index.tsx:303-333`). Worker: `siteTimeZone` and `siteDay` (`worker/record.ts:37-44`), `currentTracker` (`worker/record.ts:56-71`). Tests of `dayIn`: `shared/site-day.test.ts`.
 
 **States.** Stored: `time_zone`, an IANA name, `UTC` to start with. Derived: today, the calendar day at this moment in that zone. A zone the runtime does not know reads as UTC, separately in each runtime (`shared/schema.ts:485`, `worker/record.ts:40`).
 
@@ -363,9 +363,9 @@ Governs what "today" is everywhere: in every browser and in the Worker.
 **Invariants.**
 - One row. Database.
 - The browser and the Worker agree on the zone. Holds while both runtimes know the name. Not enforced: the select lists the zones the editor's browser knows (`src/routes/_editor.admin.index.tsx:303`), and a name the Worker's runtime does not know would read as UTC there and as itself in browsers. Suspected; which names differ between runtimes was not checked.
+- A zone can be chosen only once the `site` row has arrived in the browser: `/admin` shows the setting when the tracker is ready (`src/routes/_editor.admin.index.tsx:31`), because an update to a row that is not there throws and saves nothing. Tested (`test/e2e/admin.spec.ts:134`).
 
 **Gaps.**
-- The select can be used before the `site` row has arrived in the browser. `db.site.update` then throws before it returns, because the row is not in the collection, and `save` catches only the promise it would have returned (`src/routes/_editor.admin.index.tsx:308-311`). Nothing is written and nothing is shown. Observed once: the browser flow at `test/e2e/admin.spec.ts:113` chooses a zone as soon as `/admin` opens, and failed this way in one of the runs made while this was written.
 - Changing the zone moves today at that moment, by up to a day in either direction, for everyone. Roles and holdings that started or ended on the boundary change stage, and a question whose closing day is the boundary opens or closes. Nothing warns. Confirmed from `dayIn`; this is the setting's purpose, and the page says what it decides (`src/routes/_editor.admin.index.tsx:317`).
 - The browser and the Worker take today at different moments: the scheduled news search from the cron's scheduled time (`worker/index.ts:230`, `worker/news.ts:256`), one an editor starts from the time of the request, MCP on each call through the kept record (`worker/mcp.ts:44`), the Atom feed when it is built and then cached for five minutes (`worker/feed.ts:20`, `:33`).
 - A change of zone made outside the sync room, by SQL, is not seen by the Worker's kept record until the next logged write, since the zone is kept with it (`worker/record.ts:64-65`). Confirmed by reading.
@@ -1600,7 +1600,7 @@ Governs which card an editor has open and what happens to their work on it.
 - In `QuestionFilter`: `showAll`, whether more than the six busiest questions are listed.
 - Card phase: arriving, in, publishing, dismissing (`src/components/review/ReviewCard.tsx:34-41`, `src/components/review/ReviewCard.tsx:90`).
 - In `Desk` (`src/routes/_editor.news.review.tsx:367-385`): `drafts`, `reviewNote`, `publishedOn` (untouched, a day, or "not known"), `error`, and two flags, `touched` and `finished`. The desk is read-only when the proposal is not pending.
-- Router state `setUp`, set by /setup, shows a one-time banner (`src/routes/_editor.news.review.tsx:51`, `src/routes/_editor.news.review.tsx:156`).
+- Router state `setUpBy`, set by /setup to the id of the person who set the site up, shows a banner while that person is signed in (`src/routes/_editor.news.review.tsx:52`, `src/routes/_editor.news.review.tsx:157`). The browser keeps it with the history entry, so it can outlive the visit.
 
 **Transitions.**
 
@@ -1690,32 +1690,35 @@ Governs one act by one person while an editor works on it.
 
 Governs the steps by which a new deployment gets its first editor.
 
-**Where.** `Setup`, `UseThisAccount`, `PickName` (`src/routes/setup.tsx:19-151`), `GET` and `POST /api/setup` (`worker/index.ts:190-191`, `handleSetup`, `worker/index.ts:62-73`), `grantFirstEditor` (`worker/auth.ts:160-167`).
+**Where.** `Setup`, `UseThisAccount`, `PickName` (`src/routes/setup.tsx`), `useSetupCheck` (`src/lib/setup.ts`), `GET` and `POST /api/setup` (`worker/index.ts:190-191`, `handleSetup`, `worker/index.ts:62-73`), `hasActiveEditor` and `grantFirstEditor` (`worker/auth.ts:151-167`). The link to `/setup` for someone who may not open an editor page (`FirstEditorLink`, `src/routes/_editor.tsx:85-93`).
 
-**States.** Component state: `needed` (unknown, yes, no), `confirmed`, `arrivedSignedIn`, `granted`, `error` (`src/routes/setup.tsx:22-28`). With the session and the person's row they give these screens (`src/routes/setup.tsx:62-91`): checking; taken (with the server's reason); sign in (email, then code); "use this account?" for someone who arrived signed in; pick a name; done (go to the queue).
+**States.** The check: checking, needed, not needed, failed (`src/lib/setup.ts:4`). Component state: `confirmed`, `arrivedSignedIn`, `granted`, `refusal` (`src/routes/setup.tsx:26-29`). With the session and the person's row they give these screens (`src/routes/setup.tsx:57-95`): checking; taken (with the server's reason); could not be checked, with "Try again"; sign in (email, then code); "use this account?" for someone who arrived signed in; pick a name; done (go to the queue).
 
 **Transitions.**
 
 | Transition | Trigger | Who | Enforced |
 | --- | --- | --- | --- |
-| unknown → needed or not needed | the page loads and asks `GET /api/setup` once (`src/routes/setup.tsx:30-34`) | browser | Worker (`hasActiveEditor`) |
-| signed out → confirmed | the session is read and nobody is signed in (`src/routes/setup.tsx:40-42`); signing in on the page then counts as saying yes | browser | browser |
-| arrived signed in → confirmed | "Make this account the editor" (`src/routes/setup.tsx:88`, `src/routes/setup.tsx:107`). "Use a different account" signs out, which also confirms | signed-in person | browser |
-| confirmed, signed in, needed → granted | `POST /api/setup`, sent once (`src/routes/setup.tsx:47-54`) | browser | Worker, in one statement (section 24) |
-| confirmed → taken | the post is refused: the reason is kept and `needed` set to no (`src/routes/setup.tsx:51-52`) | browser | Worker |
-| granted → pick a name | the session shows `role === 'editor'` (`src/routes/setup.tsx:63`) | browser | browser |
-| named → the queue | the name is saved (`src/routes/setup.tsx:123-130`), or someone who arrived signed in already had one (`src/routes/setup.tsx:57-60`) | editor | Worker for the name (section 27) |
+| any → needed, not needed or failed | the page asks `GET /api/setup` when it loads, when the tab comes back into view unless the last answer was not needed, and on "Try again" (`src/lib/setup.ts:20-51`). A refusal, an error, an answer without a yes or no, and no connection are all failed (`src/lib/setup.ts:7-16`) | browser | Worker (`hasActiveEditor`) |
+| signed out → confirmed | the session is read and nobody is signed in (`src/routes/setup.tsx:35-38`); signing in on the page then counts as saying yes | browser | browser |
+| arrived signed in → confirmed | "Make this account the editor" (`src/routes/setup.tsx:92`, `src/routes/setup.tsx:111`). "Use a different account" signs out, which also confirms | signed-in person | browser |
+| confirmed, signed in, needed → granted | `POST /api/setup`, sent once (`src/routes/setup.tsx:42-49`) | browser | Worker, in one statement (section 24) |
+| confirmed → taken | the post is refused: the reason is kept in `refusal` (`src/routes/setup.tsx:47`) | browser | Worker |
+| confirmed → failed | the post does not arrive or the Worker answers with an error; "Try again" checks and posts again (`src/routes/setup.tsx:46-48`) | browser | browser |
+| granted → pick a name | the session shows `role === 'editor'` (`src/routes/setup.tsx:59`) | browser | browser |
+| named → the queue | the name is saved (`src/routes/setup.tsx:127-134`), or someone who arrived signed in already had one (`src/routes/setup.tsx:52-55`) | editor | Worker for the name (section 27) |
 
-**Invariants.** The grant is decided by the server in one statement (section 24). The page only asks.
+**Invariants.**
+- The grant is decided by the server in one statement (section 24). The page only asks.
+- `/setup` and the editor pages offer the first editor's place only while the Worker's latest answer is that there is no editor who can act. Before an answer, and after a failed one, they do not. Tested (`test/e2e/setup.spec.ts`, `test/worker/setup-check.test.ts`).
 
 **Gaps.**
-- `needed` is fetched once. If someone else becomes the editor while this page is open, the post fails and the page shows the reason.
-- Neither request has a failure path. If `GET /api/setup` fails or does not answer with JSON, `needed` stays unknown; if the post is rejected by the network, nothing is set. Both leave "Checking this site…" until a reload (`src/routes/setup.tsx:30-34`, `src/routes/setup.tsx:49-53`). Confirmed by reading.
-- After a grant the page waits for `role === 'editor'` from the session (`src/routes/setup.tsx:63`). Nothing on the page re-reads the session. The re-read comes from the room: `handleSetup` calls `syncAccount`, which closes the person's sockets with an identity-changed code (`worker/tracker.ts:383-393`; `reconnectUser`, `node_modules/party-db/dist/server/party-db-server.js:153-156`), the client resets (`node_modules/party-db/dist/client/sync-client.js:58-62`), and the reset listener tells Better Auth to fetch the session again (`src/lib/auth.ts:14-16`). `reconnectUser` closes only sockets open under that person at that moment. Someone who has just signed in on this page has their socket being redialled then (`src/lib/auth.ts:21-26`); if it is not yet open under their id, nothing is closed, the session is not re-read, and the page stays on "Checking this site…". Suspected: the chain was read, the timing was not run.
+- A tab that stays in view does not ask again. If someone else becomes the editor meanwhile, the post fails and the page shows the reason.
+- A check that fails while the code is being typed, such as on return from an email app with no connection, replaces the form, and the person starts again from their address. Confirmed by reading.
+- After a grant the page waits for `role === 'editor'` from the session (`src/routes/setup.tsx:59`). Nothing on the page re-reads the session. The re-read comes from the room: `handleSetup` calls `syncAccount`, which closes the person's sockets with an identity-changed code (`worker/tracker.ts:383-393`; `reconnectUser`, `node_modules/party-db/dist/server/party-db-server.js:153-156`), the client resets (`node_modules/party-db/dist/client/sync-client.js:58-62`), and the reset listener tells Better Auth to fetch the session again (`src/lib/auth.ts:14-16`). `reconnectUser` closes only sockets open under that person at that moment. Someone who has just signed in on this page has their socket being redialled then (`src/lib/auth.ts:21-26`); if it is not yet open under their id, nothing is closed, the session is not re-read, and the page stays on "Checking this site…". Suspected: the chain was read, the timing was not run.
 - A reload after the grant and before a name is picked shows "This site already has an editor.", since an editor now exists. The name step is not shown again here; the name dialog asks on other pages (section 27). Confirmed by reading.
-- A signed-out visitor is marked confirmed as soon as the session is read (`src/routes/setup.tsx:41`). If the session then appears without a sign-in on this page, such as a sign-in in another tab that Better Auth's client picks up, the post is sent without the "use this account?" step. Suspected: Better Auth's refresh across tabs was not read.
+- A signed-out visitor is marked confirmed as soon as the session is read (`src/routes/setup.tsx:36`). If the session then appears without a sign-in on this page, such as a sign-in in another tab that Better Auth's client picks up, the post is sent without the "use this account?" step. Suspected: Better Auth's refresh across tabs was not read.
 
-**Interactions.** Sections 24, 25 and 27. Hands over to section 31 with the `setUp` banner.
+**Interactions.** Sections 24, 25 and 27. Hands over to section 31 with the `setUpBy` banner.
 
 ## 34. Small component flows
 
@@ -1746,7 +1749,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 | Remove a body, seat, office; delete a role | `DeleteBody`, `src/routes/_editor.admin.bodies.$slug.index.tsx:224-255`; `DeleteSeat`, `src/routes/_editor.admin.seats.$seatId.tsx:76-107`; `DeleteOffice`, `src/routes/_editor.admin.offices.$officeId.index.tsx:98-130`; `DeleteRole`, `src/routes/_editor.admin.roles.$roleId.tsx:91-132` | not allowed (something depends on it); allowed; error. `DeleteRole` also has "checking" while it loads what depends on the role | a confirm, then a delete that is not applied in the browser until the room confirms it, then a move to the list | nothing | the page stays on the row until the answer; a refusal is shown |
 | Close or reopen a question | `CloseQuestion`, `src/components/Asks.tsx:63-141` | dialog closed; dialog open; error. No saving state | submit writes status, date and note; the button outside the dialog reopens | the dialog's fields | the write shows at once, which swaps the dialog for the reopen button; on a refusal the dialog comes back with the error and empty fields (`src/components/Asks.tsx:75`, `src/components/Asks.tsx:86`). Section 5 |
 | Archive or unarchive a question | `QuestionRow`, `src/routes/_editor.admin.index.tsx:338-383` | idle; error | one click, no confirm | nothing | a refusal moves the row back and shows why. Section 6 |
-| The site's time zone | `SiteTimeZone`, `src/routes/_editor.admin.index.tsx:305-334` | idle; error | choosing a zone writes it at once; the select shows the stored zone | nothing | a refusal moves the select back and shows why. Every page's "today" follows the stored zone (section 1) |
+| The site's time zone | `SiteTimeZone`, `src/routes/_editor.admin.index.tsx:303-333` | not shown until the site's row arrives; idle; error | choosing a zone writes it at once; the select shows the stored zone | nothing | a refusal moves the select back and shows why. Every page's "today" follows the stored zone (section 1) |
 | Withdraw a commitment | `WithdrawAct`, `src/components/MergeAct.tsx:62-91` | idle; error | a date and Save, or "Undo the withdrawal" | the date typed | a refusal is shown. Section 8 |
 | Mark as the same act, separate | `MergeAct`, `src/components/MergeAct.tsx:13-58` | idle; error | choosing an act, with a confirm, writes the mark; "Separate" deletes it with no confirm | nothing | the error is component state. Section 9 |
 | Archived copy of a source | `ArchiveControls`, `src/components/ArchiveControls.tsx:9-83` | idle; busy; note; error | "Archive now" posts to the Worker (anyone signed in); "Save" writes the address (editors) | the address typed | the address input is remounted when the stored address changes, which drops a half-typed one (`src/components/ArchiveControls.tsx:64`). Section 19 |

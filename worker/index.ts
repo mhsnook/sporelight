@@ -187,7 +187,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (url.pathname === '/api/proposals' && req.method === 'POST') return handleProposal(req, env, ctx)
   if (url.pathname === '/api/comments' && req.method === 'POST') return handleComment(req, env)
   if (url.pathname === '/mcp') return handleMcp(req, env)
-  if (url.pathname === '/api/setup' && req.method === 'GET') return Response.json({ needed: !(await hasActiveEditor(env)) })
+  if (url.pathname === '/api/setup' && req.method === 'GET') return Response.json({ needed: !(await hasActiveEditor(env)) }, { headers: { 'cache-control': 'no-store' } })
   if (url.pathname === '/api/setup' && req.method === 'POST') return handleSetup(req, env)
   if (url.pathname.startsWith('/api/editor/')) {
     const person = await signedInAccount(req, env)
