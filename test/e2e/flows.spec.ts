@@ -326,9 +326,11 @@ test('an old article leads with its publish date on the card, in the queue and o
 
   await openCard(page, sourceTitle)
   const card = page.getByRole('article', { name: sourceTitle })
-  const published = card.getByTestId('published')
+  // The article's own heading. Entries already on the record, further down the card, show their own dates.
+  const heading = card.locator('> header')
+  const published = heading.getByTestId('published')
   await expect(published).toHaveText('Published Jul 19, 2018')
-  await expect(card.getByText('8 years ago', { exact: true })).toBeVisible()
+  await expect(heading.getByText('8 years ago', { exact: true })).toBeVisible()
   await expect(card.getByText('from the page', { exact: true })).toBeVisible()
   // The read date is there, below the publish date.
   const read = card.getByText('Read by a model on Nov 19, 2026')
@@ -352,13 +354,15 @@ test('an editor sets the publish date of an undated article on the card, and it 
 
   await openCard(page, sourceTitle)
   const card = page.getByRole('article', { name: sourceTitle })
-  await expect(card.getByTestId('published')).toHaveText('Publish date not known')
-  await expect(card.getByText(/ ago$/)).toHaveCount(0)
+  // The article's own heading. Entries already on the record, further down the card, show their own dates.
+  const heading = card.locator('> header')
+  await expect(heading.getByTestId('published')).toHaveText('Publish date not known')
+  await expect(heading.getByText(/ ago$/)).toHaveCount(0)
   await card.getByText('Set the date').click()
   await card.getByLabel('Publish date').fill('2025-01-02')
-  await expect(card.getByTestId('published')).toHaveText('Published Jan 2, 2025')
+  await expect(heading.getByTestId('published')).toHaveText('Published Jan 2, 2025')
   await expect(card.getByText('set by an editor')).toBeVisible()
-  await expect(card.getByText('1 year ago', { exact: true })).toBeVisible()
+  await expect(heading.getByText('1 year ago', { exact: true })).toBeVisible()
   // Not written until the card is.
   expect(query(`SELECT published_on, published_on_from FROM sources WHERE id = '${ids.source}'`)).toEqual([{ published_on: null, published_on_from: null }])
 
