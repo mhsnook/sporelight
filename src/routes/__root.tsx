@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { TrackerProvider, useDates, useTracker } from '../lib/tracker.tsx'
 import { dayIn, isCalendarDay } from '../../shared/schema.ts'
 import { useIsEditor } from '../lib/auth.ts'
+import { scrollToStart } from '../lib/scroll.ts'
 import { Logo } from '../components/bits.tsx'
 import { NameDialog } from '../components/NameDialog.tsx'
 import { SignIn, SignInDialog } from '../components/SignIn.tsx'
@@ -116,7 +117,15 @@ function Root() {
         <main className="flex-1 py-8">
           <Outlet />
         </main>
-        <footer className="-mx-5 mt-10 flex flex-wrap justify-end gap-2 border-t-2 border-ink px-5 py-5 text-[15px] sm:-mx-8 sm:px-8">
+        <footer className="-mx-5 mt-10 flex flex-wrap justify-between gap-2 border-t-2 border-ink px-5 py-5 text-[15px] sm:-mx-8 sm:px-8">
+          <span className="flex gap-4">
+            <Link to="/about" className="link" onClick={scrollToStart}>
+              About and method
+            </Link>
+            <Link to="/about" hash="privacy" className="link" onClick={scrollToStart}>
+              Privacy
+            </Link>
+          </span>
           <span className="tag">Open source · MIT licence</span>
         </footer>
       </div>

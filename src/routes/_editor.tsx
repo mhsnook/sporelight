@@ -1,8 +1,8 @@
 import { Link, Outlet, createFileRoute, useLocation } from '@tanstack/react-router'
-import type { MouseEvent } from 'react'
 import { openSignIn } from '../components/SignIn.tsx'
 import { useSession } from '../lib/auth.ts'
 import { useSyncGeneration } from '../lib/db.ts'
+import { scrollToStart } from '../lib/scroll.ts'
 import { useSetupCheck } from '../lib/setup.ts'
 
 // Every route under this layout is for editors only, whatever its address.
@@ -13,15 +13,6 @@ function sectionOf(pathname: string, hash: string) {
   if (/^\/admin\/(bodies|seats|offices|holdings)\b/.test(pathname)) return 'Bodies'
   if (/^\/admin\/(people|roles)\b/.test(pathname) || hash === 'people') return 'People'
   if (pathname.startsWith('/admin')) return 'Admin'
-}
-
-// The router keeps the scroll position on a click on a link to the address the page is already at.
-function scrollToStart(e: MouseEvent<HTMLAnchorElement>) {
-  const { href, hash } = e.currentTarget
-  if (href !== window.location.href || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-  e.preventDefault()
-  const start = document.getElementById(hash.slice(1)) ?? document.documentElement
-  start.scrollIntoView()
 }
 
 function EditorNav() {
