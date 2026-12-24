@@ -254,6 +254,7 @@ function OpenQuestions() {
           </Link>
         )}
       </div>
+      {isReady && open.length === 0 && <p className="mt-5 text-muted">No question is open.</p>}
       {isReady ? (
         <ul className="mt-5 grid gap-[18px] sm:mt-6 sm:gap-6 md:grid-cols-2">
           {open.slice(0, 2).map((question) => (
