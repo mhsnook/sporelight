@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bloc, blocMember, blocSpeaker, decider, partySpeaker, role, seat, track } from './fixtures.ts'
-import { blocEdits, blocProblems, blocRemoval, blocRowsOf, findSitting, memberWrites, newSpeaker, partiesIn, seatsText, sittingIn, speakerProblems } from './group-form.ts'
+import { bloc, blocMember, blocQuestion, blocSpeaker, decider, link, partySpeaker, question, role, seat, track } from './fixtures.ts'
+import { blocEdits, blocProblems, blocQuestionChoices, blocRemoval, blocRowsOf, findSitting, memberWrites, newSpeaker, partiesIn, questionWrites, seatsText, sittingIn, speakerProblems } from './group-form.ts'
 
 // Two Tidewater members, one independent, one whose term has ended and one only running.
 const council = () =>
@@ -83,10 +83,39 @@ describe('memberWrites', () => {
   })
 })
 
-it('removes a bloc’s own speakers and members before the bloc', () => {
-  const rows = blocRowsOf(bloc('farm'), { blocMembers: [blocMember('farm', 'ann'), blocMember('other', 'ann')], groupSpeakers: [blocSpeaker('farm', 'bo'), partySpeaker('Tidewater', 'bo')] })
+it('removes a bloc’s own speakers, members and questions before the bloc', () => {
+  const rows = blocRowsOf(bloc('farm'), { blocMembers: [blocMember('farm', 'ann'), blocMember('other', 'ann')], groupSpeakers: [blocSpeaker('farm', 'bo'), partySpeaker('Tidewater', 'bo')], blocQuestions: [blocQuestion('farm', 'ferry'), blocQuestion('other', 'ferry')] })
   const writes = blocRemoval(bloc('farm'), rows)
-  expect(writes.map((w) => w.on)).toEqual(['group_speakers', 'bloc_members', 'blocs'])
+  expect(writes.map((w) => w.on)).toEqual(['group_speakers', 'bloc_members', 'bloc_questions', 'blocs'])
+})
+
+describe('the questions a bloc speaks on', () => {
+  it('writes only the ticks that change what is saved', () => {
+    const listed = [blocQuestion('farm', 'ferry'), blocQuestion('farm', 'dam')]
+    const ticks = new Map([['ferry', true], ['dam', false], ['wells', true], ['roads', false]])
+    expect(questionWrites(bloc('farm'), listed, ticks)).toEqual([
+      { on: 'bloc_questions', type: 'delete', id: listed[1].id },
+      { on: 'bloc_questions', type: 'insert', row: expect.objectContaining({ bloc_id: 'farm', question_id: 'wells' }) },
+    ])
+  })
+
+  it('are chosen from those put to its body that a position can be presumed on, each followed by the ones under it', () => {
+    const tracker = track({
+      questions: [
+        question('ferry', { sort: 1 }),
+        question('fares', { parent_id: 'ferry' }),
+        question('ferry-vote', { parent_id: 'ferry', kind: 'formal_act' }),
+        question('ask-ann', { parent_id: 'ferry' }),
+        question('signed', { sort: 2, kind: 'formal_act' }),
+        question('charter', { sort: 3, kind: 'formal_act' }),
+        question('charter-terms', { parent_id: 'charter' }),
+        question('old', { sort: 4, archived_at: '2026-01-01T00:00:00.000Z' }),
+        question('elsewhere', { sort: 5, body_id: 'other' }),
+      ],
+      questionDeciders: [link('ask-ann', 'ann')],
+    })
+    expect(blocQuestionChoices('body', tracker).map((q) => q.id)).toEqual(['ferry', 'fares', 'charter', 'charter-terms'])
+  })
 })
 
 it('writes a new name only when it differs', () => {

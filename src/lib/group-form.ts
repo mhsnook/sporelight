@@ -1,4 +1,4 @@
-import { holdsOn, isParty, pairId, type Bloc, type BlocMember, type Body, type Decider, type GroupSpeaker, type Seat } from '../../shared/schema.ts'
+import { holdsOn, isParty, pairId, type Bloc, type BlocMember, type BlocQuestion, type Body, type Decider, type GroupSpeaker, type Question, type Seat } from '../../shared/schema.ts'
 import type { Tracker } from './build-tracker.ts'
 import type { Write } from './review-plan.ts'
 import { changedFields } from './form-input.ts'
@@ -66,31 +66,59 @@ export function blocProblems(name: string, others: readonly Bloc[]): string[] {
   return others.some((b) => b.name.toLowerCase() === name.toLowerCase()) ? [`There is already a bloc called ${name} here.`] : []
 }
 
-// The people an editor has ticked or unticked and not yet saved.
+// The people or questions an editor has ticked or unticked and not yet saved, by id.
 export type Ticks = ReadonlyMap<string, boolean>
 
-// Who is in a bloc and who speaks for it.
-export type BlocRows = { members: BlocMember[]; speakers: GroupSpeaker[] }
+// Who is in a bloc, who speaks for it and the questions it is limited to.
+export type BlocRows = { members: BlocMember[]; speakers: GroupSpeaker[]; questions: BlocQuestion[] }
 
-export const blocRowsOf = (bloc: Pick<Bloc, 'id'>, rows: { blocMembers: readonly BlocMember[]; groupSpeakers: readonly GroupSpeaker[] }): BlocRows => ({
+export const blocRowsOf = (bloc: Pick<Bloc, 'id'>, rows: { blocMembers: readonly BlocMember[]; groupSpeakers: readonly GroupSpeaker[]; blocQuestions: readonly BlocQuestion[] }): BlocRows => ({
   members: rows.blocMembers.filter((m) => m.bloc_id === bloc.id),
   speakers: rows.groupSpeakers.filter((s) => s.bloc_id === bloc.id),
+  questions: rows.blocQuestions.filter((l) => l.bloc_id === bloc.id),
 })
 
-export function memberWrites(bloc: Pick<Bloc, 'id'>, members: readonly BlocMember[], ticks: Ticks): Write[] {
-  const rowOf = new Map(members.map((m) => [m.decider_id, m]))
-  return [...ticks].flatMap(([deciderId, wanted]): Write[] => {
-    const row = rowOf.get(deciderId)
-    if (wanted && !row) return [{ on: 'bloc_members', type: 'insert', row: { id: pairId(bloc.id, deciderId), bloc_id: bloc.id, decider_id: deciderId } }]
-    if (!wanted && row) return [{ on: 'bloc_members', type: 'delete', id: row.id }]
-    return []
+// What saving the ticks writes: a row for each one newly ticked, and the removal of each saved row unticked.
+function tickWrites<Row extends { id: string }>(on: 'bloc_members' | 'bloc_questions', saved: readonly Row[], idOf: (row: Row) => string, ticks: Ticks, insert: (id: string) => Write): Write[] {
+  const rowOf = new Map(saved.map((row) => [idOf(row), row]))
+  return [...ticks].flatMap(([id, wanted]): Write[] => {
+    const row = rowOf.get(id)
+    if (wanted === Boolean(row)) return []
+    return [row ? { on, type: 'delete', id: row.id } : insert(id)]
   })
 }
 
-// The bloc goes last: its members and speakers refer to it.
-export const blocRemoval = (bloc: Pick<Bloc, 'id'>, { members, speakers }: BlocRows): Write[] => [
+export const memberWrites = (bloc: Pick<Bloc, 'id'>, members: readonly BlocMember[], ticks: Ticks): Write[] =>
+  tickWrites(
+    'bloc_members',
+    members,
+    (m) => m.decider_id,
+    ticks,
+    (id) => ({ on: 'bloc_members', type: 'insert', row: { id: pairId(bloc.id, id), bloc_id: bloc.id, decider_id: id } }),
+  )
+
+export const questionWrites = (bloc: Pick<Bloc, 'id'>, listed: readonly BlocQuestion[], ticks: Ticks): Write[] =>
+  tickWrites(
+    'bloc_questions',
+    listed,
+    (l) => l.question_id,
+    ticks,
+    (id) => ({ on: 'bloc_questions', type: 'insert', row: { id: pairId(bloc.id, id), bloc_id: bloc.id, question_id: id } }),
+  )
+
+// The questions of a body that a bloc can be limited to, each followed by the
+// ones under it. One nothing can be presumed on is listed for those under it.
+export const blocQuestionChoices = (bodyId: string, tracker: Pick<Tracker, 'questionsIn' | 'measuresIn' | 'takesPresumption'>): Question[] =>
+  tracker.questionsIn(bodyId).flatMap((question) => {
+    const under = tracker.measuresIn(question, bodyId).filter(tracker.takesPresumption)
+    return under.length > 0 || tracker.takesPresumption(question) ? [question, ...under] : []
+  })
+
+// The bloc goes last: the other rows refer to it.
+export const blocRemoval = (bloc: Pick<Bloc, 'id'>, { members, speakers, questions }: BlocRows): Write[] => [
   ...speakers.map((s): Write => ({ on: 'group_speakers', type: 'delete', id: s.id })),
   ...members.map((m): Write => ({ on: 'bloc_members', type: 'delete', id: m.id })),
+  ...questions.map((l): Write => ({ on: 'bloc_questions', type: 'delete', id: l.id })),
   { on: 'blocs', type: 'delete', id: bloc.id },
 ]
 

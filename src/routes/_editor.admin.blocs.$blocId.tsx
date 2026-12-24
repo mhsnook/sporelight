@@ -7,7 +7,7 @@ import { commit } from '../lib/review.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { Columns, Section, notSaved } from '../components/form.tsx'
-import { BlocMembers, BlocName, BlocSpeakers } from '../components/GroupForm.tsx'
+import { BlocMembers, BlocName, BlocQuestions, BlocSpeakers } from '../components/GroupForm.tsx'
 
 export const Route = createFileRoute('/_editor/admin/blocs/$blocId')({ component: EditBloc })
 
@@ -34,6 +34,7 @@ function EditBloc() {
           <>
             <BlocName bloc={bloc} />
             <BlocSpeakers bloc={bloc} />
+            <BlocQuestions bloc={bloc} body={body} />
             <DeleteBloc bloc={bloc} body={body} />
           </>
         }
@@ -68,7 +69,7 @@ function DeleteBloc({ bloc, body }: { bloc: Bloc; body: Body }) {
 
   return (
     <Section id="delete-bloc" title="Removing">
-      <p className="text-sm text-muted">This removes the list and who speaks for it. The people in it and their records stay as they are.</p>
+      <p className="text-sm text-muted">This removes the list, who speaks for it and what it speaks on. The people in it and their records stay as they are.</p>
       <button type="button" className="btn" disabled={removing} onClick={remove}>
         Remove this bloc
       </button>
