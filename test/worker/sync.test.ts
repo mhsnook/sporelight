@@ -3,7 +3,7 @@ import { getServerByName } from 'partyserver'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { EDITORS_ID, type ProposalDraft } from '../../shared/schema.ts'
 import type { Tracker } from '../../worker/tracker.ts'
-import { editor, type Frame, partySocket, partyWrite, proposal, reader, rows, seed, until, noOutsidePages } from './helpers.ts'
+import { editor, type Frame, partySocket, partyWrite, proposal, reader, rows, seed, setZone, until, noOutsidePages } from './helpers.ts'
 
 const body = { id: 'new-body', slug: 'new-body', name: 'New Body', jurisdiction: null, description: null, is_demo: false, sort: 9, next_term_on: null, next_term_label: null }
 const rowsOn = (frames: Frame[], channel: string) => frames.filter((f) => f.channel === channel).flatMap((f) => f.ops.map((op) => op.value))
@@ -142,6 +142,37 @@ describe('writes through the party endpoint', () => {
     }
     expect(await rows(`SELECT id FROM people WHERE id = 'made-up'`)).toEqual([])
     expect(await rows(`SELECT role FROM people WHERE id = ?`, member.personId)).toEqual([{ role: 'member' }])
+  })
+})
+
+describe('the site’s time zone in the sync room', () => {
+  const zoneNow = async () => (await rows<{ time_zone: string }>(`SELECT time_zone FROM site`)).map((r) => r.time_zone)
+
+  it('starts on UTC, and sends the row to a signed-out reader', async () => {
+    expect(await zoneNow()).toEqual(['UTC'])
+    const reader = await partySocket()
+    await until(() => reader.channels().has('site'))
+    expect(rowsOn(reader.frames, 'site')).toEqual([{ id: 'site', time_zone: 'UTC' }])
+    reader.close()
+  })
+
+  it('refuses a change from a signed-out reader and from a member, and takes an editor’s', async () => {
+    expect((await partyWrite(setZone('America/New_York'))).status).toBe(401)
+    expect((await partyWrite(setZone('America/New_York'), undefined, member.cookie)).status).toBe(403)
+    expect(await zoneNow()).toEqual(['UTC'])
+    expect((await partyWrite(setZone('America/New_York'), undefined, editorOne.cookie)).status).toBe(200)
+    expect(await zoneNow()).toEqual(['America/New_York'])
+    expect((await partyWrite(setZone('UTC'), undefined, editorOne.cookie)).status).toBe(200)
+  })
+
+  it('lets no one, an editor included, add a second row or delete the one there is', async () => {
+    const added = [{ channel: 'site', ops: [{ type: 'insert', value: { id: 'other', time_zone: 'UTC' } }] }]
+    const removed = [{ channel: 'site', ops: [{ type: 'delete', value: { id: 'site' } }] }]
+    for (const batches of [added, removed]) {
+      expect((await partyWrite(batches, undefined, member.cookie)).status).toBe(403)
+      expect((await partyWrite(batches, undefined, editorOne.cookie)).status).toBe(403)
+    }
+    expect(await rows(`SELECT id FROM site`)).toEqual([{ id: 'site' }])
   })
 })
 

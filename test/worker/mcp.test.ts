@@ -1,24 +1,12 @@
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { env, exports } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { EDITORS_ID } from '../../shared/schema.ts'
+import { EDITORS_ID, dayIn } from '../../shared/schema.ts'
 import { AGENT_KEY_PREFIX } from '../../worker/auth.ts'
 import { FIND_LIMIT } from '../../worker/mcp.ts'
-import { editor, mailbox, nextIp, partyWrite, post, reader, rows, seed } from './helpers.ts'
-
-// An MCP client talking to the Worker's /mcp, from its own address, with a key if it has one.
-async function connect(from = nextIp(), key?: string) {
-  const client = new Client({ name: 'test-agent', version: '0.0.0' })
-  const transport = new StreamableHTTPClientTransport(new URL('https://sporelight.test/mcp'), {
-    fetch: (url, init) => exports.default.fetch(new Request(url, init)),
-    requestInit: { headers: { 'cf-connecting-ip': from, ...(key ? { 'x-api-key': key } : {}) } },
-  })
-  await client.connect(transport)
-  return client
-}
+import { PARTY, editor, mailbox, mcpClient, nextIp, partyWrite, post, reader, rows, seed, setZone } from './helpers.ts'
 
 type ToolResult = { isError?: boolean; content: { type: string; text: string }[]; structuredContent?: Record<string, unknown> }
-const call = async (name: string, args: Record<string, unknown>, key?: string) => (await (await connect(nextIp(), key)).callTool({ name, arguments: args })) as ToolResult
+const call = async (name: string, args: Record<string, unknown>, key?: string) => (await (await mcpClient(nextIp(), key)).callTool({ name, arguments: args })) as ToolResult
 const signUp = async (name: string) => (await call('sign_up', { name })).structuredContent as { id: string; api_key: string; kind: string }
 const textOf = (result: ToolResult) => result.content.map((c) => c.text).join('\n')
 
@@ -46,7 +34,7 @@ beforeAll(async () => {
 
 describe('/mcp: reading the record', () => {
   it('offers the read tools, sign_up, whoami and submit_evidence', async () => {
-    const { tools } = await (await connect()).listTools()
+    const { tools } = await (await mcpClient()).listTools()
     expect(tools.map((t) => t.name).sort()).toEqual(['find_deciders', 'get_positions', 'get_record', 'list_questions', 'sign_up', 'submit_evidence', 'whoami'])
     const submit = tools.find((t) => t.name === 'submit_evidence')!
     expect(submit.inputSchema.required).toEqual(expect.arrayContaining(['question_id', 'decider_id', 'quote', 'source_url']))
@@ -101,6 +89,35 @@ describe('/mcp: reading the record', () => {
   })
 })
 
+describe('the site’s day', () => {
+  const openIds = async () => ((await call('list_questions', {})).structuredContent as { questions: { id: string }[] }).questions.map((q) => q.id)
+
+  // The two zones are 25 hours apart, so at any moment the first is a calendar day ahead of the second.
+  it('closes a question when its closing day arrives in the site’s time zone, not in UTC', async () => {
+    const ahead = 'Pacific/Kiritimati'
+    const behind = 'Pacific/Pago_Pago'
+    const closesOn = dayIn(ahead)
+    expect(dayIn(behind) < closesOn).toBe(true)
+    const editorCookie = (await editor(`mcp-${crypto.randomUUID()}@reader.test`)).cookie
+    const closing = [{ channel: 'questions', ops: [{ type: 'insert', value: { id: 'closes-today', slug: 'closes-today', body_id: 'congress', parent_id: null, kind: 'position', title: 'Closes today?', short_title: 'Closes Today', description: null, reference_url: null, chamber: null, is_hot: false, sort: 9, threshold: null, act_label: null, status: 'lapsed', closed_on: closesOn, closed_note: null, archived_at: null, decides_on: null, implies_on_parent: null } }] }]
+    expect((await partyWrite(closing, undefined, editorCookie)).status).toBe(200)
+
+    expect((await partyWrite(setZone(behind), undefined, editorCookie)).status).toBe(200)
+    expect(await openIds()).toContain('closes-today')
+    expect((await partyWrite(setZone(ahead), undefined, editorCookie)).status).toBe(200)
+    expect(await openIds()).not.toContain('closes-today')
+
+    expect((await partyWrite(setZone('UTC'), undefined, editorCookie)).status).toBe(200)
+  })
+
+  it('refuses an agent changing the time zone', async () => {
+    const agent = await signUp('Clock bot')
+    const res = await exports.default.fetch(PARTY, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': agent.api_key }, body: JSON.stringify(setZone('Asia/Tokyo')) })
+    expect(res.status).toBe(403)
+    expect(await rows(`SELECT time_zone FROM site`)).toEqual([{ time_zone: 'UTC' }])
+  })
+})
+
 describe('/mcp: agents sign up and send evidence as people', () => {
   // One signed-up agent for the tests about what it sends, not about signing up.
   let shared: Promise<{ id: string; api_key: string }> | undefined
@@ -134,6 +151,18 @@ describe('/mcp: agents sign up and send evidence as people', () => {
     expect((await rows<{ body: string }>(`SELECT body FROM proposal_notes WHERE proposal_id = ?`, proposalId)).map((n) => n.body)).toEqual(['From our council monitor.'])
     // The act is on file with the agent's own review of it, and the editors have not reviewed it.
     expect(await rows(`SELECT reviewer_id, position FROM reviews WHERE act_id IN (SELECT act_id FROM proposal_items WHERE proposal_id = ?)`, proposalId)).toEqual([{ reviewer_id: agent.id, position: 'support' }])
+  })
+
+  it('refuses an agent’s evidence for someone the question is not put to and writes nothing, and takes it on a closed question', async () => {
+    const agent = await signUp('Out of scope bot')
+    const notPutTo = await call('submit_evidence', evidence({ decider_id: 'dan' }), agent.api_key)
+    expect(notPutTo.isError).toBe(true)
+    expect(textOf(notPutTo)).toBe('"Hot Topic" is not put to Dan Delta.')
+    expect(await rows(`SELECT id FROM proposals WHERE submitted_by = ?`, agent.id)).toEqual([])
+    expect(await rows(`SELECT id FROM reviews WHERE reviewer_id = ?`, agent.id)).toEqual([])
+    const onClosed = await call('submit_evidence', evidence({ question_id: 'closed' }), agent.api_key)
+    expect(onClosed.isError).toBeFalsy()
+    expect(await rows(`SELECT question_id FROM reviews WHERE reviewer_id = ?`, agent.id)).toEqual([{ question_id: 'closed' }])
   })
 
   it('returns what an agent sent in the record at once, marked as not checked by an editor', async () => {

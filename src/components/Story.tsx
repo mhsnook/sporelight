@@ -1,3 +1,4 @@
+import { today } from '../lib/tracker.tsx'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Decider, Position, Proposal, Question, SetPosition, Source, Weight } from '../../shared/schema.ts'
@@ -109,7 +110,7 @@ function Folded<T>({ items, render }: { items: T[]; render: (item: T) => ReactNo
 
 // The source's publish date, the first date on a story, and how long ago that was.
 export function Published({ source, className = '' }: { source: Pick<Source, 'published_on' | 'published_on_from'>; className?: string }) {
-  const age = timeAgo(source.published_on)
+  const age = timeAgo(source.published_on, today())
   return (
     <span className={className} data-testid="published">
       <span className="font-bold text-ink">{publishedLine(source)}</span>
@@ -273,8 +274,8 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
             <p className="font-bold">Can you review this?</p>
             <p>
               {story.source && `${publishedLine(story.source)}. `}
-              {ORIGIN[story.proposal.origin]} on {formatDate(story.proposal.created_at)}. No editor has checked it yet, and it does not count toward anyone’s position until one
-              does. Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.
+              {ORIGIN[story.proposal.origin]} on {formatDate(story.proposal.created_at)}. No editor has checked it yet. It counts toward positions now, as the reading
+              of whoever sent it, marked as not checked. Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.
             </p>
             <p className="flex flex-wrap gap-x-4 gap-y-1">
               {story.source?.url && (

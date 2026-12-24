@@ -1,12 +1,13 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
-import { EDITORS_ID, type AccountRole, type Person, type Question } from '../../shared/schema.ts'
+import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, type AccountRole, type Person, type Question } from '../../shared/schema.ts'
 import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
-import { today, useTracker } from '../lib/tracker.tsx'
+import { useTracker } from '../lib/tracker.tsx'
 import { formatDate, formatDay } from '../lib/position.ts'
 import { AccountControls } from '../components/AccountControls.tsx'
+import { Field } from '../components/form.tsx'
 
 export const Route = createFileRoute('/_editor/admin')({ component: Admin })
 
@@ -16,6 +17,7 @@ function Admin() {
       <h1 className="h-page">Admin</h1>
       <People />
       <Questions />
+      <SiteTimeZone />
     </div>
   )
 }
@@ -26,10 +28,10 @@ const questionCols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_6rem_7rem_10re
 const rowBase = 'grid items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-line p-4 first:border-t-0'
 const headBase = 'hidden gap-x-4 border-b-2 border-ink px-4 py-2 font-mono text-xs font-semibold uppercase md:grid'
 
-function seenText(at: string | undefined) {
+function seenText(at: string | undefined, timeZone: string) {
   if (!at) return 'Not recorded'
-  const day = new Date(at).toISOString().slice(0, 10)
-  return day === today() ? 'Today' : formatDate(day)
+  const day = dayIn(timeZone, new Date(at))
+  return day === dayIn(timeZone) ? 'Today' : formatDate(day)
 }
 
 function People() {
@@ -81,6 +83,7 @@ function PersonRow({ person, isMe, lastEditor, lastSeen }: { person: Person; isM
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const name = person.display_name ?? 'No name yet'
+  const seen = seenText(lastSeen, useTracker().timeZone)
   const deactivated = person.deactivated_at !== null
 
   async function act(call: () => Promise<{ error: { message?: string } | null }>) {
@@ -105,7 +108,7 @@ function PersonRow({ person, isMe, lastEditor, lastSeen }: { person: Person; isM
         {deactivated && <p className="text-sm">Deactivated {formatDay(person.deactivated_at!)}</p>}
         {person.reviews_stopped_at && <p className="text-sm">Reviews stopped counting {formatDay(person.reviews_stopped_at)}</p>}
         <p className="text-sm text-muted md:hidden">
-          Joined {formatDay(person.created_at)} · seen {seenText(lastSeen).toLowerCase()}
+          Joined {formatDay(person.created_at)} · seen {seen.toLowerCase()}
         </p>
       </div>
       <div>
@@ -125,7 +128,7 @@ function PersonRow({ person, isMe, lastEditor, lastSeen }: { person: Person; isM
         )}
       </div>
       <span className="hidden md:block">{formatDay(person.created_at)}</span>
-      <span className="hidden md:block">{seenText(lastSeen)}</span>
+      <span className="hidden md:block">{seen}</span>
       <div className="md:text-right">{!isMe && <AccountControls person={person} disabled={busy || lastEditor} />}</div>
       {lastEditor && (
         <p className="border-l-4 border-ink bg-paper px-3 py-1.5 text-sm font-semibold md:col-span-5">
@@ -194,6 +197,40 @@ function QuestionList({ questions }: { questions: Question[] }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+// Every zone this browser knows. UTC is not in that list on every browser.
+const TIME_ZONES = [...new Set([DEFAULT_TIME_ZONE, ...Intl.supportedValuesOf('timeZone')])]
+
+function SiteTimeZone() {
+  const { timeZone } = useTracker()
+  const [error, setError] = useState<string | null>(null)
+  function save(zone: string) {
+    setError(null)
+    db.site.update(SITE_ID, (s) => void (s.time_zone = zone)).isPersisted.promise.catch((err: unknown) => setError(`Not saved: ${errorText(err)}`))
+  }
+  return (
+    <section>
+      <h2 className="mb-3 text-2xl font-extrabold">Time zone</h2>
+      <div className="card space-y-3 p-4">
+        <p className="text-sm text-muted">
+          The site's day turns over at midnight in this time zone. That day decides who holds a seat, whether a question has closed, and the dates forms start with. It is {formatDate(dayIn(timeZone))} there now.
+        </p>
+        <Field label="Time zone" id="site-time-zone">
+          <select id="site-time-zone" className="field" value={timeZone} onChange={(e) => save(e.target.value)}>
+            {(TIME_ZONES.includes(timeZone) ? TIME_ZONES : [timeZone, ...TIME_ZONES]).map((zone) => (
+              <option key={zone}>{zone}</option>
+            ))}
+          </select>
+        </Field>
+        {error && (
+          <p role="status" className="text-sm text-oppose">
+            {error}
+          </p>
+        )}
+      </div>
+    </section>
   )
 }
 

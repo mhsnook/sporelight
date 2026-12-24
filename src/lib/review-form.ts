@@ -1,6 +1,6 @@
 import type { Act, ActKind, Direction, Position, ProposalContext, ProposalItem, PublishedOnFrom, Question, Source, Weight } from '../../shared/schema.ts'
 import { cameInOf, type Claim } from './claims.ts'
-import type { Listing, RelatedQuestion, Tracker } from './build-tracker.ts'
+import type { Listing, NearbyQuestion, Tracker } from './build-tracker.ts'
 import type { Standing } from './position.ts'
 import type { EntryVerdict, PositionDecision, Verdict } from './review-plan.ts'
 
@@ -166,29 +166,11 @@ export function outlook(tracker: Pick<Tracker, 'actById' | 'listingFor' | 'entry
   return { now, then, across: tracker.acrossFor(question, deciderId, reading) }
 }
 
-export type RelatedChoice = RelatedQuestion | { question: Question; kind: 'main_question' | 'measure' | 'ask' }
-
-// The other questions an entry may be read on: the rest of its question's
-// family that is put to this person, then the questions linked to it.
-export function relatedChoices(tracker: Pick<Tracker, 'questionById' | 'rootOf' | 'roleIn' | 'seatById' | 'measuresOf' | 'asksFor' | 'relatedTo' | 'isOpen' | 'appliesTo'>, entry: EntryDraft): RelatedChoice[] {
+// The other questions an entry may be read on: the open ones near its question.
+export function relatedChoices(tracker: Pick<Tracker, 'questionById' | 'nearbyFor' | 'isOpen'>, entry: EntryDraft): NearbyQuestion[] {
   const question = tracker.questionById.get(entry.question_id)
   if (!question || !entry.decider_id) return []
-  const deciderId = entry.decider_id
-  const root = tracker.rootOf(question)
-  const role = tracker.roleIn(root, deciderId)
-  const chamber = role && tracker.seatById.get(role.seat_id)?.chamber
-  const family: RelatedChoice[] = [
-    ...(root.id === question.id ? [] : [{ question: root, kind: 'main_question' as const }]),
-    ...(tracker.measuresOf.get(root.id) ?? []).filter((m) => !m.chamber || m.chamber === chamber).map((m) => ({ question: m, kind: 'measure' as const })),
-    ...tracker.asksFor(root, deciderId).map((k) => ({ question: k.ask, kind: 'ask' as const })),
-  ]
-  const linked = [...tracker.relatedTo(root), ...(root.id === question.id ? [] : tracker.relatedTo(question))]
-  const seen = new Set([question.id])
-  return [...family, ...linked].filter((c) => {
-    if (seen.has(c.question.id) || !tracker.isOpen(c.question) || !tracker.appliesTo(c.question, deciderId)) return false
-    seen.add(c.question.id)
-    return true
-  })
+  return tracker.nearbyFor(question, entry.decider_id).filter((c) => tracker.isOpen(c.question))
 }
 
 // The editor's decisions as the plan takes them. `decide` gives the decision

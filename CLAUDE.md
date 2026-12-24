@@ -14,6 +14,8 @@ The README describes what the app is and how to run it. This file is how changes
 - Start the description with anything the owner has to do before merging: dashboard steps, secrets. Migrations apply themselves when a branch builds, so they are not on that list; name a new migration and what it changes.
 - Say what was run and what passed, and name what has never run for real (anything that needs Cloudflare credentials, a real model, or a real news site).
 - An agent's GitHub token cannot push changes to `.github/workflows/`. Leave those to the owner and say so.
+- Merge your own pull request. Before merging: run the five commands above on the head commit, run `/code-review` at high effort from inside the checkout and fix what you confirm, bring the branch up to date with `main`, and wait for CI to pass on that commit. Then squash-merge it, and say in your report what merged and what was not verified. Do not wait for another session or for the owner, unless the change needs something only the owner can do or decide (a secret, a dashboard step, a write to a live database, a choice the pull request itself flags as theirs); then ask once, plainly.
+- If `main` has moved and the branch conflicts, resolve it yourself and run the checks again. If a branch disappears after a merge, GitHub deleted it; do not open a second pull request.
 
 ## Issues, epics and milestones
 

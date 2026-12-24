@@ -36,13 +36,12 @@ export const FIND_LIMIT = 25
 
 const READING_FROM: Record<ReviewerTier, string> = { editor: 'editors', person: 'members', agent: 'agents' }
 
-const today = () => new Date().toISOString().slice(0, 10)
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 1) }], structuredContent: value as Record<string, unknown> })
 const refusal = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true })
 
 function serverFor(env: Env, req: Request) {
   const origin = new URL(req.url).origin
-  const tracker = () => currentTracker(env.DB, today())
+  const tracker = () => currentTracker(env.DB)
   const findQuestion = (t: TrackerView, idOrSlug: string) => t.questionById.get(idOrSlug) ?? t.questionBySlug.get(idOrSlug)
   const questionPage = (t: TrackerView, q: Question) => `${origin}/q/${t.rootOf(q).slug}`
   const recordPage = (t: TrackerView, q: Question, slug: string) => `${origin}/q/${t.rootOf(q).slug}/${slug}`
