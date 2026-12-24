@@ -39,8 +39,8 @@ function Home() {
           Keeping track of <span className="relative -z-10 rounded-xl bg-mixed px-2 whitespace-nowrap sm:px-3">key decisions</span>, and who makes them.
         </h1>
         <p className="mx-auto mt-5 max-w-[700px] text-[17px] leading-[1.55] text-pretty text-muted sm:mt-6 sm:text-xl">
-          People who decide things take public positions. They speak, sign and vote. We collect reports of these acts from the news and from readers, check
-          each one, and keep the record.
+          People who decide things take public positions. They speak, sign and vote. We collect reports of these acts from the news and from readers, and
+          keep the record.
         </p>
         <div className="mt-6 flex flex-col gap-3 sm:mt-7 sm:flex-row sm:justify-center">
           <Link to="/questions" className="btn btn-lg btn-primary">
@@ -172,7 +172,7 @@ function HowItWorks() {
       <div className="mt-6 grid gap-x-10 gap-y-8 sm:mt-8 lg:grid-cols-3">
         <div className="flex flex-col gap-3.5 sm:gap-[18px]">
           <Step n={1} numberClass="bg-mixed" title="Find news reports">
-            Once a day, a web search looks for reports of decision-makers taking a stance, and a model reads each report for what it records.
+            For questions marked as in the news, a regular web search looks for reports of decision-makers taking a stance, and a model reads them for what they record.
           </Step>
           <div className="flex-1 rounded-2xl border-2 border-dashed border-ink bg-surface p-4 sm:p-5">
             <p className="tag text-faint">Found by news search · 15 Nov</p>
@@ -184,7 +184,7 @@ function HowItWorks() {
 
         <div className="flex flex-col gap-3.5 sm:gap-[18px]">
           <Step n={2} numberClass="bg-lean-support" title="Catalog intent">
-            We read each report at its source, find out what the person really said or did, and mark it as support or opposition.
+            Editors check reports against their sources, find out what the person really said or did, and mark it as support or opposition.
           </Step>
           <div className="card flex-1 p-4 sm:p-5">
             <p className="tag text-faint">Checked at the source</p>
@@ -201,7 +201,7 @@ function HowItWorks() {
 
         <div className="flex flex-col gap-3.5 sm:gap-[18px]">
           <Step n={3} numberClass="bg-support text-white" title="Track decision-making">
-            Each question shows its support live, with a timeline of how it developed.
+            Each question shows where the people it is put to stand, and updates as the record changes.
           </Step>
           <div className="card flex-1 bg-mint p-4 sm:p-5">
             <p className="flex items-center gap-3">

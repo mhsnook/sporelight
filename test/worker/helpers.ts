@@ -88,7 +88,7 @@ export function post(path: string, body: unknown, from = nextIp(), token?: strin
   })
 }
 
-export type SentEmail = { from: { email: string; name: string }; to: string; subject: string; text: string }
+export type SentEmail = { from: { email: string; name: string }; to: string; replyTo?: string; subject: string; text: string }
 
 // The Worker with its email binding replaced, so a test can read the code it
 // sends. Sessions live in D1, so a cookie it hands out also works on `post`.

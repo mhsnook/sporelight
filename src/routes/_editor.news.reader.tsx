@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import type { NewsReader } from '../../shared/news-run.ts'
+import { providerName, type NewsReader } from '../../shared/news-run.ts'
 import { RunLine, useEditorJson, useRunList } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
@@ -8,9 +8,6 @@ import { queueReason, scheduleText } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
 
 export const Route = createFileRoute('/_editor/news/reader')({ component: NewsReaderPage, head: () => headTitle('News reader') })
-
-const PROVIDER_NAME: Record<string, string> = { exa: 'Exa' }
-const providerName = (id: string) => PROVIDER_NAME[id] ?? id
 
 function NewsReaderPage() {
   const { data: reader, failure } = useEditorJson<NewsReader>('/api/editor/news-reader', 0, () => false)
