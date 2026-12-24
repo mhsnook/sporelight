@@ -3,7 +3,8 @@ import { getServerByName } from 'partyserver'
 import { z } from 'zod'
 import { displayNameSchema, nameHidden, proposalInputSchema, type Person } from '../shared/schema.ts'
 import { framedText, type FramedQuestion } from '../shared/framing.ts'
-import { STANDINGS } from '../src/lib/position.ts'
+import { STANDINGS, stanceLabel, standingLabel } from '../src/lib/position.ts'
+import { presumedLabel } from '../src/lib/presumed.ts'
 import { TIER_LABEL } from '../src/lib/reviewers.ts'
 import type { ReviewerTier } from '../shared/standing.ts'
 import { isHeld, type Contender, type Presumption, type RecordEntry, type Tracker as TrackerView } from '../src/lib/build-tracker.ts'
@@ -14,7 +15,7 @@ import type { Tracker } from './tracker.ts'
 // What a client reads before it calls any tool.
 const INSTRUCTIONS = `Sporelight tracks where the people in a body (a legislature, a council) stand on open questions, from dated acts: things they said, commitments they made, and uses of their office.
 
-Each question is about a thing, its title, and asks whether to support or oppose that thing. Positions and readings say whether someone is aligned with what the question asks, or against it: on "Whether to oppose the amendment", someone who opposes the amendment is aligned. Being aligned with a sub-question also counts as aligned with the question above it.
+Each question is about a thing, its title, and asks whether to support or oppose that thing. Positions and readings say whether someone is aligned with what the question asks, or against it: on "Whether to oppose the amendment", someone who opposes the amendment is aligned. The label fields say it in terms of the thing itself, such as "Opposes"; use those when telling someone where a person stands. Being aligned with a sub-question also counts as aligned with the question above it.
 
 Read with list_questions, find_deciders, get_positions and get_record. A decider is someone a question is put to, such as a member of a legislature. They return everything on the record, including readings an editor has not checked yet; each record entry says whether one has.
 
@@ -55,6 +56,7 @@ function serverFor(env: Env, req: Request) {
     presumed
       ? {
           alignment: presumed.alignment,
+          label: presumedLabel(presumed.alignment, q),
           from: presumed.from.map((f) => ({
             speaker_id: f.speaker.id,
             speaker: f.speaker.name,
@@ -136,7 +138,7 @@ function serverFor(env: Env, req: Request) {
     'get_positions',
     {
       description:
-        'Where each person a question is put to stands today, worked out from their record the way the question’s page shows it. `standing` comes only from what is on their own record. `presumed` is set for someone with nothing on record when a person who speaks for their party or bloc has a position: it is where they are presumed to stand, not something they said, and its `position` is null when their speakers are on different sides. get_record for the speaker gives their act.',
+        'Where each person a question is put to stands today, worked out from their record the way the question’s page shows it. `standing` comes only from what is on their own record, and `standing_label` says the same as what they think of the thing in the question’s `title`. `presumed` is set for someone with nothing on record when a person who speaks for their party or bloc has a position: it is where they are presumed to stand, not something they said, and its `alignment` is null when their speakers are on different sides. get_record for the speaker gives their act.',
       inputSchema: z.object({
         question: z.string().describe('A question id or slug from list_questions.'),
         body: z.string().optional().describe('Only the people in this body, by its slug from list_questions.'),
@@ -155,10 +157,11 @@ function serverFor(env: Env, req: Request) {
         seat,
         affiliation: c.role.affiliation,
         standing: c.standing,
+        standing_label: standingLabel(c.standing, q),
         // Differs from standing only where editors set the position by hand.
         from_record: c.calculated,
         presumed: presumption(t, q, c.presumed),
-        set_by_editors: c.set ? { alignment: c.set.alignment, reason: c.set.reason } : null,
+        set_by_editors: c.set ? { alignment: c.set.alignment, label: standingLabel(c.set.alignment, q), reason: c.set.reason } : null,
         footing: c.footing,
         acts_on_record: c.record.length,
         url: recordPage(t, q, c.decider.slug),
@@ -220,6 +223,7 @@ function serverFor(env: Env, req: Request) {
         occurred_on: e.act.occurred_on,
         words: e.act.body,
         reading: e.reading.alignment,
+        reading_label: stanceLabel(e.reading.alignment, q),
         weight: e.reading.weight,
         via_sub_question: e.via ? framedText(e.via) : null,
         checked: e.checked,
@@ -232,6 +236,7 @@ function serverFor(env: Env, req: Request) {
         question: framedText(q),
         person: d.name,
         standing: listing.standing,
+        standing_label: standingLabel(listing.standing, q),
         presumed: presumption(t, q, t.presumedFor(q, d.id)),
         record: t.recordFor(q, d.id).map(entry),
         url: recordPage(t, q, d.slug),

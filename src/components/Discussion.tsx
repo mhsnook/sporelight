@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { eq, useLiveQuery } from '@tanstack/react-db'
-import type { FramedQuestion } from '../../shared/framing.ts'
-import { nameHidden, pairId, type Decider } from '../../shared/schema.ts'
+import { nameHidden, pairId, type Decider, type Question } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { postAsReader, useIsEditor, useSignedIn } from '../lib/auth.ts'
 import { askForName } from './NameDialog.tsx'
@@ -10,7 +9,7 @@ import { SignedInOnly } from './SignIn.tsx'
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-export function Discussion({ question, decider }: { question: FramedQuestion; decider: Decider }) {
+export function Discussion({ question, decider }: { question: Question; decider: Decider }) {
   const threadId = pairId(question.id, decider.id)
   const hash = useLocation({ select: (l) => l.hash })
   const section = useRef<HTMLElement>(null)

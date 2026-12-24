@@ -113,7 +113,7 @@ function Queue() {
   // The list turns to the page the open card is on, so J and K can be followed down it.
   useEffect(() => {
     if (selectedAt !== -1) setListPage(Math.floor(selectedAt / UP_NEXT))
-  }, [selected?.id, tab, question])
+  }, [selected?.id, tab, question?.id])
 
   if (!isReady || !proposals.isReady || !allItems.isReady || !allNotes.isReady || !allContexts.isReady || !allMentions.isReady) return <Syncing />
   if (search.question && !question) {

@@ -11,24 +11,27 @@ const OPPOSITE: Record<Verb, Verb> = { support: 'oppose', oppose: 'support' }
 // The verb for a question under one asked with `parentVerb`. A top-level question has no parent verb and is always "support".
 export const verbUnder = (parentVerb: Verb | undefined, againstParent: boolean): Verb => (parentVerb === undefined ? 'support' : againstParent ? OPPOSITE[parentVerb] : parentVerb)
 
-// Each question with its verb, worked out from the top of its tree down, so
-// being aligned with any question in a tree is being aligned with the top one.
-// Pass every question above the ones asked about: one whose parent is missing
-// is taken as top-level.
+// The questions over one, nearest first. Stops at a parent already passed, so two that name each other cannot loop.
+export function questionsAbove<Q extends Pick<Question, 'id' | 'parent_id'>>(question: Q, questionById: ReadonlyMap<string, Q>): Q[] {
+  const above: Q[] = []
+  let parent = question.parent_id ? questionById.get(question.parent_id) : undefined
+  while (parent && parent.id !== question.id && !above.includes(parent)) {
+    above.push(parent)
+    parent = parent.parent_id ? questionById.get(parent.parent_id) : undefined
+  }
+  return above
+}
+
+// Each question with its verb, worked out from the top of its tree down, so being
+// aligned with any question in a tree is being aligned with the top one. Pass
+// every question above the ones asked about: one whose parent is missing is
+// taken as top-level.
 export function frameQuestions<Q extends Pick<Question, 'id' | 'parent_id' | 'against_parent'>>(questions: readonly Q[]): (Q & { verb: Verb })[] {
   const byId = new Map(questions.map((q) => [q.id, q]))
-  const verbs = new Map<string, Verb>()
-  const verbOf = (q: Q): Verb => {
-    const known = verbs.get(q.id)
-    if (known) return known
-    // Set before looking up, so parents that point at each other end here instead of recursing for ever.
-    verbs.set(q.id, 'support')
-    const parent = q.parent_id === null ? undefined : byId.get(q.parent_id)
-    const verb = verbUnder(parent && verbOf(parent), q.against_parent)
-    verbs.set(q.id, verb)
-    return verb
-  }
-  return questions.map((q) => ({ ...q, verb: verbOf(q) }))
+  return questions.map((q) => {
+    const parentVerb = questionsAbove(q, byId).reduceRight<Verb | undefined>((verb, above) => verbUnder(verb, above.against_parent), undefined)
+    return { ...q, verb: verbUnder(parentVerb, q.against_parent) }
+  })
 }
 
 // The question as it is asked: "Whether to oppose the amendment".

@@ -246,8 +246,8 @@ export function relatedQuestionRows(
   return newQuestionRows(
     {
       ...inputOf(null),
-      title: midSentence(input.title.trim()),
-      short_title: input.short_title.trim(),
+      title: input.title,
+      short_title: input.short_title,
       chamber: to.chamber,
       also_body_ids: alsoPutTo.filter((l) => l.question_id === to.id).map((l) => l.body_id),
     },

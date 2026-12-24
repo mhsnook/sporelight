@@ -75,8 +75,10 @@ export async function readingContext(db: D1Database, questionId: string, people:
       )
       .bind(questionId, day, past),
   ])
-  const verbs = new Map(frameQuestions((every.results as { id: string; parent_id: string | null; against_parent: number }[]).map((q) => ({ ...q, against_parent: Boolean(q.against_parent) }))).map((q) => [q.id, q.verb]))
-  const verbOf = (id: string) => verbs.get(id) ?? 'support'
+  const tree = (every.results as { id: string; parent_id: string | null; against_parent: number }[]).map((q) => ({ ...q, against_parent: Boolean(q.against_parent) }))
+  const verbs = new Map(frameQuestions(tree).map((q) => [q.id, q.verb]))
+  // Every row here comes from the batch that read the whole tree, so each has a verb.
+  const verbOf = (id: string) => verbs.get(id)!
   const root = question.results[0] as Omit<Asked, 'verb'> | undefined
   if (!root) return null
   const subs = (children.results as (Omit<Asked, 'verb'> & { chamber: string | null; is_ask: number })[]).map((q) => ({ ...q, verb: verbOf(q.id), is_ask: Boolean(q.is_ask) }))

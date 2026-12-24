@@ -1080,6 +1080,12 @@ describe('0029_framed_questions', () => {
     expect(both('reviews', 'new')).toEqual({ position: null, alignment: null })
   })
 
+  it('refuses a review that arrives with a weight and no direction, as an old tab would send it', () => {
+    expect(() => db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, weight, created_at, updated_at) VALUES ('lost', '${EDITORS_ID}', 'a3', 'ka-commons', 'clear', 't', 't')`)).toThrow(/Reload the page/)
+    db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, created_at, updated_at) VALUES ('nothing', '${EDITORS_ID}', 'a3', 'ka-commons', 't', 't')`)
+    expect(both('reviews', 'nothing')).toEqual({ position: null, alignment: null })
+  })
+
   it('does the same for a position set by hand', () => {
     db.exec(`INSERT INTO set_positions (id, question_id, decider_id, position, reason, set_at) VALUES ('mine:bob', 'mine', 'bob', 'support', 'R', 't')`)
     expect(both('set_positions', 'mine:bob')).toEqual({ position: 'support', alignment: 'aligned' })

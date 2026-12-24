@@ -1,7 +1,7 @@
 import type { Act, Bloc, BlocMember, Body, Decider, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
 import { WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, type Certainty } from '../../shared/schema.ts'
 import { REVIEWER_TIERS, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
-import { frameQuestions, type FramedQuestion } from '../../shared/framing.ts'
+import { frameQuestions, questionsAbove, type FramedQuestion } from '../../shared/framing.ts'
 import type { Standing } from './position.ts'
 
 export function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
@@ -214,17 +214,6 @@ export function stoppedReviews(people: readonly Reviewer[]): (review: Review) =>
 // there, or given on a question under it and carried up.
 type Counted = { review: Review; act_id: string; question_id: string; via: FramedQuestion | null; tier: ReviewerTier; alignment: Direction | null; weight: Weight | null; stopped: boolean }
 type ReadingGroup = { counted: Counted[]; summary: ReturnType<typeof summarize> }
-
-// The questions over one, nearest first. Stops at a parent already passed, so two that name each other cannot loop.
-export function questionsAbove<Q extends Pick<Question, 'id' | 'parent_id'>>(question: Q, questionById: ReadonlyMap<string, Q>): Q[] {
-  const above: Q[] = []
-  let parent = question.parent_id ? questionById.get(question.parent_id) : undefined
-  while (parent && parent.id !== question.id && !above.includes(parent)) {
-    above.push(parent)
-    parent = parent.parent_id ? questionById.get(parent.parent_id) : undefined
-  }
-  return above
-}
 
 // The reviews that count toward each act's reading on each question, and what
 // they come to. A review that an act is aligned with a sub-question also counts

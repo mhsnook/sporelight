@@ -28,6 +28,10 @@ beforeAll(async () => {
       `INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-ann', 'ann', 'says', '2026-10-01', 'I support this, plainly.', '2026-10-01T00:00:00Z')`,
       `INSERT INTO reports (id, source_id, act_id, created_at) VALUES ('rep-ann', 'src-ann', 'act-ann', '2026-10-01T00:00:00Z')`,
       `INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, created_at, updated_at) VALUES ('read-ann', '${EDITORS_ID}', 'act-ann', 'hot', 'aligned', 'clear', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')`,
+      `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, against_parent) VALUES ('weakening', 'weakening', 'congress', 'hot', 'position', 'the weakening amendment', 'Weakening', 1)`,
+      `INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-weakening', 'ann', 'says', '2026-10-02', 'Not a fan of the amendment.', '2026-10-02T00:00:00Z')`,
+      // Passing, so nothing is carried up to the question the other tests read.
+      `INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, created_at, updated_at) VALUES ('read-weakening', '${EDITORS_ID}', 'act-weakening', 'weakening', 'aligned', 'passing', '2026-10-02T00:00:00Z', '2026-10-02T00:00:00Z')`,
       `UPDATE roles SET affiliation = 'Unity' WHERE decider_id IN ('ann', 'eve')`,
       `INSERT INTO group_speakers (id, decider_id, body_id, affiliation) SELECT 'speaks-ann', 'ann', s.body_id, 'Unity' FROM roles r JOIN seats s ON s.id = r.seat_id WHERE r.decider_id = 'ann'`,
     ].map((sql) => env.DB.prepare(sql)),
@@ -58,6 +62,11 @@ describe('/mcp: reading the record', () => {
     expect(people.map((p) => p.decider_id).sort()).toEqual(['ann', 'bob', 'eve', 'fay'])
     expect(people.find((p) => p.decider_id === 'ann')).toMatchObject({ standing: 'aligned', acts_on_record: 1 })
     expect(people.find((p) => p.decider_id === 'eve')).toMatchObject({ standing: 'unknown', acts_on_record: 0 })
+  })
+
+  it('says where someone stands on the thing itself beside whether they are aligned', async () => {
+    const record = (await call('get_record', { question: 'weakening', person: 'ann' })).structuredContent
+    expect(record).toMatchObject({ question: 'Whether to oppose the weakening amendment', standing: 'lean_aligned', standing_label: 'Probably opposes', record: [{ reading: 'aligned', reading_label: 'Opposes' }] })
   })
 
   it('gives a presumed position in a field of its own, and leaves the standing and the record as they are', async () => {

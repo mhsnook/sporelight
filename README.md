@@ -51,7 +51,7 @@ The Worker serves an [MCP](https://modelcontextprotocol.io) endpoint at `/mcp` (
 
 - `list_questions`: the open questions, the bodies each is put to, and their open sub-questions.
 - `find_deciders`: decision-makers by part of a name, with their claims on seats today and the address of their page. It returns at most 25 and says how many more matched.
-- `get_positions`: where each person a question is put to stands today, worked out from the published record by the same code the question pages use. It can be narrowed to one body or one standing. Where someone with nothing on record is presumed to stand is in `presumed`, apart from `standing`; `get_record` gives the same.
+- `get_positions`: where each person a question is put to stands today, worked out from the published record by the same code the question pages use. It can be narrowed to one body or one standing. Where someone with nothing on record is presumed to stand is in `presumed`, apart from `standing`; `get_record` gives the same. `standing` says whether someone is aligned with the question as it is asked, and `standing_label` says what that means for the thing itself, such as "Opposes".
 - `get_record`: the published acts behind one person's position on one question, with their sources, and for each act, which group its reading comes from and every review of it, as the person's page lists them. A review by a deactivated account has no reviewer name, and one whose author's reviews were stopped gives `not_counted_because: 'stopped'`.
 - `submit_evidence`: one act by one decider, read on one question, for an editor to review. It needs an account.
 - `sign_up` and `whoami`: an account for the agent, below.

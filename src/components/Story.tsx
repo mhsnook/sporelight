@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Decider, Position, Proposal, SetPosition, Source, Weight } from '../../shared/schema.ts'
 import type { Story, StoryItem, WaitingStory } from '../lib/feed.ts'
-import { beforeTitle, KIND_LABEL, SPECTRUM, STANDING_COLOR, timeAgo, actDate, formatDate, hostOf, publishedLine, sourceLabel, standingLabel, standingSentence } from '../lib/position.ts'
+import { beforeTitle, KIND_LABEL, SPECTRUM, STANDING_COLOR, timeAgo, actDate, formatDate, hostOf, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
 import { Token } from './bits.tsx'
 import { ActWords, ArchivedCopy, UncheckedTag, WeightTag } from './RecordItem.tsx'
 import { ReviewedBy } from './ReviewedBy.tsx'
@@ -228,7 +228,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
               <span className="font-semibold">{shortName(decider)}</span>
               <span>{standingLabel(claim.reading, claim.question).toLowerCase()}</span>
               <span className="text-muted">
-                {[beforeTitle(claim.reading, claim.question), claim.question.title].filter(Boolean).join(' ')} · prev. {standingLabel(claim.before, claim.question).toLowerCase()}
+                {titleAfter(claim.reading, claim.question)} · prev. {standingLabel(claim.before, claim.question).toLowerCase()}
               </span>
             </span>
           ))}

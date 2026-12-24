@@ -3,6 +3,7 @@ import { framedText } from '../../shared/framing.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { hemicycleLayout } from '../lib/hemicycle.ts'
 import { SPECTRUM, STANDING_BG, standingLabel, type Standing } from '../lib/position.ts'
+import { DIRECTIONS } from '../../shared/schema.ts'
 import { SeatToken, Star, Syncing, Token } from '../components/bits.tsx'
 import { QuestionCard } from '../components/QuestionCard.tsx'
 
@@ -188,7 +189,7 @@ function HowItWorks() {
             <p className="tag text-faint">Checked at the source</p>
             <p className="mt-2 mb-3 text-[15px] leading-normal">“We have the votes to try this for two years and I intend to use them.”</p>
             <p className="flex flex-wrap gap-1.5 text-[13px] font-bold">
-              {(['aligned', 'lean_aligned', 'mixed', 'against'] as const).map((s) => (
+              {DIRECTIONS.map((s) => (
                 <span key={s} className={`rounded-full border-2 border-ink px-2.5 py-1 ${s === 'aligned' ? 'bg-support text-white shadow-hard-sm' : ''}`}>
                   {label(s)}
                 </span>

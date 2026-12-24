@@ -139,7 +139,7 @@ describe('relatedQuestionRows', () => {
       main,
       [{ id: 'l1', question_id: 'm4a', body_id: 'senate' }, { id: 'l2', question_id: 'other', body_id: 'board' }],
       { questions: taken.map((slug) => question(slug)), questionRelations: linked },
-      { short_title: ' Medicare at 55 ', title: 'The plan to lower the age to 55 ', kind: 'smaller_step' },
+      { short_title: 'Medicare at 55', title: 'the plan to lower the age to 55', kind: 'smaller_step' },
       ids(),
     )
 

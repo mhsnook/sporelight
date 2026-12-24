@@ -4,9 +4,9 @@ import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, WEIGHTS, type Direction
 import { useTracker, type NearbyQuestion } from '../../lib/tracker.tsx'
 import { cameInOf } from '../../lib/claims.ts'
 import { commit } from '../../lib/review.ts'
-import { DIRECTION_HINT, TITLE_HINT, inputOf, questionInserts, questionProblems, relatedQuestionRows } from '../../lib/question-form.ts'
+import { DIRECTION_HINT, TITLE_HINT, LIMITS, questionInserts, questionProblems, readQuestionForm, relatedQuestionRows } from '../../lib/question-form.ts'
 import { dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
-import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, formatDate, hostOf, sourceLabel, beforeTitle, stanceLabel, standingLabel, type Standing } from '../../lib/position.ts'
+import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, formatDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
 import { Token } from '../bits.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
 import { Reveal } from './Reveal.tsx'
@@ -100,7 +100,7 @@ function ResultLine({ lead, standing, question, note }: { lead: string; standing
     <p className="flex items-center gap-2 text-[15px]">
       <span className={`size-3.5 shrink-0 rounded-full border-2 border-ink transition-colors duration-300 ${standing && standing !== 'unknown' ? STANDING_BG[standing] : 'border-dashed bg-surface'}`} />
       <span>
-        {lead} <b>{standing ? standingLabel(standing, question) : 'not decided yet'}</b> {standing ? beforeTitle(standing, question) : 'on'} {question.title} <span className="text-faint">· {note}</span>
+        {lead} <b>{standing ? standingLabel(standing, question) : 'not decided yet'}</b> {titleAfter(standing ?? 'unknown', question)} <span className="text-faint">· {note}</span>
       </span>
     </p>
   )
@@ -451,7 +451,7 @@ export function ReviewEntry({
                       chosen.map((c) => (
                         <span key={c.question.id} className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold">
                           <Token standing={entry.related[c.question.id]!} className="size-3" />
-                          {stanceLabel(entry.related[c.question.id]!, c.question)} {beforeTitle(entry.related[c.question.id]!, c.question)} {c.question.title}
+                          {standingSentence(entry.related[c.question.id]!, c.question)}
                         </span>
                       ))}
                   </div>
@@ -762,12 +762,13 @@ function AddQuestion({ to, onAdded }: { to: FramedQuestion; onAdded: (questionId
     e.stopPropagation()
     const form = e.currentTarget
     const f = new FormData(form)
-    const [problem] = questionProblems({ ...inputOf(null), title: f.get('title') as string, short_title: f.get('short_title') as string }, false)
+    const input = readQuestionForm(f)
+    const [problem] = questionProblems(input, false)
     if (problem) return setError(problem)
     const rows = relatedQuestionRows(to, tracker.questionBodies, tracker, {
-      short_title: f.get('short_title') as string,
-      title: f.get('title') as string,
-      kind: f.get('kind') === 'related' ? 'related' : 'smaller_step',
+      short_title: input.short_title,
+      title: input.title,
+      kind: f.get('relation_kind') === 'related' ? 'related' : 'smaller_step',
     })
     setError(null)
     commit(questionInserts(rows)).then(
@@ -782,23 +783,23 @@ function AddQuestion({ to, onAdded }: { to: FramedQuestion; onAdded: (questionId
         <label className="label" htmlFor={`${to.id}:new-short`}>
           Short name
         </label>
-        <input id={`${to.id}:new-short`} name="short_title" required maxLength={60} placeholder="Medicare at 55" className="field" />
+        <input id={`${to.id}:new-short`} name="short_title" required maxLength={LIMITS.short_title} placeholder="Medicare at 55" className="field" />
       </div>
       <div>
         <label className="label" htmlFor={`${to.id}:new-title`}>
           What it is about
         </label>
-        <input id={`${to.id}:new-title`} name="title" required maxLength={200} placeholder="lowering the Medicare age to 55" aria-describedby={`${to.id}:title-hint`} className="field" />
+        <input id={`${to.id}:new-title`} name="title" required maxLength={LIMITS.title} placeholder="lowering the Medicare age to 55" aria-describedby={`${to.id}:title-hint`} className="field" />
         <p id={`${to.id}:title-hint`} className="mt-1 text-[13px] text-muted">
           {TITLE_HINT} {DIRECTION_HINT}
         </p>
       </div>
       <fieldset className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
         <label className="flex min-h-9 cursor-pointer items-center gap-2">
-          <input type="radio" name="kind" value="smaller_step" defaultChecked className="size-4 accent-ink" />A smaller step toward {to.short_title}
+          <input type="radio" name="relation_kind" value="smaller_step" defaultChecked className="size-4 accent-ink" />A smaller step toward {to.short_title}
         </label>
         <label className="flex min-h-9 cursor-pointer items-center gap-2">
-          <input type="radio" name="kind" value="related" className="size-4 accent-ink" />A related issue
+          <input type="radio" name="relation_kind" value="related" className="size-4 accent-ink" />A related issue
         </label>
       </fieldset>
       <p className="text-[13px] text-faint">It is added now, as a question of its own with its own page, and stays whatever happens to this card.</p>

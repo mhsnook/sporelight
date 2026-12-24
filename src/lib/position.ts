@@ -11,11 +11,12 @@ const STANCE_LABEL: Record<Verb | 'mixed', [string, string]> = {
   mixed: ['Mixed', 'Mixed'],
 }
 
+export const isLean = (alignment: Position) => alignment === 'lean_aligned' || alignment === 'lean_against'
+
 // One scale for where someone stands and for what one act shows. It names what
 // they think of the thing the question is about, so the same alignment reads
 // "Supports" on one question and "Opposes" on another.
-export const stanceLabel = (alignment: Position, question: Pick<FramedQuestion, 'verb'>) =>
-  STANCE_LABEL[stanceOf(alignment, question.verb)][Number(alignment === 'lean_aligned' || alignment === 'lean_against')]
+export const stanceLabel = (alignment: Position, question: Pick<FramedQuestion, 'verb'>) => STANCE_LABEL[stanceOf(alignment, question.verb)][Number(isLean(alignment))]
 
 export const WEIGHT_LABEL: Record<Weight, string> = {
   presumed: 'Presumed',
@@ -60,9 +61,12 @@ export function standingLabel(standing: Standing, question: Labelled): string {
 // What goes between the label and the question's title: "Opposes the amendment", "Mixed on the amendment", "Ratified · the amendment".
 export const beforeTitle = (standing: Standing, question: Labelled) => (standing === 'unknown' || standing === 'mixed' ? 'on' : standing === 'aligned' && question.kind === 'formal_act' ? '·' : '')
 
+type Titled = Labelled & Pick<FramedQuestion, 'title'>
+// What follows the label in `standingSentence`, for a line that styles the two apart.
+export const titleAfter = (standing: Standing, question: Titled) => [beforeTitle(standing, question), question.title].filter(Boolean).join(' ')
+
 // Where someone stands, in words that need no question beside them.
-export const standingSentence = (standing: Standing, question: Labelled & Pick<FramedQuestion, 'title'>) =>
-  [standingLabel(standing, question), beforeTitle(standing, question), question.title].filter(Boolean).join(' ')
+export const standingSentence = (standing: Standing, question: Titled) => `${standingLabel(standing, question)} ${titleAfter(standing, question)}`
 
 export const STANDING_BG: Record<Standing, string> = {
   aligned: 'bg-support',

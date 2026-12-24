@@ -21,6 +21,12 @@ CREATE TRIGGER reviews_alignment_on_update AFTER UPDATE OF position ON reviews W
 CREATE TRIGGER reviews_position_on_update AFTER UPDATE OF alignment ON reviews WHEN new.alignment IS NOT old.alignment
   BEGIN UPDATE reviews SET position = json_extract('{"aligned":"support","lean_aligned":"lean_support","mixed":"mixed","lean_against":"lean_oppose","against":"oppose"}', '$.' || new.alignment) WHERE id = new.id; END;
 
+-- A tab opened before the deploy still sends `position`, which party-db drops as
+-- a column it no longer knows. Without this the review would be stored with a
+-- weight and no direction.
+CREATE TRIGGER reviews_need_a_direction BEFORE INSERT ON reviews WHEN new.weight IS NOT NULL AND new.alignment IS NULL AND new.position IS NULL
+  BEGIN SELECT RAISE(ABORT, 'This review came without a direction. Reload the page and send it again.'); END;
+
 -- Nothing points at set_positions, so it can be rebuilt, which lets a row be
 -- written without `position`.
 CREATE TABLE set_positions_new (

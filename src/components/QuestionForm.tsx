@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react'
-import { framedText, verbUnder, type FramedQuestion } from '../../shared/framing.ts'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { framedText, verbUnder, type FramedQuestion, type Verb } from '../../shared/framing.ts'
 import { inEffect, type Question } from '../../shared/schema.ts'
 import { DIRECTION_HINT, LIMITS, TITLE_HINT, bodyOf, inputOf, midSentence, nounOf, newQuestionRows, questionEdits, questionInserts, questionProblems, readQuestionForm, type Placement, type QuestionInput, type QuestionLinks } from '../lib/question-form.ts'
-import { DID_IT } from '../lib/position.ts'
+import { DID_IT, countPhrases } from '../lib/position.ts'
 import { chambersIn } from '../lib/role-form.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
 import { Choice, Field, Problems, SaveBar, Section, useSave } from './form.tsx'
@@ -31,7 +31,6 @@ export function QuestionForm(props: QuestionFormProps) {
 
   const [bodyId, setBodyId] = useState(place ? bodyOf(place) : question!.body_id)
   const [kind, setKind] = useState(start.kind)
-  const [title, setTitle] = useState(start.title)
   const [againstParent, setAgainstParent] = useState(start.against_parent)
   const [people, setPeople] = useState(() => start.deciders.map((d) => ({ key: crypto.randomUUID(), ...d })))
   const save = useSave()
@@ -45,6 +44,7 @@ export function QuestionForm(props: QuestionFormProps) {
   // Someone already named on the ask stays a choice even without a seat here, or saving would drop them.
   const roster = [...seated, ...start.deciders.flatMap((d) => (seated.some((x) => x.id === d.decider_id) ? [] : (tracker.deciderById.get(d.decider_id) ?? [])))]
   const readingsHere = question ? tracker.readings.filter((r) => r.question_id === question.id).length : 0
+  const setHere = question ? [...tracker.setPositionById.values()].filter((s) => s.question_id === question.id).length : 0
   const offices = tracker.offices
     .filter((o) => o.body_id === null || (root ? tracker.bodiesOf(root).some((b) => b.id === o.body_id) : o.body_id === bodyId))
     .sort((a, b) => Number(a.body_id === null) - Number(b.body_id === null) || a.sort - b.sort)
@@ -116,30 +116,13 @@ export function QuestionForm(props: QuestionFormProps) {
             </div>
           </fieldset>
         )}
-        <Field label="What it is about" id="q-title" hint={parent ? TITLE_HINT : `${TITLE_HINT} ${DIRECTION_HINT}`}>
-          <input id="q-title" name="title" required maxLength={LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={parent ? undefined : 'lowering the Medicare age to 55'} className="field" />
-        </Field>
-        {parent && (
-          <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" name="against_parent" checked={againstParent} onChange={(e) => setAgainstParent(e.target.checked)} className="mt-0.5 size-4 accent-ink" />
-            <span>
-              <span className="font-bold">It goes against “{parent.short_title}”.</span> Tick this for something that would work against what the main question is about, such as an amendment that weakens it. The page then asks whether to {verbUnder(parent.verb, true)} it.
-            </span>
-          </label>
-        )}
-        {question && againstParent !== question.against_parent && readingsHere > 0 && (
-          <p role="note" className="text-sm font-semibold text-oppose">
-            {readingsHere === 1 ? 'One reading is' : `${readingsHere} readings are`} on the record here, and would now say the opposite: someone shown as supporting this would be shown as opposing it.
-          </p>
-        )}
-        <div className="rounded-xl border-2 border-dashed border-line px-3.5 py-2.5 text-sm">
-          <p>
-            <span className="font-bold">The page will ask:</span> {framedText({ title: midSentence(title.trim()) || '…', verb })}
-          </p>
-          <p className="mt-1 text-muted">
-            Green is for people who {verb} it{parent ? `, and counts toward “${parent.short_title}” too` : ''}.
-          </p>
-        </div>
+        <AskedAs parent={parent} title={start.title} verb={verb} againstParent={againstParent} onAgainstParent={setAgainstParent}>
+          {question && againstParent !== question.against_parent && readingsHere + setHere > 0 && (
+            <p role="note" className="text-sm font-semibold text-oppose">
+              What is on file here ({countPhrases([[readingsHere, 'reading', 'readings'], [setHere, 'position set by hand', 'positions set by hand']]).join(', ')}) would now say the opposite: someone shown as supporting this would be shown as opposing it.
+            </p>
+          )}
+        </AskedAs>
         <Field label="Short name" id="q-short" hint={question ? 'Shown on tabs and lists. The page address stays as it is.' : 'Shown on tabs and lists. The page address is made from it.'}>
           <input id="q-short" name="short_title" required maxLength={LIMITS.short_title} defaultValue={start.short_title} placeholder={parent ? undefined : "Medicare at 55"} className="field" />
         </Field>
@@ -283,5 +266,36 @@ export function QuestionForm(props: QuestionFormProps) {
 
       <SaveBar save={save} label={question ? 'Save changes' : `Add the ${noun}`} isEdit={!!question} />
     </form>
+  )
+}
+
+// The title, whether it goes against the parent, and the question they make. It
+// holds the title so that typing does not render the rest of the form.
+function AskedAs(props: { parent: FramedQuestion | undefined; title: string; verb: Verb; againstParent: boolean; onAgainstParent: (against: boolean) => void; children: ReactNode }) {
+  const { parent, verb } = props
+  const [title, setTitle] = useState(props.title)
+  return (
+    <>
+      <Field label="What it is about" id="q-title" hint={parent ? TITLE_HINT : `${TITLE_HINT} ${DIRECTION_HINT}`}>
+        <input id="q-title" name="title" required maxLength={LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={parent ? undefined : 'lowering the Medicare age to 55'} className="field" />
+      </Field>
+      {parent && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="against_parent" checked={props.againstParent} onChange={(e) => props.onAgainstParent(e.target.checked)} className="mt-0.5 size-4 accent-ink" />
+          <span>
+            <span className="font-bold">It goes against “{parent.short_title}”.</span> Tick this for something that would work against what the main question is about, such as an amendment that weakens it. The page then asks whether to {verbUnder(parent.verb, true)} it.
+          </span>
+        </label>
+      )}
+      {props.children}
+      <div className="rounded-xl border-2 border-dashed border-line px-3.5 py-2.5 text-sm">
+        <p>
+          <span className="font-bold">The page will ask:</span> {framedText({ title: midSentence(title.trim()) || '…', verb })}
+        </p>
+        <p className="mt-1 text-muted">
+          Green is for people who {verb} it{parent ? `, and counts toward “${parent.short_title}” too` : ''}.
+        </p>
+      </div>
+    </>
   )
 }
