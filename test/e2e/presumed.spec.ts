@@ -1,12 +1,11 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
-import { TODAY, editorId, partyWrite } from './fixtures.ts'
+import { TODAY, editorId, insert, partyWrite } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
 })
 
 const NOW = '2026-11-01T00:00:00.000Z'
-const insert = (channel: string, rows: Record<string, unknown>[]) => ({ channel, ops: rows.map((value) => ({ type: 'insert', value })) })
 
 // An assembly of twelve: eight Tidewater, three Highland, one independent.
 // Wren Tidewater leads the first and Hale Highland the second, and the Orchard

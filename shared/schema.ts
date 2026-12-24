@@ -138,6 +138,9 @@ export type GroupSpeaker = z.infer<typeof groupSpeakerSchema>
 export const inEffect = (row: { starts_on: string | null; ends_on: string | null }, day: string) =>
   (row.starts_on === null || row.starts_on <= day) && (row.ends_on === null || day < row.ends_on)
 
+// Whether a claim on a seat or an office makes someone its holder on a day. One who may yet hold it is only possible.
+export const holdsOn = (claim: { starts_on: string | null; ends_on: string | null; certainty: Certainty }, day: string) => claim.certainty !== 'possible' && inEffect(claim, day)
+
 // Whether a dated row is still to come on a day. A row can end before it would
 // start, as a candidate's claim does when they withdraw; it is not to come once ended.
 export const stillAhead = (row: { starts_on: string | null; ends_on: string | null }, day: string) =>

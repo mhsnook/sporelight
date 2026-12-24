@@ -1,5 +1,5 @@
 import type { Act, Bloc, BlocMember, Body, Decider, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
-import { WEIGHTS, carriesUp, inEffect, isOpenOn, isParty, pairId, stillAhead, type Certainty } from '../../shared/schema.ts'
+import { WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, type Certainty } from '../../shared/schema.ts'
 import { REVIEWER_TIERS, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
 import { frameQuestions, type FramedQuestion } from '../../shared/framing.ts'
 import type { Standing } from './position.ts'
@@ -550,7 +550,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
 
   // The parties and blocs someone is in through the seats they hold that a question is put to.
   function groupsOf(question: Question, deciderId: string): SpokenFor[] {
-    const held = claimsOn(question, deciderId).filter((r) => inEffect(r, asOf) && r.certainty !== 'possible')
+    const held = claimsOn(question, deciderId).filter((r) => holdsOn(r, asOf))
     const groups = new Map<string, SpokenFor>()
     const heldIn = new Set<string>()
     for (const { seat_id, affiliation } of held) {

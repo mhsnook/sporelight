@@ -49,7 +49,8 @@ function Queue() {
   const question = search.question ? tracker.questionBySlug.get(search.question) : undefined
   const proposals = useLiveQuery((q) => q.from({ row: db.proposals }))
   const allItems = useLiveQuery((q) => q.from({ row: db.proposal_items }))
-  const setUp = useLocation({ select: (l) => l.state.setUp === true })
+  const { id: personId } = useSession()
+  const setUpBy = useLocation({ select: (l) => l.state.setUpBy })
   const allNotes = useLiveQuery((q) => q.from({ row: db.proposal_notes }))
   const allContexts = useLiveQuery((q) => q.from({ row: db.proposal_contexts }))
   const allMentions = useLiveQuery((q) => q.from({ row: db.proposal_mentions }))
@@ -154,7 +155,7 @@ function Queue() {
 
   return (
     <div>
-      {setUp && <p className="mb-6 rounded-xl border-2 border-ink bg-mint px-4 py-2.5 font-semibold">The site is set up. You are its first editor.</p>}
+      {setUpBy === personId && <p className="mb-6 rounded-xl border-2 border-ink bg-mint px-4 py-2.5 font-semibold">The site is set up. You are its first editor.</p>}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
         <h1 className="h-page">Review queue</h1>
         <ProgressBar label="Reviewed" done={reviewed.length} total={total} className="h-3.5 min-w-[200px] flex-1 sm:h-[18px]" />
