@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
-import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, type AccountRole, type Person } from '../../shared/schema.ts'
+import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, type AccountDates, type AccountRole, type Person } from '../../shared/schema.ts'
 import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
@@ -9,7 +9,7 @@ import { personChoices } from '../lib/role-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { countPhrases, formatDate, formatDay, plural } from '../lib/position.ts'
 import { nounOf } from '../lib/question-form.ts'
-import { AccountControls } from '../components/AccountControls.tsx'
+import { AccountControls, useAccountDates } from '../components/AccountControls.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
@@ -135,7 +135,7 @@ function People() {
 const accountCols = 'md:grid-cols-[minmax(0,1fr)_10rem_8rem_8rem_8.5rem]'
 const questionCols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_6rem_7rem_10rem]'
 
-function seenText(at: string | undefined, timeZone: string) {
+function seenText(at: string | null | undefined, timeZone: string) {
   if (!at) return 'Not recorded'
   const day = dayIn(timeZone, new Date(at))
   return day === dayIn(timeZone) ? 'Today' : formatDate(day)
@@ -144,20 +144,15 @@ function seenText(at: string | undefined, timeZone: string) {
 function Accounts() {
   const { byId } = usePeople()
   const me = useSession().id
-  const [lastSeen, setLastSeen] = useState<Record<string, string>>({})
-  useEffect(() => {
-    void fetch('/api/editor/last-seen')
-      .then((res) => (res.ok ? (res.json() as Promise<{ last_seen: Record<string, string> }>) : { last_seen: {} }))
-      .then((answer) => setLastSeen(answer.last_seen))
-  }, [])
+  const dates = useAccountDates(byId.size)
 
   // The identity the retired editor token wrote as is kept for its reviews, and nobody can act as it.
   const accounts = useMemo(
     () =>
       [...byId.values()]
         .filter((p) => p.id !== EDITORS_ID)
-        .sort((a, b) => Number(a.deactivated_at !== null) - Number(b.deactivated_at !== null) || Number(b.id === me) - Number(a.id === me) || a.created_at.localeCompare(b.created_at)),
-    [byId, me],
+        .sort((a, b) => Number(a.deactivated_at !== null) - Number(b.deactivated_at !== null) || Number(b.id === me) - Number(a.id === me) || (dates[a.id]?.joined ?? '').localeCompare(dates[b.id]?.joined ?? '')),
+    [byId, me, dates],
   )
 
   return (
@@ -175,7 +170,7 @@ function Accounts() {
         </div>
         <ul>
           {accounts.map((p) => (
-            <AccountRow key={p.id} person={p} isMe={p.id === me} lastEditor={isLastEditor(accounts, p.id)} lastSeen={lastSeen[p.id]} />
+            <AccountRow key={p.id} person={p} isMe={p.id === me} lastEditor={isLastEditor(accounts, p.id)} dates={dates[p.id]} />
           ))}
         </ul>
       </div>
@@ -183,11 +178,12 @@ function Accounts() {
   )
 }
 
-function AccountRow({ person, isMe, lastEditor, lastSeen }: { person: Person; isMe: boolean; lastEditor: boolean; lastSeen: string | undefined }) {
+function AccountRow({ person, isMe, lastEditor, dates }: { person: Person; isMe: boolean; lastEditor: boolean; dates: AccountDates | undefined }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const name = person.display_name ?? 'No name yet'
-  const seen = seenText(lastSeen, useTracker().timeZone)
+  const seen = seenText(dates?.last_seen, useTracker().timeZone)
+  const joined = dates ? formatDay(dates.joined) : 'Not recorded'
   const deactivated = person.deactivated_at !== null
 
   async function act(call: () => Promise<{ error: { message?: string } | null }>) {
@@ -212,7 +208,7 @@ function AccountRow({ person, isMe, lastEditor, lastSeen }: { person: Person; is
         {deactivated && <p className="text-sm">Deactivated {formatDay(person.deactivated_at!)}</p>}
         {person.reviews_stopped_at && <p className="text-sm">Reviews stopped counting {formatDay(person.reviews_stopped_at)}</p>}
         <p className="text-sm text-muted md:hidden">
-          Joined {formatDay(person.created_at)} · seen {seen.toLowerCase()}
+          Joined {joined} · seen {seen.toLowerCase()}
         </p>
       </div>
       <div>
@@ -231,7 +227,7 @@ function AccountRow({ person, isMe, lastEditor, lastSeen }: { person: Person; is
           </select>
         )}
       </div>
-      <span className="hidden md:block">{formatDay(person.created_at)}</span>
+      <span className="hidden md:block">{joined}</span>
       <span className="hidden md:block">{seen}</span>
       <div className="md:text-right">{!isMe && <AccountControls person={person} disabled={busy || lastEditor} />}</div>
       {lastEditor && (

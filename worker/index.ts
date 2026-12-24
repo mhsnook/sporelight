@@ -1,6 +1,6 @@
 import { getServerByName, routePartykitRequest } from 'partyserver'
 import { ARCHIVE_CRON, archiveNow, archiveSources, type Archiver } from './archive.ts'
-import { commentInputSchema, displayNameSchema, issueText, latestDayAnywhere, proposalInputSchema, sourceAddress, type AccountRole, type Person } from '../shared/schema.ts'
+import { commentInputSchema, displayNameSchema, issueText, latestDayAnywhere, proposalInputSchema, sourceAddress, type AccountDates, type AccountRole, type Person } from '../shared/schema.ts'
 import { contactInputSchema } from '../shared/instance.ts'
 import { RUN_ID } from '../shared/news-run.ts'
 import { siteDay } from './record.ts'
@@ -11,6 +11,7 @@ import { handleMcp } from './mcp.ts'
 import { describeInstance } from './instance.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
 import { atomResponse } from './feed.ts'
+import { clearSignInDetails } from './sign-in-details.ts'
 import { dryRunArticle, listRuns, NEWS_CRON, newsReader, planPastSearch, runNewsSearch, runPastSearch, runWithSteps, type Submitter } from './news.ts'
 import type { Tracker } from './tracker.ts'
 
@@ -220,10 +221,12 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (url.pathname === '/api/editor/past-search' && req.method === 'POST') return startPastSearch(req, env, ctx)
     if (url.pathname === '/api/editor/news-runs' && req.method === 'GET') return Response.json({ runs: await listRuns(env.DB, url.searchParams.get('past_of')) })
     if (url.pathname === '/api/editor/news-reader' && req.method === 'GET') return Response.json(await newsReader(env))
-    // When each person's latest session was last used, for /admin. A session ends when its person signs out, so this can be missing.
-    if (url.pathname === '/api/editor/last-seen' && req.method === 'GET') {
-      const seen = await env.DB.prepare(`SELECT "userId" AS id, MAX("updatedAt") AS at FROM auth_sessions GROUP BY "userId"`).all<{ id: string; at: string }>()
-      return Response.json({ last_seen: Object.fromEntries(seen.results.map((r) => [r.id, r.at])) })
+    // For /admin: when each account was made, which is not public, and when its latest session was last used. A session ends when its person signs out, so the second can be missing.
+    if (url.pathname === '/api/editor/account-dates' && req.method === 'GET') {
+      const dates = await env.DB.prepare(
+        `SELECT u.id, u."createdAt" AS joined, MAX(s."updatedAt") AS last_seen FROM auth_users u LEFT JOIN auth_sessions s ON s."userId" = u.id GROUP BY u.id`,
+      ).all<{ id: string } & AccountDates>()
+      return Response.json({ accounts: Object.fromEntries(dates.results.map(({ id, ...rest }) => [id, rest])) })
     }
     const runPath = url.pathname.match(/^\/api\/editor\/news-runs\/([^/]+)$/)
     if (runPath && req.method === 'GET') {
@@ -249,9 +252,11 @@ export default {
 
   // Awaited, not left to waitUntil: a run reads articles or waits on capture
   // jobs for minutes, and waitUntil only promises a short time after the
-  // handler returns. Each cron in wrangler.jsonc runs one of the two passes.
+  // handler returns. Each cron in wrangler.jsonc runs one of the
+  // two passes, and both first clear old sign-in details, which takes a moment.
   async scheduled(controller, env) {
     const now = new Date(controller.scheduledTime)
+    console.log('sign-in details', await clearSignInDetails(env, now).catch((e: unknown) => ({ error: String(e).slice(0, 200) })))
     if (controller.cron === ARCHIVE_CRON) return console.log('archiving', await archiveSources(env, roomForLongRun(env), now))
     if (controller.cron !== NEWS_CRON) return console.error(`no pass runs on the cron "${controller.cron}"`)
     // Before the search, so its duplicate checks meet stored addresses in the form they look up.

@@ -1,6 +1,6 @@
-import { D1Adapter } from 'party-db/server'
 import { DEFAULT_TIME_ZONE, SITE_ID, dayIn, isTimeZone, peopleCollection, publicCollections, type Person } from '../shared/schema.ts'
 import { buildTracker, type Tracker, type TrackerData } from '../src/lib/build-tracker.ts'
+import { PublicRows } from './public-rows.ts'
 
 const ALL_TABLES = new Set(publicCollections.map((c) => c.name))
 
@@ -8,7 +8,7 @@ const ALL_TABLES = new Set(publicCollections.map((c) => c.name))
 // A table left out of `tables` comes back empty. People are always read, since
 // without them every review would count in the lowest tier.
 export async function loadRecord(db: D1Database, tables: ReadonlySet<string> = ALL_TABLES): Promise<TrackerData<Person>> {
-  const adapter = new D1Adapter(db, [...publicCollections.filter((c) => tables.has(c.name)), peopleCollection])
+  const adapter = new PublicRows(db, [...publicCollections.filter((c) => tables.has(c.name)), peopleCollection])
   await adapter.init()
   const rows = new Map((await adapter.snapshot()).map((batch) => [batch.channel, batch.ops.map((op) => op.value)]))
   const of = <T,>(channel: string) => (rows.get(channel) ?? []) as T[]
