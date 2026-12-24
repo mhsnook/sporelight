@@ -27,7 +27,7 @@ const subscribe = (l: () => void) => {
 
 // A member's own review of an act on a question: confirming the reading
 // shown, giving their own answers, or changing or removing what they gave.
-// Editors review in the queue, where publishing also settles the proposal.
+// Editors decide in the queue, where publishing also settles the proposal.
 export function OwnReview({ act, question }: { act: Act; question: FramedQuestion }) {
   const { tracker } = useTracker()
   const { id: reviewerId, role } = useSession()
@@ -37,7 +37,12 @@ export function OwnReview({ act, question }: { act: Act; question: FramedQuestio
   if (!reviewerId || role === 'editor') return null
   const reviews = tracker.reviewsOn(act.id, question.id)
   const mine = reviews.find((r) => r.review.reviewer_id === reviewerId)?.review
-  const toConfirm = reviewToConfirm(reviews, reviewerId)
+  // A review of theirs that the migration to decisions copied is not shown as theirs, but its row is on file and a second one would be refused.
+  const onFile = mine ?? tracker.reviewBy(reviewerId, act.id, question.id)
+  // Confirm copies the reading shown: an editor's decision where one stands, else a review from the group that counts.
+  const decided = tracker.decidedAs(act.id, question.id)
+  const reviewToCopy = decided ? null : reviewToConfirm(reviews, reviewerId)
+  const toConfirm = decided ?? reviewToCopy
   const on = ` on ${question.short_title}`
 
   const failed = (err: unknown) => setFailure(key, err instanceof Error ? err.message : String(err))
@@ -45,8 +50,8 @@ export function OwnReview({ act, question }: { act: Act; question: FramedQuestio
   function save(answers: Answers, started: Review | null = null) {
     setFailure(key, null)
     const now = new Date().toISOString()
-    const write = mine
-      ? db.reviews.update(mine.id, (r) => void Object.assign(r, answers, { updated_at: now }))
+    const write = onFile
+      ? db.reviews.update(onFile.id, (r) => void Object.assign(r, answers, { updated_at: now }))
       : db.reviews.insert(newReview(reviewerId!, act.id, question.id, answers, now, crypto.randomUUID(), started))
     setEditing(false)
     write.isPersisted.promise.catch(failed)
@@ -61,7 +66,7 @@ export function OwnReview({ act, question }: { act: Act; question: FramedQuestio
   return (
     <div className="mt-3 border-t border-line pt-2 text-sm">
       {editing ? (
-        <AnswersForm question={question} start={mine ?? toConfirm} onSave={(answers) => save(answers, !mine && toConfirm && sameAnswers(toConfirm, answers) ? toConfirm : null)} onCancel={() => setEditing(false)} />
+        <AnswersForm question={question} start={mine ?? toConfirm} onSave={(answers) => save(answers, !mine && reviewToCopy && sameAnswers(reviewToCopy, answers) ? reviewToCopy : null)} onCancel={() => setEditing(false)} />
       ) : mine ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
           <span>
@@ -77,7 +82,7 @@ export function OwnReview({ act, question }: { act: Act; question: FramedQuestio
       ) : (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {toConfirm && toConfirm.alignment && toConfirm.weight && (
-            <button type="button" className="btn btn-sm" onClick={() => save({ alignment: toConfirm.alignment!, weight: toConfirm.weight! }, toConfirm)}>
+            <button type="button" className="btn btn-sm" onClick={() => save({ alignment: toConfirm.alignment!, weight: toConfirm.weight! }, reviewToCopy)}>
               Confirm: {answersLabel(toConfirm, question)}
             </button>
           )}

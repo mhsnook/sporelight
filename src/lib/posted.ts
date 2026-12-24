@@ -1,14 +1,15 @@
 import { pairOf, type Comment, type Proposal, type ProposalItem } from '../../shared/schema.ts'
-import { groupBy, type NotCounted, type Tracker } from './build-tracker.ts'
+import { groupBy, laterDecision, type NotCounted, type Tracker } from './build-tracker.ts'
 import { claimOf } from './claims.ts'
 
 // Where a review stands now: counting toward the act's reading, not counting and why, or behind no reading at all.
 export type ReviewStanding = { counts: true } | { counts: false; why: NotCounted | 'no_reading' }
 
 // Everything one person or agent has posted in public, newest first: their
-// reviews, the comments and proposals given (already narrowed to theirs), and
-// how many of their reviews count now. A row whose act, person or question is
-// no longer on file is left out.
+// reviews, the decisions they made as an editor, the comments and proposals
+// given (already narrowed to theirs), and how many of their reviews and
+// decisions count now. A row whose act, person or question is no longer on
+// file is left out.
 export function postedBy(tracker: Tracker, personId: string, theirComments: readonly Comment[], theirProposals: readonly Proposal[], items: readonly ProposalItem[]) {
   const reviews = tracker.reviews
     .filter((r) => r.reviewer_id === personId)
@@ -28,6 +29,16 @@ export function postedBy(tracker: Tracker, personId: string, theirComments: read
       return [{ review, act, decider, question, standing }]
     })
     .sort((a, b) => b.review.updated_at.localeCompare(a.review.updated_at))
+
+  const decisions = tracker.decisions
+    .filter((d) => d.decided_by === personId)
+    .flatMap((decision) => {
+      const act = tracker.actById.get(decision.act_id)
+      const decider = act && tracker.deciderById.get(act.decider_id)
+      const question = tracker.questionById.get(decision.question_id)
+      return act && decider && question ? [{ decision, act, decider, question, notStanding: tracker.notStandingOf(decision) }] : []
+    })
+    .sort((a, b) => laterDecision(a.decision, b.decision))
 
   const comments = theirComments
     .flatMap((comment) => {
@@ -53,5 +64,5 @@ export function postedBy(tracker: Tracker, personId: string, theirComments: read
     }))
     .sort((a, b) => b.proposal.created_at.localeCompare(a.proposal.created_at))
 
-  return { reviews, comments, proposals, counting: reviews.filter((r) => r.standing.counts).length }
+  return { reviews, decisions, comments, proposals, counting: reviews.filter((r) => r.standing.counts).length + decisions.filter((d) => d.notStanding === null).length }
 }
