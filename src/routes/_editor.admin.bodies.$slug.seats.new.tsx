@@ -14,7 +14,7 @@ function NewSeats() {
   if (!body) return <NotFound what="body" />
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="@container space-y-6">
       <div className="space-y-2">
         <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} className="link text-sm">
           ← {body.name}

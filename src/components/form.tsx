@@ -4,14 +4,24 @@ import type { Write } from '../lib/review-plan.ts'
 
 // The pieces the editor forms share: sections, labelled fields, radio choices and the list of what stops a save.
 
+// An editor page's form, with what else is on file beside it on a wide screen and after it on a narrow one.
+export function Columns({ children, side }: { children: ReactNode; side: ReactNode }) {
+  return (
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div className="@container min-w-0 space-y-6">{children}</div>
+      <div className="@container min-w-0 space-y-6">{side}</div>
+    </div>
+  )
+}
+
 export function Section({ title, hint, id, children }: { title: string; hint?: string; id?: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="card space-y-4 p-4 sm:p-6">
+    <section aria-labelledby={id} className="card @container space-y-4 p-4 sm:p-6">
       <div>
         <h2 id={id} className="text-lg font-extrabold">
           {title}
         </h2>
-        {hint && <p className="text-sm text-muted">{hint}</p>}
+        {hint && <p className="max-w-3xl text-sm text-muted">{hint}</p>}
       </div>
       {children}
     </section>
@@ -105,7 +115,8 @@ export const notSaved = (err: unknown) => `Not saved: ${err instanceof Error ? e
 
 export function Problems({ save }: { save: Save }) {
   return (
-    <div ref={save.top} className="scroll-mt-4">
+    // Empty, it is out of the layout but still there to scroll to.
+    <div ref={save.top} className="scroll-mt-4 empty:absolute">
       {save.problems.length > 0 && (
         <div role="alert" className="rounded-xl border-2 border-oppose bg-surface p-4 text-sm">
           <p className="font-bold">{save.failed ? 'This was not saved.' : 'Some fields need changing before this can be saved.'}</p>

@@ -4,7 +4,7 @@ import { MAX_PAST_MONTHS, pastMonths, pastSearchSchema, type NewsRun } from '../
 import { takesEvidenceOn, type Question } from '../../shared/schema.ts'
 import { StartedRun, useRunList, useStartedRun } from '../components/NewsSearch.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
-import { Field } from '../components/form.tsx'
+import { Columns, Field } from '../components/form.tsx'
 import { pastLine, runSummary, startedAt } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
@@ -52,7 +52,7 @@ function PastSearchPage({ question, bodyName, takesEvidence }: { question: Quest
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="@container space-y-6">
       <div className="space-y-2">
         <Link to="/q/$slug/edit" params={{ slug: question.slug }} className="link text-sm">
           ← Edit {question.short_title}
@@ -63,7 +63,7 @@ function PastSearchPage({ question, bodyName, takesEvidence }: { question: Quest
             {question.title}
           </Link>
         </p>
-        <p className="text-muted">
+        <p className="max-w-3xl text-muted">
           The scheduled search covers open questions in the month it runs. This one searches an earlier stretch of time for this question, open or closed. What it finds is read the same way and goes to the{' '}
           <Link to="/news/review" className="link">
             review queue
@@ -72,49 +72,48 @@ function PastSearchPage({ question, bodyName, takesEvidence }: { question: Quest
         </p>
       </div>
 
-      {!takesEvidence ? (
-        <p className="card p-4 font-bold">This question is archived, so nothing more is added to its record.</p>
-      ) : (
-        <form onSubmit={submit} className="card space-y-4 p-4 sm:p-6" aria-label="Search past coverage">
-          {problems.length > 0 && (
-            <div role="alert" className="rounded-xl border-2 border-oppose bg-surface p-4 text-sm">
-              <ul className="list-disc space-y-1 pl-5">
-                {problems.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ul>
+      <Columns side={<EarlierSearches runs={earlier.data?.runs} failure={earlier.failure} onRefill={setAsked} />}>
+        {!takesEvidence ? (
+          <p className="card p-4 font-bold">This question is archived, so nothing more is added to its record.</p>
+        ) : (
+          <form onSubmit={submit} className="card space-y-4 p-4 sm:p-6" aria-label="Search past coverage">
+            {problems.length > 0 && (
+              <div role="alert" className="rounded-xl border-2 border-oppose bg-surface p-4 text-sm">
+                <ul className="list-disc space-y-1 pl-5">
+                  {problems.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <Field label="Search for" id="terms" hint="The words the coverage would use, such as the name of the bill. Each search adds a month and year to them.">
+              <input id="terms" className="field" value={asked.terms} onChange={set('terms')} maxLength={300} required />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="From" id="from">
+                <input id="from" type="date" className="field" value={asked.from} onChange={set('from')} max={day} required />
+              </Field>
+              <Field label="To" id="to">
+                <input id="to" type="date" className="field" value={asked.to} onChange={set('to')} required />
+              </Field>
             </div>
-          )}
-          <Field label="Search for" id="terms" hint="The words the coverage would use, such as the name of the bill. Each search adds a month and year to them.">
-            <input id="terms" className="field" value={asked.terms} onChange={set('terms')} maxLength={300} required />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="From" id="from">
-              <input id="from" type="date" className="field" value={asked.from} onChange={set('from')} max={day} required />
+            <Field label="Only on this site" id="site" optional hint="A host name such as example.com, or the address of any page on the site. Results from anywhere else are left unread.">
+              <input id="site" className="field" value={asked.site} onChange={set('site')} />
             </Field>
-            <Field label="To" id="to">
-              <input id="to" type="date" className="field" value={asked.to} onChange={set('to')} required />
-            </Field>
-          </div>
-          <Field label="Only on this site" id="site" optional hint="A host name such as example.com, or the address of any page on the site. Results from anywhere else are left unread.">
-            <input id="site" className="field" value={asked.site} onChange={set('site')} />
-          </Field>
-          <p className="text-sm text-muted">
-            The search cannot be limited by date, so each month in the range is searched for by name, at most {MAX_PAST_MONTHS} months in a run. Articles from outside the range can come back, and are read like the rest. A run
-            reads a limited number of articles: run the same search again to read what was left, and articles already read for this question are skipped.
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" className="btn btn-primary" disabled={started.running}>
-              {started.running ? 'Searching…' : 'Search past coverage'}
-            </button>
-            {searches > 0 && <span className="text-sm text-muted">{plural(searches, 'search', 'searches')}</span>}
-          </div>
-        </form>
-      )}
-
-      <StartedRun started={started} />
-
-      <EarlierSearches runs={earlier.data?.runs} failure={earlier.failure} onRefill={setAsked} />
+            <p className="text-sm text-muted">
+              The search cannot be limited by date, so each month in the range is searched for by name, at most {MAX_PAST_MONTHS} months in a run. Articles from outside the range can come back, and are read like the rest. A run
+              reads a limited number of articles: run the same search again to read what was left, and articles already read for this question are skipped.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className="btn btn-primary" disabled={started.running}>
+                {started.running ? 'Searching…' : 'Search past coverage'}
+              </button>
+              {searches > 0 && <span className="text-sm text-muted">{plural(searches, 'search', 'searches')}</span>}
+            </div>
+          </form>
+        )}
+        <StartedRun started={started} />
+      </Columns>
     </div>
   )
 }

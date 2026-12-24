@@ -25,14 +25,14 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
 
   const editor = await editorPage(browser)
   await editor.goto('/admin')
-  await expect(editor.getByText('Only editors can open this page.')).toBeVisible()
+  await expect(editor.getByRole('navigation', { name: 'Editors' })).toBeVisible()
   await editor.getByLabel(`Role of ${name}`).selectOption('editor')
   await expect(editor.getByLabel(`Role of ${name}`)).toHaveValue('editor')
 
   // The room closes the member's socket so it reconnects as an editor; the Worker tests cover that. Under the
   // Vite dev server the browser is not told of the close, so this page is reloaded.
   await page.reload()
-  await expect(page.getByRole('link', { name: 'Admin', exact: true })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Admin', exact: true })).toBeVisible()
   await page.goto('/profile')
   await expect(profile.getByText('Editors also manage questions and people, and run the news search.')).toBeVisible()
 
@@ -69,6 +69,29 @@ test('an editor reaches a body’s page, a seat’s page and a person’s page f
   await editor.getByRole('list', { name: 'People found' }).getByRole('link', { name: 'Tomas Whitlock' }).click()
   await expect(editor).toHaveURL(/\/admin\/people\/tomas-whitlock$/)
   await expect(editor.getByRole('heading', { level: 1, name: 'Tomas Whitlock' })).toBeVisible()
+  await editor.context().close()
+})
+
+test('the editors’ bar stays in view down a long page, marks the section the page is in, and goes to the others', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  const bar = editor.getByRole('navigation', { name: 'Editors' })
+  const current = bar.locator('[aria-current]')
+  await editor.goto('/admin/bodies')
+  await editor.getByRole('link', { name: 'Edit United States Congress' }).click()
+  await editor.getByRole('region', { name: 'Seats' }).getByRole('link', { name: /^Edit / }).last().scrollIntoViewIfNeeded()
+  await expect(editor.getByRole('banner')).not.toBeInViewport()
+  await expect(bar).toBeInViewport()
+  await expect(current).toHaveText(['Bodies'])
+
+  await bar.getByRole('link', { name: 'People' }).click()
+  await expect(editor.getByRole('heading', { name: /^People/ })).toBeInViewport()
+  await expect(current).toHaveText(['People'])
+  await bar.getByRole('link', { name: 'Review' }).click()
+  await expect(editor.getByRole('heading', { name: 'Review queue' })).toBeVisible()
+  await expect(current).toHaveText(['Review'])
+  await bar.getByRole('link', { name: 'Admin' }).click()
+  await expect(editor.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible()
+  await expect(current).toHaveText(['Admin'])
   await editor.context().close()
 })
 

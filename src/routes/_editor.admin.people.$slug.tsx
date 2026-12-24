@@ -4,7 +4,7 @@ import { claimLabel, formatDate } from '../lib/position.ts'
 import { holdingLabel } from '../lib/office-form.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { PersonForm } from '../components/PersonForm.tsx'
-import { Section } from '../components/form.tsx'
+import { Columns, Section } from '../components/form.tsx'
 
 export const Route = createFileRoute('/_editor/admin/people/$slug')({ component: EditPerson })
 
@@ -22,7 +22,7 @@ function EditPerson() {
   })
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="@container space-y-6">
       <div className="space-y-2">
         <Link to="/admin" hash="people" className="link text-sm">
           ← People
@@ -35,64 +35,70 @@ function EditPerson() {
         </p>
       </div>
 
-      <PersonForm key={decider.id} editing={decider} />
-
-      <Section id="roles" title="Seats" hint="Each claim on a seat, past, present or to come.">
-        {roles.length === 0 && <p className="text-sm">No seat yet. Someone with no seat is not shown on any question.</p>}
-        {roles.length > 0 && (
-          <ul className="divide-y divide-line border-y border-line">
-            {roles.map((r) => {
-              const seat = tracker.seatById.get(r.seat_id)
-              const body = seat && tracker.bodyById.get(seat.body_id)
-              return (
-                <li key={r.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-                  <span>
-                    <span className="font-medium">{seat?.label ?? 'A seat that no longer exists'}</span>
-                    {body && (
-                      <>
-                        <span className="text-muted"> · </span>
-                        <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} className="link text-muted">
-                          {body.name}
+      <Columns
+        side={
+          <>
+            <Section id="roles" title="Seats" hint="Each claim on a seat, past, present or to come.">
+              {roles.length === 0 && <p className="text-sm">No seat yet. Someone with no seat is not shown on any question.</p>}
+              {roles.length > 0 && (
+                <ul className="divide-y divide-line border-y border-line">
+                  {roles.map((r) => {
+                    const seat = tracker.seatById.get(r.seat_id)
+                    const body = seat && tracker.bodyById.get(seat.body_id)
+                    return (
+                      <li key={r.id} className="flex items-start justify-between gap-3 py-2 text-sm">
+                        <span>
+                          <span className="font-medium">{seat?.label ?? 'A seat that no longer exists'}</span>
+                          {body && (
+                            <>
+                              <span className="text-muted"> · </span>
+                              <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} className="link text-muted">
+                                {body.name}
+                              </Link>
+                            </>
+                          )}
+                          <span className="block text-xs text-muted first-letter:uppercase">
+                            {claimLabel(r, tracker.asOf)}
+                            {r.affiliation && ` · ${r.affiliation}`}
+                          </span>
+                        </span>
+                        <Link to="/admin/roles/$roleId" params={{ roleId: r.id }} className="link shrink-0">
+                          Edit <span className="sr-only">the role on {seat?.label}</span>
                         </Link>
-                      </>
-                    )}
-                    <span className="block text-xs text-muted first-letter:uppercase">
-                      {claimLabel(r, tracker.asOf)}
-                      {r.affiliation && ` · ${r.affiliation}`}
-                    </span>
-                  </span>
-                  <Link to="/admin/roles/$roleId" params={{ roleId: r.id }} className="link shrink-0">
-                    Edit <span className="sr-only">the role on {seat?.label}</span>
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        <Link to="/admin/roles/new" search={{ person: decider.slug }} className="btn btn-sm">
-          Give them a role on a seat
-        </Link>
-      </Section>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              <Link to="/admin/roles/new" search={{ person: decider.slug }} className="btn btn-sm">
+                Give them a role on a seat
+              </Link>
+            </Section>
 
-      <Section id="offices" title="Offices" hint="Each office they hold, held or are to hold. An office is given from its own page.">
-        {holdings.length === 0 && <p className="text-sm">None.</p>}
-        {holdings.length > 0 && (
-          <ul className="divide-y divide-line border-y border-line">
-            {holdings.map(({ holder, office }) => (
-              <li key={holder.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-                <span>
-                  <span className="font-medium">{office.label}</span>
-                  <span className="text-muted"> · {office.body_id ? tracker.bodyById.get(office.body_id)?.name : 'held at large'}</span>
-                  <span className="block text-xs text-muted first-letter:uppercase">{holdingLabel(holder, tracker.asOf, formatDate)}</span>
-                </span>
-                <Link to="/admin/holdings/$holdingId" params={{ holdingId: holder.id }} className="link shrink-0">
-                  Edit <span className="sr-only">their holding of {office.label}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+            <Section id="offices" title="Offices" hint="Each office they hold, held or are to hold. An office is given from its own page.">
+              {holdings.length === 0 && <p className="text-sm">None.</p>}
+              {holdings.length > 0 && (
+                <ul className="divide-y divide-line border-y border-line">
+                  {holdings.map(({ holder, office }) => (
+                    <li key={holder.id} className="flex items-start justify-between gap-3 py-2 text-sm">
+                      <span>
+                        <span className="font-medium">{office.label}</span>
+                        <span className="text-muted"> · {office.body_id ? tracker.bodyById.get(office.body_id)?.name : 'held at large'}</span>
+                        <span className="block text-xs text-muted first-letter:uppercase">{holdingLabel(holder, tracker.asOf, formatDate)}</span>
+                      </span>
+                      <Link to="/admin/holdings/$holdingId" params={{ holdingId: holder.id }} className="link shrink-0">
+                        Edit <span className="sr-only">their holding of {office.label}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          </>
+        }
+      >
+        <PersonForm key={decider.id} editing={decider} />
+      </Columns>
     </div>
   )
 }

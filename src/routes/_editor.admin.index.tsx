@@ -19,10 +19,10 @@ function Admin() {
     <div className="space-y-12">
       <h1 className="h-page">Admin</h1>
       {isReady ? (
-        <>
+        <div className="grid grid-cols-1 items-start gap-x-6 gap-y-12 lg:grid-cols-2">
           <Bodies />
           <People />
-        </>
+        </div>
       ) : (
         <Syncing />
       )}
@@ -127,8 +127,6 @@ function People() {
 // A table's heading row and its rows share one column template, so they line up.
 const accountCols = 'md:grid-cols-[minmax(0,1fr)_10rem_8rem_8rem_8.5rem]'
 const questionCols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_6rem_7rem_10rem]'
-const rowBase = 'grid items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-line p-4 first:border-t-0'
-const headBase = 'hidden gap-x-4 border-b-2 border-ink px-4 py-2 font-mono text-xs font-semibold uppercase md:grid'
 
 function seenText(at: string | undefined, timeZone: string) {
   if (!at) return 'Not recorded'
@@ -161,7 +159,7 @@ function Accounts() {
         <p className="text-sm text-muted">Listed by display name. Email addresses are not shown.</p>
       </SectionHead>
       <div className="card overflow-hidden">
-        <div className={`${headBase} ${accountCols}`}>
+        <div className={`list-head ${accountCols}`}>
           <span>Name</span>
           <span>Role</span>
           <span>Joined</span>
@@ -195,7 +193,7 @@ function AccountRow({ person, isMe, lastEditor, lastSeen }: { person: Person; is
   const setRole = (role: AccountRole) => act(() => authClient.admin.setRole({ userId: person.id, role }))
 
   return (
-    <li className={`${rowBase} ${accountCols} ${deactivated ? 'bg-paper text-muted' : ''}`}>
+    <li className={`list-row ${accountCols} ${deactivated ? 'bg-paper text-muted' : ''}`}>
       <div className="min-w-0">
         <p className={`font-bold ${person.display_name ? 'text-ink' : 'font-normal text-faint italic'}`}>
           <Link to="/admin/accounts/$personId" params={{ personId: person.id }} className="link">
@@ -280,7 +278,7 @@ function QuestionList({ questions }: { questions: Question[] }) {
   const { tracker } = useTracker()
   return (
     <div className="card overflow-hidden">
-      <div className={`${headBase} ${questionCols}`}>
+      <div className={`list-head ${questionCols}`}>
         <span>Title</span>
         <span>Body</span>
         <span>Status</span>
@@ -340,7 +338,7 @@ function QuestionRow({ question, body }: { question: Question; body: string }) {
     db.questions.update(question.id, (q) => void (q.archived_at = on ? new Date().toISOString() : null)).isPersisted.promise.catch((err: unknown) => setError(`Not saved: ${errorText(err)}`))
   }
   return (
-    <li className={`${rowBase} ${questionCols}`}>
+    <li className={`list-row ${questionCols}`}>
       <Link to="/q/$slug" params={{ slug: question.slug }} className="link min-w-0 font-semibold">
         {question.title}
       </Link>

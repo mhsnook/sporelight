@@ -39,14 +39,9 @@ function NavLinks({ className, onNavigate }: { className: string; onNavigate?: (
         Run your own
       </Link>
       {editor && (
-        <>
-          <Link to="/news/review" className={className} onClick={onNavigate}>
-            Review
-          </Link>
-          <Link to="/admin" className={`${className} nav-editor bg-editor md:border-2 md:border-ink`} onClick={onNavigate}>
-            Admin
-          </Link>
-        </>
+        <Link to="/admin" className={`${className} nav-editor bg-editor md:border-2 md:border-ink`} onClick={onNavigate}>
+          Admin
+        </Link>
       )}
     </>
   )

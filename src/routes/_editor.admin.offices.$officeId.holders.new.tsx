@@ -14,7 +14,7 @@ function NewHolding() {
   if (!office) return <NotFound what="office" />
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="@container space-y-6">
       <div className="space-y-2">
         <Link to="/admin/offices/$officeId" params={{ officeId: office.id }} className="link text-sm">
           ← {office.label}

@@ -59,7 +59,7 @@ export function SeatsForm({ body, onSaved }: { body: Body; onSaved: (made: Seat[
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="space-y-6" aria-label="The new seats">
+    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label="The new seats">
       <Problems save={save} />
       <Section title="The seats">
         <Field label="Seats" id="s-lines" hint={`One seat per line. To give a seat a region, put it after a comma or a tab, as in “Ward 4, North”. Lines pasted from a spreadsheet work. Up to ${SEATS_AT_ONCE} at a time.`}>
@@ -88,7 +88,7 @@ export function SeatForm({ seat, body }: { seat: Seat; body: Body }) {
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="space-y-6" aria-label="Edit the seat">
+    <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label="Edit the seat">
       <Problems save={save} />
       <Section title="The seat">
         <div className="grid gap-4 sm:grid-cols-2">

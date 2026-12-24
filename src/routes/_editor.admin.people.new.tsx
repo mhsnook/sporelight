@@ -10,7 +10,7 @@ function NewPerson() {
   const navigate = Route.useNavigate()
   if (!isReady) return <Syncing />
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="@container space-y-6">
       <div className="space-y-2">
         <Link to="/admin" hash="people" className="link text-sm">
           ← People
