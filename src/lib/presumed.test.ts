@@ -22,7 +22,7 @@ const chamber = (over: Partial<TrackerData> = {}): Partial<TrackerData> => ({
   sources: [source('paper')],
   acts: [act('lena-says', 'lena')],
   reports: [report('paper', 'lena-says')],
-  decisions: [decision('lena-says', 'ferry', 'support')],
+  decisions: [decision('lena-says', 'ferry', 'aligned')],
   ...over,
 })
 const presumedOf = (over: Partial<TrackerData>, deciderId: string, on = ferry) => track(chamber(over)).presumedFor(on, deciderId)
@@ -30,8 +30,8 @@ const presumedOf = (over: Partial<TrackerData>, deciderId: string, on = ferry) =
 describe('presumedFor', () => {
   it('presumes a party member with no record to stand where their party’s speaker does, naming the speaker, the party and the act', () => {
     const presumed = presumedOf({}, 'nils')!
-    expect(presumed.position).toBe('support')
-    expect(presumed.from).toEqual([expect.objectContaining({ speaker: expect.objectContaining({ id: 'lena' }), group: expect.objectContaining({ kind: 'party', name: 'Harbor Forward' }), position: 'support' })])
+    expect(presumed.alignment).toBe('aligned')
+    expect(presumed.from).toEqual([expect.objectContaining({ speaker: expect.objectContaining({ id: 'lena' }), group: expect.objectContaining({ kind: 'party', name: 'Harbor Forward' }), alignment: 'aligned' })])
     expect(presumed.from[0].entry!.act.id).toBe('lena-says')
   })
 
@@ -48,29 +48,29 @@ describe('presumedFor', () => {
   })
 
   it.each([
-    ['an act pointing the other way', { acts: [act('lena-says', 'lena'), act('own', 'nils')], decisions: [decision('lena-says', 'ferry', 'support'), decision('own', 'ferry', 'oppose')] }],
-    ['an act with no date yet', { acts: [act('lena-says', 'lena'), act('own', 'nils', { occurred_on: null })], decisions: [decision('lena-says', 'ferry', 'support'), decision('own', 'ferry', 'oppose')] }],
-    ['someone else’s account of them', { acts: [act('lena-says', 'lena'), act('own', 'nils')], decisions: [decision('lena-says', 'ferry', 'support'), decision('own', 'ferry', 'oppose', 'presumed')] }],
-    ['a position editors set', { setPositions: [setPosition('ferry', 'nils', 'oppose')] }],
+    ['an act pointing the other way', { acts: [act('lena-says', 'lena'), act('own', 'nils')], decisions: [decision('lena-says', 'ferry', 'aligned'), decision('own', 'ferry', 'against')] }],
+    ['an act with no date yet', { acts: [act('lena-says', 'lena'), act('own', 'nils', { occurred_on: null })], decisions: [decision('lena-says', 'ferry', 'aligned'), decision('own', 'ferry', 'against')] }],
+    ['someone else’s account of them', { acts: [act('lena-says', 'lena'), act('own', 'nils')], decisions: [decision('lena-says', 'ferry', 'aligned'), decision('own', 'ferry', 'against', 'presumed')] }],
+    ['a position editors set', { setPositions: [setPosition('ferry', 'nils', 'against')] }],
   ])('gives way to %s', (_, over) => {
     expect(presumedOf(over, 'nils')).toBeUndefined()
   })
 
   it('stays when an editor decided the member’s act says nothing on the question', () => {
-    expect(presumedOf({ acts: [act('lena-says', 'lena'), act('own', 'nils')], decisions: [decision('lena-says', 'ferry', 'support'), decision('own', 'ferry', null)] }, 'nils')?.position).toBe('support')
+    expect(presumedOf({ acts: [act('lena-says', 'lena'), act('own', 'nils')], decisions: [decision('lena-says', 'ferry', 'aligned'), decision('own', 'ferry', null)] }, 'nils')?.alignment).toBe('aligned')
   })
 
   it('presumes both ways when a member’s party and bloc speakers are on different sides, and names each', () => {
-    const presumed = presumedOf({ acts: [act('lena-says', 'lena'), act('bo-says', 'bo')], decisions: [decision('lena-says', 'ferry', 'support'), decision('bo-says', 'ferry', 'oppose')] }, 'mia')!
-    expect(presumed.position).toBeNull()
-    expect(presumed.from.map((f) => [f.group.name, f.speaker.id, f.position])).toEqual([
-      ['Harbor Forward', 'lena', 'support'],
-      ['Farm bloc', 'bo', 'oppose'],
+    const presumed = presumedOf({ acts: [act('lena-says', 'lena'), act('bo-says', 'bo')], decisions: [decision('lena-says', 'ferry', 'aligned'), decision('bo-says', 'ferry', 'against')] }, 'mia')!
+    expect(presumed.alignment).toBeNull()
+    expect(presumed.from.map((f) => [f.group.name, f.speaker.id, f.alignment])).toEqual([
+      ['Harbor Forward', 'lena', 'aligned'],
+      ['Farm bloc', 'bo', 'against'],
     ])
   })
 
   it('presumes a lean when the speakers share a side but not a position', () => {
-    expect(presumedOf({ acts: [act('lena-says', 'lena'), act('bo-says', 'bo')], decisions: [decision('lena-says', 'ferry', 'support'), decision('bo-says', 'ferry', 'lean_support')] }, 'mia')?.position).toBe('lean_support')
+    expect(presumedOf({ acts: [act('lena-says', 'lena'), act('bo-says', 'bo')], decisions: [decision('lena-says', 'ferry', 'aligned'), decision('bo-says', 'ferry', 'lean_aligned')] }, 'mia')?.alignment).toBe('lean_aligned')
   })
 
   it('does not pass a presumption on through a speaker who has no record of their own', () => {
@@ -79,31 +79,31 @@ describe('presumedFor', () => {
       roles: [role('s1', 'lena', { affiliation: 'Harbor Forward' }), role('s2', 'bo', { affiliation: 'Harbor Forward' }), role('s5', 'ivo')],
       blocMembers: [blocMember('farm', 'ivo')],
     }
-    expect(presumedOf(over, 'bo')?.position).toBe('support')
+    expect(presumedOf(over, 'bo')?.alignment).toBe('aligned')
     expect(presumedOf(over, 'ivo')).toBeUndefined()
   })
 
   it('presumes nothing from a speaker whose only record is someone else’s account, or a commitment taken back', () => {
-    expect(presumedOf({ decisions: [decision('lena-says', 'ferry', 'support', 'presumed')] }, 'nils')).toBeUndefined()
-    expect(presumedOf({ acts: [act('lena-says', 'lena', { kind: 'commits', withdrawn_on: '2026-02-01' })], decisions: [decision('lena-says', 'ferry', 'support', 'concrete')] }, 'nils')).toBeUndefined()
+    expect(presumedOf({ decisions: [decision('lena-says', 'ferry', 'aligned', 'presumed')] }, 'nils')).toBeUndefined()
+    expect(presumedOf({ acts: [act('lena-says', 'lena', { kind: 'commits', withdrawn_on: '2026-02-01' })], decisions: [decision('lena-says', 'ferry', 'aligned', 'concrete')] }, 'nils')).toBeUndefined()
   })
 
   it('presumes nothing from a claim about a speaker until an editor has published it', () => {
-    const sentIn = { reviews: [review('lena-says', 'ferry', 'support', 'clear', 'a-reader')] }
-    expect(track(chamber({ ...sentIn, decisions: [] })).listingFor(ferry, 'lena').standing).toBe('support')
+    const sentIn = { reviews: [review('lena-says', 'ferry', 'aligned', 'clear', 'a-reader')] }
+    expect(track(chamber({ ...sentIn, decisions: [] })).listingFor(ferry, 'lena').standing).toBe('aligned')
     expect(presumedOf({ ...sentIn, decisions: [] }, 'nils')).toBeUndefined()
-    expect(presumedOf(sentIn, 'nils')?.position).toBe('support')
+    expect(presumedOf(sentIn, 'nils')?.alignment).toBe('aligned')
   })
 
   it('does not point to an act that sits across from the position editors set for the speaker', () => {
-    const presumed = presumedOf({ setPositions: [setPosition('ferry', 'lena', 'oppose')] }, 'nils')!
-    expect(presumed.position).toBe('oppose')
+    const presumed = presumedOf({ setPositions: [setPosition('ferry', 'lena', 'against')] }, 'nils')!
+    expect(presumed.alignment).toBe('against')
     expect(presumed.from[0].entry).toBeUndefined()
   })
 
   it('takes a position editors set for the speaker, with no act to point to', () => {
-    const presumed = presumedOf({ acts: [], reports: [], decisions: [], setPositions: [setPosition('ferry', 'lena', 'oppose')] }, 'nils')!
-    expect(presumed.position).toBe('oppose')
+    const presumed = presumedOf({ acts: [], reports: [], decisions: [], setPositions: [setPosition('ferry', 'lena', 'against')] }, 'nils')!
+    expect(presumed.alignment).toBe('against')
     expect(presumed.from[0].entry).toBeUndefined()
   })
 
@@ -111,7 +111,7 @@ describe('presumedFor', () => {
     const roles = [role('s1', 'lena', { affiliation: 'Harbor Forward' }), role('s4', 'nils', { affiliation: 'Harbor Forward', starts_on: '2027-01-01' }), role('s3', 'mia', { affiliation: 'Harbor Forward', certainty: 'possible' })]
     expect(presumedOf({ roles }, 'nils')).toBeUndefined()
     expect(presumedOf({ roles }, 'mia')).toBeUndefined()
-    expect(track(chamber({ roles }), '2027-01-02').presumedFor(ferry, 'nils')?.position).toBe('support')
+    expect(track(chamber({ roles }), '2027-01-02').presumedFor(ferry, 'nils')?.alignment).toBe('aligned')
   })
 
   it('counts a bloc or a party only in its own body', () => {
@@ -125,62 +125,62 @@ describe('presumedFor and the questions a bloc speaks on', () => {
   // Mia's party speaker and bloc speaker are on different sides of both questions.
   const wells = question('wells')
   const permits = question('permits', { parent_id: 'wells' })
-  const sayings = [ferry, wells, permits].flatMap((q) => [decision('lena-says', q.id, 'support'), decision('bo-says', q.id, 'oppose')])
+  const sayings = [ferry, wells, permits].flatMap((q) => [decision('lena-says', q.id, 'aligned'), decision('bo-says', q.id, 'against')])
   const split = (blocQuestions: TrackerData['blocQuestions']) => ({ questions: [ferry, wells, permits], acts: [act('lena-says', 'lena'), act('bo-says', 'bo')], decisions: sayings, blocQuestions })
 
   it('hears a bloc with none listed on every question', () => {
-    for (const q of [ferry, wells, permits]) expect(presumedOf(split([]), 'mia', q)!.position).toBeNull()
+    for (const q of [ferry, wells, permits]) expect(presumedOf(split([]), 'mia', q)!.alignment).toBeNull()
   })
 
   it('hears a bloc only on the questions listed and those under them, and the party on all', () => {
     const over = split([blocQuestion('farm', 'wells')])
-    expect(presumedOf(over, 'mia', wells)!.position).toBeNull()
-    expect(presumedOf(over, 'mia', permits)!.position).toBeNull()
-    expect(presumedOf(over, 'mia', ferry)).toMatchObject({ position: 'support', from: [{ group: { kind: 'party' } }] })
+    expect(presumedOf(over, 'mia', wells)!.alignment).toBeNull()
+    expect(presumedOf(over, 'mia', permits)!.alignment).toBeNull()
+    expect(presumedOf(over, 'mia', ferry)).toMatchObject({ alignment: 'aligned', from: [{ group: { kind: 'party' } }] })
   })
 
   it('does not take a bloc listed on a sub-question to speak on the question above', () => {
     const over = split([blocQuestion('farm', 'permits')])
-    expect(presumedOf(over, 'mia', permits)!.position).toBeNull()
-    expect(presumedOf(over, 'mia', wells)!.position).toBe('support')
+    expect(presumedOf(over, 'mia', permits)!.alignment).toBeNull()
+    expect(presumedOf(over, 'mia', wells)!.alignment).toBe('aligned')
   })
 
   it('leaves other blocs as they were', () => {
-    expect(presumedOf(split([blocQuestion('another', 'wells')]), 'mia', ferry)!.position).toBeNull()
+    expect(presumedOf(split([blocQuestion('another', 'wells')]), 'mia', ferry)!.alignment).toBeNull()
   })
 })
 
 describe('presumedFor and the questions under a question', () => {
   const measure = question('card', { parent_id: 'ferry' })
-  const signed = question('ordinance', { parent_id: 'ferry', kind: 'formal_act', implies_on_parent: 'support' })
+  const signed = question('ordinance', { parent_id: 'ferry', kind: 'formal_act' })
 
   it('takes a speaker’s position on a sub-question there, and nothing from their position on the question above', () => {
     expect(presumedOf({ questions: [ferry, measure] }, 'nils', measure)).toBeUndefined()
-    expect(presumedOf({ questions: [ferry, measure], decisions: [decision('lena-says', 'card', 'oppose')] }, 'nils', measure)?.position).toBe('oppose')
-    expect(presumedOf({ questions: [ferry, measure], decisions: [decision('lena-says', 'card', 'oppose')] }, 'nils')).toBeUndefined()
+    expect(presumedOf({ questions: [ferry, measure], decisions: [decision('lena-says', 'card', 'against')] }, 'nils', measure)?.alignment).toBe('against')
+    expect(presumedOf({ questions: [ferry, measure], decisions: [decision('lena-says', 'card', 'against')] }, 'nils')).toBeUndefined()
   })
 
-  it('takes what a speaker’s act on a measure implies on its parent, and presumes nobody has done the act itself', () => {
-    const over = { questions: [ferry, signed], acts: [act('lena-says', 'lena', { kind: 'commits' as const })], decisions: [decision('lena-says', 'ordinance', 'support', 'concrete')] }
-    expect(presumedOf(over, 'nils')?.position).toBe('support')
+  it('carries a speaker’s act on a measure up to its parent, and presumes nobody has done the act itself', () => {
+    const over = { questions: [ferry, signed], acts: [act('lena-says', 'lena', { kind: 'commits' as const })], decisions: [decision('lena-says', 'ordinance', 'aligned', 'concrete')] }
+    expect(presumedOf(over, 'nils')?.alignment).toBe('aligned')
     expect(presumedOf(over, 'nils', signed)).toBeUndefined()
   })
 
   it('presumes nothing on an ask, which is put to one person about what they will do', () => {
     const ask = question('ask', { parent_id: 'ferry' })
-    expect(presumedOf({ questions: [ferry, ask], questionDeciders: [link('ask', 'nils')], decisions: [decision('lena-says', 'ask', 'support')] }, 'nils', ask)).toBeUndefined()
+    expect(presumedOf({ questions: [ferry, ask], questionDeciders: [link('ask', 'nils')], decisions: [decision('lena-says', 'ask', 'aligned')] }, 'nils', ask)).toBeUndefined()
   })
 })
 
 describe('tally', () => {
   it('counts presumed people apart from stated ones, and those presumed both ways in neither', () => {
-    const t = track(chamber({ acts: [act('lena-says', 'lena'), act('bo-says', 'bo')], decisions: [decision('lena-says', 'ferry', 'support'), decision('bo-says', 'ferry', 'oppose')] }))
+    const t = track(chamber({ acts: [act('lena-says', 'lena'), act('bo-says', 'bo')], decisions: [decision('lena-says', 'ferry', 'aligned'), decision('bo-says', 'ferry', 'against')] }))
     expect(tally(t.board(ferry).filter(isHeld).map((r) => r.incumbent))).toEqual([
-      { standing: 'support', presumed: false, count: 1 },
-      { standing: 'support', presumed: true, count: 1 },
+      { standing: 'aligned', presumed: false, count: 1 },
+      { standing: 'aligned', presumed: true, count: 1 },
       { standing: 'unknown', presumed: true, count: 1 },
       { standing: 'unknown', presumed: false, count: 1 },
-      { standing: 'oppose', presumed: false, count: 1 },
+      { standing: 'against', presumed: false, count: 1 },
     ])
   })
 })
@@ -188,15 +188,15 @@ describe('tally', () => {
 describe('placements', () => {
   it('puts presumed places on the inner side of stated ones on both sides of a chart', () => {
     const places: Placement[] = [
-      { standing: 'oppose', presumed: false },
-      { standing: 'oppose', presumed: true },
-      { standing: 'support', presumed: true },
-      { standing: 'support', presumed: false },
+      { standing: 'against', presumed: false },
+      { standing: 'against', presumed: true },
+      { standing: 'aligned', presumed: true },
+      { standing: 'aligned', presumed: false },
     ]
-    expect(places.sort(byPlacement).map((p) => placementLabel(p, ferry))).toEqual(['Yes', 'Presumed yes', 'Presumed no', 'No'])
+    expect(places.sort(byPlacement).map((p) => placementLabel(p, ferry))).toEqual(['Supports', 'Presumed to support', 'Presumed to oppose', 'Opposes'])
   })
 
   it('names someone presumed both ways as that, not as having no record', () => {
-    expect(placementLabel(placementOf({ standing: 'unknown', presumed: { position: null, from: [] } }), ferry)).toBe('Presumed both ways')
+    expect(placementLabel(placementOf({ standing: 'unknown', presumed: { alignment: null, from: [] } }), ferry)).toBe('Presumed both ways')
   })
 })

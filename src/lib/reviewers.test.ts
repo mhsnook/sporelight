@@ -5,7 +5,7 @@ import { act, decider, decision, question, review, reviewer, track } from './fix
 import { confirmsLine, deciderOf, notCountedLine, notStandingLine, readingFromLine, reviewedByLine, reviewerOf, type ReviewerPerson } from './reviewers.ts'
 
 const policy = question('policy')
-const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support', sort: 1 })
+const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', sort: 1 })
 
 const reviewers: Reviewer[] = [reviewer(EDITORS_ID), reviewer('ed'), reviewer('ana'), reviewer('ben'), reviewer('unnamed'), reviewer(NEWS_READER_ID, 'agent')]
 const names = new Map<string, ReviewerPerson>(
@@ -32,7 +32,7 @@ const LATER = '2026-11-21T00:00:00.000Z'
 
 describe('whose word a reading is', () => {
   it('lists the reviews of one group, all counting, and names the group by how many reviewed', () => {
-    const of = reviewersOf([at(review('a', 'policy', 'support', 'clear', 'ana'), 1), at(review('a', 'policy', 'lean_support', 'clear', 'ben'), 2)])!
+    const of = reviewersOf([at(review('a', 'policy', 'aligned', 'clear', 'ana'), 1), at(review('a', 'policy', 'lean_aligned', 'clear', 'ben'), 2)])!
     expect(of.from).toBe('person')
     expect(of.rows.map((r) => [r.review.reviewer_id, r.notCounted])).toEqual([
       ['ana', null],
@@ -43,7 +43,7 @@ describe('whose word a reading is', () => {
   })
 
   it('lists an editor’s decision first, and every review after it as not counting while the decision stands', () => {
-    const of = decidedOf([decision('a', 'policy', 'mixed', 'clear', 'ed')], [at(review('a', 'policy', 'support', 'clear', NEWS_READER_ID), 1), at(review('a', 'policy', 'oppose', 'clear', 'ana'), 2)])
+    const of = decidedOf([decision('a', 'policy', 'mixed', 'clear', 'ed')], [at(review('a', 'policy', 'aligned', 'clear', NEWS_READER_ID), 1), at(review('a', 'policy', 'against', 'clear', 'ana'), 2)])
     expect(of.from).toBe('decision')
     expect(of.decisions.map((d) => [d.decision.decided_by, d.notStanding])).toEqual([['ed', null]])
     expect(of.rows.map((r) => [r.review.reviewer_id, r.notCounted])).toEqual([
@@ -57,12 +57,12 @@ describe('whose word a reading is', () => {
   })
 
   it('says one review is not counted under a decision, and nothing more when there are none', () => {
-    expect(reviewedByLine(decidedOf([decision('a', 'policy', 'mixed')], [review('a', 'policy', 'support', 'clear', 'ana')]))).toBe('Checked by the editors · 1 review not counted')
+    expect(reviewedByLine(decidedOf([decision('a', 'policy', 'mixed')], [review('a', 'policy', 'aligned', 'clear', 'ana')]))).toBe('Checked by the editors · 1 review not counted')
     expect(reviewedByLine(decidedOf([decision('a', 'policy', 'mixed', 'clear', 'ed')]))).toBe('Checked by an editor')
   })
 
   it('lists a decision a later one replaced, and says so', () => {
-    const of = decidedOf([decision('a', 'policy', 'support', 'clear', 'ed'), decision('a', 'policy', 'oppose', 'clear', 'ana', LATER)])
+    const of = decidedOf([decision('a', 'policy', 'aligned', 'clear', 'ed'), decision('a', 'policy', 'against', 'clear', 'ana', LATER)])
     expect(of.decisions.map((d) => [d.decision.decided_by, d.notStanding])).toEqual([
       ['ana', null],
       ['ed', 'replaced'],
@@ -72,17 +72,17 @@ describe('whose word a reading is', () => {
   })
 
   it('says a decision came from a sub-question, and that several did when they are averaged', () => {
-    const one = decidedOf([decision('a', 'bill', 'support', 'concrete', 'ed')])
-    expect(one.decisions[0]).toMatchObject({ via: bill, position: 'support', weight: 'concrete', notStanding: null })
+    const one = decidedOf([decision('a', 'bill', 'aligned', 'concrete', 'ed')])
+    expect(one.decisions[0]).toMatchObject({ via: bill, alignment: 'aligned', weight: 'concrete', notStanding: null })
     expect(readingFromLine(one)).toBe('The reading shown is an editor’s decision on bill. It stands over every review.')
-    const pledge = question('pledge', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'oppose', sort: 2 })
-    const two = track({ deciders: [decider('sato')], questions: [policy, bill, pledge], acts: [act('a', 'sato')], decisions: [decision('a', 'bill', 'support', 'concrete', 'ed'), decision('a', 'pledge', 'support', 'concrete', 'ana')], people: reviewers }).reviewersOf('a', 'policy')!
+    const pledge = question('pledge', { parent_id: 'policy', kind: 'formal_act', sort: 2 })
+    const two = track({ deciders: [decider('sato')], questions: [policy, bill, pledge], acts: [act('a', 'sato')], decisions: [decision('a', 'bill', 'aligned', 'concrete', 'ed'), decision('a', 'pledge', 'aligned', 'concrete', 'ana')], people: reviewers }).reviewersOf('a', 'policy')!
     expect(reviewedByLine(two)).toBe('Checked by 2 editors')
     expect(readingFromLine(two)).toBe('The reading shown comes from editors’ decisions on 2 sub-questions, averaged.')
   })
 
   it('says a decision made on a sub-question gives way to one made on the question', () => {
-    const of = decidedOf([decision('a', 'bill', 'support', 'concrete', 'ed'), decision('a', 'policy', 'oppose', 'clear', 'ana')])
+    const of = decidedOf([decision('a', 'bill', 'aligned', 'concrete', 'ed'), decision('a', 'policy', 'against', 'clear', 'ana')])
     expect(of.decisions.map((d) => [d.via?.id, d.notStanding])).toEqual([
       [undefined, null],
       ['bill', 'decided_here'],
@@ -91,27 +91,27 @@ describe('whose word a reading is', () => {
   })
 
   it("says an agent's review is outranked by members when a member has reviewed the act", () => {
-    const of = reviewersOf([review('a', 'policy', 'support', 'clear', NEWS_READER_ID), review('a', 'policy', 'oppose', 'clear', 'ana')])!
+    const of = reviewersOf([review('a', 'policy', 'aligned', 'clear', NEWS_READER_ID), review('a', 'policy', 'against', 'clear', 'ana')])!
     expect(notCountedLine(of.rows[1].notCounted!)).toBe('Does not count while members have reviewed it.')
   })
 
   it('names the editors’ shared account and the news reader by who they are when theirs is the only word', () => {
-    const editorsOnly = decidedOf([decision('a', 'policy', 'support')])
+    const editorsOnly = decidedOf([decision('a', 'policy', 'aligned')])
     expect(reviewedByLine(editorsOnly)).toBe('Checked by the editors')
     expect(readingFromLine(editorsOnly)).toBe('The reading shown is the editors’ decision. It stands over every review.')
     expect(deciderOf(editorsOnly.decisions[0], names).is).toBe('the editors’ shared account, from before each signed in by name')
-    const agentOnly = reviewersOf([review('a', 'policy', 'support', 'clear', NEWS_READER_ID)])!
+    const agentOnly = reviewersOf([review('a', 'policy', 'aligned', 'clear', NEWS_READER_ID)])!
     expect(reviewedByLine(agentOnly)).toBe('Reviewed by the news reader')
     expect(readingFromLine(agentOnly)).toBe('No editor has decided this and no member has reviewed it yet, so the reading shown comes from the news reader’s review.')
   })
 
   it('shows a decision by someone with no row on file as an unknown editor’s', () => {
-    expect(deciderOf(decidedOf([decision('a', 'policy', 'support', 'clear', 'nobody-on-file')]).decisions[0], names)).toEqual({ name: 'Unknown editor', deactivated: false, is: 'decided as an editor' })
+    expect(deciderOf(decidedOf([decision('a', 'policy', 'aligned', 'clear', 'nobody-on-file')]).decisions[0], names)).toEqual({ name: 'Unknown editor', deactivated: false, is: 'decided as an editor' })
   })
 
   it('points a review made by confirming another at the review it confirmed', () => {
-    const readers = at(review('a', 'policy', 'support', 'clear', NEWS_READER_ID), 1)
-    const confirmed = at(review('a', 'policy', 'support', 'clear', 'ana'), 2, { based_on: readers.id })
+    const readers = at(review('a', 'policy', 'aligned', 'clear', NEWS_READER_ID), 1)
+    const confirmed = at(review('a', 'policy', 'aligned', 'clear', 'ana'), 2, { based_on: readers.id })
     const of = reviewersOf([readers, confirmed])!
     const ana = of.rows.find((r) => r.review.reviewer_id === 'ana')!
     expect(ana.confirms).toEqual({ id: readers.id, review: readers })
@@ -120,13 +120,13 @@ describe('whose word a reading is', () => {
   })
 
   it('says so when the review a confirmation was made from has been removed', () => {
-    const of = reviewersOf([{ ...review('a', 'policy', 'support', 'clear', 'ana'), based_on: 'gone' }])!
+    const of = reviewersOf([{ ...review('a', 'policy', 'aligned', 'clear', 'ana'), based_on: 'gone' }])!
     expect(of.rows[0].confirms).toEqual({ id: 'gone', review: undefined })
     expect(confirmsLine(of.rows[0].confirms!, names)).toBe('Made by confirming a review that has since been removed.')
   })
 
   it('counts a reviewer with no row on file with the agents, and shows them as unknown', () => {
-    const of = reviewersOf([review('a', 'policy', 'oppose', 'clear', 'nobody-on-file'), review('a', 'policy', 'support', 'clear', 'ana')])!
+    const of = reviewersOf([review('a', 'policy', 'against', 'clear', 'nobody-on-file'), review('a', 'policy', 'aligned', 'clear', 'ana')])!
     const unknown = of.rows.find((r) => r.review.reviewer_id === 'nobody-on-file')!
     expect(unknown.tier).toBe('agent')
     expect(unknown.notCounted).toEqual({ why: 'outranked' })
@@ -134,29 +134,29 @@ describe('whose word a reading is', () => {
   })
 
   it('shows a reviewer with no display name without one, and never anything but the display name', () => {
-    const of = reviewersOf([review('a', 'policy', 'support', 'clear', 'unnamed'), review('a', 'policy', 'support', 'clear', 'ana')])!
+    const of = reviewersOf([review('a', 'policy', 'aligned', 'clear', 'unnamed'), review('a', 'policy', 'aligned', 'clear', 'ana')])!
     // Same moment, so they are listed by review id.
     expect(of.rows.map((r) => reviewerOf(r, names))).toEqual([
       { name: 'Ana Ruiz', deactivated: false, is: 'member' },
       { name: null, deactivated: false, is: 'member' },
     ])
-    const confirming = reviewersOf([{ ...review('a', 'policy', 'support', 'clear', 'unnamed'), id: 'by-unnamed' }, { ...review('a', 'policy', 'support', 'clear', 'ana'), based_on: 'by-unnamed' }])!
+    const confirming = reviewersOf([{ ...review('a', 'policy', 'aligned', 'clear', 'unnamed'), id: 'by-unnamed' }, { ...review('a', 'policy', 'aligned', 'clear', 'ana'), based_on: 'by-unnamed' }])!
     expect(confirmsLine(confirming.rows.find((r) => r.confirms)!.confirms!, names)).toBe('Made by confirming the review of someone with no name yet.')
   })
 
   it('lists a review given on a sub-question that counts on its parent, with what it counts as there', () => {
-    const of = reviewersOf([review('a', 'bill', 'support', 'concrete', 'ana')])!
+    const of = reviewersOf([review('a', 'bill', 'aligned', 'concrete', 'ana')])!
     expect(of.rows).toHaveLength(1)
-    expect(of.rows[0]).toMatchObject({ via: bill, position: 'support', weight: 'concrete', notCounted: null })
-    expect(reviewersOf([review('a', 'bill', 'support', 'concrete', 'ana')], 'a', 'bill')!.rows[0].via).toBeUndefined()
+    expect(of.rows[0]).toMatchObject({ via: bill, alignment: 'aligned', weight: 'concrete', notCounted: null })
+    expect(reviewersOf([review('a', 'bill', 'aligned', 'concrete', 'ana')], 'a', 'bill')!.rows[0].via).toBeUndefined()
   })
 
   it('names one reviewer once when their support on two sub-questions both count on the parent', () => {
     const tracker = track({
       deciders: [decider('sato')],
-      questions: [policy, bill, question('pledge', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support', sort: 2 })],
+      questions: [policy, bill, question('pledge', { parent_id: 'policy', kind: 'formal_act', sort: 2 })],
       acts: [act('a', 'sato')],
-      reviews: [review('a', 'bill', 'support', 'concrete', 'ana'), review('a', 'pledge', 'support', 'concrete', 'ana')],
+      reviews: [review('a', 'bill', 'aligned', 'concrete', 'ana'), review('a', 'pledge', 'aligned', 'concrete', 'ana')],
       people: reviewers,
     })
     const of = tracker.reviewersOf('a', 'policy')!
@@ -166,7 +166,7 @@ describe('whose word a reading is', () => {
   })
 
   it('leaves out of the average a review in the counting group that says the act says nothing, and says why', () => {
-    const of = reviewersOf([review('a', 'policy', 'support', 'clear', 'ana'), review('a', 'policy', null, null, 'ben')])!
+    const of = reviewersOf([review('a', 'policy', 'aligned', 'clear', 'ana'), review('a', 'policy', null, null, 'ben')])!
     expect(of.rows.map((r) => [r.review.reviewer_id, r.notCounted])).toEqual([
       ['ana', null],
       ['ben', { why: 'said_nothing' }],
@@ -175,8 +175,8 @@ describe('whose word a reading is', () => {
   })
 
   it('has nothing to list when the act has no reading on the question', () => {
-    expect(reviewersOf([review('a', 'policy', 'support', 'clear', 'ana')], 'a', 'policy', [decision('a', 'policy', null, null, 'ed')])).toBeUndefined()
-    expect(reviewersOf([review('a', 'policy', null, null, 'ana'), review('a', 'policy', 'support', 'clear', NEWS_READER_ID)])).toBeUndefined()
+    expect(reviewersOf([review('a', 'policy', 'aligned', 'clear', 'ana')], 'a', 'policy', [decision('a', 'policy', null, null, 'ed')])).toBeUndefined()
+    expect(reviewersOf([review('a', 'policy', null, null, 'ana'), review('a', 'policy', 'aligned', 'clear', NEWS_READER_ID)])).toBeUndefined()
     expect(reviewersOf([])).toBeUndefined()
   })
 
@@ -185,7 +185,7 @@ describe('whose word a reading is', () => {
       deciders: [decider('sato')],
       questions: [policy],
       acts: [act('a', 'sato'), act('a-again', 'sato')],
-      reviews: [review('a-again', 'policy', 'support', 'clear', 'ana')],
+      reviews: [review('a-again', 'policy', 'aligned', 'clear', 'ana')],
       sameActs: [{ act_id: 'a-again', same_as_id: 'a', marked_by: 'ed', marked_at: '2026-11-20T00:00:00.000Z' }],
       people: reviewers,
     })
@@ -200,7 +200,7 @@ describe('whose word a reading is', () => {
     const listOf = (reviews: Review[], who = stopped, decisions: Decision[] = []) => track({ deciders: [decider('sato')], questions: [policy, bill], acts: [act('a', 'sato')], reviews, decisions, people: who }).reviewersOf('a', 'policy')!
 
     it('lists a stopped review as not counted, says why, and shows the account without its name', () => {
-      const of = listOf([at(review('a', 'policy', 'support', 'clear', 'ana'), 1), at(review('a', 'policy', 'oppose', 'concrete', 'ben'), 2)])
+      const of = listOf([at(review('a', 'policy', 'aligned', 'clear', 'ana'), 1), at(review('a', 'policy', 'against', 'concrete', 'ben'), 2)])
       expect(of.rows.map((r) => [r.review.reviewer_id, r.notCounted])).toEqual([
         ['ana', null],
         ['ben', { why: 'stopped' }],
@@ -211,35 +211,35 @@ describe('whose word a reading is', () => {
     })
 
     it('does not say a stopped review’s group has not reviewed the act', () => {
-      const of = listOf([at(review('a', 'policy', 'support', 'clear', NEWS_READER_ID), 1), at(review('a', 'policy', 'oppose', 'concrete', 'ben'), 2)])
+      const of = listOf([at(review('a', 'policy', 'aligned', 'clear', NEWS_READER_ID), 1), at(review('a', 'policy', 'against', 'concrete', 'ben'), 2)])
       expect(of.from).toBe('agent')
       expect(readingFromLine(of)).toBe('No editor’s decision or member’s review counts here, so the reading shown comes from the news reader’s review.')
     })
 
     it('lists a stopped decision as stopped, and does not say no editor has decided', () => {
       const stoppedEditor = [...stopped.filter((r) => r.id !== 'ed'), reviewer('ed', 'person', { deactivated_at: DEACTIVATED, reviews_stopped_at: DEACTIVATED })]
-      const fromMembers = listOf([at(review('a', 'policy', 'support', 'clear', 'ana'), 1)], stoppedEditor, [decision('a', 'policy', 'oppose', 'concrete', 'ed', '2026-11-20T10:02:00.000Z')])
+      const fromMembers = listOf([at(review('a', 'policy', 'aligned', 'clear', 'ana'), 1)], stoppedEditor, [decision('a', 'policy', 'against', 'concrete', 'ed', '2026-11-20T10:02:00.000Z')])
       expect(fromMembers.from).toBe('person')
       expect(fromMembers.decisions.map((d) => d.notStanding)).toEqual(['stopped'])
       expect(readingFromLine(fromMembers)).toBe('No editor’s decision counts here, so the reading shown comes from a member’s review.')
       expect(notStandingLine('stopped')).toBe('Stopped counting when an editor deactivated this account.')
       const hidden = new Map(names).set('ed', { id: 'ed', display_name: 'Edie Okafor', deactivated_at: DEACTIVATED })
       expect(deciderOf(fromMembers.decisions[0], hidden)).toEqual({ name: null, deactivated: true, is: 'decided as an editor' })
-      const fromAgent = listOf([at(review('a', 'policy', 'support', 'clear', NEWS_READER_ID), 1)], stoppedEditor, [decision('a', 'policy', 'oppose', 'concrete', 'ed', '2026-11-20T10:02:00.000Z')])
+      const fromAgent = listOf([at(review('a', 'policy', 'aligned', 'clear', NEWS_READER_ID), 1)], stoppedEditor, [decision('a', 'policy', 'against', 'concrete', 'ed', '2026-11-20T10:02:00.000Z')])
       expect(readingFromLine(fromAgent)).toBe('No editor’s decision or member’s review counts here, so the reading shown comes from the news reader’s review.')
     })
 
     it('hides the name of a deactivated reviewer whose reviews still count, and never the editors’ retired shared account', () => {
       const stillCounting = [...reviewers.filter((r) => r.id !== 'ben'), reviewer('ben', 'person', { deactivated_at: DEACTIVATED })]
-      const of = listOf([at(review('a', 'policy', 'oppose', 'concrete', 'ben'), 2)], stillCounting)
+      const of = listOf([at(review('a', 'policy', 'against', 'concrete', 'ben'), 2)], stillCounting)
       expect(of.rows[0].notCounted).toBeNull()
       expect(reviewerOf(of.rows[0], people)).toEqual({ name: null, deactivated: true, is: 'member' })
       const retired = new Map(people).set(EDITORS_ID, { id: EDITORS_ID, display_name: 'Editors', deactivated_at: '2026-11-26T00:00:00.000Z' })
-      expect(deciderOf(listOf([], stopped, [decision('a', 'policy', 'support')]).decisions[0], retired).name).toBe('Editors')
+      expect(deciderOf(listOf([], stopped, [decision('a', 'policy', 'aligned')]).decisions[0], retired).name).toBe('Editors')
     })
 
     it('does not name a deactivated account whose review another confirmed', () => {
-      const of = listOf([{ ...at(review('a', 'policy', 'support', 'clear', 'ben'), 1), id: 'by-ben' }, { ...at(review('a', 'policy', 'support', 'clear', 'ana'), 2), based_on: 'by-ben' }])
+      const of = listOf([{ ...at(review('a', 'policy', 'aligned', 'clear', 'ben'), 1), id: 'by-ben' }, { ...at(review('a', 'policy', 'aligned', 'clear', 'ana'), 2), based_on: 'by-ben' }])
       expect(confirmsLine(of.rows.find((r) => r.confirms)!.confirms!, people)).toBe('Made by confirming the review of a deactivated account.')
     })
   })

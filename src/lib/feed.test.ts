@@ -8,7 +8,7 @@ import { act, data, decider, decision, incoming, item, onFile, proposal, questio
 const at = (day: string, time = '12:00') => `${day}T${time}:00.000Z`
 
 const policy = question('policy')
-const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support', sort: 1 })
+const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', sort: 1 })
 const markup = question('markup', { parent_id: 'bill', sort: 2 })
 const other = question('other', { sort: 3 })
 const elsewhere = question('elsewhere', { body_id: 'council' })
@@ -44,12 +44,12 @@ const trackerData = data({
   acts: [...article.map((p) => p.act), cosponsor.act, councilVote.act, aside.act, act('unread', 'ann', { created_at: at('2026-11-17') })],
   reports: [...article.map((p) => p.report), cosponsor.report, councilVote.report, aside.report, followUp, report('unread', 'unread', { created_at: at('2026-11-17') })],
   decisions: [
-    decision('ann-says', 'policy', 'support'),
-    decision('bob-says', 'policy', 'oppose'),
-    decision('bob-says', 'markup', 'oppose'),
-    decision('cosponsor', 'bill', 'support', 'concrete'),
+    decision('ann-says', 'policy', 'aligned'),
+    decision('bob-says', 'policy', 'against'),
+    decision('bob-says', 'markup', 'against'),
+    decision('cosponsor', 'bill', 'aligned', 'concrete'),
     decision('aside', 'other', 'mixed'),
-    decision('council-vote', 'elsewhere', 'support'),
+    decision('council-vote', 'elsewhere', 'aligned'),
   ],
 })
 const tracker = track(trackerData)
@@ -74,9 +74,9 @@ describe('stories', () => {
 
   it('say every question an act is read on, the direct reading before the implied one', () => {
     const [item] = stories.find((s) => s.source.id === 'record')!.items
-    expect(item.readings.map((r) => [r.question.id, r.reading.position, r.via?.id])).toEqual([
-      ['bill', 'support', undefined],
-      ['policy', 'support', 'bill'],
+    expect(item.readings.map((r) => [r.question.id, r.reading.alignment, r.via?.id])).toEqual([
+      ['bill', 'aligned', undefined],
+      ['policy', 'aligned', 'bill'],
     ])
   })
 
@@ -168,12 +168,12 @@ describe('what is waiting for review', () => {
     return { item: row, rows: incoming(row, proposals.find((x) => x.id === proposalId)!, { reading, weight: 'clear', occurred_on: '2026-01-01', verdict: over.verdict }) }
   }
   const brought = [
-    sent('claim', 'from-reader', 'ann', 'policy', 'support'),
-    sent('turned-down', 'from-reader', 'bob', 'policy', 'oppose', { verdict: 'turned_down' }),
-    sent('on-bill', 'from-model', 'bob', 'bill', 'support', { act_id: 'one-act', sort: 0 }),
-    sent('on-policy', 'from-model', 'bob', 'policy', 'support', { act_id: 'one-act', sort: 1 }),
+    sent('claim', 'from-reader', 'ann', 'policy', 'aligned'),
+    sent('turned-down', 'from-reader', 'bob', 'policy', 'against', { verdict: 'turned_down' }),
+    sent('on-bill', 'from-model', 'bob', 'bill', 'aligned', { act_id: 'one-act', sort: 0 }),
+    sent('on-policy', 'from-model', 'bob', 'policy', 'aligned', { act_id: 'one-act', sort: 1 }),
     sent('second-act', 'from-model', 'ann', 'other', 'mixed', { act_id: 'two' }),
-    sent('published', 'done', 'ann', 'policy', 'support', { verdict: 'published' }),
+    sent('published', 'done', 'ann', 'policy', 'aligned', { verdict: 'published' }),
   ]
   const items = [...brought.map((b) => b.item), item('bare-lead', 'lead', 'cy', 'elsewhere', { act_id: null, excerpt: 'Cy was named.' }), item('unknown-person', 'from-reader', 'nobody', 'policy')]
   const withWaiting = (base: TrackerData) => {
@@ -220,20 +220,20 @@ describe('what is waiting for review', () => {
     const bob = waiting[0].items[0]
     expect(bob.claims.map((c) => [c.question.id, c.before])).toEqual([
       ['bill', 'unknown'],
-      ['policy', 'oppose'],
+      ['policy', 'against'],
     ])
-    const again = sent('again', 'from-reader', 'ann', 'bill', 'support')
+    const again = sent('again', 'from-reader', 'ann', 'bill', 'aligned')
     const signed = buildWaiting(track({ ...trackerData, acts: [...trackerData.acts, ...again.rows.acts], reports: [...trackerData.reports, ...again.rows.reports], reviews: [...trackerData.reviews, ...again.rows.reviews] }), proposals, [again.item])
-    expect(signed[0].items[0].claims[0].before).toBe('support')
+    expect(signed[0].items[0].claims[0].before).toBe('aligned')
   })
 
   it('names the position editors set when a claim sits across from it, and not otherwise', () => {
-    const set = setPosition('policy', 'ann', 'lean_oppose')
+    const set = setPosition('policy', 'ann', 'lean_against')
     const lines = [
-      sent('across', 'from-reader', 'ann', 'policy', 'lean_support', { sort: 0 }),
-      sent('same-side', 'from-reader', 'ann', 'policy', 'oppose', { act_id: 'second', sort: 1 }),
-      sent('against-mixed', 'from-reader', 'ann', 'other', 'oppose', { act_id: 'third', sort: 2 }),
-      sent('nothing-set', 'from-reader', 'bob', 'policy', 'support', { act_id: 'fourth', sort: 3 }),
+      sent('across', 'from-reader', 'ann', 'policy', 'lean_aligned', { sort: 0 }),
+      sent('same-side', 'from-reader', 'ann', 'policy', 'against', { act_id: 'second', sort: 1 }),
+      sent('against-mixed', 'from-reader', 'ann', 'other', 'against', { act_id: 'third', sort: 2 }),
+      sent('nothing-set', 'from-reader', 'bob', 'policy', 'aligned', { act_id: 'fourth', sort: 3 }),
     ]
     const withSet = track({
       deciders: [decider('ann'), decider('bob')],
@@ -244,8 +244,8 @@ describe('what is waiting for review', () => {
     const claims = lines.map((l) => l.item)
     const [story] = buildWaiting(withSet, proposals, claims)
     expect(story.items.flatMap((i) => i.claims.map((c) => [c.item.id, c.before, c.across]))).toEqual([
-      ['across', 'lean_oppose', set],
-      ['same-side', 'lean_oppose', undefined],
+      ['across', 'lean_against', set],
+      ['same-side', 'lean_against', undefined],
       ['against-mixed', 'mixed', undefined],
       ['nothing-set', 'unknown', undefined],
     ])

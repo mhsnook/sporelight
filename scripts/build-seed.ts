@@ -49,8 +49,8 @@ function source(ref: SourceRef, created_at: string) {
   )
 }
 
-function question(row: { id: string; parent_id: string | null; implies_on_parent?: string | null } & Record<string, unknown>) {
-  const full = { threshold: null, act_label: null, status: 'open', closed_on: null, closed_note: null, decides_on: null, archived_at: null, implies_on_parent: null, ...row }
+function question(row: { id: string; parent_id: string | null; against_parent?: boolean } & Record<string, unknown>) {
+  const full = { threshold: null, act_label: null, status: 'open', closed_on: null, closed_note: null, decides_on: null, archived_at: null, against_parent: false, ...row }
   insert('questions', full)
 }
 
@@ -62,7 +62,7 @@ function act(a: {
   question_id: string
   decider_id: string
   kind: 'says' | 'commits' | 'does'
-  position: string
+  alignment: string
   // Left out, words are clear and a commitment or a use of office is concrete.
   weight?: 'passing' | 'clear' | 'concrete'
   occurred_on: string
@@ -89,10 +89,10 @@ function act(a: {
     created_at,
   })
   insert('reports', { id: a.id, source_id: sourceId(a.source.url), act_id: a.id, excerpt: null, passage: null, created_at })
-  const decision = { id: a.id, act_id: a.id, question_id: a.question_id, position: a.position, weight, decided_by: EDITORS_ID, decided_at: created_at }
+  const decision = { id: a.id, act_id: a.id, question_id: a.question_id, alignment: a.alignment, weight, decided_by: EDITORS_ID, decided_at: created_at }
   // A decision on file keeps its time: a review that migration 0031 copied into it stays left out only while the two times match.
   lines.push(
-    `INSERT INTO decisions (${Object.keys(decision).join(', ')}) VALUES (${Object.values(decision).map(sql).join(', ')}) ON CONFLICT (id) DO UPDATE SET act_id = excluded.act_id, question_id = excluded.question_id, position = excluded.position, weight = excluded.weight;`,
+    `INSERT INTO decisions (${Object.keys(decision).join(', ')}) VALUES (${Object.values(decision).map(sql).join(', ')}) ON CONFLICT (id) DO UPDATE SET act_id = excluded.act_id, question_id = excluded.question_id, alignment = excluded.alignment, weight = excluded.weight;`,
   )
 }
 
@@ -210,7 +210,7 @@ question({
   body_id: US,
   parent_id: null,
   kind: 'position',
-  title: 'Do they support Medicare for All?',
+  title: 'Medicare for All',
   short_title: 'Medicare for All',
   description: 'A single public insurance program that covers everyone, replacing most private coverage. This asks about the policy in general; the measures below ask about specific bills.',
   reference_url: null,
@@ -228,14 +228,13 @@ congress.bills.forEach((bill: any, i: number) => {
     body_id: US,
     parent_id: 'm4a',
     kind: 'formal_act',
-    title: `Have they cosponsored ${bill.label}, the ${bill.title}?`,
+    title: `${bill.label}, the ${bill.title}`,
     short_title: bill.label,
     description: `The ${bill.chamber} bill, introduced ${bill.introduced_on}.`,
     reference_url: bill.url,
     chamber: bill.chamber,
     is_hot: false,
     sort: i + 1,
-    implies_on_parent: 'support',
     // A bill that has not passed dies with its Congress, and a cosponsorship of
     // it stops being a commitment in force.
     status: 'lapsed',
@@ -261,7 +260,7 @@ congress.bills.forEach((bill: any, i: number) => {
       question_id: qid,
       decider_id: s.bioguide,
       kind: 'commits',
-      position: 'support',
+      alignment: 'aligned',
       occurred_on: s.on,
       body: s.act,
       source: { url: `${bill.url}/cosponsors`, title: `Congress.gov: ${bill.label} cosponsors`, kind: 'official_record' },
@@ -342,7 +341,7 @@ question({
   body_id: STATES,
   parent_id: null,
   kind: 'formal_act',
-  title: 'Has the state ratified the Equal Rights Amendment?',
+  title: 'the Equal Rights Amendment',
   short_title: 'Equal Rights Amendment',
   description: `Congress sent the amendment to the states in 1972. It needs ${era.threshold} of the ${era.states.length} to ratify. By the deadline, which Congress extended to ${longDate(era.deadline)}, ${ratified.length - late.length} had. Another ${late.length} ratified after it, and ${rescinded.length} of the first ${ratified.length - late.length} have voted to rescind. Whether a late ratification counts, and whether a state can take one back, are unsettled.`,
   reference_url: null,
@@ -363,21 +362,21 @@ for (const state of era.states) {
 
   const isLate = state.ratified_on > era.deadline
   const year = (iso: string) => iso.slice(0, 4)
-  const record = (suffix: string, on: string, position: string, body: string) =>
+  const record = (suffix: string, on: string, alignment: string, body: string) =>
     act({
       id: `era:${state.code}:${suffix}`,
       question_id: 'era',
       decider_id: id,
       kind: 'does',
-      position,
+      alignment,
       occurred_on: on,
       body,
       source: { ...era.source, kind: 'official_record' },
       primary: true,
     })
-  record('ratified', state.ratified_on, 'support', `Ratified the Equal Rights Amendment${isLate ? ', after the deadline set by Congress had passed' : ''}.`)
+  record('ratified', state.ratified_on, 'aligned', `Ratified the Equal Rights Amendment${isLate ? ', after the deadline set by Congress had passed' : ''}.`)
   if (state.rescinded_on) {
-    record('rescinded', state.rescinded_on, 'oppose', 'Voted to rescind its ratification of the Equal Rights Amendment. The National Archives records this as a purported rescission.')
+    record('rescinded', state.rescinded_on, 'against', 'Voted to rescind its ratification of the Equal Rights Amendment. The National Archives records this as a purported rescission.')
   }
 }
 
@@ -413,8 +412,8 @@ question({ ...halifax.question, slug: HFX_Q, body_id: HFX, parent_id: null, kind
   const cast = [...vote.for, ...vote.against, ...vote.absent]
   if (cast.length !== halifax.members.length || new Set(cast).size !== cast.length) throw new Error('the Halifax vote does not account for each member once')
   const sides = [
-    { names: vote.for, position: 'support', word: 'for' },
-    { names: vote.against, position: 'oppose', word: 'against' },
+    { names: vote.for, alignment: 'aligned', word: 'for' },
+    { names: vote.against, alignment: 'against', word: 'against' },
   ]
   for (const side of sides) {
     for (const name of side.names) {
@@ -424,7 +423,7 @@ question({ ...halifax.question, slug: HFX_Q, body_id: HFX, parent_id: null, kind
         question_id: HFX_Q,
         decider_id: id,
         kind: 'does',
-        position: side.position,
+        alignment: side.alignment,
         occurred_on: vote.on,
         body: `Voted ${side.word} the motion to waive weekday fares on the Alderney ferry for June 2026 (defeated ${vote.for.length} to ${vote.against.length}).`,
         source: halifax.sources[vote.source],
@@ -441,7 +440,7 @@ halifax.statements.forEach((s: any, i: number) => {
     question_id: HFX_Q,
     decider_id: halifaxMember(s.name),
     kind: 'says',
-    position: s.position,
+    alignment: s.alignment,
     occurred_on: s.on,
     body: s.quote,
     source: halifax.sources[s.source],
@@ -471,6 +470,7 @@ karnataka.questions.forEach((q: any, i: number) => {
     slug: q.id,
     body_id: KA,
     parent_id: q.measure_of ?? null,
+    against_parent: q.against_parent ?? false,
     kind: 'position',
     title: q.title,
     short_title: q.short_title,
@@ -538,7 +538,7 @@ demo.questions.forEach((q: any, i: number) => {
     chamber: null,
     is_hot: q.is_hot ?? false,
     sort: i,
-    implies_on_parent: q.kind === 'formal_act' && q.parent ? 'support' : null,
+    against_parent: q.against_parent ?? false,
     status: q.status ?? 'open',
     closed_on: q.closed_on ?? null,
     closed_note: q.closed_note ?? null,
@@ -553,20 +553,20 @@ demo.questions.forEach((q: any, i: number) => {
 demo.relations.forEach(([q, related, kind]: string[], i: number) => {
   insert('question_relations', { id: `${q}>${related}`, question_id: q, related_id: related, kind, sort: i })
 })
-for (const [q, name, position, reason, on] of demo.set_positions) {
-  insert('set_positions', { id: `${q}:${person(name)}`, question_id: q, decider_id: person(name), position, reason, set_at: `${on}T00:00:00.000Z` })
+for (const [q, name, alignment, reason, on] of demo.set_positions) {
+  insert('set_positions', { id: `${q}:${person(name)}`, question_id: q, decider_id: person(name), alignment, reason, set_at: `${on}T00:00:00.000Z` })
 }
 // The demo file names each act by where it happened, which decides the kind of
 // its source and, unless the row says otherwise, how much the act binds.
 const DEMO_SOURCE_KIND: Record<string, string> = { formal_act: 'official_record', vote: 'official_record', social: 'social_post', interview: 'transcript' }
 const DEMO_ACT_KIND: Record<string, 'says' | 'commits' | 'does'> = { formal_act: 'commits', vote: 'does' }
-demo.acts.forEach(([q, name, medium, position, on, body, title, more = {}]: any[], i: number) => {
+demo.acts.forEach(([q, name, medium, alignment, on, body, title, more = {}]: any[], i: number) => {
   act({
     id: `demo-e${i + 1}`,
     question_id: q,
     decider_id: person(name),
     kind: more.kind ?? DEMO_ACT_KIND[medium] ?? 'says',
-    position,
+    alignment,
     weight: more.weight,
     occurred_on: on,
     withdrawn_on: more.withdrawn_on,

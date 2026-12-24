@@ -48,7 +48,7 @@ const act = (over: Record<string, unknown> = {}) => ({
   kind: 'says',
   quote: 'I will vote for this bill when it reaches the floor',
   occurred_on: '2019-11-05',
-  position: 'support',
+  alignment: 'aligned',
   weight: 'clear',
   reason: 'A direct statement of how she will vote.',
   ...over,
@@ -88,7 +88,7 @@ describe('searchPast', () => {
 
     expect(report.questions[0]).toMatchObject({ read: 1, queued: 1 })
     expect(await claimsAt(url)).toEqual([
-      { question_id: 'closed', decider_id: 'ann', origin: 'model', quote: 'I will vote for this bill when it reaches the floor', occurred_on: '2019-11-05', reading: 'support' },
+      { question_id: 'closed', decider_id: 'ann', origin: 'model', quote: 'I will vote for this bill when it reaches the floor', occurred_on: '2019-11-05', reading: 'aligned' },
     ])
     expect(await sourceOf(url)).toEqual({ published_on: '2019-11-06', published_on_from: 'page' })
     expect(s.run.mock.calls[0][1].messages[1].content).toContain(`${url}\nPublished 2019-11-06, according to the page`)

@@ -85,7 +85,7 @@ export type Published = {
 // question, alongside publishing an act. `keep` may reword the reason. A note
 // on lifting is for editors only.
 export type PositionDecision =
-  | { question_id: string; action: 'set'; position: Position; reason: string }
+  | { question_id: string; action: 'set'; alignment: Position; reason: string }
   | { question_id: string; action: 'keep'; reason: string | null }
   | { question_id: string; action: 'lift'; note: string | null }
 
@@ -153,16 +153,16 @@ export function planReview(
   let nextSort = Math.max(-1, ...verdict.entries.flatMap((e) => e.items.map((i) => i.sort))) + 1
 
   // Publishing is the editor's decision on the act on each question it is read on.
-  const decide = (actId: string, questionId: string, position: Direction | null, weight: Weight | null) => {
+  const decide = (actId: string, questionId: string, alignment: Direction | null, weight: Weight | null) => {
     const key = `${actId} ${questionId}`
     const made = decisionsOn.get(key) ?? []
     const stands = standingAmong(made, isStopped)
     // Another editor's decision that says the same is not enough: theirs can be stopped, and this editor's would be gone with it.
-    if (stands && stands.decided_by === reviewerId && stands.position === position && stands.weight === weight) return
+    if (stands && stands.decided_by === reviewerId && stands.alignment === alignment && stands.weight === weight) return
     // After every decision on file for the pair, whatever this browser's clock says, so this one stands.
     const latest = [...made].sort(laterDecision)[0]
     const justAfter = latest && new Date(Date.parse(latest.decided_at) + 1).toISOString()
-    const row: Decision = { id: newId(), act_id: actId, question_id: questionId, position, weight, decided_by: reviewerId, decided_at: justAfter && justAfter > now ? justAfter : now }
+    const row: Decision = { id: newId(), act_id: actId, question_id: questionId, alignment, weight, decided_by: reviewerId, decided_at: justAfter && justAfter > now ? justAfter : now }
     decisionsOn.set(key, [...made, row])
     writes.push({ on: 'decisions', type: 'insert', row })
   }
@@ -234,8 +234,8 @@ export function planReview(
       const id = pairId(decision.question_id, entry.decider_id)
       const isSet = setPositionIds.has(id)
       if (decision.action === 'set') {
-        const row: SetPosition = { id, question_id: decision.question_id, decider_id: entry.decider_id, position: decision.position, reason: decision.reason, set_at: now }
-        writes.push(isSet ? { on: 'set_positions', type: 'update', id, changes: { position: row.position, reason: row.reason, set_at: now } } : { on: 'set_positions', type: 'insert', row })
+        const row: SetPosition = { id, question_id: decision.question_id, decider_id: entry.decider_id, alignment: decision.alignment, reason: decision.reason, set_at: now }
+        writes.push(isSet ? { on: 'set_positions', type: 'update', id, changes: { alignment: row.alignment, reason: row.reason, set_at: now } } : { on: 'set_positions', type: 'insert', row })
         setPositionIds.add(id)
       } else if (decision.action === 'keep') {
         if (isSet && decision.reason) writes.push({ on: 'set_positions', type: 'update', id, changes: { reason: decision.reason } })

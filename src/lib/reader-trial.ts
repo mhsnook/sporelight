@@ -3,7 +3,7 @@ import { UNREAD_TEXT } from './position.ts'
 
 // What `POST /api/editor/read-article` answers, as far as the page reads it.
 // The worker's `dryRunArticle` is the source of this shape.
-type TrialAct = { person_id: string; question_id: string; kind: ActKind; quote: string; occurred_on: string | null; position: Direction; weight: Weight; reason: string; passage: string }
+type TrialAct = { person_id: string; question_id: string; kind: ActKind; quote: string; occurred_on: string | null; alignment: Direction; weight: Weight; reason: string; passage: string }
 type TrialDropped = { act: { person_id: string; question_id: string; quote: string }; why: string }
 type TrialArticle = { chars: number; truncated: boolean; opening: string }
 export type TrialResponse =
@@ -19,12 +19,12 @@ export type TrialView =
       kind: 'read'
       article: TrialArticle
       readFor: string[]
-      acts: { person: string; question: string; kind: ActKind; position: Direction; weight: Weight; quote: string; passage: string; occurredOn: string | null; reason: string }[]
+      acts: { person: string; question: string; kind: ActKind; shows: string; weight: Weight; quote: string; passage: string; occurredOn: string | null; reason: string }[]
       dropped: { person: string; question: string; quote: string; why: string }[]
       named: { person: string; words: string }[]
     }
 
-type Names = { person: (id: string) => string; question: (id: string) => string }
+type Names = { person: (id: string) => string; question: (id: string) => string; shows: (alignment: Direction, questionId: string) => string }
 
 // Turns the reader's answer into what the trial form shows: names instead of
 // ids, and a sentence wherever the answer is a code.
@@ -51,7 +51,7 @@ export function trialView(response: TrialResponse, names: Names, questionTitle: 
       person: names.person(a.person_id),
       question: names.question(a.question_id),
       kind: a.kind,
-      position: a.position,
+      shows: names.shows(a.alignment, a.question_id),
       weight: a.weight,
       quote: a.quote,
       passage: a.passage,

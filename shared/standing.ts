@@ -45,12 +45,12 @@ export const NEEDS_ATTENTION: ReadonlySet<Footing> = new Set(['unknown', 'sparse
 
 // One reading on someone's record, as the calculation sees it. `inForce` is
 // false only for a commitment that has been taken back.
-export type Read = { position: Position; weight: Weight; occurred_on: string; inForce: boolean }
+export type Read = { alignment: Position; weight: Weight; occurred_on: string; inForce: boolean }
 
-const SIDE: Record<Position, -1 | 0 | 1> = { support: 1, lean_support: 1, mixed: 0, lean_oppose: -1, oppose: -1 }
-export const sideOf = (position: Position) => SIDE[position]
+const SIDE: Record<Position, -1 | 0 | 1> = { aligned: 1, lean_aligned: 1, mixed: 0, lean_against: -1, against: -1 }
+export const sideOf = (alignment: Position) => SIDE[alignment]
 
-const TOWARD_MIDDLE: Record<Position, Position> = { support: 'lean_support', lean_support: 'mixed', mixed: 'mixed', lean_oppose: 'mixed', oppose: 'lean_oppose' }
+const TOWARD_MIDDLE: Record<Position, Position> = { aligned: 'lean_aligned', lean_aligned: 'mixed', mixed: 'mixed', lean_against: 'mixed', against: 'lean_against' }
 
 // What several readings of one weight come to: the position they share, a lean
 // if they share only a side, and mixed if they do not.
@@ -58,7 +58,7 @@ export function together(positions: Position[]): Position {
   const distinct = new Set(positions)
   if (distinct.size === 1) return positions[0]
   const sides = new Set(positions.map(sideOf))
-  return sides.size > 1 ? 'mixed' : sides.has(1) ? 'lean_support' : sides.has(-1) ? 'lean_oppose' : 'mixed'
+  return sides.size > 1 ? 'mixed' : sides.has(1) ? 'lean_aligned' : sides.has(-1) ? 'lean_against' : 'mixed'
 }
 
 const newestOf = (reads: Read[]) => {
@@ -82,21 +82,21 @@ export function calculatePosition(reads: Read[]): Position | null {
   const clear = counted.filter((r) => r.weight === 'clear')
   if (concrete.length) {
     const latest = newestOf(concrete)
-    const base = together(latest.map((r) => r.position))
+    const base = together(latest.map((r) => r.alignment))
     const lastConcrete = latest[0].occurred_on
     const since = newestOf(clear.filter((r) => r.occurred_on > lastConcrete))
-    return since.length && since.some((r) => sideOf(r.position) !== sideOf(base)) ? TOWARD_MIDDLE[base] : base
+    return since.length && since.some((r) => sideOf(r.alignment) !== sideOf(base)) ? TOWARD_MIDDLE[base] : base
   }
-  if (clear.length) return together(newestOf(clear).map((r) => r.position))
+  if (clear.length) return together(newestOf(clear).map((r) => r.alignment))
   const passing = counted.filter((r) => r.weight === 'passing')
   const least = newestOf(passing.length ? passing : counted)
   if (!least.length) return null
-  const side = together(least.map((r) => r.position))
-  return side === 'support' ? 'lean_support' : side === 'oppose' ? 'lean_oppose' : side
+  const side = together(least.map((r) => r.alignment))
+  return side === 'aligned' ? 'lean_aligned' : side === 'against' ? 'lean_against' : side
 }
 
-// Whether a reading sits across from a position: a no against a yes.
-export const isAcross = (position: Position, reading: Position) => sideOf(position) * sideOf(reading) === -1
+// Whether a reading sits across from a position: one side against the other.
+export const isAcross = (alignment: Position, reading: Position) => sideOf(alignment) * sideOf(reading) === -1
 
 // Whose reviews count where no editor has decided, in the order the summary turns to them.
 export const REVIEWER_TIERS = PERSON_KINDS
@@ -104,16 +104,16 @@ export type ReviewerTier = (typeof REVIEWER_TIERS)[number]
 
 // One review of an act on a question, as the summary sees it. No position
 // means the reviewer says the act says nothing on the question.
-export type ReviewOf = { tier: ReviewerTier; position: Direction | null; weight: Weight | null }
+export type ReviewOf = { tier: ReviewerTier; alignment: Direction | null; weight: Weight | null }
 
-// What several answers come to: the positions averaged on a scale from no (-2)
-// to yes (+2), with halves going toward mixed, and the weights averaged and
-// rounded down. A mixed and a no average to "Probably no", which no single
-// answer can say.
-export function average(given: readonly { position: Direction; weight: Weight }[]): { position: Position; weight: Weight } {
-  const score = given.reduce((sum, r) => sum + 2 - POSITIONS.indexOf(r.position), 0) / given.length
+// What several answers come to: the alignments averaged on a scale from against
+// (-2) to aligned (+2), with halves going toward mixed, and the weights averaged
+// and rounded down. A mixed and an against average to lean_against, which no
+// single answer can say.
+export function average(given: readonly { alignment: Direction; weight: Weight }[]): { alignment: Position; weight: Weight } {
+  const score = given.reduce((sum, r) => sum + 2 - POSITIONS.indexOf(r.alignment), 0) / given.length
   const rank = given.reduce((sum, r) => sum + WEIGHTS.indexOf(r.weight), 0) / given.length
-  return { position: POSITIONS[2 - Math.sign(score) * Math.ceil(Math.abs(score) - 0.5)], weight: WEIGHTS[Math.floor(rank)] }
+  return { alignment: POSITIONS[2 - Math.sign(score) * Math.ceil(Math.abs(score) - 0.5)], weight: WEIGHTS[Math.floor(rank)] }
 }
 
 // What the reviews of the first tier that has any come to: people's, then
@@ -121,11 +121,11 @@ export function average(given: readonly { position: Direction; weight: Weight }[
 // question, it says nothing, whatever a lower tier says. Otherwise the answers
 // given are averaged. An editor's decision is not a review and is applied
 // before this; see `readingGroups`.
-export function summarize(reviews: ReviewOf[]): { position: Position; weight: Weight; tier: ReviewerTier } | null {
+export function summarize(reviews: ReviewOf[]): { alignment: Position; weight: Weight; tier: ReviewerTier } | null {
   for (const tier of REVIEWER_TIERS) {
     const own = reviews.filter((r) => r.tier === tier)
     if (!own.length) continue
-    const given = own.flatMap((r) => (r.position && r.weight ? [{ position: r.position, weight: r.weight }] : []))
+    const given = own.flatMap((r) => (r.alignment && r.weight ? [{ alignment: r.alignment, weight: r.weight }] : []))
     return given.length ? { ...average(given), tier } : null
   }
   return null

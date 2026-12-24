@@ -67,7 +67,7 @@ test('an article with several people in it is one story, with the people as repl
   const title = `Harbor Ledger: where the council stands (${stamp})`
   const people = ['demo-ikenna-vasquez', 'demo-renzo-achterberg', 'demo-suvi-castellanos', 'demo-priyanka-lindqvist']
   const ids = people.map((_, i) => ({ act: `act-${stamp}-${i}`, report: `rep-${stamp}-${i}`, reading: `rd-${stamp}-${i}` }))
-  const positions = ['support', 'oppose', 'mixed', 'lean_support']
+  const positions = ['aligned', 'against', 'mixed', 'lean_aligned']
   const write = await partyWrite(request, [
     { channel: 'sources', ops: [{ type: 'insert', value: { id: `src-${stamp}`, url: `https://example.com/ledger-${stamp}`, title, publisher: null, published_on: null, published_on_from: null, kind: 'article', archive_url: null, stored_copy: null, created_at: at } }] },
     {
@@ -79,7 +79,7 @@ test('an article with several people in it is one story, with the people as repl
       channel: 'decisions',
       ops: people.map((_, i) => ({
         type: 'insert',
-        value: { id: ids[i].reading, act_id: ids[i].act, question_id: 'free-ferry', position: positions[i], weight: 'clear', decided_by: editorId(), decided_at: at },
+        value: { id: ids[i].reading, act_id: ids[i].act, question_id: 'free-ferry', alignment: positions[i], weight: 'clear', decided_by: editorId(), decided_at: at },
       })),
     },
   ])
@@ -93,8 +93,8 @@ test('an article with several people in it is one story, with the people as repl
   await story.getByRole('button', { name: 'Show 1 more' }).click()
   await expect(story.getByRole('listitem').filter({ hasText: /Words from person/ })).toHaveCount(4)
   // Each person links to their page on the question.
-  await expect(story.getByRole('link', { name: 'Fare-free ferry' })).toHaveCount(4)
-  await expect(story.getByRole('link', { name: 'Fare-free ferry' }).first()).toHaveAttribute('href', /^\/q\/free-ferry\/[a-z-]+/)
+  await expect(story.getByRole('link', { name: 'a fare-free harbor ferry' })).toHaveCount(4)
+  await expect(story.getByRole('link', { name: 'a fare-free harbor ferry' }).first()).toHaveAttribute('href', /^\/q\/free-ferry\/[a-z-]+/)
 
   const xml = await (await request.get('/feed.xml?question=free-ferry')).text()
   expect(xml).toContain(`${title} (4 people)`)
@@ -139,13 +139,13 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
 
   // What comes in for each claim: its act, its report in the source and the sender's review, and an item linking it to the proposal.
   const claims = [
-    { name: 'claim', quote: claimed, reading: 'support', editors: undefined },
-    { name: 'rej', quote: rejected, reading: 'oppose', editors: null },
+    { name: 'claim', quote: claimed, reading: 'aligned', editors: undefined },
+    { name: 'rej', quote: rejected, reading: 'against', editors: null },
   ]
   const act = (c: (typeof claims)[number]) => ({ type: 'insert', value: { id: `act-${c.name}-${stamp}`, decider_id: 'demo-bartholomew-sato', kind: 'says', occurred_on: null, body: c.quote, primary_source_id: null, withdrawn_on: null, created_at: now } })
-  const reviewRow = (id: string, reviewer: string, actId: string, position: string | null) => ({
+  const reviewRow = (id: string, reviewer: string, actId: string, alignment: string | null) => ({
     type: 'insert',
-    value: { id, reviewer_id: reviewer, act_id: actId, question_id: 'free-ferry', position, weight: position && 'clear', based_on: null, created_at: now, updated_at: now },
+    value: { id, reviewer_id: reviewer, act_id: actId, question_id: 'free-ferry', alignment, weight: alignment && 'clear', based_on: null, created_at: now, updated_at: now },
   })
   const item = (id: string, proposal: string, actId: string | null, excerpt: string | null = null) => ({
     type: 'insert',
@@ -157,7 +157,7 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
     { channel: 'sources', ops: names.map((n) => source(`${n}-${stamp}`)) },
     { channel: 'acts', ops: claims.map(act) },
     { channel: 'reports', ops: claims.map((c) => ({ type: 'insert', value: { id: `rep-${c.name}-${stamp}`, source_id: `${c.name}-${stamp}`, act_id: `act-${c.name}-${stamp}`, excerpt: null, passage: null, created_at: now } })) },
-    { channel: 'decisions', ops: [{ type: 'insert', value: { id: `dc-editors-rej-${stamp}`, act_id: `act-rej-${stamp}`, question_id: 'free-ferry', position: null, weight: null, decided_by: editorId(), decided_at: now } }] },
+    { channel: 'decisions', ops: [{ type: 'insert', value: { id: `dc-editors-rej-${stamp}`, act_id: `act-rej-${stamp}`, question_id: 'free-ferry', alignment: null, weight: null, decided_by: editorId(), decided_at: now } }] },
     { channel: 'proposals', ops: [proposal(`p-claim-${stamp}`, `claim-${stamp}`, 'reader'), proposal(`p-rej-${stamp}`, `rej-${stamp}`, 'reader'), proposal(`p-lead-${stamp}`, `lead-${stamp}`, 'news_search')] },
     {
       channel: 'proposal_items',
@@ -168,7 +168,7 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
   expect(write.ok()).toBe(true)
   // Only a review's author writes it through the room, so the news reader's are put in directly.
   query(
-    `INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ${claims
+    `INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ${claims
       .map((c) => `('rv-${c.name}-${stamp}', '${NEWS_READER_ID}', 'act-${c.name}-${stamp}', 'free-ferry', '${c.reading}', 'clear', NULL, '${now}', '${now}')`)
       .join(', ')}`,
   )
@@ -213,12 +213,12 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
   await expect(entry).toContainText('Not checked yet')
   await expect(entry).toContainText('example.com · from a reader')
   await expect(entry).toContainText(`claim-${stamp}`)
-  await expect(entry).toContainText(/B\. Sato\s*yes\s*on Fare-free ferry · prev\. (yes|no record yet)/)
+  await expect(entry).toContainText(/B\. Sato\s*supports\s*a fare-free harbor ferry · prev\. (supports|no record yet)/)
   // Terse until opened.
   await expect(entry.getByText(claimed)).toHaveCount(0)
   await entry.getByRole('button', { name: /Review/, expanded: false }).click()
   await expect(entry.getByText(claimed)).toBeVisible()
-  await expect(entry).toContainText(/Claimed:\s*Yes\s*on\s*Fare-free ferry/)
+  await expect(entry).toContainText(/Claimed:\s*Supports\s*a fare-free harbor ferry/)
   await expect(entry.getByText('Can you review this?')).toBeVisible()
   await expect(entry.getByRole('link', { name: 'Read the source ↗' })).toHaveAttribute('href', `https://example.com/claim-${stamp}`)
   await expect(entry.getByRole('link', { name: 'Discuss Bartholomew Sato' })).toHaveAttribute('href', '/q/free-ferry/bartholomew-sato#discussion')

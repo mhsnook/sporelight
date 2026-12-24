@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { trialView, type TrialResponse } from './reader-trial.ts'
 
-const names = { person: (id: string) => ({ ann: 'Ann Alpha', bob: 'Bob Beta' })[id] ?? id, question: (id: string) => ({ hot: 'Hot Topic', 'hot-bill': 'Bill' })[id] ?? id }
+const names = { person: (id: string) => ({ ann: 'Ann Alpha', bob: 'Bob Beta' })[id] ?? id, question: (id: string) => ({ hot: 'Hot Topic', 'hot-bill': 'Bill' })[id] ?? id, shows: (alignment: string, id: string) => `${alignment} on ${id}` }
 const article = { chars: 5000, truncated: false, opening: 'Ann Alpha spoke.' }
-const act = { person_id: 'ann', question_id: 'hot', kind: 'says' as const, quote: 'I will vote for it', occurred_on: null, position: 'support' as const, weight: 'clear' as const, reason: 'Says how she will vote.', passage: 'She said: I will vote for it.' }
+const act = { person_id: 'ann', question_id: 'hot', kind: 'says' as const, quote: 'I will vote for it', occurred_on: null, alignment: 'aligned' as const, weight: 'clear' as const, reason: 'Says how she will vote.', passage: 'She said: I will vote for it.' }
 
 describe('trialView', () => {
   it('shows people and questions by name, with what was dropped and who was only named', () => {
@@ -19,7 +19,7 @@ describe('trialView', () => {
       kind: 'read',
       article,
       readFor: ['Ann Alpha', 'Bob Beta'],
-      acts: [{ person: 'Ann Alpha', question: 'Hot Topic', kind: 'says', position: 'support', weight: 'clear', quote: 'I will vote for it', passage: 'She said: I will vote for it.', occurredOn: null, reason: 'Says how she will vote.' }],
+      acts: [{ person: 'Ann Alpha', question: 'Hot Topic', kind: 'says', shows: 'aligned on hot', weight: 'clear', quote: 'I will vote for it', passage: 'She said: I will vote for it.', occurredOn: null, reason: 'Says how she will vote.' }],
       dropped: [{ person: 'Bob Beta', question: 'Bill', quote: 'Not in the page', why: 'quotes words that are not in the article' }],
       named: [{ person: 'Bob Beta', words: 'Bob Beta was absent' }],
     })

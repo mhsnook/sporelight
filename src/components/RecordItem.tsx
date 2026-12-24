@@ -1,25 +1,26 @@
 import type { ReactNode } from 'react'
-import { isWebAddress, type Act, type Question, type Source, type Weight } from '../../shared/schema.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
+import { isWebAddress, type Act, type Source, type Weight } from '../../shared/schema.ts'
 import { ArchiveControls } from './ArchiveControls.tsx'
 import { ReviewedBy } from './ReviewedBy.tsx'
 import { useSession } from '../lib/auth.ts'
 import type { RecordEntry } from '../lib/tracker.tsx'
-import { KIND_LABEL, POSITION_LABEL, STANDING_BG, actDate, formatDate, publishedLine, sourceLabel } from '../lib/position.ts'
+import { KIND_LABEL, STANDING_BG, actDate, formatDate, publishedLine, sourceLabel, stanceLabel } from '../lib/position.ts'
 
-export function RecordItem({ entry, question, children }: { entry: RecordEntry; question?: Question; children?: ReactNode }) {
+export function RecordItem({ entry, question, children }: { entry: RecordEntry; question: FramedQuestion; children?: ReactNode }) {
   const { act, reading, via, reports, lapse } = entry
   return (
     <li id={`act-${act.id}`} className="scroll-mt-20 rounded-xl border-2 border-ink bg-surface p-4">
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         <ActDateAndKind act={act} />
-        {via && via.id !== question?.id && <span className="rounded bg-paper px-1.5 py-0.5">{via.short_title}</span>}
+        {via && via.id !== question.id && <span className="rounded bg-paper px-1.5 py-0.5">{via.short_title}</span>}
         <WeightTag weight={reading.weight} />
         {!entry.checked && <UncheckedTag />}
         {lapse === 'withdrawn' && act.withdrawn_on && <span className="rounded bg-paper px-1.5 py-0.5">Withdrawn {formatDate(act.withdrawn_on)}</span>}
         {lapse === 'closed' && via && <span className="rounded bg-paper px-1.5 py-0.5">{via.short_title} has closed</span>}
         <span className="ml-auto flex items-center gap-1.5">
-          <span className={`size-2 rounded-full ${STANDING_BG[reading.position]}`} />
-          {POSITION_LABEL[reading.position]}
+          <span className={`size-2 rounded-full ${STANDING_BG[reading.alignment]}`} />
+          {stanceLabel(reading.alignment, question)}
         </span>
       </div>
       <ActWords kind={act.kind} words={act.body} />

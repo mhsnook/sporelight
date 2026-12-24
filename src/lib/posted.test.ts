@@ -10,12 +10,12 @@ const comment = (id: string, personId: string, createdAt: string): Comment => ({
 describe('postedBy', () => {
   const people = (mia = reviewer('mia')) => [reviewer(EDITORS_ID), reviewer(NEWS_READER_ID, 'agent'), mia]
   const reviews = [
-    at(review('counted', 'policy', 'support', 'clear', 'mia'), '2026-11-18T09:00:00.000Z'),
-    at(review('decided', 'policy', 'support', 'clear', 'mia'), '2026-11-17T09:00:00.000Z'),
-    at(review('alone', 'policy', 'oppose', 'clear', 'mia'), '2026-11-16T09:00:00.000Z'),
+    at(review('counted', 'policy', 'aligned', 'clear', 'mia'), '2026-11-18T09:00:00.000Z'),
+    at(review('decided', 'policy', 'aligned', 'clear', 'mia'), '2026-11-17T09:00:00.000Z'),
+    at(review('alone', 'policy', 'against', 'clear', 'mia'), '2026-11-16T09:00:00.000Z'),
   ]
   const trackerFor = (mia = reviewer('mia')) =>
-    track({ deciders: [decider('ann')], questions: [question('policy')], acts: [act('counted', 'ann'), act('decided', 'ann'), act('alone', 'ann')], sources: [source('s')], reviews, decisions: [decision('decided', 'policy', 'oppose')], people: people(mia) })
+    track({ deciders: [decider('ann')], questions: [question('policy')], acts: [act('counted', 'ann'), act('decided', 'ann'), act('alone', 'ann')], sources: [source('s')], reviews, decisions: [decision('decided', 'policy', 'against')], people: people(mia) })
 
   it('lists their reviews newest first, each with whether it counts and why not', () => {
     const posted = postedBy(trackerFor(), 'mia', [], [], [])
@@ -28,15 +28,15 @@ describe('postedBy', () => {
   })
 
   it('lists the decisions they made as an editor, newest first, each with whether it stands, and counts the ones that do', () => {
-    const first = decision('decided', 'policy', 'support', 'clear', 'mia', '2026-11-10T09:00:00.000Z')
-    const second = decision('decided', 'policy', 'oppose', 'clear', 'mia', '2026-11-12T09:00:00.000Z')
+    const first = decision('decided', 'policy', 'aligned', 'clear', 'mia', '2026-11-10T09:00:00.000Z')
+    const second = decision('decided', 'policy', 'against', 'clear', 'mia', '2026-11-12T09:00:00.000Z')
     const elsewhere = decision('alone', 'policy', null, null, 'mia', '2026-11-11T09:00:00.000Z')
     const rows = { deciders: [decider('ann')], questions: [question('policy')], acts: [act('decided', 'ann'), act('alone', 'ann')], decisions: [first, second, elsewhere, decision('alone', 'policy', 'mixed', 'clear', EDITORS_ID, '2026-11-01T09:00:00.000Z')] }
     const posted = postedBy(track({ ...rows, people: people() }), 'mia', [], [], [])
-    expect(posted.decisions.map((d) => [d.act.id, d.decision.position, d.notStanding])).toEqual([
-      ['decided', 'oppose', null],
+    expect(posted.decisions.map((d) => [d.act.id, d.decision.alignment, d.notStanding])).toEqual([
+      ['decided', 'against', null],
       ['alone', null, null],
-      ['decided', 'support', 'replaced'],
+      ['decided', 'aligned', 'replaced'],
     ])
     expect(posted.counting).toBe(2)
     const stopped = postedBy(track({ ...rows, people: people(reviewer('mia', 'person', { deactivated_at: STOPPED, reviews_stopped_at: STOPPED })) }), 'mia', [], [], [])

@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { isOpenOn, type Question } from '../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import { isOpenOn } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { formatDate } from '../lib/position.ts'
@@ -11,7 +12,7 @@ import { useIsEditor } from '../lib/auth.ts'
 
 const CLOSED_LABEL = { resolved: 'Resolved', lapsed: 'Lapsed' } as const
 
-export function AskStatus({ ask }: { ask: Question }) {
+export function AskStatus({ ask }: { ask: FramedQuestion }) {
   const { tracker } = useTracker()
   if (ask.status === 'open' || tracker.isOpen(ask)) return null
   return (
@@ -46,7 +47,7 @@ export function KeyPeople({ people }: { people: KeyPerson[] }) {
                 {contender.role.affiliation && ` · ${contender.role.affiliation}`}
               </span>
               <span className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                {ask.title}
+                {framedText(ask)}
                 <CertaintyTag certainty={certainty} />
                 <AskStatus ask={ask} />
               </span>
@@ -60,14 +61,14 @@ export function KeyPeople({ people }: { people: KeyPerson[] }) {
 
 // Editors only. A question closes when it is met (resolved) or when it stops
 // being what anyone is asking for (lapsed).
-export function CloseQuestion({ question }: { question: Question }) {
+export function CloseQuestion({ question }: { question: FramedQuestion }) {
   const { tracker } = useTracker()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (!useIsEditor()) return null
   const noun = nounOf(question, tracker.isAsk(question))
 
-  const save = (changes: Pick<Question, 'status' | 'closed_on' | 'closed_note'>) => {
+  const save = (changes: Pick<FramedQuestion, 'status' | 'closed_on' | 'closed_note'>) => {
     setError(null)
     db.questions
       .update(question.id, (q) => void Object.assign(q, changes))
@@ -99,7 +100,7 @@ export function CloseQuestion({ question }: { question: Question }) {
       <button type="button" className="btn btn-editor" onClick={() => setOpen(true)}>
         Close this {noun}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={`Close this ${noun}`} description={question.title}>
+      <Modal open={open} onClose={() => setOpen(false)} title={`Close this ${noun}`} description={framedText(question)}>
         <form onSubmit={onSubmit} className="space-y-4">
           <fieldset className="space-y-2 text-sm">
             <label className="flex items-start gap-2">
@@ -142,7 +143,7 @@ export function CloseQuestion({ question }: { question: Question }) {
 
 // A question can be known to close on a day still ahead, as a bill dies when its
 // Congress ends. Until then it is open, with the date given.
-export function ClosedNote({ question }: { question: Question }) {
+export function ClosedNote({ question }: { question: FramedQuestion }) {
   const { tracker } = useTracker()
   if (question.status === 'open') return null
   if (tracker.isOpen(question)) {

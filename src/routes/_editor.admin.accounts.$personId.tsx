@@ -93,7 +93,7 @@ function AccountPosts() {
           <Posts title="Reviews" count={posted.reviews.length} empty="No reviews.">
             {posted.reviews.map(({ review, standing, ...on }) => (
               <PostedOnAct key={review.id} testId="posted-review" {...on} at={review.updated_at}>
-                <span className={standing.counts ? 'font-semibold' : 'line-through'}>{answersLabel(review)}</span>
+                <span className={standing.counts ? 'font-semibold' : 'line-through'}>{answersLabel(review, on.question)}</span>
                 <span className="text-muted"> · {standingText(standing)}</span>
               </PostedOnAct>
             ))}
@@ -103,7 +103,7 @@ function AccountPosts() {
             <Posts title="Decisions as an editor" count={posted.decisions.length} empty="No decisions.">
               {posted.decisions.map(({ decision, notStanding, ...on }) => (
                 <PostedOnAct key={decision.id} testId="posted-decision" {...on} at={decision.decided_at}>
-                  <span className={notStanding === 'stopped' ? 'line-through' : notStanding ? '' : 'font-semibold'}>{answersLabel(decision)}</span>
+                  <span className={notStanding === 'stopped' ? 'line-through' : notStanding ? '' : 'font-semibold'}>{answersLabel(decision, on.question)}</span>
                   <span className="text-muted"> · {notStanding ? notStandingLine(notStanding) : 'Stands'}</span>
                 </PostedOnAct>
               ))}

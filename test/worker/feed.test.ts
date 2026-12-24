@@ -22,8 +22,8 @@ beforeAll(async () => {
   send = (await reader('feed@reader.test')).send
   await env.DB.batch(
     [
-      `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, is_hot, status, implies_on_parent) VALUES
-        ('hot-bill', 'hot-bill', 'congress', 'hot', 'formal_act', 'Have they cosponsored the bill?', 'Bill', 0, 'open', 'support')`,
+      `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, is_hot, status, against_parent) VALUES
+        ('hot-bill', 'hot-bill', 'congress', 'hot', 'formal_act', 'the bill to end the program', 'Bill', 0, 'open', 1)`,
       `INSERT INTO sources (id, url, title, created_at) VALUES
         ('src-1', 'https://news.example/a?x=1&y=2', 'Ann <signs> on', '2026-11-10T00:00:00.000Z'),
         ('src-2', 'https://news.example/b', NULL, '2026-11-11T00:00:00.000Z')`,
@@ -34,10 +34,10 @@ beforeAll(async () => {
       `INSERT INTO reports (id, source_id, act_id, created_at) VALUES
         ('rep-1', 'src-1', 'act-hot', '2026-11-10T09:00:00.000Z'), ('rep-2', 'src-2', 'act-cold', '2026-11-11T09:00:00.000Z'),
         ('rep-3', 'src-1', 'act-bob', '2026-11-10T09:00:00.000Z')`,
-      `INSERT INTO decisions (id, act_id, question_id, position, weight, decided_by, decided_at) VALUES
-        ('rd-1', 'act-hot', 'hot-bill', 'support', 'clear', '${EDITORS_ID}', '2026-11-10T09:00:00.000Z'),
-        ('rd-3', 'act-cold', 'cold', 'oppose', 'passing', '${EDITORS_ID}', '2026-11-11T09:00:00.000Z'),
-        ('rd-4', 'act-bob', 'hot', 'oppose', 'clear', '${EDITORS_ID}', '2026-11-10T09:00:00.000Z')`,
+      `INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES
+        ('rd-1', 'act-hot', 'hot-bill', 'aligned', 'clear', '${EDITORS_ID}', '2026-11-10T09:00:00.000Z'),
+        ('rd-3', 'act-cold', 'cold', 'against', 'passing', '${EDITORS_ID}', '2026-11-11T09:00:00.000Z'),
+        ('rd-4', 'act-bob', 'hot', 'against', 'clear', '${EDITORS_ID}', '2026-11-10T09:00:00.000Z')`,
     ].map((sql) => (sql.includes('?1') ? env.DB.prepare(sql).bind(PUBLISHED) : env.DB.prepare(sql))),
   )
   for (const [quote, url] of [
@@ -84,14 +84,14 @@ describe('GET /feed.xml', () => {
 
   it('says who is in each story and what each act shows on each question', async () => {
     const xml = await (await feed()).text()
-    expect(xml).toContain('Bill: Signed on\nHot Topic: Yes (through Bill)\nhttp://sporelight.test/q/hot-bill/ann-alpha')
-    expect(xml).toContain('Bob Beta, statement on 2026-11-08:\n“I will vote against it.”\nHot Topic: No\n')
+    expect(xml).toContain('Came out against it · the bill to end the program\nSupports the hot plan (through Bill)\nhttp://sporelight.test/q/hot-bill/ann-alpha')
+    expect(xml).toContain('Bob Beta, statement on 2026-11-08:\n“I will vote against it.”\nOpposes the hot plan\n')
   })
 
   it('marks a passing reading as a signal', async () => {
     const xml = await (await feed()).text()
-    expect(xml).toContain('Cold Topic: No (a signal)')
-    expect(xml).not.toContain('Hot Topic: No (a signal)')
+    expect(xml).toContain('Opposes the cold plan (a signal)')
+    expect(xml).not.toContain('Opposes the hot plan (a signal)')
   })
 
   it('gives the archived copy beside a source that has one', async () => {

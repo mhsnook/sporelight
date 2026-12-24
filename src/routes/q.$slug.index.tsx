@@ -1,6 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMemo } from 'react'
-import type { Body, Question, Seat } from '../../shared/schema.ts'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import type { Body, Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
 import { isHeld, useTracker, useViewedBody, type HeldSeat, type NearbyStanding } from '../lib/tracker.tsx'
 import { SPECTRUM, STANDINGS, STANDING_BG, claimTag, formatDate, standingLabel, type Standing } from '../lib/position.ts'
@@ -289,7 +290,7 @@ function Board() {
 }
 
 // An ask is put to a few named people, so it gets a list in place of a seat chart.
-function Ask({ question, bodyId }: { question: Question; bodyId: string }) {
+function Ask({ question, bodyId }: { question: FramedQuestion; bodyId: string }) {
   const { tracker } = useTracker()
   const parent = question.parent_id ? tracker.questionById.get(question.parent_id) : undefined
   const people = tracker.peopleOf(question, bodyId)
@@ -327,7 +328,7 @@ function Ask({ question, bodyId }: { question: Question; bodyId: string }) {
         <EditorTools question={question} body={tracker.bodyById.get(bodyId)} />
         {parent && (
           <Link to="/q/$slug" params={{ slug: parent.slug }} className="link text-sm">
-            ← {parent.title}
+            ← {framedText(parent)}
           </Link>
         )}
       </div>
@@ -335,7 +336,7 @@ function Ask({ question, bodyId }: { question: Question; bodyId: string }) {
   )
 }
 
-function EditorTools({ question, body }: { question: Question; body: Body | undefined }) {
+function EditorTools({ question, body }: { question: FramedQuestion; body: Body | undefined }) {
   const { tracker } = useTracker()
   if (!useIsEditor()) return null
   return (
@@ -361,7 +362,7 @@ function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolea
   )
 }
 
-function SeatCard({ row, question, nearby }: { row: HeldSeat; question: Question; nearby: NearbyStanding[] }) {
+function SeatCard({ row, question, nearby }: { row: HeldSeat; question: FramedQuestion; nearby: NearbyStanding[] }) {
   const { tracker } = useTracker()
   const inc = row.incumbent
   const placed = placementOf(inc)
@@ -429,7 +430,7 @@ function SeatCard({ row, question, nearby }: { row: HeldSeat; question: Question
 }
 
 // Editors only: starts a role for someone running for this seat, and comes back here once it is saved.
-function AddRunning({ seat, question, compact }: { seat: Seat; question: Question; compact?: boolean }) {
+function AddRunning({ seat, question, compact }: { seat: Seat; question: FramedQuestion; compact?: boolean }) {
   if (!useIsEditor()) return null
   return (
     <Link to="/admin/roles/new" search={{ seat: seat.id, running: true, question: question.slug }} className={compact ? 'mt-1 block text-xs link' : 'block border-t border-line py-1.5 pr-3 pl-4 text-xs link'}>

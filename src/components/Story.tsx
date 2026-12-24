@@ -1,9 +1,10 @@
 import { today } from '../lib/tracker.tsx'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Decider, Position, Proposal, Question, SetPosition, Source, Weight } from '../../shared/schema.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
+import type { Decider, Position, Proposal, SetPosition, Source, Weight } from '../../shared/schema.ts'
 import type { Story, StoryItem, WaitingStory } from '../lib/feed.ts'
-import { KIND_LABEL, SPECTRUM, STANDING_COLOR, timeAgo, actDate, formatDate, hostOf, publishedLine, sourceLabel, standingLabel } from '../lib/position.ts'
+import { beforeTitle, KIND_LABEL, SPECTRUM, STANDING_COLOR, timeAgo, actDate, formatDate, hostOf, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
 import { Token } from './bits.tsx'
 import { ActWords, ArchivedCopy, UncheckedTag, WeightTag } from './RecordItem.tsx'
 import { ReviewedBy } from './ReviewedBy.tsx'
@@ -56,14 +57,14 @@ function PersonLink({ slug, decider, hash, className, children }: { slug: string
 }
 
 // What one reading, published or claimed, shows on one question. `lead` goes first: a token, or "Claimed:". `children` go last.
-export function ReadingLine({ decider, position, question, via, weight, lead, checked = true, children }: { decider: StoryItem['decider']; position: Position; question: Question; via?: Question; weight: Weight | null; lead: ReactNode; checked?: boolean; children?: ReactNode }) {
+export function ReadingLine({ decider, alignment, question, via, weight, lead, checked = true, children }: { decider: StoryItem['decider']; alignment: Position; question: FramedQuestion; via?: FramedQuestion; weight: Weight | null; lead: ReactNode; checked?: boolean; children?: ReactNode }) {
   return (
     <li className="flex flex-wrap items-center gap-x-1.5">
       {lead}
-      <span className="font-semibold">{standingLabel(position, question)}</span>
-      <span className="text-muted">on</span>
+      <span className="font-semibold">{standingLabel(alignment, question)}</span>
+      {beforeTitle(alignment, question) && <span className="text-muted">{beforeTitle(alignment, question)}</span>}
       <PersonLink slug={question.slug} decider={decider} className="link">
-        {question.short_title}
+        {question.title}
       </PersonLink>
       {via && <span className="text-muted">through {via.short_title}</span>}
       {(weight === 'passing' || weight === 'presumed') && (
@@ -81,7 +82,7 @@ export function ReadingLine({ decider, position, question, via, weight, lead, ch
   )
 }
 
-// One token per person, from yes to no, so a story's split reads at a glance.
+// One token per person, from aligned to against, so a story's split reads at a glance.
 function Dots({ positions }: { positions: Position[] }) {
   const sorted = [...positions].sort((a, b) => SPECTRUM.indexOf(a) - SPECTRUM.indexOf(b))
   return (
@@ -142,13 +143,13 @@ export function StoryCard({ story }: { story: Story }) {
           <SourceLink source={story.source} />
           <ArchivedCopy source={story.source} />
         </div>
-        {people > 1 && <Dots positions={story.items.map((i) => i.readings[0].reading.position)} />}
+        {people > 1 && <Dots positions={story.items.map((i) => i.readings[0].reading.alignment)} />}
       </header>
       <Folded
         items={story.items}
         render={(item) => (
           <li key={item.act.id} className="flex gap-3 py-3">
-            <Token standing={item.readings[0].reading.position} className="mt-0.5 size-6" />
+            <Token standing={item.readings[0].reading.alignment} className="mt-0.5 size-6" />
             <div className="min-w-0 flex-1 space-y-1">
               <p className="flex flex-wrap items-baseline gap-x-2">
                 <Link to="/p/$slug" params={{ slug: item.decider.slug }} className="font-bold hover:underline">
@@ -166,11 +167,11 @@ export function StoryCard({ story }: { story: Story }) {
                   <ReadingLine
                     key={reading.id}
                     decider={item.decider}
-                    position={reading.position}
+                    alignment={reading.alignment}
                     question={question}
                     via={via}
                     weight={reading.weight}
-                    lead={<Token standing={reading.position} className="size-3" />}
+                    lead={<Token standing={reading.alignment} className="size-3" />}
                   >
                     <ReviewedBy actId={item.act.id} questionId={reading.question_id} className="open:basis-full" />
                   </ReadingLine>
@@ -186,12 +187,12 @@ export function StoryCard({ story }: { story: Story }) {
 
 // Says that a report waiting for review sits across from a position editors
 // set. `yours` is for the reader who just sent it.
-export function AcrossNotice({ decider, question, set, yours = false }: { decider: Pick<Decider, 'name'>; question: Question; set: SetPosition; yours?: boolean }) {
+export function AcrossNotice({ decider, question, set, yours = false }: { decider: Pick<Decider, 'name'>; question: FramedQuestion; set: SetPosition; yours?: boolean }) {
   return (
     <div className="flex flex-col gap-1.5 rounded-[14px] border-2 border-ink bg-surface px-4 py-3.5 shadow-hard-md">
       <p className="text-[17px] font-extrabold">This report would change the position we recorded for {decider.name}.</p>
       <p className="text-[15px] leading-normal text-muted">
-        Their page still shows {standingLabel(set.position, question)}, set by editors on {formatDate(set.set_at)}, until our editors have a chance to review {yours ? 'your report' : 'it'}.
+        Their page still shows “{standingSentence(set.alignment, question)}”, set by editors on {formatDate(set.set_at)}, until our editors have a chance to review {yours ? 'your report' : 'it'}.
       </p>
     </div>
   )
@@ -227,7 +228,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
               <span className="font-semibold">{shortName(decider)}</span>
               <span>{standingLabel(claim.reading, claim.question).toLowerCase()}</span>
               <span className="text-muted">
-                on {claim.question.short_title} · prev. {standingLabel(claim.before, claim.question).toLowerCase()}
+                {titleAfter(claim.reading, claim.question)} · prev. {standingLabel(claim.before, claim.question).toLowerCase()}
               </span>
             </span>
           ))}
@@ -252,7 +253,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
                   <ActWords kind={kind} words={quote} passage={passage} />
                   <ul className="space-y-0.5">
                     {claims.map(({ item, claim, question, reading }) => (
-                      <ReadingLine key={item.id} decider={decider} position={reading} question={question} weight={claim.weight} lead={<span className="text-muted">Claimed:</span>} />
+                      <ReadingLine key={item.id} decider={decider} alignment={reading} question={question} weight={claim.weight} lead={<span className="text-muted">Claimed:</span>} />
                     ))}
                   </ul>
                 </li>

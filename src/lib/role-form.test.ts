@@ -150,7 +150,7 @@ describe('roleDependents', () => {
   const none = { proposalItems: [], proposalMentions: [], comments: [] }
 
   it('is nothing for someone with nothing on file in the body', () => {
-    const t = track({ ...base, roles: [running], acts: [act('far-act', 'kit')], reviews: [review('far-act', 'elsewhere', 'support')] })
+    const t = track({ ...base, roles: [running], acts: [act('far-act', 'kit')], reviews: [review('far-act', 'elsewhere', 'aligned')] })
     expect(roleDependents(running, t, none)).toEqual([])
   })
 
@@ -159,8 +159,8 @@ describe('roleDependents', () => {
       ...base,
       roles: [running],
       acts: [act('a1', 'kit'), act('a2', 'kit')],
-      reviews: [review('a1', 'policy', 'support'), review('a2', 'policy', 'oppose')],
-      setPositions: [setPosition('policy', 'kit', 'support')],
+      reviews: [review('a1', 'policy', 'aligned'), review('a2', 'policy', 'against')],
+      setPositions: [setPosition('policy', 'kit', 'aligned')],
       questionDeciders: [link('policy', 'kit')],
       offices: [office('chair')],
       officeHolders: [holder('chair', 'kit')],
@@ -179,7 +179,7 @@ describe('roleDependents', () => {
   })
 
   it('is nothing when another seat of theirs in the body keeps the record in place', () => {
-    const t = track({ ...base, roles: [running, role('ward-2', 'kit')], acts: [act('a1', 'kit')], reviews: [review('a1', 'policy', 'support')] })
+    const t = track({ ...base, roles: [running, role('ward-2', 'kit')], acts: [act('a1', 'kit')], reviews: [review('a1', 'policy', 'aligned')] })
     expect(roleDependents(running, t, none)).toEqual([])
   })
 

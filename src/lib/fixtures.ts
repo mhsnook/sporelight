@@ -1,17 +1,19 @@
 import type { Act, Bloc, BlocMember, BlocQuestion, Decider, Decision, GroupSpeaker, Office, OfficeHolder, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
 import { EDITORS_ID, NEWS_READER_ID, pairId } from '../../shared/schema.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
 import { buildTracker, type Reviewer, type TrackerData } from './build-tracker.ts'
 import { claimOf, type Claim } from './claims.ts'
 
 // Row builders for tests: each takes the fields a test cares about and fills in the rest.
 
-export const question = (id: string, over: Partial<Question> = {}): Question => ({
+// `verb` here is only for code handed a question on its own. A tracker works out its own from `against_parent`.
+export const question = (id: string, over: Partial<FramedQuestion> = {}): FramedQuestion => ({
   id,
   slug: id,
   body_id: 'body',
   parent_id: null,
   kind: 'position',
-  title: `${id}?`,
+  title: `the ${id}`,
   short_title: id,
   description: null,
   reference_url: null,
@@ -25,7 +27,8 @@ export const question = (id: string, over: Partial<Question> = {}): Question => 
   closed_note: null,
   archived_at: null,
   decides_on: null,
-  implies_on_parent: null,
+  against_parent: false,
+  verb: 'support',
   ...over,
 })
 
@@ -43,19 +46,19 @@ export const holder = (officeId: string, deciderId: string, starts_on: string | 
   certainty,
 })
 export const link = (questionId: string, deciderId: string, role_label: string | null = null): QuestionDecider => ({ id: `${questionId}:${deciderId}`, question_id: questionId, decider_id: deciderId, role_label })
-export const setPosition = (questionId: string, deciderId: string, position: Position, reason = 'Set in a test.'): SetPosition => ({ id: pairId(questionId, deciderId), question_id: questionId, decider_id: deciderId, position, reason, set_at: '2026-01-01T00:00:00.000Z' })
+export const setPosition = (questionId: string, deciderId: string, alignment: Position, reason = 'Set in a test.'): SetPosition => ({ id: pairId(questionId, deciderId), question_id: questionId, decider_id: deciderId, alignment, reason, set_at: '2026-01-01T00:00:00.000Z' })
 export const relation = (questionId: string, relatedId: string, kind: QuestionRelation['kind'] = 'smaller_step', sort = 0): QuestionRelation => ({ id: `${questionId}>${relatedId}`, question_id: questionId, related_id: relatedId, kind, sort })
 export const source = (id: string, over: Partial<Source> = {}): Source => ({ id, url: `https://example.com/${id}`, title: id, publisher: null, published_on: null, published_on_from: null, kind: null, archive_url: null, stored_copy: null, created_at: '2026-01-01T00:00:00.000Z', ...over })
 export const act = (id: string, deciderId: string, over: Partial<Act> = {}): Act => ({ id, decider_id: deciderId, kind: 'says', occurred_on: '2026-01-01', body: id, primary_source_id: null, withdrawn_on: null, created_at: '2026-01-01T00:00:00.000Z', ...over })
 export const report = (sourceId: string, actId: string, over: Partial<Report> = {}): Report => ({ id: `${sourceId}>${actId}`, source_id: sourceId, act_id: actId, excerpt: null, passage: null, created_at: '2026-01-01T00:00:00.000Z', ...over })
-export const review = (actId: string, questionId: string, position: Review['position'], weight: Review['weight'] = 'clear', reviewerId = EDITORS_ID): Review => ({ id: `${reviewerId}:${actId}@${questionId}`, reviewer_id: reviewerId, act_id: actId, question_id: questionId, position, weight, based_on: null, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' })
-// An editor's decision on an act and a question. A null position decides the act says nothing there.
-export const decision = (actId: string, questionId: string, position: Decision['position'], weight: Decision['weight'] = 'clear', decidedBy = EDITORS_ID, decidedAt = '2026-01-01T00:00:00.000Z'): Decision => ({
+export const review = (actId: string, questionId: string, alignment: Review['alignment'], weight: Review['weight'] = 'clear', reviewerId = EDITORS_ID): Review => ({ id: `${reviewerId}:${actId}@${questionId}`, reviewer_id: reviewerId, act_id: actId, question_id: questionId, alignment, weight, based_on: null, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' })
+// An editor's decision on an act and a question. A null alignment decides the act says nothing there.
+export const decision = (actId: string, questionId: string, alignment: Decision['alignment'], weight: Decision['weight'] = 'clear', decidedBy = EDITORS_ID, decidedAt = '2026-01-01T00:00:00.000Z'): Decision => ({
   id: `${decidedBy}:${actId}@${questionId}@${decidedAt}`,
   act_id: actId,
   question_id: questionId,
-  position,
-  weight: position === null ? null : weight,
+  alignment,
+  weight: alignment === null ? null : weight,
   decided_by: decidedBy,
   decided_at: decidedAt,
 })
@@ -120,7 +123,7 @@ export const incoming = (row: ProposalItem, from: Pick<Proposal, 'source_id' | '
     acts: [act(actId, row.decider_id, { kind, occurred_on, body: quote ?? `words of ${row.id}`, created_at: from.created_at })],
     reports: [report(from.source_id, actId, { passage, created_at: from.created_at })],
     reviews: reading && from.submitted_by ? [review(actId, row.question_id, reading, weight ?? 'clear', from.submitted_by)] : [],
-    decisions: verdict === 'published' ? [decision(actId, row.question_id, reading ?? 'support', weight ?? 'clear')] : verdict === 'turned_down' ? [decision(actId, row.question_id, null)] : [],
+    decisions: verdict === 'published' ? [decision(actId, row.question_id, reading ?? 'aligned', weight ?? 'clear')] : verdict === 'turned_down' ? [decision(actId, row.question_id, null)] : [],
   }
 }
 

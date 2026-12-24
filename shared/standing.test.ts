@@ -31,7 +31,7 @@ describe('footingOf', () => {
   })
 })
 
-const read = (weight: Weight, position: Direction, occurred_on: string, inForce = true): Read => ({ position, weight, occurred_on, inForce })
+const read = (weight: Weight, alignment: Direction, occurred_on: string, inForce = true): Read => ({ alignment, weight, occurred_on, inForce })
 
 describe('calculatePosition', () => {
   it('is null with nothing on the record', () => {
@@ -39,99 +39,99 @@ describe('calculatePosition', () => {
   })
 
   it('does not count a commitment that was taken back', () => {
-    expect(calculatePosition([read('concrete', 'support', '2026-01-01', false)])).toBeNull()
-    expect(calculatePosition([read('concrete', 'support', '2026-01-01', false), read('clear', 'oppose', '2025-06-01')])).toBe('oppose')
+    expect(calculatePosition([read('concrete', 'aligned', '2026-01-01', false)])).toBeNull()
+    expect(calculatePosition([read('concrete', 'aligned', '2026-01-01', false), read('clear', 'against', '2025-06-01')])).toBe('against')
   })
 
   it('takes a concrete act as where they stand, however old', () => {
-    expect(calculatePosition([read('concrete', 'oppose', '2015-03-01')])).toBe('oppose')
-    expect(calculatePosition([read('concrete', 'lean_support', '2015-03-01')])).toBe('lean_support')
+    expect(calculatePosition([read('concrete', 'against', '2015-03-01')])).toBe('against')
+    expect(calculatePosition([read('concrete', 'lean_aligned', '2015-03-01')])).toBe('lean_aligned')
   })
 
   it('lets the most recent concrete act decide, so a later one supersedes an earlier one', () => {
-    expect(calculatePosition([read('concrete', 'support', '2020-01-01'), read('concrete', 'oppose', '2026-01-01')])).toBe('oppose')
-    expect(calculatePosition([read('concrete', 'oppose', '2020-01-01'), read('concrete', 'support', '2026-01-01')])).toBe('support')
-    expect(calculatePosition([read('concrete', 'support', '2020-01-01'), read('concrete', 'lean_support', '2026-01-01')])).toBe('lean_support')
+    expect(calculatePosition([read('concrete', 'aligned', '2020-01-01'), read('concrete', 'against', '2026-01-01')])).toBe('against')
+    expect(calculatePosition([read('concrete', 'against', '2020-01-01'), read('concrete', 'aligned', '2026-01-01')])).toBe('aligned')
+    expect(calculatePosition([read('concrete', 'aligned', '2020-01-01'), read('concrete', 'lean_aligned', '2026-01-01')])).toBe('lean_aligned')
   })
 
   it('is mixed for concrete acts on both sides on the same day', () => {
-    expect(calculatePosition([read('concrete', 'support', '2026-01-01'), read('concrete', 'oppose', '2026-01-01')])).toBe('mixed')
+    expect(calculatePosition([read('concrete', 'aligned', '2026-01-01'), read('concrete', 'against', '2026-01-01')])).toBe('mixed')
   })
 
   it('moves one step toward the middle for a clear statement on another side after the last concrete act', () => {
-    expect(calculatePosition([read('concrete', 'support', '2026-01-01'), read('clear', 'oppose', '2026-02-01')])).toBe('lean_support')
-    expect(calculatePosition([read('concrete', 'oppose', '2026-01-01'), read('clear', 'support', '2026-02-01')])).toBe('lean_oppose')
-    expect(calculatePosition([read('concrete', 'lean_support', '2026-01-01'), read('clear', 'oppose', '2026-02-01')])).toBe('mixed')
-    expect(calculatePosition([read('concrete', 'support', '2026-01-01'), read('clear', 'mixed', '2026-02-01')])).toBe('lean_support')
+    expect(calculatePosition([read('concrete', 'aligned', '2026-01-01'), read('clear', 'against', '2026-02-01')])).toBe('lean_aligned')
+    expect(calculatePosition([read('concrete', 'against', '2026-01-01'), read('clear', 'aligned', '2026-02-01')])).toBe('lean_against')
+    expect(calculatePosition([read('concrete', 'lean_aligned', '2026-01-01'), read('clear', 'against', '2026-02-01')])).toBe('mixed')
+    expect(calculatePosition([read('concrete', 'aligned', '2026-01-01'), read('clear', 'mixed', '2026-02-01')])).toBe('lean_aligned')
   })
 
   it('leaves a concrete act where it is for a clear statement made before it, on the same day or on the same side', () => {
-    expect(calculatePosition([read('concrete', 'support', '2026-01-01'), read('clear', 'oppose', '2025-12-01')])).toBe('support')
-    expect(calculatePosition([read('concrete', 'support', '2026-01-01'), read('clear', 'oppose', '2026-01-01')])).toBe('support')
-    expect(calculatePosition([read('concrete', 'support', '2026-01-01'), read('clear', 'lean_support', '2026-02-01')])).toBe('support')
+    expect(calculatePosition([read('concrete', 'aligned', '2026-01-01'), read('clear', 'against', '2025-12-01')])).toBe('aligned')
+    expect(calculatePosition([read('concrete', 'aligned', '2026-01-01'), read('clear', 'against', '2026-01-01')])).toBe('aligned')
+    expect(calculatePosition([read('concrete', 'aligned', '2026-01-01'), read('clear', 'lean_aligned', '2026-02-01')])).toBe('aligned')
   })
 
   it('measures a clear statement against the last concrete act, not the first', () => {
-    const reads = [read('concrete', 'support', '2024-01-01'), read('clear', 'oppose', '2025-01-01'), read('concrete', 'support', '2026-01-01')]
-    expect(calculatePosition(reads)).toBe('support')
+    const reads = [read('concrete', 'aligned', '2024-01-01'), read('clear', 'against', '2025-01-01'), read('concrete', 'aligned', '2026-01-01')]
+    expect(calculatePosition(reads)).toBe('aligned')
   })
 
   it('goes by the most recent clear statement after a concrete act, not an earlier one', () => {
-    const reads = [read('concrete', 'support', '2026-01-01'), read('clear', 'oppose', '2026-02-01'), read('clear', 'support', '2026-03-01')]
-    expect(calculatePosition(reads)).toBe('support')
+    const reads = [read('concrete', 'aligned', '2026-01-01'), read('clear', 'against', '2026-02-01'), read('clear', 'aligned', '2026-03-01')]
+    expect(calculatePosition(reads)).toBe('aligned')
   })
 
   it('takes the most recent clear statement when there is no concrete act', () => {
-    expect(calculatePosition([read('clear', 'support', '2025-01-01'), read('clear', 'oppose', '2026-01-01')])).toBe('oppose')
-    expect(calculatePosition([read('clear', 'oppose', '2026-01-01'), read('clear', 'lean_support', '2025-01-01')])).toBe('oppose')
+    expect(calculatePosition([read('clear', 'aligned', '2025-01-01'), read('clear', 'against', '2026-01-01')])).toBe('against')
+    expect(calculatePosition([read('clear', 'against', '2026-01-01'), read('clear', 'lean_aligned', '2025-01-01')])).toBe('against')
   })
 
   it('is mixed when clear statements made on the same day point both ways', () => {
-    expect(calculatePosition([read('clear', 'support', '2026-01-01'), read('clear', 'oppose', '2026-01-01')])).toBe('mixed')
+    expect(calculatePosition([read('clear', 'aligned', '2026-01-01'), read('clear', 'against', '2026-01-01')])).toBe('mixed')
   })
 
   it('ignores passing remarks once there is a clear statement or a concrete act', () => {
-    expect(calculatePosition([read('clear', 'support', '2025-01-01'), read('passing', 'oppose', '2026-01-01')])).toBe('support')
-    expect(calculatePosition([read('concrete', 'support', '2025-01-01'), read('passing', 'oppose', '2026-01-01')])).toBe('support')
+    expect(calculatePosition([read('clear', 'aligned', '2025-01-01'), read('passing', 'against', '2026-01-01')])).toBe('aligned')
+    expect(calculatePosition([read('concrete', 'aligned', '2025-01-01'), read('passing', 'against', '2026-01-01')])).toBe('aligned')
   })
 
   it('gives only a lean when all there is are passing remarks, going by the most recent', () => {
-    expect(calculatePosition([read('passing', 'support', '2026-01-01')])).toBe('lean_support')
-    expect(calculatePosition([read('passing', 'oppose', '2026-01-01')])).toBe('lean_oppose')
-    expect(calculatePosition([read('passing', 'lean_support', '2026-01-01')])).toBe('lean_support')
+    expect(calculatePosition([read('passing', 'aligned', '2026-01-01')])).toBe('lean_aligned')
+    expect(calculatePosition([read('passing', 'against', '2026-01-01')])).toBe('lean_against')
+    expect(calculatePosition([read('passing', 'lean_aligned', '2026-01-01')])).toBe('lean_aligned')
     expect(calculatePosition([read('passing', 'mixed', '2026-01-01')])).toBe('mixed')
-    expect(calculatePosition([read('passing', 'support', '2025-01-01'), read('passing', 'oppose', '2026-01-01')])).toBe('lean_oppose')
+    expect(calculatePosition([read('passing', 'aligned', '2025-01-01'), read('passing', 'against', '2026-01-01')])).toBe('lean_against')
   })
 })
 
 describe('calculatePosition with what others say of someone', () => {
   it('gives a lean when a presumed reading is all there is', () => {
-    expect(calculatePosition([read('presumed', 'oppose', '2026-01-01')])).toBe('lean_oppose')
-    expect(calculatePosition([read('presumed', 'support', '2026-01-01')])).toBe('lean_support')
+    expect(calculatePosition([read('presumed', 'against', '2026-01-01')])).toBe('lean_against')
+    expect(calculatePosition([read('presumed', 'aligned', '2026-01-01')])).toBe('lean_aligned')
   })
 
   it('does not count a presumed reading once there is anything of their own, however slight or old', () => {
-    expect(calculatePosition([read('presumed', 'oppose', '2026-06-01'), read('passing', 'support', '2020-01-01')])).toBe('lean_support')
-    expect(calculatePosition([read('presumed', 'oppose', '2026-06-01'), read('clear', 'support', '2020-01-01')])).toBe('support')
+    expect(calculatePosition([read('presumed', 'against', '2026-06-01'), read('passing', 'aligned', '2020-01-01')])).toBe('lean_aligned')
+    expect(calculatePosition([read('presumed', 'against', '2026-06-01'), read('clear', 'aligned', '2020-01-01')])).toBe('aligned')
   })
 })
 
 describe('isAcross', () => {
   it('is true for a reading on the other side of a position, lean or not', () => {
-    expect(isAcross('support', 'oppose')).toBe(true)
-    expect(isAcross('lean_oppose', 'lean_support')).toBe(true)
-    expect(isAcross('oppose', 'support')).toBe(true)
+    expect(isAcross('aligned', 'against')).toBe(true)
+    expect(isAcross('lean_against', 'lean_aligned')).toBe(true)
+    expect(isAcross('against', 'aligned')).toBe(true)
   })
 
   it('is false on the same side, and whenever either one is mixed', () => {
-    expect(isAcross('support', 'lean_support')).toBe(false)
-    expect(isAcross('lean_oppose', 'oppose')).toBe(false)
-    expect(isAcross('mixed', 'oppose')).toBe(false)
-    expect(isAcross('support', 'mixed')).toBe(false)
+    expect(isAcross('aligned', 'lean_aligned')).toBe(false)
+    expect(isAcross('lean_against', 'against')).toBe(false)
+    expect(isAcross('mixed', 'against')).toBe(false)
+    expect(isAcross('aligned', 'mixed')).toBe(false)
   })
 })
 
-const review = (tier: ReviewOf['tier'], position: Direction | null, weight: Weight | null = position && 'clear'): ReviewOf => ({ tier, position, weight })
+const review = (tier: ReviewOf['tier'], alignment: Direction | null, weight: Weight | null = alignment && 'clear'): ReviewOf => ({ tier, alignment, weight })
 
 describe('summarize', () => {
   it('is null with no reviews', () => {
@@ -139,53 +139,53 @@ describe('summarize', () => {
   })
 
   it('takes one person over any number of agents who disagree', () => {
-    const reviews = [review('agent', 'support'), review('agent', 'support'), review('person', 'oppose', 'passing')]
-    expect(summarize(reviews)).toEqual({ position: 'oppose', weight: 'passing', tier: 'person' })
+    const reviews = [review('agent', 'aligned'), review('agent', 'aligned'), review('person', 'against', 'passing')]
+    expect(summarize(reviews)).toEqual({ alignment: 'against', weight: 'passing', tier: 'person' })
   })
 
   it('takes people over an agent, and an agent when it is all there is', () => {
-    expect(summarize([review('agent', 'oppose'), review('person', 'support')])).toEqual({ position: 'support', weight: 'clear', tier: 'person' })
-    expect(summarize([review('agent', 'oppose', 'concrete')])).toEqual({ position: 'oppose', weight: 'concrete', tier: 'agent' })
+    expect(summarize([review('agent', 'against'), review('person', 'aligned')])).toEqual({ alignment: 'aligned', weight: 'clear', tier: 'person' })
+    expect(summarize([review('agent', 'against', 'concrete')])).toEqual({ alignment: 'against', weight: 'concrete', tier: 'agent' })
   })
 
   it('averages a yes and a no to mixed', () => {
-    expect(summarize([review('person', 'support'), review('person', 'oppose')])?.position).toBe('mixed')
+    expect(summarize([review('person', 'aligned'), review('person', 'against')])?.alignment).toBe('mixed')
   })
 
   it('averages a mixed and a no to probably no', () => {
-    expect(summarize([review('person', 'mixed'), review('person', 'oppose')])?.position).toBe('lean_oppose')
+    expect(summarize([review('person', 'mixed'), review('person', 'against')])?.alignment).toBe('lean_against')
   })
 
   it('rounds halves toward mixed', () => {
-    expect(summarize([review('person', 'support'), review('person', 'lean_support')])?.position).toBe('lean_support')
-    expect(summarize([review('person', 'lean_support'), review('person', 'mixed')])?.position).toBe('mixed')
-    expect(summarize([review('person', 'support'), review('person', 'support'), review('person', 'lean_support')])?.position).toBe('support')
+    expect(summarize([review('person', 'aligned'), review('person', 'lean_aligned')])?.alignment).toBe('lean_aligned')
+    expect(summarize([review('person', 'lean_aligned'), review('person', 'mixed')])?.alignment).toBe('mixed')
+    expect(summarize([review('person', 'aligned'), review('person', 'aligned'), review('person', 'lean_aligned')])?.alignment).toBe('aligned')
   })
 
   it("says nothing when every review in the tier that counts says the act says nothing, whatever a lower tier says", () => {
-    expect(summarize([review('person', null), review('agent', 'support'), review('agent', 'support', 'concrete')])).toBeNull()
+    expect(summarize([review('person', null), review('agent', 'aligned'), review('agent', 'aligned', 'concrete')])).toBeNull()
   })
 
   it('averages only the reviews that give a position when some in the tier say nothing', () => {
-    expect(summarize([review('person', null), review('person', 'oppose')])).toEqual({ position: 'oppose', weight: 'clear', tier: 'person' })
+    expect(summarize([review('person', null), review('person', 'against')])).toEqual({ alignment: 'against', weight: 'clear', tier: 'person' })
   })
 
   it('rounds the weight down', () => {
-    expect(summarize([review('person', 'support', 'concrete'), review('person', 'support', 'clear')])?.weight).toBe('clear')
-    expect(summarize([review('person', 'support', 'clear'), review('person', 'support', 'presumed')])?.weight).toBe('passing')
+    expect(summarize([review('person', 'aligned', 'concrete'), review('person', 'aligned', 'clear')])?.weight).toBe('clear')
+    expect(summarize([review('person', 'aligned', 'clear'), review('person', 'aligned', 'presumed')])?.weight).toBe('passing')
   })
 })
 
 describe('calculatePosition over summaries', () => {
   it('moves off what the model guessed once a person reviews the act', () => {
-    const guess = summarize([review('agent', 'support', 'concrete')])!
-    const reviewed = summarize([review('agent', 'support', 'concrete'), review('person', 'oppose', 'clear')])!
-    expect(calculatePosition([{ ...guess, occurred_on: '2026-01-01', inForce: true }])).toBe('support')
-    expect(calculatePosition([{ ...reviewed, occurred_on: '2026-01-01', inForce: true }])).toBe('oppose')
+    const guess = summarize([review('agent', 'aligned', 'concrete')])!
+    const reviewed = summarize([review('agent', 'aligned', 'concrete'), review('person', 'against', 'clear')])!
+    expect(calculatePosition([{ ...guess, occurred_on: '2026-01-01', inForce: true }])).toBe('aligned')
+    expect(calculatePosition([{ ...reviewed, occurred_on: '2026-01-01', inForce: true }])).toBe('against')
   })
 
   it('treats a summary of probably no on a concrete act as where they stand', () => {
-    const summary = summarize([review('person', 'mixed', 'concrete'), review('person', 'oppose', 'concrete')])!
-    expect(calculatePosition([{ ...summary, occurred_on: '2026-01-01', inForce: true }])).toBe('lean_oppose')
+    const summary = summarize([review('person', 'mixed', 'concrete'), review('person', 'against', 'concrete')])!
+    expect(calculatePosition([{ ...summary, occurred_on: '2026-01-01', inForce: true }])).toBe('lean_against')
   })
 })

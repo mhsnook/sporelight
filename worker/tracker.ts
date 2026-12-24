@@ -170,7 +170,7 @@ export class Tracker extends PartyDbServer<Env> {
       acts.push(act)
       reports.push({ id: crypto.randomUUID(), source_id: source.id, act_id: act.id, excerpt: null, passage: item.passage ?? null, created_at: now })
       const weight = item.weight ?? usualWeight(item.kind)
-      reviews.push({ id: crypto.randomUUID(), reviewer_id: submittedBy, act_id: act.id, question_id: item.question_id, position: item.reading, weight, based_on: null, created_at: now, updated_at: now })
+      reviews.push({ id: crypto.randomUUID(), reviewer_id: submittedBy, act_id: act.id, question_id: item.question_id, alignment: item.reading, weight, based_on: null, created_at: now, updated_at: now })
       return { ...row, act_id: act.id }
     })
     const contexts: ProposalContext[] = items.flatMap((item, i) =>

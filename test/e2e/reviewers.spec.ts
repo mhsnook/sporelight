@@ -27,12 +27,12 @@ test("an act's short line says whose reviews its reading comes from, opens to ev
   }
   const readers = `rv-reader-${stamp}`
   const reviews = [
-    [readers, NEWS_READER_ID, 'support', 'NULL', '2026-11-11T10:00:00.000Z'],
-    [`rv-ana-${stamp}`, ana, 'support', `'${readers}'`, '2026-11-11T11:00:00.000Z'],
-    [`rv-unnamed-${stamp}`, unnamed, 'lean_support', 'NULL', '2026-11-11T12:00:00.000Z'],
+    [readers, NEWS_READER_ID, 'aligned', 'NULL', '2026-11-11T10:00:00.000Z'],
+    [`rv-ana-${stamp}`, ana, 'aligned', `'${readers}'`, '2026-11-11T11:00:00.000Z'],
+    [`rv-unnamed-${stamp}`, unnamed, 'lean_aligned', 'NULL', '2026-11-11T12:00:00.000Z'],
   ]
-  for (const [id, reviewer, position, basedOn, at] of reviews)
-    query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('${id}', '${reviewer}', '${actId}', 'free-ferry', '${position}', 'clear', ${basedOn}, '${at}', '${at}')`)
+  for (const [id, reviewer, alignment, basedOn, at] of reviews)
+    query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ('${id}', '${reviewer}', '${actId}', 'free-ferry', '${alignment}', 'clear', ${basedOn}, '${at}', '${at}')`)
   cleanup = () => {
     query(`DELETE FROM reviews WHERE act_id = '${actId}'`)
     query(`DELETE FROM people WHERE id IN ('${ana}', '${unnamed}')`)
@@ -51,10 +51,10 @@ test("an act's short line says whose reviews its reading comes from, opens to ev
   const rows = reviewedBy.getByRole('listitem')
   await expect(rows).toHaveCount(3)
   await expect(rows.nth(0)).toContainText('Ana Ruiz')
-  await expect(rows.nth(0)).toContainText('Support · Clear')
+  await expect(rows.nth(0)).toContainText('Supports · Clear')
   await expect(rows.nth(0)).toContainText('Made by confirming News reader’s review.')
   await expect(rows.nth(1)).toContainText('No name yet')
-  await expect(rows.nth(1)).toContainText('Probable · Clear')
+  await expect(rows.nth(1)).toContainText('Probably supports · Clear')
   await expect(rows.nth(2)).toContainText('News reader')
   await expect(rows.nth(2)).toContainText('Does not count while members have reviewed it.')
   await expect(reviewedBy).not.toContainText('@example.org')
@@ -80,7 +80,7 @@ test("a story's reading line says an editor checked it, and opens to the decisio
     { channel: 'sources', ops: [{ type: 'insert', value: { id: `src-${stamp}`, url: `https://example.com/one-${stamp}`, title, publisher: null, published_on: null, published_on_from: null, kind: 'article', archive_url: null, stored_copy: null, created_at: at } }] },
     { channel: 'acts', ops: [{ type: 'insert', value: { id: actId, decider_id: 'demo-ikenna-vasquez', kind: 'says', occurred_on: '2026-11-18', body: `Fares should go. (${stamp})`, primary_source_id: null, withdrawn_on: null, created_at: at } }] },
     { channel: 'reports', ops: [{ type: 'insert', value: { id: `rep-${stamp}`, source_id: `src-${stamp}`, act_id: actId, excerpt: null, created_at: at } }] },
-    { channel: 'decisions', ops: [{ type: 'insert', value: { id: `dc-${stamp}`, act_id: actId, question_id: 'free-ferry', position: 'support', weight: 'clear', decided_by: editorId(), decided_at: at } }] },
+    { channel: 'decisions', ops: [{ type: 'insert', value: { id: `dc-${stamp}`, act_id: actId, question_id: 'free-ferry', alignment: 'aligned', weight: 'clear', decided_by: editorId(), decided_at: at } }] },
   ])
   expect(write.ok()).toBe(true)
   cleanup = () => {
@@ -103,7 +103,7 @@ test("a story's reading line says an editor checked it, and opens to the decisio
   await expect(reviewedBy.getByRole('listitem')).toHaveCount(1)
   await expect(reviewedBy.getByRole('listitem')).toContainText('Flow Editor')
   await expect(reviewedBy.getByRole('listitem')).toContainText('decided as an editor')
-  await expect(reviewedBy.getByRole('listitem')).toContainText('Support · Clear')
+  await expect(reviewedBy.getByRole('listitem')).toContainText('Supports · Clear')
   await page.setViewportSize({ width: 375, height: 800 })
   expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true)
   await story.screenshot({ path: 'test-results/reviewers-story-phone.png' })
@@ -125,8 +125,8 @@ test('an act an editor decided stays checked, under their name, after they are m
     query(`INSERT INTO auth_users (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('${id}', '', '${id}@example.org', 1, '${now}', '${now}')`)
     query(`INSERT INTO people (id, kind, display_name, role, created_at) VALUES ('${id}', 'person', '${name}', '${role}', '${now}')`)
   }
-  query(`INSERT INTO decisions (id, act_id, question_id, position, weight, decided_by, decided_at) VALUES ('dc-${stamp}', '${decidedAct}', 'free-ferry', 'support', 'clear', '${wasEditor}', '${now}')`)
-  query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('rv-${stamp}', '${nowEditor}', '${reviewedAct}', 'free-ferry', 'oppose', 'clear', NULL, '${now}', '${now}')`)
+  query(`INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES ('dc-${stamp}', '${decidedAct}', 'free-ferry', 'aligned', 'clear', '${wasEditor}', '${now}')`)
+  query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ('rv-${stamp}', '${nowEditor}', '${reviewedAct}', 'free-ferry', 'against', 'clear', NULL, '${now}', '${now}')`)
   cleanup = () => {
     query(`DELETE FROM decisions WHERE id = 'dc-${stamp}'`)
     query(`DELETE FROM reviews WHERE id = 'rv-${stamp}'`)

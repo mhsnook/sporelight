@@ -27,7 +27,7 @@
   ],
   "question": {
     "id": "halifax-ferry-fares",
-    "title": "Should Alderney ferry fares be waived while the service is reduced?",
+    "title": "waiving Alderney ferry fares while the service is reduced",
     "short_title": "Alderney ferry fares",
     "description": "The Alderney ferry between Dartmouth and Halifax normally runs every 15 minutes on weekdays. It ran every 30 minutes for most of January to May 2026, after steering failures on two of the five ferries while a third was out for repairs. On May 26, 2026, the council voted 3 to 11 against a motion by Councillor Sam Austin to waive weekday fares for June. Three councillors were absent. A review of the ferry service was due before the council on June 23, 2026."
   },
@@ -53,21 +53,21 @@
   "statements": [
     {
       "name": "Sam Austin",
-      "position": "support",
+      "alignment": "aligned",
       "on": "2026-05-26",
       "source": "global",
       "quote": "You do these things when you need to build some goodwill, when a gesture is required. And to me, this was a moment that called for that"
     },
     {
       "name": "Sam Austin",
-      "position": "support",
+      "alignment": "aligned",
       "on": "2026-05-27",
       "source": "austin",
       "quote": "Waiving fares is what HRM could do in the here and now."
     },
     {
       "name": "Patty Cuttell",
-      "position": "oppose",
+      "alignment": "against",
       "on": "2026-05-26",
       "source": "global",
       "quote": "So when a mom misses her bus home from work because it’s overloaded and it drives by her at the bus stop and she picks her kid up late from daycare and gets charged a fee for that — we are not subsidizing that"

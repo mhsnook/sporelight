@@ -6,23 +6,23 @@ import { act, claimed, decider, link, proposal, question, review, relation, role
 
 // An entry ready to publish: one reader's item with both answers and a date.
 const ready = (over: Partial<EntryDraft> = {}): EntryDraft => ({
-  ...draftEntries([claimed('i1', 'p1', 'ann', 'policy', { reading: 'support', weight: 'clear', occurred_on: '2026-11-10' })])[0],
+  ...draftEntries([claimed('i1', 'p1', 'ann', 'policy', { reading: 'aligned', weight: 'clear', occurred_on: '2026-11-10' })])[0],
   ...over,
 })
 
 describe('draftEntries', () => {
   it('makes one entry of items that share an act and a person, read on the first item’s question and on the others beside it', () => {
     const items = [
-      claimed('on-markup', 'p1', 'ann', 'markup', { act_id: 'shared', sort: 2, reading: 'lean_support', weight: 'clear' }),
-      claimed('bob', 'p1', 'bob', 'policy', { sort: 1, reading: 'oppose', weight: 'clear' }),
-      claimed('on-policy', 'p1', 'ann', 'policy', { act_id: 'shared', sort: 0, reading: 'support', weight: 'concrete', kind: 'does', passage: 'The paragraph.' }),
+      claimed('on-markup', 'p1', 'ann', 'markup', { act_id: 'shared', sort: 2, reading: 'lean_aligned', weight: 'clear' }),
+      claimed('bob', 'p1', 'bob', 'policy', { sort: 1, reading: 'against', weight: 'clear' }),
+      claimed('on-policy', 'p1', 'ann', 'policy', { act_id: 'shared', sort: 0, reading: 'aligned', weight: 'concrete', kind: 'does', passage: 'The paragraph.' }),
     ]
     const drafts = draftEntries(items)
     expect(drafts.map((d) => [d.decider_id, d.act_id, d.items.map((i) => i.id)])).toEqual([
       ['ann', 'shared', ['on-policy', 'on-markup']],
       ['bob', 'act-of-bob', ['bob']],
     ])
-    expect(drafts[0]).toMatchObject({ question_id: 'policy', kind: 'does', reading: 'support', weight: 'concrete', passage: 'The paragraph.', wider: null, related: { markup: 'lean_support' }, dismissed: false })
+    expect(drafts[0]).toMatchObject({ question_id: 'policy', kind: 'does', reading: 'aligned', weight: 'concrete', passage: 'The paragraph.', wider: null, related: { markup: 'lean_aligned' }, dismissed: false })
     expect(drafts[1].related).toEqual({})
   })
 
@@ -38,14 +38,14 @@ describe('draftEntries', () => {
   })
 
   it('keeps the words of an item that claims a reading, and of one read from an article', () => {
-    const [sent] = draftEntries([claimed('i1', 'p1', 'ann', 'policy', { reading: 'support', weight: 'clear', quote: 'I am for it.' })])
+    const [sent] = draftEntries([claimed('i1', 'p1', 'ann', 'policy', { reading: 'aligned', weight: 'clear', quote: 'I am for it.' })])
     expect(sent.quote).toBe('I am for it.')
     const [read] = draftEntries([claimed('i1', 'p1', 'ann', 'policy', { quote: 'I am for it.', passage: 'She said: I am for it.' })])
     expect(read.quote).toBe('I am for it.')
   })
 
   it('leaves the date empty for a claim with none, and can be published undated', () => {
-    const [dated, undated] = draftEntries([claimed('i1', 'p1', 'ann', 'policy', { occurred_on: '2026-11-01', reading: 'support', weight: 'clear' }), claimed('i2', 'p1', 'bob', 'policy', { sort: 1, reading: 'support', weight: 'clear' })])
+    const [dated, undated] = draftEntries([claimed('i1', 'p1', 'ann', 'policy', { occurred_on: '2026-11-01', reading: 'aligned', weight: 'clear' }), claimed('i2', 'p1', 'bob', 'policy', { sort: 1, reading: 'aligned', weight: 'clear' })])
     expect(dated.occurred_on).toBe('2026-11-01')
     expect(undated.occurred_on).toBe('')
     expect(missingFrom(undated)).toBeNull()
@@ -53,12 +53,12 @@ describe('draftEntries', () => {
   })
 
   it('counts an entry as dismissed only when every one of its items was rejected, and leaves a rejected reading out', () => {
-    const rejected = { verdict: 'turned_down' as const, reading: 'support' as const }
+    const rejected = { verdict: 'turned_down' as const, reading: 'aligned' as const }
     const [all, some] = draftEntries(
       [
         claimed('a1', 'p1', 'ann', 'policy', { act_id: 'a', sort: 0, ...rejected }),
         claimed('a2', 'p1', 'ann', 'markup', { act_id: 'a', sort: 1, ...rejected }),
-        claimed('b1', 'p1', 'bob', 'policy', { act_id: 'b', sort: 2, reading: 'oppose' }),
+        claimed('b1', 'p1', 'bob', 'policy', { act_id: 'b', sort: 2, reading: 'against' }),
         claimed('b2', 'p1', 'bob', 'markup', { act_id: 'b', sort: 3, ...rejected }),
       ],
     )
@@ -67,7 +67,7 @@ describe('draftEntries', () => {
   })
 
   it('starts every entry with no note, no position to set and a set position kept', () => {
-    expect(ready()).toMatchObject({ note: '', copiedFrom: null, setPosition: null, decision: { action: 'keep', position: null, reason: '' } })
+    expect(ready()).toMatchObject({ note: '', copiedFrom: null, setPosition: null, decision: { action: 'keep', alignment: null, reason: '' } })
   })
 })
 
@@ -76,15 +76,15 @@ describe('addedEntry', () => {
     let n = 0
     return () => `new-${++n}`
   }
-  const first = ready({ passage: 'The paragraph.', related: { markup: 'lean_support' }, note: 'A note about Ann.', dismissed: true, setPosition: { position: 'support', reason: 'r' }, decision: { action: 'lift', position: null, reason: 'x' } })
+  const first = ready({ passage: 'The paragraph.', related: { markup: 'lean_aligned' }, note: 'A note about Ann.', dismissed: true, setPosition: { alignment: 'aligned', reason: 'r' }, decision: { action: 'lift', alignment: null, reason: 'x' } })
   const added = addedEntry(first, 'Ann', ids())
 
   it('starts from the first entry’s answers, date and passage', () => {
-    expect(added).toMatchObject({ question_id: 'policy', kind: 'says', occurred_on: '2026-11-10', reading: 'support', weight: 'clear', passage: 'The paragraph.', related: { markup: 'lean_support' }, copiedFrom: 'Ann' })
+    expect(added).toMatchObject({ question_id: 'policy', kind: 'says', occurred_on: '2026-11-10', reading: 'aligned', weight: 'clear', passage: 'The paragraph.', related: { markup: 'lean_aligned' }, copiedFrom: 'Ann' })
   })
 
   it('is a new act by nobody yet, with no words, no items and nothing decided', () => {
-    expect(added).toMatchObject({ decider_id: null, items: [], quote: '', note: '', dismissed: false, setPosition: null, decision: { action: 'keep', position: null, reason: '' } })
+    expect(added).toMatchObject({ decider_id: null, items: [], quote: '', note: '', dismissed: false, setPosition: null, decision: { action: 'keep', alignment: null, reason: '' } })
     expect(added.act_id).not.toBe(first.act_id)
     expect(added.key).not.toBe(first.key)
     expect(added.key).not.toBe(added.act_id)
@@ -92,7 +92,7 @@ describe('addedEntry', () => {
 
   it('has its own readings on other questions, so changing them leaves the first entry alone', () => {
     added.related.markup = null
-    expect(first.related).toEqual({ markup: 'lean_support' })
+    expect(first.related).toEqual({ markup: 'lean_aligned' })
   })
 })
 
@@ -132,69 +132,69 @@ describe('missingFrom', () => {
     expect(missingFrom(empty)).toBe('the person')
     expect(missingFrom({ ...empty, decider_id: 'ann' })).toBe('the words')
     expect(missingFrom({ ...empty, decider_id: 'ann', quote: 'Words.' })).toBe('both answers')
-    expect(missingFrom({ ...empty, decider_id: 'ann', quote: 'Words.', reading: 'support', weight: 'clear' })).toBeNull()
+    expect(missingFrom({ ...empty, decider_id: 'ann', quote: 'Words.', reading: 'aligned', weight: 'clear' })).toBeNull()
   })
 })
 
 describe('outlook', () => {
   const policy = question('policy')
   const bill = question('bill', { parent_id: 'policy', kind: 'formal_act' })
-  const set = setPosition('policy', 'bob', 'support', 'Promised it at the convention.')
+  const set = setPosition('policy', 'bob', 'aligned', 'Promised it at the convention.')
   const tracker = track({
     deciders: [decider('ann'), decider('bob')],
     questions: [policy, bill],
     acts: [act('speech', 'ann', { occurred_on: '2026-02-01' }), act('vote', 'ann', { kind: 'does', occurred_on: '2026-03-01' })],
-    reviews: [review('speech', 'policy', 'lean_support')],
+    reviews: [review('speech', 'policy', 'lean_aligned')],
     setPositions: [set],
   })
   const entry = (over: Partial<EntryDraft> = {}) => ready({ act_id: 'new-act', ...over })
 
   it('says where the person is listed now and where publishing the entry would leave them', () => {
-    const view = outlook(tracker, entry({ reading: 'oppose' }), policy, 'oppose')
-    expect(view.now).toMatchObject({ standing: 'lean_support', calculated: 'lean_support', set: undefined })
-    expect(view.then).toMatchObject({ standing: 'oppose', calculated: 'oppose' })
+    const view = outlook(tracker, entry({ reading: 'against' }), policy, 'against')
+    expect(view.now).toMatchObject({ standing: 'lean_aligned', calculated: 'lean_aligned', set: undefined })
+    expect(view.then).toMatchObject({ standing: 'against', calculated: 'against' })
     expect(view.across).toBeUndefined()
   })
 
   it('weighs the entry as the form has it', () => {
-    expect(outlook(tracker, entry({ weight: 'passing' }), policy, 'oppose').then?.standing).toBe('lean_support')
-    expect(outlook(tracker, entry({ weight: 'concrete', kind: 'does', occurred_on: '2026-01-01' }), policy, 'oppose').then?.standing).toBe('lean_oppose')
+    expect(outlook(tracker, entry({ weight: 'passing' }), policy, 'against').then?.standing).toBe('lean_aligned')
+    expect(outlook(tracker, entry({ weight: 'concrete', kind: 'does', occurred_on: '2026-01-01' }), policy, 'against').then?.standing).toBe('lean_against')
   })
 
   it('has nothing to say about afterwards until the entry has a person, a reading and a weight', () => {
-    for (const view of [outlook(tracker, entry(), policy, null), outlook(tracker, entry({ weight: null }), policy, 'oppose'), outlook(tracker, entry({ decider_id: null }), policy, 'oppose')]) {
+    for (const view of [outlook(tracker, entry(), policy, null), outlook(tracker, entry({ weight: null }), policy, 'against'), outlook(tracker, entry({ decider_id: null }), policy, 'against')]) {
       expect([view.then, view.across]).toEqual([null, undefined])
     }
-    expect(outlook(tracker, entry({ decider_id: null }), policy, 'oppose').now.standing).toBe('unknown')
+    expect(outlook(tracker, entry({ decider_id: null }), policy, 'against').now.standing).toBe('unknown')
   })
 
   it('reports the position editors set when the reading sits across from it, which stays shown', () => {
-    const view = outlook(tracker, entry({ decider_id: 'bob' }), policy, 'oppose')
+    const view = outlook(tracker, entry({ decider_id: 'bob' }), policy, 'against')
     expect(view.across).toEqual(set)
-    expect(view.now).toMatchObject({ standing: 'support', calculated: 'unknown', set })
-    expect(view.then).toMatchObject({ standing: 'support', calculated: 'oppose', set })
+    expect(view.now).toMatchObject({ standing: 'aligned', calculated: 'unknown', set })
+    expect(view.then).toMatchObject({ standing: 'aligned', calculated: 'against', set })
   })
 
   it('reports nothing across for a reading on the same side as the set position, or a mixed one', () => {
-    expect(outlook(tracker, entry({ decider_id: 'bob' }), policy, 'lean_support').across).toBeUndefined()
+    expect(outlook(tracker, entry({ decider_id: 'bob' }), policy, 'lean_aligned').across).toBeUndefined()
     expect(outlook(tracker, entry({ decider_id: 'bob' }), policy, 'mixed').across).toBeUndefined()
   })
 
   it("puts the entry's reading in place of the one an act already on the record has there", () => {
-    const view = outlook(tracker, entry({ act_id: 'speech' }), policy, 'oppose')
-    expect(view.now.calculated).toBe('lean_support')
-    expect(view.then?.calculated).toBe('oppose')
+    const view = outlook(tracker, entry({ act_id: 'speech' }), policy, 'against')
+    expect(view.now.calculated).toBe('lean_aligned')
+    expect(view.then?.calculated).toBe('against')
   })
 
   it('goes by the act on file, not the form, when the entry names one', () => {
-    const view = outlook(tracker, entry({ act_id: 'vote', kind: 'says', weight: 'concrete', occurred_on: '2020-01-01' }), bill, 'support')
-    expect(view.then?.standing).toBe('support')
+    const view = outlook(tracker, entry({ act_id: 'vote', kind: 'says', weight: 'concrete', occurred_on: '2020-01-01' }), bill, 'aligned')
+    expect(view.then?.standing).toBe('aligned')
   })
 
   it('reads a formal-act question off the entry only when it is a concrete commitment or use of office', () => {
-    expect(outlook(tracker, entry({ kind: 'commits', weight: 'concrete' }), bill, 'support').then?.standing).toBe('support')
-    expect(outlook(tracker, entry({ kind: 'says', weight: 'concrete' }), bill, 'support').then?.standing).toBe('unknown')
-    expect(outlook(tracker, entry({ kind: 'commits', weight: 'clear' }), bill, 'support').then?.standing).toBe('unknown')
+    expect(outlook(tracker, entry({ kind: 'commits', weight: 'concrete' }), bill, 'aligned').then?.standing).toBe('aligned')
+    expect(outlook(tracker, entry({ kind: 'says', weight: 'concrete' }), bill, 'aligned').then?.standing).toBe('unknown')
+    expect(outlook(tracker, entry({ kind: 'commits', weight: 'clear' }), bill, 'aligned').then?.standing).toBe('unknown')
   })
 })
 
@@ -268,12 +268,12 @@ describe('relatedChoices', () => {
 })
 
 describe('verdictOf', () => {
-  const onPolicy = claimed('on-policy', 'p1', 'ann', 'policy', { act_id: 'shared', reading: 'support', weight: 'clear', occurred_on: '2026-11-10', passage: 'The paragraph.' })
-  const onMarkup = claimed('on-markup', 'p1', 'ann', 'markup', { act_id: 'shared', sort: 1, reading: 'lean_support', weight: 'clear' })
+  const onPolicy = claimed('on-policy', 'p1', 'ann', 'policy', { act_id: 'shared', reading: 'aligned', weight: 'clear', occurred_on: '2026-11-10', passage: 'The paragraph.' })
+  const onMarkup = claimed('on-markup', 'p1', 'ann', 'markup', { act_id: 'shared', sort: 1, reading: 'lean_aligned', weight: 'clear' })
   const [two] = draftEntries([onPolicy, onMarkup])
 
   it('gives a published entry as the plan takes it, with a reading for each question answered', () => {
-    const draft = { ...two, quote: '  I am for it.  ', note: ' Checked. ', related: { markup: 'lean_support' as const, bill: 'support' as const, hearing: null } }
+    const draft = { ...two, quote: '  I am for it.  ', note: ' Checked. ', related: { markup: 'lean_aligned' as const, bill: 'aligned' as const, hearing: null } }
     expect(verdictOf([draft], '  Read in full. ')).toEqual({
       review_note: 'Read in full.',
       entries: [
@@ -289,9 +289,9 @@ describe('verdictOf', () => {
           passage: 'The paragraph.',
           weight: 'clear',
           readings: [
-            { question_id: 'policy', reading: 'support', item: onPolicy.item },
-            { question_id: 'markup', reading: 'lean_support', item: onMarkup.item },
-            { question_id: 'bill', reading: 'support', item: null },
+            { question_id: 'policy', reading: 'aligned', item: onPolicy.item },
+            { question_id: 'markup', reading: 'lean_aligned', item: onMarkup.item },
+            { question_id: 'bill', reading: 'aligned', item: null },
           ],
           decision: null,
         },
@@ -337,19 +337,19 @@ describe('verdictOf', () => {
   })
 
   it('sets a position the editor asked for on the entry’s question, with its reason trimmed', () => {
-    const [entry] = verdictOf([ready({ setPosition: { position: 'lean_support', reason: ' Told the caucus. ' } })], '').entries
-    expect(entry.publish && entry.decision).toEqual({ question_id: 'policy', action: 'set', position: 'lean_support', reason: 'Told the caucus.' })
+    const [entry] = verdictOf([ready({ setPosition: { alignment: 'lean_aligned', reason: ' Told the caucus. ' } })], '').entries
+    expect(entry.publish && entry.decision).toEqual({ question_id: 'policy', action: 'set', alignment: 'lean_aligned', reason: 'Told the caucus.' })
   })
 
   it('throws when a position set by hand has no reason', () => {
-    expect(() => verdictOf([ready({ setPosition: { position: 'lean_support', reason: '   ' } })], '')).toThrow(/needs its reason/)
-    const decide = (): PositionDecision => ({ question_id: 'policy', action: 'set', position: 'oppose', reason: '' })
+    expect(() => verdictOf([ready({ setPosition: { alignment: 'lean_aligned', reason: '   ' } })], '')).toThrow(/needs its reason/)
+    const decide = (): PositionDecision => ({ question_id: 'policy', action: 'set', alignment: 'against', reason: '' })
     expect(() => verdictOf([ready()], '', decide)).toThrow(/needs its reason/)
   })
 
   it('takes the decision on a position already set over one asked for on the entry', () => {
     const keep: PositionDecision = { question_id: 'policy', action: 'keep', reason: null }
-    const [entry] = verdictOf([ready({ setPosition: { position: 'lean_support', reason: 'Told the caucus.' } })], '', () => keep).entries
+    const [entry] = verdictOf([ready({ setPosition: { alignment: 'lean_aligned', reason: 'Told the caucus.' } })], '', () => keep).entries
     expect(entry.publish && entry.decision).toEqual(keep)
   })
 
@@ -364,21 +364,21 @@ describe('verdictOf', () => {
 })
 
 describe('decisionOf', () => {
-  const across = (decision: EntryDraft['decision']) => decisionOf(ready({ question_id: 'markup', reading: 'oppose', decision }))
+  const across = (decision: EntryDraft['decision']) => decisionOf(ready({ question_id: 'markup', reading: 'against', decision }))
 
   it('sets the position chosen, or the one the entry points to when none was chosen', () => {
-    expect(across({ action: 'set', position: 'lean_oppose', reason: ' Said so twice. ' })).toEqual({ question_id: 'markup', action: 'set', position: 'lean_oppose', reason: 'Said so twice.' })
-    expect(across({ action: 'set', position: null, reason: 'Said so twice.' })).toMatchObject({ action: 'set', position: 'oppose' })
+    expect(across({ action: 'set', alignment: 'lean_against', reason: ' Said so twice. ' })).toEqual({ question_id: 'markup', action: 'set', alignment: 'lean_against', reason: 'Said so twice.' })
+    expect(across({ action: 'set', alignment: null, reason: 'Said so twice.' })).toMatchObject({ action: 'set', alignment: 'against' })
   })
 
   it('keeps the set position, with a new reason only when one was typed', () => {
-    expect(across({ action: 'keep', position: null, reason: '' })).toEqual({ question_id: 'markup', action: 'keep', reason: null })
-    expect(across({ action: 'keep', position: null, reason: ' Still promised. ' })).toEqual({ question_id: 'markup', action: 'keep', reason: 'Still promised.' })
+    expect(across({ action: 'keep', alignment: null, reason: '' })).toEqual({ question_id: 'markup', action: 'keep', reason: null })
+    expect(across({ action: 'keep', alignment: null, reason: ' Still promised. ' })).toEqual({ question_id: 'markup', action: 'keep', reason: 'Still promised.' })
   })
 
   it('lifts the set position, with what was typed as a note', () => {
-    expect(across({ action: 'lift', position: null, reason: '  ' })).toEqual({ question_id: 'markup', action: 'lift', note: null })
-    expect(across({ action: 'lift', position: null, reason: 'The vote settles it.' })).toEqual({ question_id: 'markup', action: 'lift', note: 'The vote settles it.' })
+    expect(across({ action: 'lift', alignment: null, reason: '  ' })).toEqual({ question_id: 'markup', action: 'lift', note: null })
+    expect(across({ action: 'lift', alignment: null, reason: 'The vote settles it.' })).toEqual({ question_id: 'markup', action: 'lift', note: 'The vote settles it.' })
   })
 })
 
@@ -394,7 +394,7 @@ describe('dateOffer', () => {
 })
 
 describe('reportingAct', () => {
-  const draft = draftEntries([claimed('i1', 'p1', 'ann', 'policy', { act_id: 'proposed', kind: 'says', occurred_on: '2026-11-10', reading: 'oppose', weight: 'clear' })])[0]
+  const draft = draftEntries([claimed('i1', 'p1', 'ann', 'policy', { act_id: 'proposed', kind: 'says', occurred_on: '2026-11-10', reading: 'against', weight: 'clear' })])[0]
   const onFile = act('on-file', 'ann', { kind: 'does', occurred_on: '2026-06-09' })
 
   it('takes the id, kind and date of an act on file', () => {
@@ -409,13 +409,13 @@ describe('reportingAct', () => {
 })
 
 describe('an entry that leaves its own question out', () => {
-  const onPolicy = claimed('i1', 'p1', 'ann', 'policy', { act_id: 'a', reading: 'support', weight: 'clear', occurred_on: '2026-11-10' })
-  const onMarkup = claimed('i2', 'p1', 'ann', 'markup', { act_id: 'a', sort: 1, reading: 'oppose', weight: 'clear', occurred_on: '2026-11-10' })
+  const onPolicy = claimed('i1', 'p1', 'ann', 'policy', { act_id: 'a', reading: 'aligned', weight: 'clear', occurred_on: '2026-11-10' })
+  const onMarkup = claimed('i2', 'p1', 'ann', 'markup', { act_id: 'a', sort: 1, reading: 'against', weight: 'clear', occurred_on: '2026-11-10' })
 
   it('is published on the related questions only, and still holds the item it left so the plan dismisses it', () => {
     const skipped = { ...draftEntries([onPolicy, onMarkup])[0], mainSkipped: true }
     const [entry] = verdictOf([skipped], '').entries
-    expect(entry.publish && entry.readings).toEqual([{ question_id: 'markup', reading: 'oppose', item: onMarkup.item }])
+    expect(entry.publish && entry.readings).toEqual([{ question_id: 'markup', reading: 'against', item: onMarkup.item }])
     expect(entry.items).toEqual([onPolicy.item, onMarkup.item])
   })
 
@@ -428,7 +428,7 @@ describe('an entry that leaves its own question out', () => {
 
 describe('presumedEntry', () => {
   it('starts from what the source says of someone, counted as presumed, with no answer and no passage', () => {
-    const first = draftEntries([claimed('i1', 'p1', 'ann', 'policy', { reading: 'support', weight: 'clear', occurred_on: '2026-11-10', passage: 'Ann said so.', quote: 'Ann said so.' })])[0]
+    const first = draftEntries([claimed('i1', 'p1', 'ann', 'policy', { reading: 'aligned', weight: 'clear', occurred_on: '2026-11-10', passage: 'Ann said so.', quote: 'Ann said so.' })])[0]
     const made = presumedEntry(first, 'bob', 'does not support it', () => 'new')
     expect(made).toMatchObject({ decider_id: 'bob', items: [], quote: 'does not support it', passage: null, reading: null, weight: 'presumed', kind: 'says', occurred_on: '2026-11-10', related: {} })
     expect(missingFrom(made)).toBe('both answers')
@@ -436,7 +436,7 @@ describe('presumedEntry', () => {
 })
 
 describe('the text around a passage', () => {
-  const read = claimed('i1', 'p1', 'ann', 'policy', { reading: 'support', weight: 'clear', quote: 'I am for it.', passage: 'She said: I am for it.' })
+  const read = claimed('i1', 'p1', 'ann', 'policy', { reading: 'aligned', weight: 'clear', quote: 'I am for it.', passage: 'She said: I am for it.' })
   const context = { id: 'i1', proposal_id: 'p1', proposal_item_id: 'i1', before: 'First paragraph.\n\nSecond paragraph.', after: 'Last paragraph.' }
 
   it('is kept on the entry in the article’s order, with the passage where it sat', () => {

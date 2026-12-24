@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { definePartyCollection } from 'party-db'
 
-export const POSITIONS = ['support', 'lean_support', 'mixed', 'lean_oppose', 'oppose'] as const
+// Where someone stands on a question as the app frames it, "Whether to support …" or
+// "Whether to oppose …" (see framing.ts): aligned with it, or against it. Whether
+// that is for or against the thing itself depends on the framing.
+export const POSITIONS = ['aligned', 'lean_aligned', 'mixed', 'lean_against', 'against'] as const
 export const positionSchema = z.enum(POSITIONS)
 export type Position = z.infer<typeof positionSchema>
 
@@ -14,11 +17,11 @@ export const actKindSchema = z.enum(ACT_KINDS)
 export type ActKind = z.infer<typeof actKindSchema>
 
 // Which way one act points on a question. It is four of the five positions:
-// an act supports, probably supports (lean_support: the words leave it
-// uncertain or unclear), is mixed, or is against. Support for only part of a
-// proposal is not one of these: it is support on a smaller step. "Probably no"
+// an act is aligned, probably aligned (lean_aligned: the words leave it
+// uncertain or unclear), mixed, or against. Support for only part of a
+// proposal is not one of these: it is read on a smaller step. "lean_against"
 // is only ever where a person is listed.
-export const DIRECTIONS = ['support', 'lean_support', 'mixed', 'oppose'] as const
+export const DIRECTIONS = ['aligned', 'lean_aligned', 'mixed', 'against'] as const
 export const directionSchema = z.enum(DIRECTIONS)
 export type Direction = z.infer<typeof directionSchema>
 
@@ -219,11 +222,10 @@ export const questionSchema = z.object({
   decides_on: z.string().nullable(),
   // Set while an editor has archived the question: off /questions and out of the news search. Its page still works.
   archived_at: z.string().nullable(),
-  // What doing the thing this sub-question asks about says on its parent: a
-  // supporting reading here also writes this reading there, as cosponsoring a
-  // bill is support for its policy and signing a letter against it is not.
-  // null means a reading here says nothing about the parent.
-  implies_on_parent: directionSchema.nullable(),
+  // The thing this sub-question is about goes against its parent's, as an
+  // amendment that weakens a protection does. It is then asked with the other
+  // verb. Never true on a top-level question.
+  against_parent: z.boolean(),
 })
 export type Question = z.infer<typeof questionSchema>
 
@@ -256,7 +258,7 @@ export const setPositionSchema = z.object({
   id: z.string(),
   question_id: z.string(),
   decider_id: z.string(),
-  position: positionSchema,
+  alignment: positionSchema,
   reason: z.string(),
   set_at: z.string(),
 })
@@ -335,13 +337,13 @@ export const reviewSchema = z.object({
   act_id: z.string(),
   question_id: z.string(),
   // Both null when the reviewer says the act says nothing on this question.
-  position: directionSchema.nullable(),
+  alignment: directionSchema.nullable(),
   weight: weightSchema.nullable(),
   // The review this one started from, when it was made from someone else's.
   based_on: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
-}).refine((r) => (r.position === null) === (r.weight === null), 'A review gives both a position and a weight, or neither.')
+}).refine((r) => (r.alignment === null) === (r.weight === null), 'A review gives both an alignment and a weight, or neither.')
 export type Review = z.infer<typeof reviewSchema>
 
 // An editor's decision on what an act shows on a question. It stands over every
@@ -353,11 +355,11 @@ export const decisionSchema = z.object({
   act_id: z.string(),
   question_id: z.string(),
   // Both null when the editor decided the act says nothing on this question.
-  position: directionSchema.nullable(),
+  alignment: directionSchema.nullable(),
   weight: weightSchema.nullable(),
   decided_by: z.string(),
   decided_at: z.string(),
-}).refine((d) => (d.position === null) === (d.weight === null), 'A decision gives both a position and a weight, or neither.')
+}).refine((d) => (d.alignment === null) === (d.weight === null), 'A decision gives both an alignment and a weight, or neither.')
 export type Decision = z.infer<typeof decisionSchema>
 
 // An act an editor has found to be the same real-world act as another. The
@@ -371,14 +373,14 @@ export const sameActSchema = z.object({
 export type SameAct = z.infer<typeof sameActSchema>
 
 // What the reviews of an act on a question come to, worked out and never
-// stored. Two reviews can average to lean_oppose, which no review can say.
+// stored. Two reviews can average to lean_against, which no review can say.
 export type Reading = {
   id: string
   act_id: string
   question_id: string
-  position: Position
+  alignment: Position
   weight: Weight
-  // Set on a reading worked out from a sub-question that implies this one.
+  // Set on a reading carried up from a sub-question.
   via_question_id: string | null
 }
 

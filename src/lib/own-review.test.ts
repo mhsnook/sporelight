@@ -9,30 +9,30 @@ const tiered = (tier: TieredReview['tier'], r: Review, stopped = false): TieredR
 
 describe('reviewToConfirm', () => {
   it('copies the newest review in the tier the reading comes from that agrees with the reading', () => {
-    const older = tiered('person', at(review('a', 'q', 'support', 'clear', 'cy'), '2026-11-01'))
-    const newer = tiered('person', at(review('a', 'q', 'support', 'concrete', 'di'), '2026-11-02'))
-    const agent = tiered('agent', at(review('a', 'q', 'oppose', 'clear', NEWS_READER_ID), '2026-11-03'))
+    const older = tiered('person', at(review('a', 'q', 'aligned', 'clear', 'cy'), '2026-11-01'))
+    const newer = tiered('person', at(review('a', 'q', 'aligned', 'concrete', 'di'), '2026-11-02'))
+    const agent = tiered('agent', at(review('a', 'q', 'against', 'clear', NEWS_READER_ID), '2026-11-03'))
     expect(reviewToConfirm([older, newer, agent], 'me')?.id).toBe(newer.review.id)
   })
 
   it('copies the newest in the tier when none of its reviews says what their average does', () => {
     const mixed = tiered('person', at(review('a', 'q', 'mixed', 'clear', 'cy'), '2026-11-01'))
-    const against = tiered('person', at(review('a', 'q', 'oppose', 'clear', 'di'), '2026-11-02'))
+    const against = tiered('person', at(review('a', 'q', 'against', 'clear', 'di'), '2026-11-02'))
     expect(reviewToConfirm([mixed, against], 'me')?.id).toBe(against.review.id)
   })
 
   it('offers nothing when the reviewer’s own review is the only one, or the tier says the act says nothing', () => {
-    expect(reviewToConfirm([tiered('person', review('a', 'q', 'support', 'clear', 'me'))], 'me')).toBeNull()
-    const nothing = tiered('person', { ...review('a', 'q', 'support', 'clear', 'cy'), position: null, weight: null })
-    expect(reviewToConfirm([nothing, tiered('agent', review('a', 'q', 'support', 'clear', NEWS_READER_ID))], 'me')).toBeNull()
+    expect(reviewToConfirm([tiered('person', review('a', 'q', 'aligned', 'clear', 'me'))], 'me')).toBeNull()
+    const nothing = tiered('person', { ...review('a', 'q', 'aligned', 'clear', 'cy'), alignment: null, weight: null })
+    expect(reviewToConfirm([nothing, tiered('agent', review('a', 'q', 'aligned', 'clear', NEWS_READER_ID))], 'me')).toBeNull()
   })
 })
 
 describe('newReview', () => {
   it('points a confirmed review at the one it copied, and a review of one’s own at nothing', () => {
-    const theirs = review('a', 'q', 'support', 'clear', NEWS_READER_ID)
-    expect(newReview('me', 'a', 'q', { position: 'support', weight: 'clear' }, 'now', 'r1', theirs)).toMatchObject({ reviewer_id: 'me', based_on: theirs.id, created_at: 'now', updated_at: 'now' })
-    expect(newReview('me', 'a', 'q', { position: null, weight: null }, 'now', 'r2')).toMatchObject({ position: null, weight: null, based_on: null })
+    const theirs = review('a', 'q', 'aligned', 'clear', NEWS_READER_ID)
+    expect(newReview('me', 'a', 'q', { alignment: 'aligned', weight: 'clear' }, 'now', 'r1', theirs)).toMatchObject({ reviewer_id: 'me', based_on: theirs.id, created_at: 'now', updated_at: 'now' })
+    expect(newReview('me', 'a', 'q', { alignment: null, weight: null }, 'now', 'r2')).toMatchObject({ alignment: null, weight: null, based_on: null })
   })
 })
 
@@ -43,7 +43,7 @@ describe('reviewsOn', () => {
       questions: [question('q')],
       acts: [act('a', 'ann'), act('b', 'ann')],
       people: [reviewer(NEWS_READER_ID, 'agent'), reviewer('cy')],
-      reviews: [review('a', 'q', 'support', 'clear', NEWS_READER_ID), review('b', 'q', 'mixed', 'clear', 'cy')],
+      reviews: [review('a', 'q', 'aligned', 'clear', NEWS_READER_ID), review('b', 'q', 'mixed', 'clear', 'cy')],
       sameActs: [{ act_id: 'a', same_as_id: 'b', marked_by: 'cy', marked_at: 't' }],
     })
     expect(t.reviewsOn('b', 'q').map((r) => [r.review.reviewer_id, r.tier]).sort()).toEqual([
@@ -56,16 +56,16 @@ describe('reviewsOn', () => {
 
 describe('saidNothingOn', () => {
   const policy = question('policy')
-  const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
+  const bill = question('bill', { parent_id: 'policy', kind: 'formal_act' })
   const people = [reviewer(NEWS_READER_ID, 'agent'), reviewer('cy'), reviewer(EDITORS_ID)]
-  const nothing = (actId: string, questionId: string, reviewerId: string) => ({ ...review(actId, questionId, 'support', 'clear', reviewerId), position: null, weight: null })
+  const nothing = (actId: string, questionId: string, reviewerId: string) => ({ ...review(actId, questionId, 'aligned', 'clear', reviewerId), alignment: null, weight: null })
   const t = track({
     deciders: [decider('ann')],
     questions: [policy, bill],
     acts: [act('off', 'ann'), act('settled', 'ann'), act('on-bill', 'ann'), act('read', 'ann')],
     people,
     reviews: [
-      review('off', 'policy', 'support', 'clear', NEWS_READER_ID),
+      review('off', 'policy', 'aligned', 'clear', NEWS_READER_ID),
       nothing('off', 'policy', 'cy'),
       nothing('settled', 'policy', 'cy'),
       review('on-bill', 'bill', 'mixed', 'clear', NEWS_READER_ID),
@@ -86,12 +86,12 @@ describe('saidNothingOn', () => {
 describe('a member saying an act says nothing on the question its reading was implied on', () => {
   it('takes it off the record there, below their own tier, and lists it as said to say nothing', () => {
     const policy = question('policy')
-    const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
+    const bill = question('bill', { parent_id: 'policy', kind: 'formal_act' })
     const people = [reviewer(NEWS_READER_ID, 'agent'), reviewer('cy')]
     const rows = { deciders: [decider('ann')], questions: [policy, bill], acts: [act('x', 'ann')], people }
-    const implied = review('x', 'bill', 'support', 'concrete', NEWS_READER_ID)
+    const implied = review('x', 'bill', 'aligned', 'concrete', NEWS_READER_ID)
     expect(track({ ...rows, reviews: [implied] }).recordFor(policy, 'ann').map((e) => e.via?.id)).toEqual(['bill'])
-    const t = track({ ...rows, reviews: [implied, { ...review('x', 'policy', 'support', 'clear', 'cy'), position: null, weight: null }] })
+    const t = track({ ...rows, reviews: [implied, { ...review('x', 'policy', 'aligned', 'clear', 'cy'), alignment: null, weight: null }] })
     expect(t.recordFor(policy, 'ann')).toEqual([])
     expect(t.saidNothingOn(policy, 'ann').map((s) => [s.act.id, s.question.id])).toEqual([['x', 'policy']])
   })
@@ -100,14 +100,14 @@ describe('a member saying an act says nothing on the question its reading was im
 describe('a member saying an act says nothing on the sub-question it was implied through', () => {
   it('takes it off the parent too, since the agent’s review it was implied from no longer counts there', () => {
     const policy = question('policy')
-    const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
+    const bill = question('bill', { parent_id: 'policy', kind: 'formal_act' })
     const people = [reviewer(NEWS_READER_ID, 'agent'), reviewer('cy')]
     const t = track({
       deciders: [decider('ann')],
       questions: [policy, bill],
       acts: [act('x', 'ann')],
       people,
-      reviews: [review('x', 'bill', 'support', 'concrete', NEWS_READER_ID), { ...review('x', 'bill', 'support', 'clear', 'cy'), position: null, weight: null }],
+      reviews: [review('x', 'bill', 'aligned', 'concrete', NEWS_READER_ID), { ...review('x', 'bill', 'aligned', 'clear', 'cy'), alignment: null, weight: null }],
     })
     expect(t.recordFor(bill, 'ann')).toEqual([])
     expect(t.recordFor(policy, 'ann')).toEqual([])

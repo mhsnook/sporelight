@@ -1,6 +1,6 @@
 import { isWebAddress } from '../shared/schema.ts'
 import type { Story, StoryItem } from '../src/lib/feed.ts'
-import { KIND_LABEL, publishedLine, sourceLabel, standingLabel } from '../src/lib/position.ts'
+import { KIND_LABEL, publishedLine, sourceLabel, standingSentence } from '../src/lib/position.ts'
 
 // XML 1.0 allows no control characters but tab, newline and carriage return,
 // and no unpaired surrogates, even escaped, so they are dropped rather than escaped.
@@ -43,7 +43,7 @@ function storyText(story: Story, origin: string): string {
       act.kind === 'says' ? `“${item.words}”` : item.words,
       ...item.readings.map(
         ({ reading, question, via }) =>
-          `${question.short_title}: ${standingLabel(reading.position, question)}${via ? ` (through ${via.short_title})` : ''}${reading.weight === 'passing' ? ' (a signal)' : reading.weight === 'presumed' ? ' (presumed, no quote of their own)' : ''}`,
+          `${standingSentence(reading.alignment, question)}${via ? ` (through ${via.short_title})` : ''}${reading.weight === 'passing' ? ' (a signal)' : reading.weight === 'presumed' ? ' (presumed, no quote of their own)' : ''}`,
       ),
       recordPage(origin, item),
     ].join('\n')

@@ -1,22 +1,22 @@
-import type { Question } from '../../shared/schema.ts'
+import { stanceOf } from '../../shared/framing.ts'
 import type { Contender, Presumption } from './build-tracker.ts'
-import { SPECTRUM, standingLabel, type Standing } from './position.ts'
+import { SPECTRUM, isLean, standingLabel, type Labelled, type Standing } from './position.ts'
 
 // Where charts, tallies and lists put someone, and whether that is presumed
 // from who speaks for them. Presumed both ways is `unknown` and presumed.
 export type Placement = { standing: Standing; presumed: boolean }
 
 export const placementOf = ({ standing, presumed }: Pick<Contender, 'standing' | 'presumed'>): Placement =>
-  presumed ? { standing: presumed.position ?? 'unknown', presumed: true } : { standing, presumed: false }
+  presumed ? { standing: presumed.alignment ?? 'unknown', presumed: true } : { standing, presumed: false }
 
-type Labelled = Pick<Question, 'kind' | 'act_label'>
-
-export const presumedLabel = (position: Presumption['position'], question: Labelled) => (position ? `Presumed ${standingLabel(position, question).toLowerCase()}` : 'Presumed both ways')
+// "Presumed to support", "Presumed to probably oppose", "Presumed mixed". Nobody is presumed to have done a formal act.
+export const presumedLabel = (alignment: Presumption['alignment'], question: Pick<Labelled, 'verb'>) =>
+  alignment === null ? 'Presumed both ways' : alignment === 'mixed' ? 'Presumed mixed' : `Presumed to ${isLean(alignment) ? 'probably ' : ''}${stanceOf(alignment, question.verb)}`
 
 export const placementLabel = ({ standing, presumed }: Placement, question: Labelled) =>
   presumed ? presumedLabel(standing === 'unknown' ? null : standing, question) : standingLabel(standing, question)
 
-// Left to right across a chart. Presumed places sit on the inner side of the stated ones of the same position.
+// Left to right across a chart. Presumed places sit on the inner side of the stated ones with the same standing.
 export const PLACEMENTS: Placement[] = SPECTRUM.flatMap((standing, i) => {
   const stated = { standing, presumed: false }
   const presumed = { standing, presumed: true }

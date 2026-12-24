@@ -1,7 +1,8 @@
 import { Link, createFileRoute, useLocation } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from '@tanstack/react-db'
-import { isUnreadLead, type Proposal, type ProposalContext, type ProposalItem, type ProposalMention, type ProposalNote, type Question, type Source } from '../../shared/schema.ts'
+import type { FramedQuestion } from '../../shared/framing.ts'
+import { isUnreadLead, type Direction, type Proposal, type ProposalContext, type ProposalItem, type ProposalMention, type ProposalNote, type Source } from '../../shared/schema.ts'
 import { postAsReader, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { commit } from '../lib/review.ts'
@@ -11,7 +12,7 @@ import { claimOf, type Claim } from '../lib/claims.ts'
 import { decisionOf, draftEntries, outlook, proposalIsAcross, reportingAct, verdictOf, type EntryDraft } from '../lib/review-form.ts'
 import { narrowQueue, tallyQueue, type QuestionTally } from '../lib/queue-filter.ts'
 import { useTracker } from '../lib/tracker.tsx'
-import { DIRECTION_LABEL, formatDate, KIND_LABEL, sourceLabel, WEIGHT_LABEL } from '../lib/position.ts'
+import { formatDate, KIND_LABEL, sourceLabel, stanceLabel, WEIGHT_LABEL } from '../lib/position.ts'
 import { Published } from '../components/Story.tsx'
 import { trialView, type TrialResponse, type TrialView } from '../lib/reader-trial.ts'
 import { Marked, splitPassage } from '../components/RecordItem.tsx'
@@ -112,7 +113,7 @@ function Queue() {
   // The list turns to the page the open card is on, so J and K can be followed down it.
   useEffect(() => {
     if (selectedAt !== -1) setListPage(Math.floor(selectedAt / UP_NEXT))
-  }, [selected?.id, tab, question])
+  }, [selected?.id, tab, question?.id])
 
   if (!isReady || !proposals.isReady || !allItems.isReady || !allNotes.isReady || !allContexts.isReady || !allMentions.isReady) return <Syncing />
   if (search.question && !question) {
@@ -279,7 +280,7 @@ function QuestionFilter({
   onChoose,
 }: {
   tallies: QuestionTally[]
-  chosen: Question | undefined
+  chosen: FramedQuestion | undefined
   onChoose: (slug: string | undefined) => void
 }) {
   const [showAll, setShowAll] = useState(false)
@@ -461,6 +462,10 @@ function ReadArticleTrial() {
       const names = {
         person: (id: string) => tracker.deciderById.get(id)?.name ?? id,
         question: (id: string) => tracker.questionById.get(id)?.short_title ?? id,
+        shows: (alignment: Direction, id: string) => {
+          const about = tracker.questionById.get(id)
+          return about ? stanceLabel(alignment, about) : alignment
+        },
       }
       setView(trialView((await res.json()) as TrialResponse, names, names.question(questionId)))
     } catch (err) {
@@ -543,7 +548,7 @@ function TrialResult({ view }: { view: TrialView }) {
         return (
           <article key={i} className="flex flex-col gap-1.5 rounded-[12px] border-2 border-ink bg-surface p-3">
             <p className="text-sm">
-              <span className="font-bold">{a.person}</span> · {a.question} · {KIND_LABEL[a.kind]} · {DIRECTION_LABEL[a.position]} · {WEIGHT_LABEL[a.weight]}
+              <span className="font-bold">{a.person}</span> · {a.question} · {KIND_LABEL[a.kind]} · {a.shows} · {WEIGHT_LABEL[a.weight]}
               {a.occurredOn ? ` · ${formatDate(a.occurredOn)}` : ''}
             </p>
             <p className="leading-relaxed text-muted">{split ? <Marked {...split} /> : <Marked before="" mark={a.quote} after="" />}</p>

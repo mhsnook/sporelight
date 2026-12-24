@@ -23,10 +23,10 @@ beforeAll(async () => {
   await env.DB.batch(
     [
       `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, is_hot, status) VALUES
-        ('hot-bill', 'hot-bill', 'congress', 'hot', 'formal_act', 'Have they cosponsored the bill?', 'Bill', 0, 'open'),
-        ('hot-ask-bob', 'hot-ask-bob', 'congress', 'hot', 'position', 'Will Bob hold a hearing?', 'Hearing', 0, 'open'),
-        ('hot-ask-chair', 'hot-ask-chair', 'congress', 'hot', 'position', 'Will the chair schedule a markup?', 'Markup', 0, 'open'),
-        ('hot-old', 'hot-old', 'congress', 'hot', 'formal_act', 'Did they sign the old letter?', 'Old letter', 0, 'lapsed')`,
+        ('hot-bill', 'hot-bill', 'congress', 'hot', 'formal_act', 'the bill', 'Bill', 0, 'open'),
+        ('hot-ask-bob', 'hot-ask-bob', 'congress', 'hot', 'position', 'holding a hearing', 'Hearing', 0, 'open'),
+        ('hot-ask-chair', 'hot-ask-chair', 'congress', 'hot', 'position', 'scheduling a markup', 'Markup', 0, 'open'),
+        ('hot-old', 'hot-old', 'congress', 'hot', 'formal_act', 'the old letter', 'Old letter', 0, 'lapsed')`,
       `INSERT INTO question_deciders (id, question_id, decider_id) VALUES ('qd-bob', 'hot-ask-bob', 'bob')`,
       `INSERT INTO offices (id, body_id, label) VALUES ('chair', 'congress', 'Committee chair')`,
       `INSERT INTO office_holders (id, office_id, decider_id, starts_on, ends_on) VALUES
@@ -47,7 +47,7 @@ const act = (overrides: Act = {}): Act => ({
   kind: 'says',
   quote: 'I will vote for this bill when it reaches the floor',
   occurred_on: '2026-11-16',
-  position: 'support',
+  alignment: 'aligned',
   weight: 'clear',
   reason: 'A direct statement of how she will vote.',
   ...overrides,
@@ -92,7 +92,7 @@ describe('reading articles', () => {
       hits: [hit(url, 'Ann Alpha and Bob Beta on the plan')],
       pages: { [url]: page(body) },
       answer: () => ({
-        acts: [act(), act({ person_id: 'bob', kind: 'does', quote: 'Bob Beta voted against the rule on Tuesday', occurred_on: '2026-11-18', position: 'oppose', weight: 'passing', reason: 'The rule governs debate on the bill.' })],
+        acts: [act(), act({ person_id: 'bob', kind: 'does', quote: 'Bob Beta voted against the rule on Tuesday', occurred_on: '2026-11-18', alignment: 'against', weight: 'passing', reason: 'The rule governs debate on the bill.' })],
       }),
     })
     const report = await searchNews(s.env, await tracker(), NOW)
@@ -103,8 +103,8 @@ describe('reading articles', () => {
     expect(await proposalsFor(url)).toEqual([expect.objectContaining({ origin: 'model', unread: null })])
     // Each item carries the weight the model gave it and the paragraph its words sit in.
     expect(await itemsFor(url)).toEqual([
-      { decider_id: 'ann', question_id: 'hot', kind: 'says', occurred_on: '2026-11-16', quote: 'I will vote for this bill when it reaches the floor', reading: 'support', weight: 'clear', passage: body },
-      { decider_id: 'bob', question_id: 'hot', kind: 'does', occurred_on: '2026-11-18', quote: 'Bob Beta voted against the rule on Tuesday', reading: 'oppose', weight: 'passing', passage: body },
+      { decider_id: 'ann', question_id: 'hot', kind: 'says', occurred_on: '2026-11-16', quote: 'I will vote for this bill when it reaches the floor', reading: 'aligned', weight: 'clear', passage: body },
+      { decider_id: 'bob', question_id: 'hot', kind: 'does', occurred_on: '2026-11-18', quote: 'Bob Beta voted against the rule on Tuesday', reading: 'against', weight: 'passing', passage: body },
     ])
     const notes = await notesFor(url)
     expect(notes[0]).toMatchObject({ on_item: 0 })
@@ -146,20 +146,20 @@ describe('reading articles', () => {
   it('reads for a question linked to the one in the news, in the same body, and queues an act read on it', async () => {
     const url = 'https://news.example/read-step'
     await env.DB.batch([
-      env.DB.prepare(`INSERT INTO questions (id, slug, body_id, kind, title, short_title) VALUES ('hot-step', 'hot-step', 'congress', 'position', 'A smaller step?', 'Smaller Step'), ('demo-step', 'demo-step', 'demo', 'position', 'In another body?', 'Elsewhere')`),
+      env.DB.prepare(`INSERT INTO questions (id, slug, body_id, kind, title, short_title) VALUES ('hot-step', 'hot-step', 'congress', 'position', 'a smaller step', 'Smaller Step'), ('demo-step', 'demo-step', 'demo', 'position', 'In another body?', 'Elsewhere')`),
       env.DB.prepare(`INSERT INTO question_relations (id, question_id, related_id, kind, sort) VALUES ('rel-step', 'hot', 'hot-step', 'smaller_step', 0), ('rel-demo', 'hot', 'demo-step', 'related', 1)`),
     ])
     const quote = 'I will vote for the smaller step'
     const s = stubbed({
       hits: [hit(url)],
       pages: { [url]: page(`Rep. Alpha said: ${quote}.`) },
-      answer: () => ({ acts: [{ person_id: 'ann', question_id: 'hot-step', kind: 'says', quote, occurred_on: null, position: 'support', weight: 'clear', reason: 'She says so.' }], named_only: [] }),
+      answer: () => ({ acts: [{ person_id: 'ann', question_id: 'hot-step', kind: 'says', quote, occurred_on: null, alignment: 'aligned', weight: 'clear', reason: 'She says so.' }], named_only: [] }),
     })
     await searchNews(s.env, await tracker(), NOW)
     const prompt = (s.run.mock.calls[0][1] as { messages: { content: string }[] }).messages[1].content
     expect(prompt).toContain('"question_id": "hot-step"')
     expect(prompt).not.toContain('"question_id": "demo-step"')
-    expect(await itemsFor(url)).toEqual([expect.objectContaining({ decider_id: 'ann', question_id: 'hot-step', reading: 'support' })])
+    expect(await itemsFor(url)).toEqual([expect.objectContaining({ decider_id: 'ann', question_id: 'hot-step', reading: 'aligned' })])
     await env.DB.batch([env.DB.prepare(`DELETE FROM question_relations WHERE id IN ('rel-step', 'rel-demo')`)])
   })
 

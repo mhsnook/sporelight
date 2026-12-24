@@ -18,7 +18,7 @@ For one act on one question:
 2. Otherwise the reviews of people count, each reviewer once, averaged.
 3. If no person has reviewed it, the reviews of agents count the same way.
 
-On a question with sub-questions, a decision or review of support on a sub-question also counts on the parent as what the sub-question implies there, when its weight is clear or concrete. A decision made on the parent stands over one implied from a sub-question. Several implied decisions are averaged. Reviews on a sub-question that an editor has decided do not carry up.
+On a question with sub-questions, a decision or review that an act is aligned with a sub-question, with a clear or concrete weight, also counts as aligned with every question above it. A decision carries up until the first question above that has a decision of its own, and a decision made on a question stands over one carried up to it. Several decisions carried up to one question are averaged. A review carries up until the first question above that its author reviewed directly, and not at all from a sub-question an editor has decided. Being against a sub-question says nothing above it.
 
 `checked` on a record entry is true when rule 1 gave the reading.
 
@@ -40,9 +40,9 @@ Deactivating someone asks whether their work keeps counting (#57). When it stops
 - An editor's own proposal is their review, like anyone's. It is not checked until an editor decides on it.
 - Editors do not have the member's review form yet. That comes with trust factors, when an editor's review gets its own weight.
 
-## What the migration did
+## What the migrations did
 
-`0031_decisions.sql` copied every review whose author was an editor that day into a decision with the same id. The review rows stayed, because code deployed before the migration reads them. `buildTracker` leaves out a review that has a decision's id and the decision's time, which is how the migration copied it. A copied review its author changes afterwards is their review again. Someone who decided as an editor and is a member now reviews such an act by changing that row, since the unique index allows them one review of an act on a question. Those rows can be deleted once no deployed code reads them, and once the two lookups that still read them go to the decision with the same id: the review a member's review was made by confirming (`based_on`), and the reading a proposal's sender gave (`reviewBy`). Until then the unique index on reviews refuses an editor's new review of the same act and question.
+`0031_decisions.sql` created the table and copied every review whose author was an editor that day into a decision with the same id. `0032_decision_alignment.sql` rebuilt the table so that a decision gives its direction as alignment with the question, the name reviews took in `0030_framed_questions.sql`, and copied the editors' reviews written on the Preview database between the two files. The review rows stayed, because code deployed before the migration reads them. `buildTracker` leaves out a review that has a decision's id and the decision's time, which is how the migration copied it. A copied review its author changes afterwards is their review again. Someone who decided as an editor and is a member now reviews such an act by changing that row, since the unique index allows them one review of an act on a question. Those rows can be deleted once no deployed code reads them, and once the two lookups that still read them go to the decision with the same id: the review a member's review was made by confirming (`based_on`), and the reading a proposal's sender gave (`reviewBy`). Until then the unique index on reviews refuses an editor's new review of the same act and question.
 
 A review by someone who had been an editor and was a member by then was not copied. Their role at the time each review was written is not on file.
 

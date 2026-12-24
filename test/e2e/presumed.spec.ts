@@ -17,11 +17,11 @@ async function addAssembly(request: APIRequestContext) {
   const people = names.map((name, i) => ({ id: `${key}-p${i}`, slug: `${key}-${name.toLowerCase().replace(' ', '-')}`, name, sort_name: name, other_names: [], external_id: null, url: null }))
   const idOf = (name: string) => people.find((p) => p.name === name)!.id
   const editor = editorId()
-  const question = { id: `${key}-q`, slug: `${key}-q`, body_id: key, parent_id: null, kind: 'position', title: 'Should the orchards keep their wells?', short_title: `Orchard wells ${key}`, description: null, reference_url: null, chamber: null, is_hot: false, sort: 0, threshold: null, act_label: null, status: 'open', closed_on: null, closed_note: null, decides_on: null, archived_at: null, implies_on_parent: null }
+  const question = { id: `${key}-q`, slug: `${key}-q`, body_id: key, parent_id: null, kind: 'position', title: 'keeping the orchard wells', short_title: `Orchard wells ${key}`, description: null, reference_url: null, chamber: null, is_hot: false, sort: 0, threshold: null, act_label: null, status: 'open', closed_on: null, closed_note: null, decides_on: null, archived_at: null, against_parent: false }
   const says = [
-    { name: 'Wren Tidewater', position: 'support', body: 'Every member of our party will vote to keep the wells open.' },
-    { name: 'Hale Highland', position: 'oppose', body: 'The wells are draining the lake and we want them capped.' },
-    { name: 'Tide Member2', position: 'oppose', body: 'I cannot vote for this whatever my party says.' },
+    { name: 'Wren Tidewater', alignment: 'aligned', body: 'Every member of our party will vote to keep the wells open.' },
+    { name: 'Hale Highland', alignment: 'against', body: 'The wells are draining the lake and we want them capped.' },
+    { name: 'Tide Member2', alignment: 'against', body: 'I cannot vote for this whatever my party says.' },
   ]
   for (const batches of [
     [
@@ -41,7 +41,7 @@ async function addAssembly(request: APIRequestContext) {
       ]),
       insert('acts', says.map((s, i) => ({ id: `${key}-a${i}`, decider_id: idOf(s.name), kind: 'says', occurred_on: '2026-10-20', body: s.body, primary_source_id: null, withdrawn_on: null, created_at: NOW }))),
     ],
-    [insert('decisions', says.map((s, i) => ({ id: `${key}-v${i}`, act_id: `${key}-a${i}`, question_id: question.id, position: s.position, weight: 'clear', decided_by: editor, decided_at: NOW })))],
+    [insert('decisions', says.map((s, i) => ({ id: `${key}-v${i}`, act_id: `${key}-a${i}`, question_id: question.id, alignment: s.alignment, weight: 'clear', decided_by: editor, decided_at: NOW })))],
   ]) {
     const write = await partyWrite(request, batches)
     expect(write.ok(), await write.text()).toBe(true)
@@ -54,16 +54,16 @@ test('members with no record are presumed to stand where their party’s speaker
   await page.goto(`/q/${question.slug}`)
   await expect(page.locator('figure').getByRole('img')).toHaveAttribute(
     'aria-label',
-    /Yes: 1, Presumed yes: 5, Presumed both ways: 1, No record yet: 1, Presumed no: 2, No: 2\. 7 is a majority\.$/,
+    /Supports: 1, Presumed to support: 5, Presumed both ways: 1, No record yet: 1, Presumed to oppose: 2, Opposes: 2\. 7 is a majority\.$/,
   )
-  await expect(page.getByRole('button', { name: 'Yes 1 +5 presumed', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Supports 1 +5 presumed', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'No record yet 1 +1 presumed both ways', exact: true })).toBeVisible()
 
   const presumed = page.getByRole('region', { name: /^Presumed, not yet on record/ })
   await expect(presumed.getByRole('listitem')).toHaveCount(8)
   await expect(presumed.getByRole('listitem').filter({ hasText: 'Tide Member3' })).toContainText('Presumed from Wren Tidewater, Tidewater')
   // Their party and their bloc point opposite ways, so neither is picked.
-  await expect(presumed.getByRole('listitem').filter({ hasText: 'Tide Member1' })).toContainText(/Presumed yes from Wren Tidewater, Tidewater\s*Presumed no from Hale Highland, Orchard bloc/)
+  await expect(presumed.getByRole('listitem').filter({ hasText: 'Tide Member1' })).toContainText(/Presumed to support, from Wren Tidewater, Tidewater\s*Presumed to oppose, from Hale Highland, Orchard bloc/)
   // Their own act replaces the presumption.
   await expect(presumed).not.toContainText('Tide Member2')
   await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: /^No record yet/ }) }).getByRole('listitem')).toHaveText([/Solo Independent/])
@@ -88,7 +88,7 @@ test('a presumed member’s pages name the speaker, say the member has not said 
 
   await page.goto(`/p/${slugOf('Tide Member3')}`)
   const card = page.getByRole('region', { name: 'Questions', exact: true }).getByRole('listitem').filter({ hasText: question.short_title })
-  await expect(card).toContainText('Presumed yes')
+  await expect(card).toContainText('Presumed to support')
   await expect(card).toContainText('Presumed from Wren Tidewater, Tidewater')
   await expect(card).toContainText('Tide Member3 has not said so themselves')
   await expect(page.getByRole('region', { name: 'Latest on the record' })).toContainText('Nothing on file for Tide Member3 yet.')
@@ -100,15 +100,15 @@ test('a presumed member’s pages name the speaker, say the member has not said 
 test('an editor limits a bloc to some questions, and it is no longer heard on the others', async ({ page, request }) => {
   const { key, question } = await addAssembly(request)
   const other = (id: string, title: string, parent_id: string | null) => ({ ...question, id: `${key}-${id}`, slug: `${key}-${id}`, title, short_title: title, parent_id, sort: 1 })
-  const write = await partyWrite(request, [insert('questions', [other('dredge', 'Should the lake be dredged?', null), other('depth', 'Should it be dredged to six feet?', `${key}-dredge`)])])
+  const write = await partyWrite(request, [insert('questions', [other('dredge', 'dredging the lake', null), other('depth', 'dredging it to six feet', `${key}-dredge`)])])
   expect(write.ok(), await write.text()).toBe(true)
   await signInAsEditor(page)
   await page.goto(`/admin/blocs/${key}-bloc`)
 
   const speaksOn = page.getByRole('region', { name: 'What it speaks on' })
   await expect(speaksOn.getByText(/^None ticked, so it speaks on every question/)).toBeVisible()
-  const under = speaksOn.getByRole('checkbox', { name: /^Should it be dredged to six feet\?/ })
-  const main = speaksOn.getByRole('checkbox', { name: 'Should the lake be dredged?' })
+  const under = speaksOn.getByRole('checkbox', { name: /^Whether to support dredging it to six feet/ })
+  const main = speaksOn.getByRole('checkbox', { name: 'Whether to support dredging the lake' })
   await under.check()
   await main.check()
   await main.uncheck()
@@ -135,5 +135,5 @@ test('an editor limits a bloc to some questions, and it is no longer heard on th
   await speaksOn.getByRole('button', { name: 'Save what it speaks on' }).click()
   await expect(speaksOn.getByRole('status')).toHaveText('Saved.')
   await page.goto(`/q/${question.slug}`)
-  await expect(row).toContainText('Presumed no from Hale Highland, Orchard bloc')
+  await expect(row).toContainText('Presumed to oppose, from Hale Highland, Orchard bloc')
 })
