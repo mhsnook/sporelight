@@ -1,7 +1,8 @@
-import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 
 export type Stop<T> = { value: T; label: string }
 
+const THUMB_PX = 26
 const FIRST_KEYS = ['ArrowRight', 'ArrowUp', 'Home', 'Enter', ' ']
 const LAST_KEYS = ['ArrowLeft', 'ArrowDown', 'End']
 
@@ -39,27 +40,34 @@ export function StopSlider<T extends string>({
   const isEmpty = at === -1
   const shown = isEmpty ? empty : stops[at].label
 
-  // A range input always holds a number, so one that shows nothing chosen reports no change when its first stop is pressed.
-  const pickFromEmpty = (position: number) => isEmpty && onPick(stops[position].value)
+  // A range input always holds a number, so an empty slider's is at its first stop and reports no change when that stop
+  // is pressed. Some browsers move it only by its thumb, which is hidden, so the stop is read from where the press was.
+  function onClick(e: MouseEvent<HTMLInputElement>) {
+    if (!isEmpty) return
+    const track = e.currentTarget.getBoundingClientRect()
+    const along = (e.clientX - track.left - THUMB_PX / 2) / (track.width - THUMB_PX)
+    onPick(stops[Math.round(Math.min(1, Math.max(0, along)) * (stops.length - 1))].value)
+  }
   function onKeyDown(e: KeyboardEvent) {
-    if (!isEmpty || !(FIRST_KEYS.includes(e.key) || LAST_KEYS.includes(e.key))) return
+    if (!isEmpty || e.metaKey || e.ctrlKey || e.altKey || !(FIRST_KEYS.includes(e.key) || LAST_KEYS.includes(e.key))) return
     e.preventDefault()
-    pickFromEmpty(LAST_KEYS.includes(e.key) ? stops.length - 1 : 0)
+    onPick(stops[LAST_KEYS.includes(e.key) ? stops.length - 1 : 0].value)
   }
 
   return (
     <div>
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <label htmlFor={id} className="text-sm font-bold">
+        {/* Not a <label>: a press on one is passed on to the slider, which would pick a stop. */}
+        <span id={`${id}-label`} className="text-sm font-bold">
           {label}
-        </label>
+        </span>
         <span aria-hidden="true" className={`rounded-full border-2 px-3 py-0.5 text-center text-sm leading-tight font-bold transition-colors duration-150 ${isEmpty ? 'border-dashed border-faint text-muted' : `border-ink ${chipClassName}`}`}>
           {shown}
         </span>
       </div>
       <input
-        id={id}
         type="range"
+        aria-labelledby={`${id}-label`}
         min={0}
         max={stops.length - 1}
         step={1}
@@ -67,7 +75,7 @@ export function StopSlider<T extends string>({
         aria-valuetext={shown}
         aria-describedby={`${id}-about`}
         onChange={(e) => onPick(stops[Number(e.target.value)].value)}
-        onClick={(e) => pickFromEmpty(Number(e.currentTarget.value))}
+        onClick={onClick}
         onKeyDown={onKeyDown}
         data-empty={isEmpty || undefined}
         className="stop-slider"

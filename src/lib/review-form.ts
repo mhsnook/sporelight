@@ -20,6 +20,8 @@ export type EntryDraft = {
   // The question the entry is read on first. Readings on others are in `related`.
   question_id: string
   kind: ActKind
+  // The kind was `says` until the weight became concrete, and goes back to it when the weight does.
+  wasWords?: boolean
   // Empty until a date is known.
   occurred_on: string
   // The date box holds text that is not a day. `occurred_on` is empty meanwhile, and publishing waits until it is corrected or cleared.
@@ -123,7 +125,7 @@ export function addedEntry(first: EntryDraft, copiedFrom: string | null, newId: 
 // The entry as a report of an act already on file, which keeps its own kind
 // and date, or of a new act when `act` is null.
 export const reportingAct = (entry: EntryDraft, act: Act | null): EntryDraft =>
-  act ? { ...entry, act_id: act.id, kind: act.kind, occurred_on: act.occurred_on ?? '', dateMisread: false } : { ...entry, act_id: entry.newActId }
+  act ? { ...entry, act_id: act.id, kind: act.kind, wasWords: false, occurred_on: act.occurred_on ?? '', dateMisread: false } : { ...entry, act_id: entry.newActId }
 
 // The entry as one about someone else. The act it reports, its related readings
 // and any position to set were chosen for the person before, so they go, and so
@@ -150,8 +152,12 @@ export function presumedEntry(first: EntryDraft, deciderId: string, words: strin
   return { ...addedEntry(first, null, newId), decider_id: deciderId, kind: 'says', quote: words, passage: null, wider: null, reading: null, weight: 'presumed', related: {} }
 }
 
-// A concrete reading is a commitment or a use of office, so words become an act.
-export const withWeight = (entry: EntryDraft, weight: Weight): EntryDraft => ({ ...entry, weight, kind: weight === 'concrete' && entry.kind === 'says' ? 'does' : entry.kind })
+// A concrete reading is a commitment or a use of office, so words become an act. The slider passes through weights on
+// the way to the one chosen, so what it turned into an act becomes words again once it is past.
+export function withWeight(entry: EntryDraft, weight: Weight): EntryDraft {
+  if (weight === 'concrete') return entry.kind === 'says' ? { ...entry, weight, kind: 'does', wasWords: true } : { ...entry, weight }
+  return entry.wasWords ? { ...entry, weight, kind: 'says', wasWords: false } : { ...entry, weight }
+}
 
 // What still stands between an entry and publishing it, or null.
 export function missingFrom(entry: EntryDraft): string | null {

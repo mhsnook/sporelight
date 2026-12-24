@@ -407,7 +407,7 @@ export function ReviewEntry({
                   <label className="label" htmlFor={`${entry.key}:kind`}>
                     Kind
                   </label>
-                  <select id={`${entry.key}:kind`} value={entry.kind} disabled={onFile} onChange={(e) => onChange({ kind: e.target.value as EntryDraft['kind'] })} className="field">
+                  <select id={`${entry.key}:kind`} value={entry.kind} disabled={onFile} onChange={(e) => onChange({ kind: e.target.value as EntryDraft['kind'], wasWords: false })} className="field">
                     {ACT_KINDS.map((k) => (
                       <option key={k} value={k}>
                         {KIND_CHOICE[k]}

@@ -133,6 +133,12 @@ describe('withWeight', () => {
     expect(withWeight(ready({ kind: 'commits' }), 'concrete')).toMatchObject({ weight: 'concrete', kind: 'commits' })
   })
 
+  it('gives words back their kind when the weight only passed through concrete', () => {
+    expect(withWeight(withWeight(ready(), 'concrete'), 'clear')).toMatchObject({ weight: 'clear', kind: 'says' })
+    const onFile = reportingAct(withWeight(ready(), 'concrete'), act('on-file', 'ann', { kind: 'commits' }))
+    expect(withWeight(onFile, 'clear')).toMatchObject({ weight: 'clear', kind: 'commits' })
+  })
+
   it('leaves the kind alone for any other weight', () => {
     expect(withWeight(ready(), 'passing')).toMatchObject({ weight: 'passing', kind: 'says' })
     expect(withWeight(ready({ kind: 'does', weight: 'concrete' }), 'clear')).toMatchObject({ weight: 'clear', kind: 'does' })

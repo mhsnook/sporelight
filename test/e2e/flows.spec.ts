@@ -1186,7 +1186,9 @@ test('a lead whose article was not read says so, starts empty, and cannot be pub
   await expect(publish).toHaveText(/Publish needs the words/)
   await entry.getByLabel('The words, from the source').fill('We cannot ask Bayport to carry our ferry.')
   await expect(publish).toHaveText(/Publish needs both answers/)
-  // A key on an empty slider chooses an end, and the first stop can be pressed though the slider was already there.
+  // A press on the question beside a slider answers nothing. A key on an empty slider chooses an end, and its first stop can be pressed.
+  await entry.getByText('Which way does it point?').click()
+  await expect(direction).toHaveAttribute('aria-valuetext', 'Not chosen')
   await direction.press('ArrowLeft')
   await expect(direction).toHaveAttribute('aria-valuetext', 'Opposes')
   await expect(publish).toHaveText(/Publish needs both answers/)
