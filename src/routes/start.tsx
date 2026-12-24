@@ -1,0 +1,503 @@
+import { Link, createFileRoute, useLocation } from '@tanstack/react-router'
+import { useMemo, useState, type ReactNode } from 'react'
+import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import type { NewsReader, NewsRun } from '../../shared/news-run.ts'
+import type { Body } from '../../shared/schema.ts'
+import { useSession, useSignedIn } from '../lib/auth.ts'
+import { db, useSyncGeneration } from '../lib/db.ts'
+import { errorText } from '../lib/errors.ts'
+import { queueReason, runStatus, runSummary } from '../lib/news-trace.ts'
+import { plural } from '../lib/position.ts'
+import { STAGES, type Stage, type StageState, type Start } from '../lib/start.ts'
+import { hideStartLink, useProposals, useStart, useStartLinkHidden } from '../lib/start-rows.ts'
+import { useDates } from '../lib/tracker.tsx'
+import { Syncing } from '../components/bits.tsx'
+import { askForName } from '../components/NameDialog.tsx'
+import { useEditorJson, useRunList } from '../components/NewsSearch.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
+import { openSignIn } from '../components/SignIn.tsx'
+import { StageIcon } from '../components/StageIcon.tsx'
+
+export const Route = createFileRoute('/start')({
+  component: StartPage,
+  head: () => headTitle('Getting started'),
+  // The question the stages are about, by its slug.
+  validateSearch: (s: Record<string, unknown>): { question?: string } => ({ question: typeof s.question === 'string' && s.question ? s.question : undefined }),
+})
+
+function StartPage() {
+  const { role, isPending } = useSession()
+  const generation = useSyncGeneration()
+  if (isPending) return null
+  return role === 'editor' ? <EditorStart key={generation} /> : <WhatAnAccountIsFor />
+}
+
+const TITLE: Record<Stage, string> = {
+  name: 'Your name',
+  question: 'Question desk',
+  roster: 'Roster desk',
+  news: 'News reader',
+  people: 'People and trust',
+  partners: 'Partners',
+  reviews: 'First reviews',
+}
+
+const STATE_LABEL: Record<StageState, string> = { to_do: 'To do', under_way: 'Under way', done: 'Done', nothing_now: 'Nothing to do now', not_available: 'Not available yet' }
+const stateLabel = (state: StageState | undefined) => (state ? STATE_LABEL[state] : 'Not known')
+
+// What the News reader stage reads beside the synced rows.
+type Reader = { settings: NewsReader | undefined; runs: NewsRun[] | undefined; failure: string | null }
+
+// `fact` is what is on file now, `about` what the stage is for, and `actions` where its work is done, the main one first.
+type StageText = { fact: ReactNode; about?: ReactNode; actions?: ReactNode }
+
+function EditorStart() {
+  const { question: asked } = Route.useSearch()
+  const { id, person } = useSignedIn()
+  const setUpBy = useLocation({ select: (l) => l.state.setUpBy })
+  const list = useRunList()
+  const searching = list.data?.runs.some((r) => !runStatus(r, new Date()).finished)
+  // Read again when a search ends, which can be the first to have finished.
+  const settings = useEditorJson<NewsReader>('/api/editor/news-reader', 0, () => false, String(searching))
+  const searched = settings.data?.has_searched
+  const news = useMemo(() => (searched === undefined || searching === undefined ? undefined : { searched, searching }), [searched, searching])
+  const proposals = useProposals()
+  const start = useStart({ news, proposals, asked })
+  const [notSaved, setNotSaved] = useState<string | null>(null)
+  const reader: Reader = { settings: settings.data, runs: list.data?.runs, failure: settings.failure ?? list.failure }
+  // Held until the reader has answered or failed, so the stage marked as next does not change under the reader's eyes.
+  if (!start || !proposals || ((!reader.settings || !reader.runs) && !reader.failure)) return <Syncing />
+
+  // The mark shows at once and can meet the last stage, which swaps the cards for the summary. So a failure is said by the page.
+  function markInNews(question: FramedQuestion) {
+    setNotSaved(null)
+    db.questions.update(question.id, (q) => void (q.is_hot = true)).isPersisted.promise.catch((err: unknown) => setNotSaved(`“${question.short_title}” was not marked as in the news: ${errorText(err)}`))
+  }
+
+  const text: Record<Stage, StageText> = {
+    name: nameText(person?.display_name ?? null),
+    question: questionText(start),
+    roster: rosterText(start),
+    news: { fact: <NewsFact reader={reader} start={start} />, about: 'It searches the news once a day for the questions marked as in the news, and reads what it finds for the people on their rosters.', actions: <NewsActions start={start} onMark={markInNews} /> },
+    people: peopleText(start),
+    partners: PARTNERS,
+    reviews: reviewsText(start),
+  }
+  const { next, finished } = start
+  return (
+    <div className="space-y-8">
+      {setUpBy === id && <p className="rounded-xl border-2 border-ink bg-mint px-4 py-2.5 font-semibold">You are this site’s first editor.</p>}
+      {notSaved && (
+        <p role="alert" className="rounded-xl border-2 border-ink bg-oppose/15 px-4 py-2.5 font-bold">
+          {notSaved}
+        </p>
+      )}
+      <header className="space-y-2 md:text-center">
+        <h1 className="h-section">{finished ? 'This site is set up' : 'Getting started'}</h1>
+        <p className="mx-auto max-w-2xl text-muted sm:text-lg">
+          {finished ? 'What is on file now, and where to change it.' : 'What this site needs before it can follow a question. The stages can be done in any order.'}
+        </p>
+      </header>
+      <Tiles start={start} />
+      {finished ? (
+        <Summary start={start} text={text} />
+      ) : (
+        <>
+          {next && <StageCard stage={next} state="to_do" text={text[next]} isNext />}
+          <ol className="grid gap-6 lg:grid-cols-2">
+            {STAGES.filter((s) => s !== next).map((stage) => (
+              <li key={stage} className="grid">
+                <StageCard stage={stage} state={start.states[stage]} text={text[stage]} />
+              </li>
+            ))}
+          </ol>
+          <HeaderLinkChoice />
+        </>
+      )}
+    </div>
+  )
+}
+
+const TILE: Record<StageState, string> = {
+  to_do: 'border-transparent bg-ink/[0.07]',
+  under_way: 'border-ink bg-surface',
+  done: 'border-ink bg-surface',
+  nothing_now: 'border-transparent bg-ink/[0.07]',
+  not_available: 'border-dashed border-line',
+}
+
+// Every stage in a row, each a link to its card. The icon of one not begun is faded.
+function Tiles({ start }: { start: Start }) {
+  return (
+    <nav aria-label="Stages">
+      <ol className="mx-auto grid max-w-4xl grid-cols-4 gap-2 sm:grid-cols-7 sm:gap-2.5">
+        {STAGES.map((stage) => {
+          const state = start.states[stage]
+          const isNext = stage === start.next
+          const begun = isNext || state === 'done' || state === 'under_way'
+          return (
+            <li key={stage} className="grid">
+              {/* Not a router link, which would drop the chosen question from the address. */}
+              <a
+                href={`#${stage}`}
+                className={`flex flex-col items-center gap-1 rounded-xl border-2 px-1 py-3 text-center hover:border-ink ${isNext ? 'border-ink bg-surface shadow-hard-go' : TILE[state ?? 'to_do']}`}
+              >
+                <StageIcon stage={stage} className={`size-8 ${begun ? '' : 'opacity-40'}`} />
+                <span className="text-[13px] leading-tight font-bold">{TITLE[stage]}</span>
+                <span className="mt-auto text-[11px] leading-tight font-semibold text-muted">
+                  {state === 'done' && <span aria-hidden>✓ </span>}
+                  {isNext ? 'Next' : stateLabel(state)}
+                </span>
+              </a>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
+}
+
+const STATE_STYLE: Record<StageState, string> = {
+  to_do: 'border-ink bg-surface',
+  under_way: 'border-ink bg-mixed',
+  done: 'border-ink bg-lean-support',
+  nothing_now: 'border-line text-muted',
+  not_available: 'border-dashed border-ink text-muted',
+}
+
+const StateTag = ({ state }: { state: StageState | undefined }) => (
+  <span className={`tag rounded-full border-2 px-2.5 py-0.5 whitespace-nowrap ${state ? STATE_STYLE[state] : 'border-line text-muted'}`}>{stateLabel(state)}</span>
+)
+
+const ICON_FILL: Record<Stage, string> = { name: 'bg-surface', question: 'bg-surface', roster: 'bg-mint', news: 'bg-mixed', people: 'bg-lean-support', partners: 'bg-mint', reviews: 'bg-surface' }
+
+function RoundIcon({ stage, className, iconClassName }: { stage: Stage; className: string; iconClassName: string }) {
+  return (
+    <span className={`grid shrink-0 place-items-center rounded-full border-2 border-ink ${ICON_FILL[stage]} ${className}`}>
+      <StageIcon stage={stage} className={iconClassName} />
+    </span>
+  )
+}
+
+function StageCard({ stage, state, text, isNext = false }: { stage: Stage; state: StageState | undefined; text: StageText; isNext?: boolean }) {
+  return (
+    <section id={stage} aria-labelledby={`${stage}-heading`} className={`card scroll-mt-6 p-5 sm:p-6 ${isNext ? 'shadow-[0_6px_0_var(--color-support)]' : ''}`}>
+      <div className="flex gap-4 sm:gap-5">
+        <RoundIcon stage={stage} className={isNext ? 'size-14 sm:size-[72px]' : 'size-12 sm:size-14'} iconClassName={isNext ? 'size-8 sm:size-10' : 'size-7 sm:size-8'} />
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h2 id={`${stage}-heading`} className={isNext ? 'text-2xl font-black sm:text-[28px]' : 'text-xl font-extrabold'}>
+              {TITLE[stage]}
+            </h2>
+            {isNext && <span className="tag rounded-full border-2 border-ink bg-ink px-2.5 py-0.5 text-paper">Next</span>}
+            <StateTag state={state} />
+          </div>
+          <div className="space-y-2 font-semibold">{text.fact}</div>
+          {text.about && <div className="max-w-2xl space-y-2 text-muted">{text.about}</div>}
+          {text.actions && <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 pt-1 ${isNext ? '[&>.btn:first-child]:bg-ink [&>.btn:first-child]:text-paper [&>.btn:first-child]:shadow-hard-go' : ''}`}>{text.actions}</div>}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Summary({ start, text }: { start: Start; text: Record<Stage, StageText> }) {
+  return (
+    <ul className="card divide-y-2 divide-dashed divide-line">
+      {STAGES.map((stage) => (
+        <li key={stage} id={stage} className="flex scroll-mt-6 gap-4 p-4 sm:px-6">
+          <RoundIcon stage={stage} className="size-11" iconClassName="size-6" />
+          <div className="grid min-w-0 flex-1 gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-center">
+            <div className="space-y-1">
+              <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg font-extrabold">
+                {TITLE[stage]} <StateTag state={start.states[stage]} />
+              </h2>
+              <div className="space-y-1 text-muted">{text[stage].fact}</div>
+            </div>
+            {text[stage].actions && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">{text[stage].actions}</div>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function HeaderLinkChoice() {
+  const hidden = useStartLinkHidden()
+  return (
+    <p className="text-sm text-muted">
+      {hidden ? 'The link to this page is hidden from the header in this browser. Your profile links here too. ' : 'The header links here while a stage is to do. Your profile always does. '}
+      <button type="button" className="link cursor-pointer font-semibold" onClick={() => hideStartLink(!hidden)}>
+        {hidden ? 'Show the link in the header' : 'Hide the link in the header'}
+      </button>
+    </p>
+  )
+}
+
+const more = 'link font-semibold'
+
+const nameText = (name: string | null): StageText => ({
+  fact: <p>{name ? `You are shown as ${name}.` : 'You have not chosen a name yet.'}</p>,
+  about: 'Your name shows next to your reviews and comments. Your email address is never shown.',
+  actions: name ? (
+    <Link to="/profile" className={more}>
+      Your profile
+    </Link>
+  ) : (
+    <button type="button" className="btn" onClick={() => askForName()}>
+      Choose a name
+    </button>
+  ),
+})
+
+function questionText({ question, open, bodies }: Start): StageText {
+  return {
+    fact: question ? (
+      <>
+        <p>
+          <Link to="/q/$slug" params={{ slug: question.slug }} className="link">
+            {framedText(question)}
+          </Link>
+          <span className="font-normal text-muted">, put to {bodies.map((b) => b.name).join(' and ')}</span>
+        </p>
+        {open.length > 1 && <ChooseQuestion open={open} question={question} />}
+      </>
+    ) : bodies.length > 0 ? (
+      <p>{bodies[0].name} is on file. No question has been put to it yet.</p>
+    ) : (
+      <p>No question is on file, and no body to put one to.</p>
+    ),
+    about: (
+      <>
+        {bodies.length === 0 && <p>Start with the body that decides, such as a council, a legislature or a board. Its name is enough. Then write the question put to it.</p>}
+        <p>A goal everyone endorses tells you nothing about where anyone stands. Name the measure, and what it costs.</p>
+        <p>The site cannot replace your judgement of which questions matter. It helps you keep track of them.</p>
+      </>
+    ),
+    actions:
+      bodies.length === 0 ? (
+        <Link to="/admin/bodies/new" className="btn">
+          Add the body that decides
+        </Link>
+      ) : question ? (
+        <>
+          <Link to="/q/$slug/edit" params={{ slug: question.slug }} className={more}>
+            Edit this question
+          </Link>
+          <Link to="/questions/new" search={{ in: bodies[0].slug }} className={more}>
+            Add another question
+          </Link>
+        </>
+      ) : (
+        <Link to="/questions/new" search={{ in: bodies[0].slug }} className="btn">
+          Write the question
+        </Link>
+      ),
+  }
+}
+
+function ChooseQuestion({ open, question }: { open: FramedQuestion[]; question: FramedQuestion }) {
+  const navigate = Route.useNavigate()
+  return (
+    <div>
+      <label className="label" htmlFor="start-question">
+        The question these stages are about
+      </label>
+      <select
+        id="start-question"
+        className="field font-normal"
+        value={question.slug}
+        onChange={(e) => void navigate({ search: { question: e.target.value }, replace: true, resetScroll: false })}
+      >
+        {open.map((q) => (
+          <option key={q.id} value={q.slug}>
+            {q.short_title}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+function rosterText({ bodies, seats, unseated }: Start): StageText {
+  if (bodies.length === 0) {
+    return {
+      fact: <p>No body is on file, so there are no seats to fill.</p>,
+      about: 'A roster is the list of seats in the body that decides, and who holds each one.',
+      actions: (
+        <Link to="/admin/bodies/new" className="btn">
+          Add the body that decides
+        </Link>
+      ),
+    }
+  }
+  const seated = bodies.filter((b) => !unseated.includes(b))
+  const names = (some: Body[]) => some.map((b) => b.name).join(' and ')
+  return {
+    fact: (
+      <>
+        {seated.length > 0 && (
+          <p>
+            {seats.held} of {plural(seats.voting, 'voting seat', 'voting seats')} in {names(seated)} {seats.held === 1 ? 'has' : 'have'} a holder on file.
+          </p>
+        )}
+        {unseated.length > 0 && (
+          <p>
+            {names(unseated)} {unseated.length === 1 ? 'has' : 'have'} no voting seats on file.
+          </p>
+        )}
+      </>
+    ),
+    about: 'The news reader looks for the people on the roster by name, so a search finds nothing it can use until some seats are filled.',
+    actions: (
+      <>
+        {unseated.map((b) => (
+          <Link key={b.id} to="/admin/bodies/$slug/seats/new" params={{ slug: b.slug }} className="btn">
+            {bodies.length > 1 ? `Add seats to ${b.name}` : 'Add seats'}
+          </Link>
+        ))}
+        {bodies.map((b) => (
+          <Link key={b.id} to="/admin/bodies/$slug" params={{ slug: b.slug }} className={unseated.length === 0 && seats.held === 0 ? 'btn' : more}>
+            {bodies.length > 1 ? `Seats in ${b.name}` : 'Seats and their holders'}
+          </Link>
+        ))}
+        <Link to="/admin/people/new" className={more}>
+          Add a person
+        </Link>
+      </>
+    ),
+  }
+}
+
+function NewsFact({ reader: { settings, runs, failure }, start: { question } }: { reader: Reader; start: Start }) {
+  const { formatTime } = useDates()
+  if (!settings || !runs) return <p>Whether the news reader is set up could not be checked. {failure}</p>
+  const [last] = runs
+  const status = last && runStatus(last, new Date())
+  const gateway = <code>{settings.gateway}</code>
+  return (
+    <>
+      {!settings.gateway ? (
+        <p>
+          The reader is not set up. Create an AI Gateway in the Cloudflare dashboard, put its name in <code>AI_GATEWAY</code> in <code>wrangler.jsonc</code>, and deploy.
+        </p>
+      ) : !status ? (
+        <p>The reader is set to use the AI Gateway {gateway}. No search has run yet, so whether the gateway answers is not known.</p>
+      ) : status.finished && status.note && last.outcome !== 'skipped' ? (
+        <>
+          <p>The last search, on {formatTime(last.started_at)}, did not finish: {status.note}</p>
+          <p className="font-normal">Check that the AI Gateway {gateway} exists in the Cloudflare dashboard, under AI &gt; AI Gateway, that it has credits, and that no spending limit has been reached.</p>
+        </>
+      ) : (
+        <p>
+          The reader uses the AI Gateway {gateway}. The last search was on {formatTime(last.started_at)}: {runSummary(last, new Date())}.
+        </p>
+      )}
+      {settings.queue.paused && <p className="font-normal">The daily search is paused. {queueReason(settings.queue, formatTime)}</p>}
+      {question && <p className="font-normal">{question.is_hot ? `“${question.short_title}” is marked as in the news.` : `“${question.short_title}” is not marked as in the news, so the daily search leaves it out.`}</p>}
+    </>
+  )
+}
+
+function NewsActions({ start: { question }, onMark }: { start: Start; onMark: (question: FramedQuestion) => void }) {
+  return (
+    <>
+      {question && !question.is_hot && (
+        <button type="button" className="btn" onClick={() => onMark(question)}>
+          Mark it as in the news
+        </button>
+      )}
+      {question?.is_hot && (
+        <Link to="/news/review" className="btn">
+          Search now, from the review queue
+        </Link>
+      )}
+      {question && (
+        <Link to="/q/$slug/past" params={{ slug: question.slug }} className={more}>
+          Search past coverage
+        </Link>
+      )}
+      <Link to="/news/reader" className={more}>
+        How the reader is set up
+      </Link>
+    </>
+  )
+}
+
+const peopleText = ({ others }: Start): StageText => ({
+  fact: <p>{others.length > 0 ? `${plural(others.length, 'other person has', 'other people have')} an account with a name.` : 'Nobody else has an account with a name yet.'}</p>,
+  about: (
+    <>
+      <p>
+        Anyone who signs in at <span className="font-semibold break-words text-ink">{window.location.host}</span> is a member, who can send in reports and review them. An editor can make a member an editor.
+      </p>
+      <p>A report counts as soon as it comes in, marked as not checked. An editor’s decision on it stands. Without one, people’s reviews count, and without those, an agent’s.</p>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        Trust settings <StateTag state="not_available" />
+      </p>
+    </>
+  ),
+  actions: (
+    <>
+      <Link to="/admin" className={more}>
+        Accounts, on the admin page
+      </Link>
+      <Link to="/about" hash="positions" className={more}>
+        How a position is worked out
+      </Link>
+    </>
+  ),
+})
+
+const PARTNERS: StageText = {
+  fact: <p>One site cannot be connected to another yet.</p>,
+  about: 'If you know experts on a question and trust them, you could rely on their judgement. For now, someone from a partner organisation can have an account here, and counts like anyone else.',
+}
+
+const reviewsText = ({ states, waiting, question }: Start): StageText => ({
+  fact: (
+    <p>
+      {waiting.all > 0 ? `${plural(waiting.all, 'report is', 'reports are')} waiting for review.` : 'No report is waiting for review.'}
+      {states.reviews === 'done' && ' You have reviewed at least one.'}
+    </p>
+  ),
+  about: 'Reports come from the news reader and from people who send them in. Each one is on the record already, marked as not checked. Compare it with its source, then publish or dismiss it.',
+  actions: (
+    <>
+      {waiting.onQuestion > 0 && waiting.onQuestion < waiting.all && (
+        <Link to="/news/review" search={{ question: question?.slug }} className="btn">
+          Review the {waiting.onQuestion} on this question
+        </Link>
+      )}
+      <Link to="/news/review" className={waiting.all > 0 && !(waiting.onQuestion > 0 && waiting.onQuestion < waiting.all) ? 'btn' : more}>
+        The review queue
+      </Link>
+    </>
+  ),
+})
+
+// What /start shows someone who is not an editor.
+function WhatAnAccountIsFor() {
+  const { id } = useSession()
+  return (
+    <div className="card mx-auto max-w-xl space-y-4 p-6">
+      <h1 className="h-card">What an account is for</h1>
+      <p>You can read everything on this site without an account.</p>
+      <p>With one, you can send in something a person has said or done, review what others have sent in, and comment. What you send in goes on the record at once, marked as not checked.</p>
+      {id ? <p>You are signed in as a member, so you can do all of that now.</p> : <p>Signing in with your email address makes one. The address is never shown.</p>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        {!id && (
+          <button type="button" className="btn btn-primary" onClick={() => openSignIn()}>
+            Sign in
+          </button>
+        )}
+        <Link to="/questions" className={id ? 'btn' : more}>
+          Browse the questions
+        </Link>
+        <Link to="/about" hash="contribute" className={more}>
+          Adding or disputing something
+        </Link>
+      </div>
+    </div>
+  )
+}

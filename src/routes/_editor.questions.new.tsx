@@ -24,6 +24,18 @@ export const Route = createFileRoute('/_editor/questions/new')({
   }),
 })
 
+function NoBodyYet() {
+  return (
+    <div className="space-y-4">
+      <h1 className="h-page">{HEADING.question}</h1>
+      <p>A question is put to the body that decides it, such as a council, a legislature or a board. None is on file yet.</p>
+      <Link to="/admin/bodies/new" className="btn btn-primary">
+        Add a body
+      </Link>
+    </div>
+  )
+}
+
 const HEADING = { question: 'A new question', measure: 'A new measure', ask: 'A new ask', step: 'A new linked question' } as const
 
 function NewQuestion() {
@@ -43,7 +55,7 @@ function NewQuestion() {
     place = { kind: 'step', to: linkTo, relation: 'smaller_step' }
   } else {
     const first = (search.in ? tracker.bodyBySlug.get(search.in) : undefined) ?? tracker.bodiesInOrder[0]
-    if (!first) return <NotFound what="body to add a question to" />
+    if (!first) return <NoBodyYet />
     place = { kind: 'question', body_id: first.id }
   }
   const from = parent ?? linkTo

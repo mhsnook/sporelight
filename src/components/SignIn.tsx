@@ -25,7 +25,7 @@ export function SignIn({ className }: { className: string }) {
   if (isPending) return null
   if (signedIn) {
     return (
-      <span className="flex items-center gap-3 text-sm font-semibold md:ml-3">
+      <span className="flex items-center gap-3 text-sm font-semibold lg:ml-3">
         <Link to="/profile" className="hover:text-accent [&.active]:underline">
           {person?.display_name ?? 'Signed in'}
         </Link>
