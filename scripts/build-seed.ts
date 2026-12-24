@@ -13,6 +13,7 @@ const congressAsks = read('us-congress-asks.json')
 const congressElect = read('us-congress-elect.json')
 const era = read('us-states-era.json')
 const halifax = read('halifax-ferry-fares.json')
+const karnataka = read('karnataka-commons.json')
 // Made-up people for the end-to-end tests. Written to a file of its own and
 // left out of seed.sql, so it reaches no database but the one those tests reset.
 const demo = JSON.parse(readFileSync(new URL('../test/e2e/fixture.json', import.meta.url), 'utf8'))
@@ -436,12 +437,48 @@ halifax.statements.forEach((s: any, i: number) => {
   })
 })
 
+// ---- Karnataka Legislature: Assembly seats and questions, with no members ----
+// The file names no legislator. People and their roles are added to a running
+// instance, so every seat here starts empty and every question with no record.
+
+dataSet('karnataka')
+const KA = karnataka.body.id
+insert('bodies', {
+  ...karnataka.body,
+  slug: KA,
+  description: `The Legislative Assembly's 224 constituencies. Seats as of ${karnataka.as_of}.`,
+  is_demo: false,
+  sort: 3,
+})
+for (const seat of karnataka.assembly_seats) {
+  insert('seats', { id: `${KA}:la-${seat.no}`, body_id: KA, chamber: 'Legislative Assembly', region: seat.district, label: seat.name, is_voting: true, next_election_on: null })
+}
+karnataka.questions.forEach((q: any, i: number) => {
+  question({
+    id: q.id,
+    slug: q.id,
+    body_id: KA,
+    parent_id: q.measure_of ?? null,
+    kind: 'position',
+    title: q.title,
+    short_title: q.short_title,
+    description: q.description,
+    reference_url: q.reference_url ?? null,
+    chamber: null,
+    is_hot: false,
+    sort: i,
+    status: q.status ?? 'open',
+    closed_on: q.closed_on ?? null,
+    closed_note: q.closed_note ?? null,
+  })
+})
+
 // ---- End-to-end fixture: fictional, exercises challengers and every footing --
 
 const E2E_FIXTURE = 'e2e-fixture'
 dataSet(E2E_FIXTURE)
 const D = demo.body.id
-insert('bodies', { ...demo.body, slug: D, is_demo: true, sort: 3 })
+insert('bodies', { ...demo.body, slug: D, is_demo: true, sort: 4 })
 const demoIds = new Map<string, string>()
 const person = (name: string) => {
   if (!demoIds.has(name)) {
@@ -467,7 +504,7 @@ function demoSeats(bodyId: string, seats: any[], next_election_on: string | null
 demoSeats(D, demo.seats, demo.next_election_on)
 demo.other_bodies.forEach((body: any, i: number) => {
   const { seats, ...row } = body
-  insert('bodies', { ...row, slug: body.id, is_demo: true, sort: 4 + i })
+  insert('bodies', { ...row, slug: body.id, is_demo: true, sort: 5 + i })
   demoSeats(body.id, seats, null)
 })
 for (const r of demo.roles_at_large) {
