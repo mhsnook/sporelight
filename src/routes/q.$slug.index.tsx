@@ -158,6 +158,11 @@ function Board() {
           />
         ))}
       </div>
+      {!question.parent_id && (
+        <Link to="/q/$slug/landscape" params={{ slug: question.slug }} className="link inline-block font-semibold">
+          See the landscape: every question and step together →
+        </Link>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {SPECTRUM.filter((s) => counts.some((c) => c.standing === s)).map((s) => {
