@@ -2,7 +2,7 @@
 
 An inventory of every state machine, explicit or implicit, found by reading `main` at commit `557baf3` on 24 December 2026. Line numbers are for that commit and will drift. Nothing was run.
 
-Sections 9 to 11a, 16, 17, 23, 24, 28 and 31 were rewritten with the change that stores editors' decisions (`migrations/0029_decisions.sql`, section 10a), and line references into every file changed since `557baf3` were moved to match that change's branch. The design behind section 10a is in [trust.md](trust.md).
+Sections 9 to 11a, 16, 17, 23, 24, 28 and 31 were rewritten with the change that stores editors' decisions (`migrations/0031_decisions.sql`, section 10a), and line references into every file changed since `557baf3` were moved to match that change's branch. The design behind section 10a is in [trust.md](trust.md).
 
 ## How to read this
 
@@ -679,7 +679,7 @@ Governs what one identity says an act shows on one question.
 
 **States.** Stored, per reviewer, act and question: no row; a row giving a direction and a weight; a row with both null ("says nothing on this question"). `based_on` holds the id of the review it was confirmed from, or null. `created_at` and `updated_at` are set by whoever writes the row: the Worker for a proposal, the browser for everything else.
 
-Derived, per row: copied or not. Migration 0029 copied each review by someone who was an editor that day into a decision with the same id, and left the review. `buildTracker` leaves out a review that has a decision's id while its `updated_at` equals that decision's `decided_at` (`src/lib/build-tracker.ts:399-400`). Once its author changes it, it is their review again.
+Derived, per row: copied or not. Migration 0031 copied each review by someone who was an editor that day into a decision with the same id, and left the review. `buildTracker` leaves out a review that has a decision's id while its `updated_at` equals that decision's `decided_at` (`src/lib/build-tracker.ts:399-400`). Once its author changes it, it is their review again.
 
 **Transitions.**
 
@@ -688,7 +688,7 @@ Derived, per row: copied or not. Migration 0029 copied each review by someone wh
 | none → gives a reading | sending a proposal | member, agent, news reader, or an editor using the same form | the Worker: the question is not archived and is put to the person (`worker/tracker.ts:57-64`) |
 | none → gives a reading, `based_on` set | "Confirm" on a record entry | member | sync room: owner only |
 | none → gives a reading or says nothing | "Review it yourself"; `based_on` is set when the answers saved equal the review offered to confirm (`src/components/OwnReview.tsx:68`) | member | sync room: owner only |
-| a copied row → their review again | "Review it yourself" or "Confirm" by someone whose review migration 0029 copied; the stored row is changed, not a second one added (`src/components/OwnReview.tsx:40`, `src/components/OwnReview.tsx:53`) | the author, now a member | sync room: owner only; a second row would be refused by the UNIQUE index |
+| a copied row → their review again | "Review it yourself" or "Confirm" by someone whose review migration 0031 copied; the stored row is changed, not a second one added (`src/components/OwnReview.tsx:40`, `src/components/OwnReview.tsx:53`) | the author, now a member | sync room: owner only; a second row would be refused by the UNIQUE index |
 | change, or remove | "Change", "Remove" | the author | sync room: owner only |
 | `based_on` → null | the confirmed review is removed | its author | database, ON DELETE SET NULL; tested (`test/worker/sync.test.ts:419`) |
 
@@ -711,7 +711,7 @@ The owner rule was read in `party-db` 0.2.0. An insert or update whose `reviewer
 - When a confirmed review is removed, the database clears `based_on` on the copies and the room logs only the delete. A browser that already holds a copy keeps the old id and shows "Made by confirming a review that has since been removed" (`src/lib/reviewers.ts:103`); a browser that loads afterwards shows no line. Suspected: the client's handling of the delete was not read.
 - An editor has no control to review an act as themselves: `OwnReview` returns nothing for an editor (`src/components/OwnReview.tsx:36`). Their review is written only when they send a proposal, and it counts as a member's. A member who is made an editor loses the control over the reviews they wrote as a member, which go on counting as a member's (section 11).
 - The copied rows are still on file. The review a confirmation points at (`reviewById`, `src/lib/build-tracker.ts:440`) and the reading a proposal's sender gave (`reviewBy`, `src/lib/build-tracker.ts:490-492`) are looked up among all stored reviews, copied ones included, so both go on working for a row whose reading is now a decision. Deleting the copied rows needs those two lookups to go to the decision with the same id first. Until they are deleted, the UNIQUE index refuses a current editor a review of their own on an act and question they decided before the migration.
-- Code deployed before migration 0029 writes an editor's verdict as their review: production until its deploy finishes, a Preview of a branch that has not merged `main`, and a browser tab opened before the deploy. Such a row counts as a member's review. Where it changes a copied row, the copied decision still stands and the changed row is listed under it as not counted.
+- Code deployed before migration 0031 writes an editor's verdict as their review: production until its deploy finishes, a Preview of a branch that has not merged `main`, and a browser tab opened before the deploy. Such a row counts as a member's review. Where it changes a copied row, the copied decision still stands and the changed row is listed under it as not counted.
 - An agent's API key gives it a session in the sync room, and so direct review writes under the owner rule: the key plugin is set to stand for its owner's session (`worker/auth.ts:63`) and the room's `auth` passes the request headers to Better Auth (`worker/tracker.ts:70-73`). The refusal after deactivation is tested; the accepted write is not, and the plugin's code was not read.
 
 **Interactions.** With section 10a, the input to sections 11 and 11a. Written by section 16's intake. Section 31's publish writes decisions, not reviews.
@@ -720,7 +720,7 @@ The owner rule was read in `party-db` 0.2.0. An insert or update whose `reviewer
 
 Governs what an editor has ruled an act shows on one question, and which ruling stands.
 
-**Where.** `decisions` (`migrations/0029_decisions.sql:9-21`), filled once from editors' reviews (`migrations/0029_decisions.sql:28-34`). Schema `shared/schema.ts:343-353`. Access `shared/schema.ts:695`. Written by `decide` in `planReview` (`src/lib/review-plan.ts:154-166`) and by the seed (`scripts/build-seed.ts:92-96`). Read by `standingAmong` (`src/lib/build-tracker.ts:218-219`) and `readingGroups` (`src/lib/build-tracker.ts:253-307`).
+**Where.** `decisions` (`migrations/0031_decisions.sql:9-21`), filled once from editors' reviews (`migrations/0031_decisions.sql:28-34`). Schema `shared/schema.ts:343-353`. Access `shared/schema.ts:695`. Written by `decide` in `planReview` (`src/lib/review-plan.ts:154-166`) and by the seed (`scripts/build-seed.ts:92-96`). Read by `standingAmong` (`src/lib/build-tracker.ts:218-219`) and `readingGroups` (`src/lib/build-tracker.ts:253-307`).
 
 **States.** Stored, per row: an act, a question, a direction and a weight or both null ("says nothing on this question"), `decided_by` and `decided_at`. Any number of rows per act and question. Derived, per row (`NotStanding`, `src/lib/build-tracker.ts:368-369`):
 - standing: the one its act and question go by.
@@ -737,21 +737,21 @@ Governs what an editor has ruled an act shows on one question, and which ruling 
 | standing → replaced | a later decision on the same act and question | editor | derived: the latest by `decided_at`, then by id (`laterDecision`, `src/lib/build-tracker.ts:215`) |
 | standing → stopped, and back | the author is deactivated with "Stop counting", or reactivated with "Count them again" (section 24) | editor | derived (`stoppedWork`, `src/lib/build-tracker.ts:204-212`) |
 | a row changed or removed | none | nobody | sync room: the collection has no update or delete rule, which party-db resolves to nobody; tested for a signed-out reader, a member and the editor who made it (`test/worker/sync.test.ts:470`) |
-| editors' reviews → decisions | migration 0029, once per database | the build (section 35) | copies each review whose author's `people.role` was `editor`, with the same id, dated `updated_at`; tested (`scripts/migrations.test.ts:1048`) |
+| editors' reviews → decisions | migration 0031, once per database | the build (section 35) | copies each review whose author's `people.role` was `editor`, with the same id, dated `updated_at`; tested (`scripts/migrations.test.ts:1048`) |
 
 **Invariants.**
 - Only someone who holds the editor role when they write adds a decision. Sync room. Tested for a signed-out reader, a member, an agent's key, someone who was an editor and is a member again, and a member whose `people.role` copy says editor (`test/worker/sync.test.ts:447`, `test/worker/sync.test.ts:492`, `test/worker/sync.test.ts:500`).
 - A decision is never changed or removed. Sync room, tested. A direct write to the database is not bound by it.
-- Direction and weight are both set or both null. Database CHECK (`migrations/0029_decisions.sql:17`), tested (`test/worker/sync.test.ts:480`).
+- Direction and weight are both set or both null. Database CHECK (`migrations/0031_decisions.sql:17`), tested (`test/worker/sync.test.ts:480`).
 - The act, the question and `decided_by` exist. Foreign keys with no ON DELETE action, so an act or question with a decision cannot be deleted, as with a review.
 - One decision stands per act as shown and question: the latest whose author's work is not stopped. Two are never averaged. Held in `standingAmong`; tested (`src/lib/build-tracker.test.ts:594`, `src/lib/build-tracker.test.ts:602`).
 - Where acts are marked as the same, a decision made on the act shown stands over one made on an act shown as it, whichever is later (`src/lib/build-tracker.ts:263-265`); tested (`src/lib/build-tracker.test.ts:797`). This keeps the "says nothing" decision written on an incoming act from standing over the record of the act it was found to be (section 9).
 - Whether a decision stands does not depend on its author's role. Nothing the tracker is given about a person includes a role (`Reviewer`, `src/lib/build-tracker.ts:110`). Tested in the tracker (`src/lib/build-tracker.test.ts:785`), through the Worker with real role changes (`test/worker/mcp.test.ts:219`) and in a browser (`test/e2e/reviewers.spec.ts:112`).
-- A replay of the seed changes what a seeded decision says and leaves its time (`scripts/build-seed.ts:92-96`); tested (`scripts/migrations.test.ts:463`). A review that migration 0029 copied stays left out only while its time equals its decision's (section 10).
+- A replay of the seed changes what a seeded decision says and leaves its time (`scripts/build-seed.ts:92-96`); tested (`scripts/migrations.test.ts:463`). A review that migration 0031 copied stays left out only while its time equals its decision's (section 10).
 - An editor publishing writes their own decision unless the one standing is theirs and says the same (`src/lib/review-plan.ts:159`). Tested (`src/lib/review-plan.test.ts:176`).
 
 **Gaps.**
-- The room does not check `decided_by`. For a rule that names only a role, party-db lets the role holder write a row under any owner and stamps nothing, so an editor can add a decision under another person's id. Tested as the behaviour (`test/worker/sync.test.ts:487`). A decision forged under another name is not stopped when the editor who wrote it is deactivated with "Stop counting". `same_acts.marked_by` and `proposals.reviewed_by` are the same. Before migration 0029 an editor's verdict was a review, which the room stamps with its author.
+- The room does not check `decided_by`. For a rule that names only a role, party-db lets the role holder write a row under any owner and stamps nothing, so an editor can add a decision under another person's id. Tested as the behaviour (`test/worker/sync.test.ts:487`). A decision forged under another name is not stopped when the editor who wrote it is deactivated with "Stop counting". `same_acts.marked_by` and `proposals.reviewed_by` are the same. Before migration 0031 an editor's verdict was a review, which the room stamps with its author.
 - `decided_at` is set by the editor's browser. `decide` dates a new row one millisecond after the latest on its act and question when the browser's clock is behind it (`src/lib/review-plan.ts:161-163`), so one browser with a fast clock puts every later decision there ahead of real time. The stop rule compares that time with `reviews_stopped_at`, so a decision dated ahead of a stop is not stopped once its author is reactivated with "Leave them stopped".
 - Nothing checks that `decided_at` is a time. The schema types it as a string (`shared/schema.ts:343-353`), party-db does not hold a written row to the schema, and the table has no CHECK on it. A row whose `decided_at` is not a time sorts after every time, so it stands over every later decision, is never covered by a stop time, and cannot be changed or removed; `decide` then throws on that act and question, because the next time is worked out from the latest one. A row dated at the last millisecond of the year 9999 does the same without the throw. Confirmed by reading; not tested.
 - The skip and the one-millisecond rule read the decisions made on the act the row is written to, not on acts shown as it or that it is shown as. A decision written on an act shown as another does not stand while the shown act has a decision of its own.
@@ -786,7 +786,7 @@ Governs what an act shows on a question, and whether an editor has checked it.
 - "Reviewed as saying nothing" (`saidNothingOn`): an act of the person's with no reading on the question, that has reviews that count on the question or on a sub-question, and no decision there. Listed under the record with the control to review it.
 
 **Rules, in order.**
-0. Same-act marks are applied first (section 9). A review that migration 0029 copied into a decision is left out while it is as it was copied (section 10). Stopped reviews and decisions stay in the act's group, marked `stopped`, and decide nothing below.
+0. Same-act marks are applied first (section 9). A review that migration 0031 copied into a decision is left out while it is as it was copied (section 10). Stopped reviews and decisions stay in the act's group, marked `stopped`, and decide nothing below.
 1. If a decision stands on the act and question, the reading is that decision: its position and weight, or no reading when it says nothing. No review is counted.
 2. A standing decision of `support` on a sub-question whose `implies_on_parent` is set also stands on the parent as that implied direction, at the same weight, if its weight is clear or concrete and the parent has no standing decision of its own (`src/lib/build-tracker.ts:271-272`). Several implied on one parent are averaged. If none gives a position, rule 1 leaves no reading.
 3. Where no decision stands, take the first tier that has any review: person, then agent.
@@ -1041,7 +1041,7 @@ So the lifecycle across tables is: lead → (published: an act, report and decis
 - An item's person and question match its act's. Not enforced; `propose` writes them together.
 
 **Gaps.**
-- A claim's verdict and its proposal's status are two separate facts and can disagree: a pending proposal whose act reads as `published` (a same-act mark, or a decision made through another card that reports the act), or a reviewed proposal whose act reads as `waiting` (the work of the editor who decided it was stopped, or the card was reviewed by code deployed before migration 0029). The waiting feed requires both pending and `waiting` (`src/lib/feed.ts:134-136`); the queue goes by status alone. Confirmed.
+- A claim's verdict and its proposal's status are two separate facts and can disagree: a pending proposal whose act reads as `published` (a same-act mark, or a decision made through another card that reports the act), or a reviewed proposal whose act reads as `waiting` (the work of the editor who decided it was stopped, or the card was reviewed by code deployed before migration 0031). The waiting feed requires both pending and `waiting` (`src/lib/feed.ts:134-136`); the queue goes by status alone. Confirmed.
 - "Turned down" in the repeat rule is derived from the standing decision, so the rule's answer changes when a later decision is made or the decider's work is stopped.
 - Where one page has two source rows that have not been merged (section 18a), the rule sees only the items of the row it was handed. A reader's address resolves to the row stored at that address and the search's to the row at the canonical address, so the same person and question can be queued once on each. Confirmed by reading `sourceAt` and `filed` (`worker/tracker.ts:296-311`); not run.
 
@@ -1912,8 +1912,8 @@ Governs how a schema change reaches the database Previews share and then product
 **Gaps.**
 - The Preview database receives a migration from a branch that may never merge. If the branch is abandoned, or its file is edited or renamed after a push, the Preview database keeps the first version and no later build corrects it. Confirmed from the scripts: nothing un-applies. The only repair is by hand.
 - `deploy:ci` migrates and then deploys with `&&`. If the deploy step fails, production has the new schema and the old code, with no rollback. This is the case the "must leave the deployed code working" rule exists for; nothing tests a migration against the previous release's code.
-- `0029_decisions.sql` is the one migration so far that depends on what the deployed code goes on doing. It copies editors' reviews into `decisions` once. Code deployed before it still writes an editor's verdict as a review, and nothing copies those afterwards (section 10, and interaction 13 below). Its rows are also written past the change log (section 30).
-- `0029_decisions.sql` was renamed and edited after a push, which the invariant above says is not done. It was pushed as `0028_decisions.sql` and applied to the Preview database under that name; `main` then took 0028. The file creates the table and its indexes only where they are missing and copies only reviews that have no decision yet, so it applies to the Preview database a second time without changing a row it wrote the first time; tested (`scripts/migrations.test.ts:1109`). The Preview database's list of applied files keeps the old name. On the second application there, an editor's review written since the first is copied as well.
+- `0031_decisions.sql` is the one migration so far that depends on what the deployed code goes on doing. It copies editors' reviews into `decisions` once. Code deployed before it still writes an editor's verdict as a review, and nothing copies those afterwards (section 10, and interaction 13 below). Its rows are also written past the change log (section 30).
+- `0031_decisions.sql` was renamed and edited after a push, which the invariant above says is not done. It was pushed as `0028_decisions.sql` and applied to the Preview database under that name; `main` then took 0028. The file creates the table and its indexes only where they are missing and copies only reviews that have no decision yet, so it applies to the Preview database a second time without changing a row it wrote the first time; tested (`scripts/migrations.test.ts:1109`). The Preview database's list of applied files keeps the old name. On the second application there, an editor's review written since the first is copied as well.
 - The Worker tests apply every migration to an empty database (`test/worker/apply-migrations.ts:4`), and the migration tests load rows for some files only. A migration that fails on rows production has, and no test loads, is first met by the production build.
 
 **Interactions.** The sync room serves whatever tables its build lists (section 28) and prunes the change log to those tables on start (section 36). The seed (section 2d) writes to the same databases by hand.
@@ -2085,7 +2085,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
     2. The daily search picks questions by their own `archived_at` (`worker/news.ts:258-262`), so it searches the sub-question, fetches articles and calls the model.
     3. `propose` refuses every item, because the parent is archived (`worker/tracker.ts:61`). The reads count toward the run's limit of 15.
 
-13. **A publish from a tab opened before migration 0029's deploy is not a decision.** Confirmed by reading; not run.
+13. **A publish from a tab opened before migration 0031's deploy is not a decision.** Confirmed by reading; not run.
     1. An editor has the review queue open in a tab loaded before the deploy that reads `decisions`. Its code publishes by writing the editor's review.
     2. The room accepts the review: its author writes it. The proposal is set `reviewed`.
     3. Code that reads `decisions` counts that review as a member's. The act reads as not checked and is not in the published feed, and its card is no longer waiting.
