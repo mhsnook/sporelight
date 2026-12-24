@@ -9,7 +9,7 @@ import { KIND_LABEL, POSITION_LABEL, STANDING_BG, actDate, formatDate, published
 export function RecordItem({ entry, question, children }: { entry: RecordEntry; question?: Question; children?: ReactNode }) {
   const { act, reading, via, reports, lapse } = entry
   return (
-    <li className="rounded-xl border-2 border-ink bg-surface p-4">
+    <li id={`act-${act.id}`} className="scroll-mt-20 rounded-xl border-2 border-ink bg-surface p-4">
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
         <ActDateAndKind act={act} />
         {via && via.id !== question?.id && <span className="rounded bg-paper px-1.5 py-0.5">{via.short_title}</span>}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Body } from '../../shared/schema.ts'
 import { bodyDependents, bodyEdits, bodyInputOf, bodyProblems, newBody, readBodyForm, type BodyInput } from './body-form.ts'
-import { office, question, seat } from './fixtures.ts'
+import { bloc, blocSpeaker, partySpeaker, office, question, seat } from './fixtures.ts'
 
 const form = (fields: [string, string][]) => {
   const f = new FormData()
@@ -99,13 +99,13 @@ describe('bodyEdits', () => {
 })
 
 describe('bodyDependents', () => {
-  const empty = { seats: [], questions: [], questionBodies: [], offices: [] }
+  const empty = { seats: [], questions: [], questionBodies: [], offices: [], blocs: [], groupSpeakers: [] }
 
   it('finds nothing hanging from a new body', () => {
     expect(bodyDependents({ id: 'body' }, { ...empty, seats: [seat('s', { body_id: 'other' })] })).toEqual([])
   })
 
-  it('counts its seats, the questions listed under it or put to it, and its offices', () => {
+  it('counts its seats, the questions listed under it or put to it, its offices, blocs and speakers', () => {
     expect(
       bodyDependents(
         { id: 'body' },
@@ -114,8 +114,10 @@ describe('bodyDependents', () => {
           questions: [question('q'), question('elsewhere', { body_id: 'other' })],
           questionBodies: [{ id: 'l', question_id: 'elsewhere', body_id: 'body' }],
           offices: [office('chair'), office('at-large', { body_id: null })],
+          blocs: [bloc('farm')],
+          groupSpeakers: [partySpeaker('Harbor Forward', 'lena'), blocSpeaker('farm', 'bo')],
         },
       ),
-    ).toEqual(['2 seats', '1 question listed under it', '1 question put to it from another body', '1 office'])
+    ).toEqual(['2 seats', '1 question listed under it', '1 question put to it from another body', '1 office', '1 bloc', '1 person speaking for a party'])
   })
 })

@@ -4,7 +4,9 @@ import type { Body, Question, Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
 import { isHeld, useTracker, useViewedBody, type HeldSeat, type NearbyStanding } from '../lib/tracker.tsx'
 import { SPECTRUM, STANDINGS, STANDING_BG, claimTag, formatDate, standingLabel, type Standing } from '../lib/position.ts'
-import { CertaintyTag, FootingTag, NotFound, StandingDot, StandingPill, Syncing, Token, tally } from '../components/bits.tsx'
+import { countIn, placementLabel, placementOf, tally, type Placement } from '../lib/presumed.ts'
+import { CertaintyTag, FootingTag, NotFound, StandingDot, StandingPill, Syncing, Token, hatched } from '../components/bits.tsx'
+import { PresumedSources } from '../components/Presumed.tsx'
 import { Hemicycle } from '../components/Hemicycle.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { AskStatus, CloseQuestion, ClosedNote, KeyPeople } from '../components/Asks.tsx'
@@ -14,7 +16,7 @@ import { useIsEditor } from '../lib/auth.ts'
 // How many of a group to list before a reader has to ask for the rest.
 const PREVIEW = 12
 
-type BoardSearch = { q?: string; chamber?: string; standing?: Standing; thin?: boolean; contested?: boolean }
+type BoardSearch = { q?: string; chamber?: string; standing?: Standing; presumed?: boolean; thin?: boolean; contested?: boolean }
 
 export const Route = createFileRoute('/q/$slug/')({
   component: Board,
@@ -22,6 +24,7 @@ export const Route = createFileRoute('/q/$slug/')({
     q: typeof s.q === 'string' && s.q ? s.q : undefined,
     chamber: typeof s.chamber === 'string' && s.chamber ? s.chamber : undefined,
     standing: STANDINGS.includes(s.standing as Standing) ? (s.standing as Standing) : undefined,
+    presumed: s.presumed === true || undefined,
     thin: s.thin === true || undefined,
     contested: s.contested === true || undefined,
   }),
@@ -64,7 +67,8 @@ function Board() {
   // than which seats in them are lit.
   const matches = (r: HeldSeat) => {
     const inc = r.incumbent
-    if (search.standing && inc.standing !== search.standing) return false
+    if (search.standing && placementOf(inc).standing !== search.standing) return false
+    if (search.presumed && !inc.presumed) return false
     if (search.thin && !NEEDS_ATTENTION.has(inc.footing)) return false
     if (search.contested && !others(r).some((c) => c.standing !== 'unknown')) return false
     if (needle) {
@@ -76,16 +80,51 @@ function Board() {
 
   const scoped = chamber ? rows.filter((r) => r.seat.chamber === chamber) : rows
   const visible = scoped.filter(matches)
-  const counts = tally(scoped.map((r) => r.incumbent.standing))
+  const counts = tally(scoped.map((r) => r.incumbent))
+  const hasPresumed = counts.some((c) => c.presumed)
   // Seats in no chamber are drawn together under the body's name, beside any named chambers.
   const charts = chamber ? [chamber] : [...chambers, ...(rows.some((r) => r.seat.chamber === null) ? [null] : [])]
   const hasNearby = (r: HeldSeat) => nearbyBySeat.has(r.seat.id)
-  const groups = STANDINGS.map((standing) => ({
+  const groupsOf = (presumed: boolean) => STANDINGS.map((standing) => ({
     standing,
+    presumed,
     rows: visible
-      .filter((r) => r.incumbent.standing === standing)
+      .filter((r) => {
+        const placed = placementOf(r.incumbent)
+        return placed.standing === standing && placed.presumed === presumed
+      })
       .sort((a, b) => Number(hasNearby(b)) - Number(hasNearby(a)) || a.incumbent.decider.sort_name.localeCompare(b.incumbent.decider.sort_name)),
   })).filter((g) => g.rows.length > 0)
+  const statedGroups = groupsOf(false)
+  const presumedGroups = groupsOf(true)
+  const listOf = (group: Placement & { rows: HeldSeat[] }) => {
+    const shown = search.standing || needle ? group.rows : group.rows.slice(0, PREVIEW)
+    return (
+      <>
+        {group.rows.some(hasNearby) && <p className="mb-3 text-sm text-muted">People with a record on a related question are listed first.</p>}
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {shown.map((row) => (
+            <SeatCard key={row.seat.id} row={row} question={question} nearby={nearbyBySeat.get(row.seat.id) ?? []} />
+          ))}
+        </ul>
+        {shown.length < group.rows.length && (
+          <button type="button" className="mt-3 text-sm link" onClick={() => set({ standing: group.standing, presumed: group.presumed || undefined })}>
+            Show all {group.rows.length}
+          </button>
+        )}
+      </>
+    )
+  }
+  const statedSection = (group: (typeof statedGroups)[number]) => (
+    <section key={group.standing}>
+      <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
+        <StandingDot standing={group.standing} />
+        {standingLabel(group.standing, question)}
+        <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
+      </h2>
+      {listOf(group)}
+    </section>
+  )
 
   return (
     <div className="space-y-6">
@@ -108,7 +147,8 @@ function Board() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {SPECTRUM.filter((s) => counts[s] > 0).map((s) => {
+        {SPECTRUM.filter((s) => counts.some((c) => c.standing === s)).map((s) => {
+          const presumed = countIn(counts, s, true)
           const on = search.standing === s
           return (
             <button
@@ -116,13 +156,18 @@ function Board() {
               type="button"
               aria-pressed={on}
               onClick={() => set({ standing: on ? undefined : s })}
-              className={`min-w-32 flex-1 rounded-lg border px-4 py-3 text-left transition-colors ${on ? 'border-ink bg-surface' : 'border-line hover:border-ink'}`}
+              className={`flex min-w-32 flex-1 flex-col items-start rounded-lg border px-4 py-3 text-left transition-colors ${on ? 'border-ink bg-surface' : 'border-line hover:border-ink'}`}
             >
               <span className="flex items-center gap-1.5 text-sm text-muted">
                 <StandingDot standing={s} />
                 {standingLabel(s, question)}
               </span>
-              <span className="mt-1 block font-display text-3xl leading-none font-semibold tabular-nums">{counts[s]}</span>
+              <span className="mt-1 block font-display text-3xl leading-none font-semibold tabular-nums">{countIn(counts, s, false)}</span>
+              {presumed > 0 && (
+                <span className="mt-1 flex items-center gap-1.5 text-xs text-muted tabular-nums">
+                  {s !== 'unknown' && <Token standing={s} presumed className="size-2.5" />}+{presumed} {s === 'unknown' ? 'presumed both ways' : 'presumed'}
+                </span>
+              )}
             </button>
           )
         })}
@@ -152,6 +197,11 @@ function Board() {
             ))}
           </div>
         )}
+        {(hasPresumed || search.presumed) && (
+          <Toggle on={!!search.presumed} onChange={(presumed) => set({ presumed: presumed || undefined })}>
+            Presumed, not yet on record
+          </Toggle>
+        )}
         <Toggle on={!!search.thin} onChange={(thin) => set({ thin: thin || undefined })}>
           Thin evidence
         </Toggle>
@@ -165,7 +215,7 @@ function Board() {
         </span>
       </div>
 
-      {groups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
+      {statedGroups.length + presumedGroups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
       {undecided.length > 0 && (
         <section>
           <h2 className="mb-3 text-lg font-semibold">Not decided yet</h2>
@@ -209,29 +259,31 @@ function Board() {
           </ul>
         </section>
       )}
-      {groups.map((group) => {
-        const shown = search.standing || needle ? group.rows : group.rows.slice(0, PREVIEW)
-        return (
-          <section key={group.standing}>
-            <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
-              <StandingDot standing={group.standing} />
-              {standingLabel(group.standing, question)}
-              <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
+      {statedGroups.filter((g) => g.standing !== 'unknown').map(statedSection)}
+      {presumedGroups.length > 0 && (
+        <section aria-labelledby="presumed" className="space-y-5">
+          <div>
+            <h2 id="presumed" className="flex items-center gap-2 text-lg font-semibold">
+              Presumed, not yet on record
+              <span className="font-sans text-sm font-normal text-muted tabular-nums">{presumedGroups.reduce((n, g) => n + g.rows.length, 0)}</span>
             </h2>
-            {group.rows.some(hasNearby) && <p className="mb-3 text-sm text-muted">People with a record on a related question are listed first.</p>}
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {shown.map((row) => (
-                <SeatCard key={row.seat.id} row={row} question={question} nearby={nearbyBySeat.get(row.seat.id) ?? []} />
-              ))}
-            </ul>
-            {shown.length < group.rows.length && (
-              <button type="button" className="mt-3 text-sm link" onClick={() => set({ standing: group.standing })}>
-                Show all {group.rows.length}
-              </button>
-            )}
-          </section>
-        )
-      })}
+            <p className="max-w-3xl text-sm text-muted">
+              These people have not said where they stand. Someone who speaks for their party or for a bloc they are in has, so they are presumed to agree until they say so themselves.
+            </p>
+          </div>
+          {presumedGroups.map((group) => (
+            <div key={group.standing}>
+              <h3 className="mb-3 flex items-center gap-2 font-semibold">
+                <StandingDot standing={group.standing} presumed />
+                {placementLabel(group, question)}
+                <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
+              </h3>
+              {listOf(group)}
+            </div>
+          ))}
+        </section>
+      )}
+      {statedGroups.filter((g) => g.standing === 'unknown').map(statedSection)}
     </div>
   )
 }
@@ -312,9 +364,10 @@ function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolea
 function SeatCard({ row, question, nearby }: { row: HeldSeat; question: Question; nearby: NearbyStanding[] }) {
   const { tracker } = useTracker()
   const inc = row.incumbent
+  const placed = placementOf(inc)
   return (
     <li className="relative overflow-hidden rounded-xl border-2 border-ink bg-surface">
-      <span className={`absolute inset-y-0 left-0 w-1.5 ${STANDING_BG[inc.standing]}`} />
+      <span className={`absolute inset-y-0 left-0 w-1.5 ${placed.presumed ? '' : STANDING_BG[placed.standing]}`} style={placed.presumed ? hatched(placed.standing) : undefined} />
       <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: inc.decider.slug }} className="block py-2 pr-3 pl-4 hover:bg-paper">
         <span className="flex items-start justify-between gap-2">
           <span className="leading-snug font-medium">{inc.decider.name}</span>
@@ -335,6 +388,11 @@ function SeatCard({ row, question, nearby }: { row: HeldSeat; question: Question
           </span>
         ))}
       </Link>
+      {inc.presumed && (
+        <p className="border-t border-line py-1.5 pr-3 pl-4 text-xs text-muted">
+          <PresumedSources presumed={inc.presumed} question={question} />
+        </p>
+      )}
       {row.alternates.length > 0 && (
         <p className="border-t border-line py-1.5 pr-3 pl-4 text-xs text-muted">
           or{' '}

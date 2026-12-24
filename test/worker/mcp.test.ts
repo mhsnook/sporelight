@@ -28,6 +28,8 @@ beforeAll(async () => {
       `INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-ann', 'ann', 'says', '2026-10-01', 'I support this, plainly.', '2026-10-01T00:00:00Z')`,
       `INSERT INTO reports (id, source_id, act_id, created_at) VALUES ('rep-ann', 'src-ann', 'act-ann', '2026-10-01T00:00:00Z')`,
       `INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at) VALUES ('read-ann', '${EDITORS_ID}', 'act-ann', 'hot', 'support', 'clear', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')`,
+      `UPDATE roles SET affiliation = 'Unity' WHERE decider_id IN ('ann', 'eve')`,
+      `INSERT INTO group_speakers (id, decider_id, body_id, affiliation) SELECT 'speaks-ann', 'ann', s.body_id, 'Unity' FROM roles r JOIN seats s ON s.id = r.seat_id WHERE r.decider_id = 'ann'`,
     ].map((sql) => env.DB.prepare(sql)),
   )
 })
@@ -55,6 +57,14 @@ describe('/mcp: reading the record', () => {
     expect(people.map((p) => p.decider_id).sort()).toEqual(['ann', 'bob', 'eve', 'fay'])
     expect(people.find((p) => p.decider_id === 'ann')).toMatchObject({ standing: 'support', acts_on_record: 1 })
     expect(people.find((p) => p.decider_id === 'eve')).toMatchObject({ standing: 'unknown', acts_on_record: 0 })
+  })
+
+  it('gives a presumed position in a field of its own, and leaves the standing and the record as they are', async () => {
+    const presumed = { position: 'support', from: [expect.objectContaining({ speaker_id: 'ann', speaks_for: 'Unity', group_kind: 'party', position: 'support' })] }
+    const { people } = (await call('get_positions', { question: 'hot' })).structuredContent as { people: { decider_id: string }[] }
+    expect(people.find((p) => p.decider_id === 'eve')).toMatchObject({ standing: 'unknown', from_record: 'unknown', acts_on_record: 0, presumed })
+    for (const id of ['ann', 'bob']) expect(people.find((p) => p.decider_id === id)).toMatchObject({ presumed: null })
+    expect((await call('get_record', { question: 'hot', person: 'eve' })).structuredContent).toMatchObject({ standing: 'unknown', record: [], presumed })
   })
 
   it('narrows positions to one body or one standing', async () => {

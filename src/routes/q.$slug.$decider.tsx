@@ -6,6 +6,7 @@ import { useTracker, useViewedBody, type Tenure } from '../lib/tracker.tsx'
 import { FootingTag, NotFound, SeatLine, StandingPill, Syncing } from '../components/bits.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { ActWords, RecordItem } from '../components/RecordItem.tsx'
+import { PresumedNote } from '../components/Presumed.tsx'
 import { OwnReview } from '../components/OwnReview.tsx'
 import { SubmitEvidence } from '../components/SubmitEvidence.tsx'
 import { Discussion } from '../components/Discussion.tsx'
@@ -92,7 +93,7 @@ function DeciderOnQuestion() {
             })}
           </div>
           <div className="flex items-center gap-2">
-            <StandingPill standing={me.standing} question={question} />
+            <StandingPill standing={me.standing} presumed={me.presumed} question={question} />
             <FootingTag footing={me.footing} />
           </div>
         </div>
@@ -108,7 +109,7 @@ function DeciderOnQuestion() {
                 </p>
               </div>
             )}
-            <p className="mt-2 text-sm text-muted">{FOOTING_HINT[me.footing]}</p>
+            {me.presumed ? <PresumedNote presumed={me.presumed} question={question} name={decider.name} /> : <p className="mt-2 text-sm text-muted">{FOOTING_HINT[me.footing]}</p>}
           </>
         )}
 
@@ -140,7 +141,7 @@ function DeciderOnQuestion() {
                   </Link>
                   <AskStatus ask={m} />
                 </span>
-                <StandingPill standing={tracker.standingFor(m, decider.id)} question={m} />
+                <StandingPill standing={tracker.standingFor(m, decider.id)} presumed={tracker.presumedFor(m, decider.id)} question={m} />
               </li>
             ))}
           </ul>
@@ -221,7 +222,7 @@ function DeciderOnQuestion() {
                     >
                       <span className="flex items-center justify-between gap-2">
                         <span className="font-medium">{r.decider.name}</span>
-                        <StandingPill standing={r.standing} question={question} />
+                        <StandingPill standing={r.standing} presumed={r.presumed} question={question} />
                       </span>
                       <span className="block text-xs text-muted first-letter:uppercase">
                         {claimLabel(r.role, tracker.asOf)}
