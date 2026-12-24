@@ -31,12 +31,6 @@ const ORIGIN: Record<Proposal['origin'], string> = {
   model: 'Read from the article by a model',
 }
 
-// "Nduka, Calloway" as "C. Nduka", for the folded summary of what is waiting.
-const shortName = (d: StoryItem['decider']) => {
-  const [last, first] = d.sort_name.split(', ')
-  return first ? `${first[0]}. ${last}` : d.name
-}
-
 function SourceLink({ source }: { source: Pick<Source, 'title' | 'url'> }) {
   const className = 'h-card mt-0.5 block'
   return source.url ? (
@@ -224,12 +218,14 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
         {story.source && <Published source={story.source} className="block truncate" />}
         {!open &&
           claims.slice(0, CLAIM_LINES).map(({ decider, claim }) => (
-            <span key={claim.item.id} className="flex items-center gap-x-1.5 truncate">
+            <span key={claim.item.id} className="flex items-baseline gap-x-1.5">
               <span className="size-2.5 shrink-0 rounded-full border-2 border-dashed" style={{ borderColor: STANDING_COLOR[claim.reading] }} />
-              <span className="font-semibold">{shortName(decider)}</span>
-              <span>{standingLabel(claim.reading, claim.question).toLowerCase()}</span>
-              <span className="text-muted">
-                {titleAfter(claim.reading, claim.question)} · prev. {standingLabel(claim.before, claim.question).toLowerCase()}
+              <span className="min-w-0">
+                <span className="font-semibold">{decider.name}</span> {standingLabel(claim.reading, claim.question).toLowerCase()}{' '}
+                <span className="text-muted">
+                  {titleAfter(claim.reading, claim.question)} · without this report: {claim.before === claim.reading && 'also '}
+                  {standingLabel(claim.before, claim.question).toLowerCase()}
+                </span>
               </span>
             </span>
           ))}
