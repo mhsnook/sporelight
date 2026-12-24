@@ -1343,7 +1343,8 @@ Governs what appears in `/news` and the Atom feed, as a published story or a wai
 
 **Gaps.**
 - A second person published from the same proposal a week later joins the story where it already is. Neither its place on `/news` nor its entry's `updated` shows that it changed.
-- A mark's time is lost when an editor separates the two acts, and replaced when they point the mark at another act (section 9). A story published by the mark can then move up, never down.
+- Acts marked as the same are timed from the marks and stops on file now, which do not keep their history (sections 9 and 24). Separating two acts, pointing a mark at another act, a mark that drops a second report from one source, and stopping the same editor's work a second time can each move a story published that way up the feed.
+- A publishing decision whose author's work was stopped still counts when its act is marked the same as a waiting one, so the waiting act is timed by the mark even if it is published later. Leaving such decisions out would move an entry's `updated` back when the work is restored.
 - A decision copied by migration 0031 has the time its review was last changed, so a review corrected before then times its story by the correction.
 - Membership follows the editors' verdict, so a story leaves the published feed when the work of the editor who decided it is stopped and no earlier decision stands (section 11). An editor's own submission waits like anyone's (section 16).
 - The Atom feed prints "on null" for an act with no date (`worker/atom.ts:42`); the page shows such an act as undated (`src/components/Story.tsx:159`). An undated act can be published: the form's date is optional (`shared/schema.ts:471`) and the model's can be null. Confirmed.
