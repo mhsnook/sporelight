@@ -1,13 +1,14 @@
+import { DayInput } from '../DayInput.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { framedText, type FramedQuestion } from '../../../shared/framing.ts'
 import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, WEIGHTS, type Direction, type Position, type Proposal, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
-import { useTracker, type NearbyQuestion } from '../../lib/tracker.tsx'
+import { useDates, useTracker, type NearbyQuestion } from '../../lib/tracker.tsx'
 import { cameInOf } from '../../lib/claims.ts'
 import { commit } from '../../lib/review.ts'
 import { DIRECTION_HINT, TITLE_HINT, LIMITS, questionInserts, questionProblems, readQuestionForm, relatedQuestionRows } from '../../lib/question-form.ts'
 import { aboutPerson, dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
-import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, formatDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
+import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
 import { AskStatus } from '../Asks.tsx'
 import type { PersonOption } from '../../lib/person-search.ts'
 import { Token } from '../bits.tsx'
@@ -134,6 +135,7 @@ export function ReviewEntry({
   continued: boolean
   readOnly: boolean
 }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const [open, setOpen] = useState<{ related?: boolean; note?: boolean; setPosition?: boolean; passage?: boolean; facts?: boolean; person?: boolean; words?: boolean; record?: boolean; addQuestion?: boolean }>({})
   const toggle = (what: keyof typeof open) => setOpen((o) => ({ ...o, [what]: !o[what] }))
@@ -405,7 +407,7 @@ export function ReviewEntry({
                       <option value={entry.newActId}>{cameIn ? `This ${noun}, as it came in` : `A new ${noun}, not on the record yet`}</option>
                       {actsOnFile.filter((a) => a.id !== entry.newActId).map((a) => (
                         <option key={a.id} value={a.id}>
-                          On the record: {actDate(a.occurred_on)} · {KIND_LABEL[a.kind]} · {a.body.slice(0, 60)}
+                          On the record: {actDate(a.occurred_on, formatDate)} · {KIND_LABEL[a.kind]} · {a.body.slice(0, 60)}
                         </option>
                       ))}
                     </select>
@@ -427,7 +429,7 @@ export function ReviewEntry({
                   <label className="label" htmlFor={`${entry.key}:date`}>
                     Date it happened
                   </label>
-                  <input id={`${entry.key}:date`} type="date" value={entry.occurred_on} disabled={onFile} onChange={(e) => onChange({ occurred_on: e.target.value })} className="field" />
+                  <DayInput id={`${entry.key}:date`} value={entry.occurred_on} disabled={onFile} onChange={(day) => onChange({ occurred_on: day })} />
                 </div>
               </div>
             </Reveal>

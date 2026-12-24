@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest'
+import { datesIn } from '../../shared/dates.ts'
 import { publishedLine, timeAgo } from './position.ts'
+
+const { formatDate } = datesIn('month_first')
 
 describe('publishedLine', () => {
   it('calls a date from the page or an editor a publish date', () => {
-    expect(publishedLine({ published_on: '2018-07-19', published_on_from: 'page' })).toBe('Published Jul 19, 2018')
-    expect(publishedLine({ published_on: '2018-07-19', published_on_from: 'editor' })).toBe('Published Jul 19, 2018')
+    expect(publishedLine({ published_on: '2018-07-19', published_on_from: 'page' }, formatDate)).toBe('Published Jul 19, 2018')
+    expect(publishedLine({ published_on: '2018-07-19', published_on_from: 'editor' }, formatDate)).toBe('Published Jul 19, 2018')
   })
 
   it('does not call the search provider’s date a publish date', () => {
-    expect(publishedLine({ published_on: '2018-07-19', published_on_from: 'search' })).toBe('Search result dated Jul 19, 2018')
+    expect(publishedLine({ published_on: '2018-07-19', published_on_from: 'search' }, formatDate)).toBe('Search result dated Jul 19, 2018')
   })
 
   it('says when the date is not known', () => {
-    expect(publishedLine({ published_on: null, published_on_from: null })).toBe('Publish date not known')
-    expect(publishedLine({ published_on: null, published_on_from: 'editor' })).toBe('Publish date not known')
+    expect(publishedLine({ published_on: null, published_on_from: null }, formatDate)).toBe('Publish date not known')
+    expect(publishedLine({ published_on: null, published_on_from: 'editor' }, formatDate)).toBe('Publish date not known')
   })
 })
 

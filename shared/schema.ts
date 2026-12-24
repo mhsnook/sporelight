@@ -533,10 +533,19 @@ export function isTimeZone(zone: string): boolean {
   }
 }
 
+// How the site writes dates. `shared/dates.ts` does the writing.
+export const DATE_STYLES = ['day_first', 'month_first', 'year_first'] as const
+export type DateStyle = (typeof DATE_STYLES)[number]
+export const DEFAULT_DATE_STYLE: DateStyle = 'month_first'
+// The style on file, or the default for one this code does not know.
+export const dateStyleOf = (stored: unknown): DateStyle => DATE_STYLES.find((style) => style === stored) ?? DEFAULT_DATE_STYLE
+
 export const siteSchema = z.object({
   id: z.literal(SITE_ID),
   // An IANA name such as America/New_York. The site's day turns over at midnight there.
   time_zone: z.string().refine(isTimeZone, 'Not a time zone.'),
+  // An update is checked with the rest of the stored row, so a style this code does not know must not fail a change of time zone.
+  date_style: z.enum(DATE_STYLES).catch(DEFAULT_DATE_STYLE),
 })
 
 // The calendar day at a moment in a time zone, as YYYY-MM-DD. A zone this runtime does not know reads as UTC.

@@ -5,9 +5,11 @@ import { ArchiveControls } from './ArchiveControls.tsx'
 import { ReviewedBy } from './ReviewedBy.tsx'
 import { useSession } from '../lib/auth.ts'
 import type { RecordEntry } from '../lib/tracker.tsx'
-import { KIND_LABEL, STANDING_BG, actDate, formatDate, publishedLine, sourceLabel, stanceLabel } from '../lib/position.ts'
+import { DATE_NOT_FOUND, KIND_LABEL, STANDING_BG, actDate, publishedLine, sourceLabel, stanceLabel } from '../lib/position.ts'
+import { useDates } from '../lib/tracker.tsx'
 
 export function RecordItem({ entry, question, children }: { entry: RecordEntry; question: FramedQuestion; children?: ReactNode }) {
+  const { formatDate } = useDates()
   const { act, reading, via, reports, lapse } = entry
   return (
     <li id={`act-${act.id}`} className="scroll-mt-20 rounded-xl border-2 border-ink bg-surface p-4">
@@ -32,6 +34,7 @@ export function RecordItem({ entry, question, children }: { entry: RecordEntry; 
 }
 
 export function ActDateAndKind({ act }: { act: Act }) {
+  const { formatDate } = useDates()
   return (
     <>
       {act.occurred_on ? (
@@ -39,7 +42,7 @@ export function ActDateAndKind({ act }: { act: Act }) {
           {formatDate(act.occurred_on)}
         </time>
       ) : (
-        <span className="font-semibold text-ink">{actDate(null)} · not counted until dated</span>
+        <span className="font-semibold text-ink">{DATE_NOT_FOUND} · not counted until dated</span>
       )}
       <span>·</span>
       <span>{KIND_LABEL[act.kind]}</span>
@@ -48,6 +51,7 @@ export function ActDateAndKind({ act }: { act: Act }) {
 }
 
 export function SourceList({ reports }: { reports: RecordEntry['reports'] }) {
+  const { formatDate } = useDates()
   const signedIn = useSession().id !== undefined
   return (
     <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -60,7 +64,7 @@ export function SourceList({ reports }: { reports: RecordEntry['reports'] }) {
           ) : (
             <span className="text-muted">{sourceLabel(source)}</span>
           )}
-          {source.published_on && <span className="text-xs text-muted"> · {publishedLine(source)}</span>}
+          {source.published_on && <span className="text-xs text-muted"> · {publishedLine(source, formatDate)}</span>}
           <ArchivedCopy source={source} />
           {signedIn && <ArchiveControls source={source} />}
         </li>

@@ -19,6 +19,7 @@ import {
   type RoleInput,
 } from '../lib/role-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
+import { DayInput } from './DayInput.tsx'
 import { Choice, Field, Problems, SaveBar, Section, useSave } from './form.tsx'
 import { PersonPicker } from './PersonForm.tsx'
 
@@ -187,10 +188,10 @@ export function RoleForm({ seat, person, start, editing, startHint, onSaved }: R
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Starts on" id="r-starts-on" optional hint={startHint ?? 'Leave empty if it started before we kept track.'}>
-            <input id="r-starts-on" name="starts_on" type="date" defaultValue={start.starts_on ?? ''} className="field" />
+            <DayInput id="r-starts-on" name="starts_on" defaultValue={start.starts_on ?? ''} />
           </Field>
           <Field label="Ends on" id="r-ends-on" optional hint="Leave empty if no end is known. The claim no longer holds from this day.">
-            <input id="r-ends-on" name="ends_on" type="date" defaultValue={start.ends_on ?? ''} className="field" />
+            <DayInput id="r-ends-on" name="ends_on" defaultValue={start.ends_on ?? ''} />
           </Field>
         </div>
       </Section>

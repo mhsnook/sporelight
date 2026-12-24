@@ -6,10 +6,10 @@ import { db } from '../lib/db.ts'
 import { postAsReader, useIsEditor, useSignedIn } from '../lib/auth.ts'
 import { askForName } from './NameDialog.tsx'
 import { SignedInOnly } from './SignIn.tsx'
-
-const timeFmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+import { useDates } from '../lib/tracker.tsx'
 
 export function Discussion({ question, decider }: { question: Question; decider: Decider }) {
+  const { formatTime } = useDates()
   const threadId = pairId(question.id, decider.id)
   const hash = useLocation({ select: (l) => l.hash })
   const section = useRef<HTMLElement>(null)
@@ -83,7 +83,7 @@ export function Discussion({ question, decider }: { question: Question; decider:
               ) : (
                 <span className="text-sm font-semibold text-ink">{c.display_name}</span>
               )}
-              <time dateTime={c.created_at}>{timeFmt.format(new Date(c.created_at))}</time>
+              <time dateTime={c.created_at}>{formatTime(c.created_at)}</time>
               {editor && (
                 <span className="editor-inline ml-auto">
                   <span className="editor-inline-label">Editors</span>

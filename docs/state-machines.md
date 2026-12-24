@@ -22,7 +22,7 @@ Sections 9 to 11a, 16, 17, 23, 24, 28 and 31 were rewritten with the change that
 
 ### Contents
 
-Part A, the body and its dates: 1 Dated-row stage · 2 Role and seat · 2a Person · 2b Seat · 2c Body, next term and chambers · 2d Seed row or site row · 3 Office holding and asks · 3a Office · 4 The viewed day · 4a The site's day and time zone
+Part A, the body and its dates: 1 Dated-row stage · 2 Role and seat · 2a Person · 2b Seat · 2c Body, next term and chambers · 2d Seed row or site row · 3 Office holding and asks · 3a Office · 4 The viewed day · 4a The site's day, time zone and date style
 
 Part B, questions: 5 Status and closing · 6 Archiving and news eligibility · 7 What kind of question a row is · 7a Question relations and nearby questions
 
@@ -56,7 +56,7 @@ Governs whether a row with `starts_on` and `ends_on` holds on a given day. Roles
 - In SQL, for the article reader: roles at `worker/reader.ts:56`, office holders at `worker/reader.ts:66`. Both are switched off by the `pastCoverage` flag, which counts a seat or office whenever it was held (`worker/reader.ts:33-37`).
 - In SQL, in a test helper: `scripts/migrations.test.ts:577`.
 
-The form check for the two dates is shared by roles and holdings: `dateProblems` and `isDay` (`src/lib/form-input.ts:11-21`).
+The form check for the two dates is shared by roles and holdings: `dateProblems` (`src/lib/form-input.ts:12-18`), which reads a day with `isCalendarDay` (`shared/schema.ts:275`).
 
 **States.** All derived from the two dates and a day.
 
@@ -78,7 +78,7 @@ A null start means "since before we kept track"; a null end means "no end known"
 
 **Invariants.**
 - `ends_on > starts_on` for a row that is ever in effect. **Browser only, and only for a new role or holding** (`src/lib/form-input.ts:19`). An edit may set an end on or before the start on purpose, which is the "never held" state. "End the role" and "End the holding" write an end date without comparing it with the start (`src/routes/_editor.admin.roles.$roleId.tsx:66-70`, `src/routes/_editor.admin.holdings.$holdingId.tsx:50-54`).
-- Dates are `YYYY-MM-DD` strings compared as text. The forms check the pattern and that `Date.parse` accepts the string (`src/lib/form-input.ts:11`, `:17-18`). Nothing in the database or the Worker does: the columns are plain `TEXT` with no CHECK. In V8, `Date.parse('2026-02-31')` is a number (3 March), so `isDay` accepts a day that does not exist. Checked by evaluating the expression in Node 22, not in a browser.
+- Dates are `YYYY-MM-DD` strings compared as text. The forms take only a day that exists (`isCalendarDay`, `shared/schema.ts:275`), typed in the site's date style (section 4a). Nothing in the database or the Worker checks one: the columns are plain `TEXT` with no CHECK.
 
 **Gaps.**
 - The rule exists in at least six places: the three predicates, two families of English labels (`claimLabel`/`claimTag`/`spanOf` and `holdingLabel`), an inline comparison in `questionsOf`, and two SQL predicates in the article reader. They agree today: each tests "ended" as `ends_on <= day` before "ahead" as `starts_on > day`, which gives the same three-way split as `stage`. A change to one does not change the others, and no test runs the TypeScript and the SQL over the same rows. Confirmed by reading each.
@@ -345,11 +345,11 @@ Governs which day every dated row and closing date is evaluated on in the browse
 
 **Interactions.** A time-shifted view of sections 1, 2, 3, 5, 8, 13 and 14. It is not a second set of machines. "Today" is section 4a.
 
-## 4a. The site's day and its time zone
+## 4a. The site's day, its time zone and its date style
 
-Governs what "today" is everywhere: in every browser and in the Worker.
+Governs what "today" is everywhere, in every browser and in the Worker, and how a date is written. The date style is at the end of this section.
 
-**Where.** The `site` table, one row (`migrations/0026_site_time_zone.sql:5-10`). `SITE_ID`, `DEFAULT_TIME_ZONE`, `isTimeZone`, `siteSchema`, `dayIn` (`shared/schema.ts:520-550`), `siteCollection` (`shared/schema.ts:752`). Browser: the zone is read in `TrackerProvider` and kept in a module variable that `today()` reads (`src/lib/tracker.tsx:14-17`, `:50-51`); the setting is `SiteTimeZone` on `/admin` (`src/routes/_editor.admin.index.tsx:334-364`). Worker: `siteTimeZone` and `siteDay` (`worker/record.ts:42-49`), `currentTracker` (`worker/record.ts:61-76`). Tests of `dayIn`: `shared/site-day.test.ts`.
+**Where.** The `site` table, one row (`migrations/0026_site_time_zone.sql:5-10`). `SITE_ID`, `DEFAULT_TIME_ZONE`, `isTimeZone`, `siteSchema`, `dayIn` (`shared/schema.ts:520-550`), `siteCollection` (`shared/schema.ts:752`). Browser: the zone is read in `TrackerProvider` and kept in a module variable that `today()` reads (`src/lib/tracker.tsx:14-17`, `:50-51`); the setting is `SiteTimeZone` on `/admin` (`src/routes/_editor.admin.index.tsx:334-364`). Worker: `siteSettings` and `siteDay` (`worker/record.ts:43-51`), `currentTracker` (`worker/record.ts:61-76`). Tests of `dayIn`: `shared/site-day.test.ts`.
 
 **States.** Stored: `time_zone`, an IANA name, `UTC` to start with. Derived: today, the calendar day at this moment in that zone. A zone the runtime does not know reads as UTC, separately in each runtime (`shared/schema.ts:543`, `worker/record.ts:45`).
 
@@ -371,13 +371,38 @@ Governs what "today" is everywhere: in every browser and in the Worker.
 - Changing the zone moves today at that moment, by up to a day in either direction, for everyone. Roles and holdings that started or ended on the boundary change stage, and a question whose closing day is the boundary opens or closes. Nothing warns. Confirmed from `dayIn`; this is the setting's purpose, and the page says what it decides (`src/routes/_editor.admin.index.tsx:347`).
 - The browser and the Worker take today at different moments: the scheduled news search from the cron's scheduled time (`worker/index.ts:230`, `worker/news.ts:256`), one an editor starts from the time of the request, MCP on each call through the kept record (`worker/mcp.ts:48`), the Atom feed when it is built and then cached for five minutes (`worker/feed.ts:20`, `:33`).
 - A change of zone made outside the sync room, by SQL, is not seen by the Worker's kept record until the next logged write, since the zone is kept with it (`worker/record.ts:69-70`). Confirmed by reading.
-- Times the database stamps are UTC and are shown by their UTC day (`formatDay`, `src/lib/position.ts:112`), while "last seen" on `/admin` uses the site's zone (`src/routes/_editor.admin.index.tsx:137-141`). Near midnight the two calendars differ by a day.
+- Times the database stamps are UTC and are shown by their UTC day (`formatDate`, `shared/dates.ts`), while "last seen" on `/admin` uses the site's zone (`src/routes/_editor.admin.index.tsx:137-141`). Near midnight the two calendars differ by a day.
 
 **Interactions.** Supplies the day to section 4 when no `as` is set, and to the Worker's record (30), the news search (20) and the feed (23).
 
 ---
 
 # Part B. Questions
+
+### The site's date style
+
+**Where.** `site.date_style` (`migrations/0033_site_date_style.sql`). `DATE_STYLES`, `DEFAULT_DATE_STYLE`, `dateStyleOf` (`shared/schema.ts`, beside `siteSchema`). `datesIn(style)` in `shared/dates.ts` writes and reads every date. Browser: `useDates` (`src/lib/tracker.tsx`), the field `DayInput` (`src/components/DayInput.tsx`), the setting `SiteDateStyle` on `/admin` (`src/routes/_editor.admin.index.tsx`). Worker: `siteSettings` (`worker/record.ts`), for the Atom feed's text (`worker/atom.ts`) and the month in a news search (`worker/news.ts`). Tests: `shared/dates.test.ts`, `test/worker/dates.test.ts`, `test/e2e/dates.spec.ts`.
+
+**States.** Stored: `day_first` (31-08-2025, 31 Aug 2025), `month_first` (08/31/2025, Aug 31, 2025), `year_first` (2025-08-31, 2025 Aug 31). It starts as `month_first`. Any other value reads as `month_first`, in each runtime, through `dateStyleOf`.
+
+**Transitions.**
+
+| Transition | Trigger | Who | Enforced |
+| --- | --- | --- | --- |
+| style A → style B | the select on `/admin` | editor | sync room, as for the zone. That the value is a known style is checked only in the editor's browser. |
+
+**What a day field holds.** The day (`YYYY-MM-DD` or none) and the text typed. Typing sets the day when the text is a day that exists, in the site's order, with `-`, `/` or `.` between its parts; until then the field holds no day, as a native date input does. Four digits first are always read as the year. On leaving the field, a day is written out again in the site's style, and other text stays with an error under it. A form with native checks is not sent while the error stands. A form that checks its own fields (`noValidate`) is given the text, which it refuses as not a date.
+
+**Invariants.**
+- The style changes no stored day, no address, no `?as=`, none of the feed's own timestamps and nothing the MCP tools return.
+- A day written in a style and read back in it is the same day. Tested for each day of 2024 in each style.
+- The browser and the Worker write a day alike. The order and separators are the module's own; only English month names and the clock come from `Intl`. Tested in Node, in workerd and in Chromium.
+- A style can be chosen only once the `site` row has arrived. Tested.
+
+**Gaps.**
+- Changing the style changes what `01-02-2025` means to someone part-way through typing it. A day the field has already read is kept.
+- Text stored with a date in it keeps the form it was written in: the reason a scheduled search was skipped, why the reader dropped a date, an archive attempt's error, and descriptions typed or seeded.
+- The Atom feed follows a change within five minutes, when its cached copy expires.
 
 ## 5. Question status and closing
 
@@ -426,7 +451,7 @@ There is no control to change a closing date or note in place: the editor reopen
 **Invariants.**
 - A status other than open has a `closed_on`. Not enforced by a constraint or the schema (`closed_on` is nullable in both). With a null date, `isOpenOn` reads the question as closed on every day, `entryOf` falls back to the viewed day for its lapse rules (`src/lib/build-tracker.ts:545`), and every commitment read through it on its parent is lapsed on every day (`src/lib/build-tracker.ts:547`).
 - `status = 'open'` has no `closed_on`. Not enforced. `isOpenOn` ignores a date there; the past-coverage page's default "To" day reads it whatever the status (`src/routes/_editor.q.$slug.past.tsx:38`).
-- `closed_on` is a calendar day. The schema types it as a string and the column has no check; it is compared as text. Only the date inputs keep it a day.
+- `closed_on` is a calendar day. The schema types it as a string and the column has no check; it is compared as text. Only the day fields (`src/components/DayInput.tsx`) keep it a day.
 - A closed question's commitments are read as they stood on its closing day: `entryOf` uses that day for a withdrawal and for the closing of the sub-question a reading came through (`src/lib/build-tracker.ts:543-547`). Nothing else is frozen. The standing and the footing are worked out on the viewed day from every dated act, including one dated after the closing day (`src/lib/build-tracker.ts:593-594`, `src/lib/build-tracker.ts:781-784`), which is what lets an act found late count.
 - Closing writes the three columns and nothing else. No sub-question, proposal, review or link row changes.
 
@@ -1634,7 +1659,7 @@ Governs a comment on one person and question.
 
 Governs when the Worker's copy of the derived record is rebuilt.
 
-**Where.** `currentTracker` and what it keeps (`worker/record.ts:53-76`), `loadRecord` (`worker/record.ts:10-40`), `siteTimeZone` and `siteDay` (`worker/record.ts:43-49`). Callers: the MCP read tools (`worker/mcp.ts:48`), `propose` (`worker/tracker.ts:119-125`). The feed: its cache (`worker/feed.ts:15-18`, `:33-34`) and its own build (`worker/feed.ts:20`).
+**Where.** `currentTracker` and what it keeps (`worker/record.ts:53-76`), `loadRecord` (`worker/record.ts:10-40`), `siteSettings` and `siteDay` (`worker/record.ts:43-51`). Callers: the MCP read tools (`worker/mcp.ts:48`), `propose` (`worker/tracker.ts:119-125`). The feed: its cache (`worker/feed.ts:15-18`, `:33-34`) and its own build (`worker/feed.ts:20`).
 
 **States.**
 - Kept record, per isolate and database binding: none built; one built for a change-log sequence number, a time zone and a day.
@@ -1837,6 +1862,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 | Close or reopen a question | `CloseQuestion`, `src/components/Asks.tsx:64-142` | dialog closed; dialog open; error. No saving state | submit writes status, date and note; the button outside the dialog reopens | the dialog's fields | the write shows at once, which swaps the dialog for the reopen button; on a refusal the dialog comes back with the error and empty fields (`src/components/Asks.tsx:76`, `src/components/Asks.tsx:87`). Section 5 |
 | Archive or unarchive a question | `QuestionRow`, `src/routes/_editor.admin.index.tsx:368-423` | idle; error | one click, no confirm | nothing | a refusal moves the row back and shows why. Section 6 |
 | The site's time zone | `SiteTimeZone`, `src/routes/_editor.admin.index.tsx:334-364` | not shown until the site's row arrives; idle; error | choosing a zone writes it at once; the select shows the stored zone | nothing | a refusal moves the select back and shows why. Every page's "today" follows the stored zone (section 1) |
+| The site's date style | `SiteDateStyle`, `src/routes/_editor.admin.index.tsx` | disabled until the site's row arrives; idle; error | choosing a style writes it at once; the select shows the stored style | nothing | a refusal moves the select back and shows why. Section 4a |
 | Withdraw a commitment | `WithdrawAct`, `src/components/MergeAct.tsx:62-91` | idle; error | a date and Save, or "Undo the withdrawal" | the date typed | a refusal is shown. Section 8 |
 | Mark as the same act, separate | `MergeAct`, `src/components/MergeAct.tsx:13-58` | idle; error | choosing an act, with a confirm, writes the mark; "Separate" deletes it with no confirm | nothing | the error is component state. Section 9 |
 | Archived copy of a source | `ArchiveControls`, `src/components/ArchiveControls.tsx:9-83` | idle; busy; note; error | "Archive now" posts to the Worker (anyone signed in); "Save" writes the address (editors) | the address typed | the address input is remounted when the stored address changes, which drops a half-typed one (`src/components/ArchiveControls.tsx:64`). Section 19 |
@@ -1883,7 +1909,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 - A save with nothing changed sends no write and says "Saved." (`src/components/form.tsx:94-98`; an empty transaction completes at once, `node_modules/@tanstack/db/dist/esm/transactions.js:522-529`).
 - "End the role" and "End the holding" reset the form above before the write is confirmed (`src/routes/_editor.admin.roles.$roleId.tsx:68-69`, `src/routes/_editor.admin.holdings.$holdingId.tsx:52-53`). Neither disables its button while sending; the section turns to "Ends on …" at once because the write shows in the browser first.
 - The role and holding edit forms are keyed by that counter and not by the row (`src/routes/_editor.admin.roles.$roleId.tsx:57`, `src/routes/_editor.admin.holdings.$holdingId.tsx:41`), so moving between two roles' pages without leaving the route would keep the first one's fields. No link on these pages goes from one role or holding to another, so this is not reached today.
-- The Deactivate dialog can render the Reactivate form with no stop date. The dialog picks its form from the row's `deactivated_at` (`src/components/AccountControls.tsx:68`), and `ReactivateForm` formats `reviews_stopped_at` without checking it (`src/components/AccountControls.tsx:124`; `formatDay` slices its argument, `src/lib/position.ts:112`). With the dialog open on an active account, a deactivation that keeps the reviews counting, made by another editor, flips the form and throws in render. Confirmed by reading. The same editor choosing "Keep counting" reaches it if the room's row arrives before the answer to the request, which is the order the Worker sends them in (`worker/auth.ts:88-94`). Suspected: not run, and the end-to-end test deactivates with "Stop counting" only (`test/e2e/deactivate.spec.ts:64`, read by search).
+- The Deactivate dialog can render the Reactivate form with no stop date. The dialog picks its form from the row's `deactivated_at` (`src/components/AccountControls.tsx:68`), and `ReactivateForm` formats `reviews_stopped_at` without checking it (`src/components/AccountControls.tsx:124`; `formatDate` slices its argument, `shared/dates.ts`). With the dialog open on an active account, a deactivation that keeps the reviews counting, made by another editor, flips the form and throws in render. Confirmed by reading. The same editor choosing "Keep counting" reaches it if the room's row arrives before the answer to the request, which is the order the Worker sends them in (`worker/auth.ts:88-94`). Suspected: not run, and the end-to-end test deactivates with "Stop counting" only (`test/e2e/deactivate.spec.ts:64`, read by search).
 - "Add to the record" and the comment box carry over between people. The person's page on a question is one route component, and `SubmitEvidence` (kept mounted) and `Discussion` have no key (`src/routes/q.$slug.$decider.tsx:204`, `src/routes/q.$slug.$decider.tsx:208`). After a link to another person or another measure on the same route, text typed for the first is still in the form and is sent with the second's ids (`src/components/SubmitEvidence.tsx:25-26`, `src/components/Discussion.tsx:50`); a "sent" screen left open shows under the second person's name. Confirmed by reading.
 - A session that ended elsewhere costs the reader what they typed. The post answers 401, the session is fetched again, and `SignedInOnly` replaces the form with the sign-in prompt (`src/lib/auth.ts:65-67`, `src/components/SignIn.tsx:46-49`). This holds for "Add to the record" and for a comment. Confirmed by reading.
 - A started run's page knows only the run's row. The answer to the post is ignored when it is 200 or 500 (`src/components/NewsSearch.tsx:81-87`). If the row was never written (a run that cannot be recorded still runs, `worker/news.ts:372-382`), the page stays on "Starting the news search" with the button disabled until a reload. Confirmed by reading; the failing insert was not produced.

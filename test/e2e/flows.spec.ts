@@ -353,7 +353,13 @@ test('an editor sets the publish date of an undated article on the card, and it 
   await expect(card.getByTestId('published')).toHaveText('Publish date not known')
   await expect(card.getByText(/ ago$/)).toHaveCount(0)
   await card.getByText('Set the date').click()
-  await card.getByLabel('Publish date').fill('2025-01-02')
+  // The queue's single-key shortcuts are letters, and none of them works from the date box.
+  const publishDate = card.getByLabel('Publish date')
+  await publishDate.pressSequentially('kjra')
+  await expect(publishDate).toHaveValue('kjra')
+  await expect(card.getByTestId('published')).toHaveText('Publish date not known')
+  await publishDate.fill('')
+  await publishDate.pressSequentially('1/2/2025')
   await expect(card.getByTestId('published')).toHaveText('Published Jan 2, 2025')
   await expect(card.getByText('set by an editor')).toBeVisible()
   await expect(card.getByText('1 year ago', { exact: true })).toBeVisible()
@@ -407,7 +413,7 @@ test('an entry can be published as a report of an act already on the record, rea
   await entry.getByLabel('Which action is this?').selectOption(chosen)
   await expect(entry.getByText('an act already on the record')).toBeVisible()
   await expect(entry.getByLabel('Date it happened')).toBeDisabled()
-  await expect(entry.getByLabel('Date it happened')).toHaveValue('2026-06-09')
+  await expect(entry.getByLabel('Date it happened')).toHaveValue('06/09/2026')
 
   await entry.getByRole('button', { name: 'Related proposals' }).click()
   await entry.getByRole('radiogroup', { name: 'Ordinance 26-114: which way it points' }).getByRole('radio', { name: 'Opposes', exact: true }).click()
@@ -797,7 +803,7 @@ test('a lead whose article was not read says so, starts empty, and cannot be pub
   await expect(publish).toBeEnabled()
   await expect(page.getByRole('article', { name: sourceTitle }).getByTestId('published')).toHaveText('Search result dated Nov 12, 2026')
   await entry.getByRole('button', { name: 'Use Nov 12, 2026, the search result’s date' }).click()
-  await expect(entry.getByLabel('Date it happened')).toHaveValue('2026-11-12')
+  await expect(entry.getByLabel('Date it happened')).toHaveValue('11/12/2026')
   await expect(publish).toHaveText(/Publish 1 person/)
 })
 
@@ -966,7 +972,7 @@ test('an editor records someone new as running for a seat, sees them beside its 
   await page.getByRole('link', { name: 'Add someone running for Ward 4' }).click()
   await expect(page.getByRole('heading', { name: 'Someone running for Ward 4' })).toBeVisible()
   await expect(page.getByRole('radio', { name: /^Possible/ })).toBeChecked()
-  await expect(page.getByLabel(/^Starts on/)).toHaveValue('2027-05-04')
+  await expect(page.getByLabel(/^Starts on/)).toHaveValue('05/04/2027')
   await page.getByRole('button', { name: 'Add the role' }).click()
   await expect(page.getByRole('alert')).toContainText('Choose who holds the role')
 

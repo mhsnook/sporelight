@@ -5,6 +5,7 @@ import { DIRECTION_HINT, LIMITS, TITLE_HINT, bodyOf, inputOf, midSentence, nounO
 import { DID_IT, countPhrases } from '../lib/position.ts'
 import { chambersIn } from '../lib/role-form.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
+import { DayInput } from './DayInput.tsx'
 import { Choice, Field, Problems, SaveBar, Section, useSave } from './form.tsx'
 
 export type QuestionFormProps =
@@ -216,7 +217,7 @@ export function QuestionForm(props: QuestionFormProps) {
             <input id="q-threshold" name="threshold" type="number" min={1} step={1} inputMode="numeric" defaultValue={start.threshold ?? ''} className="field" />
           </Field>
           <Field label="Decision expected on" id="q-decides-on" optional>
-            <input id="q-decides-on" name="decides_on" type="date" defaultValue={start.decides_on ?? ''} className="field" />
+            <DayInput id="q-decides-on" name="decides_on" defaultValue={start.decides_on ?? ''} />
           </Field>
         </div>
         {chambers.length > 0 && (
@@ -242,7 +243,7 @@ export function QuestionForm(props: QuestionFormProps) {
         </label>
         {place?.kind === 'measure' && (
           <Field label="Closes on" id="q-closes-on" optional hint="A day it is known to close, as a bill dies when its term ends.">
-            <input id="q-closes-on" name="closes_on" type="date" className="field" />
+            <DayInput id="q-closes-on" name="closes_on" />
           </Field>
         )}
       </Section>

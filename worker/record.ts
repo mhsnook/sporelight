@@ -1,4 +1,5 @@
-import { DEFAULT_TIME_ZONE, SITE_ID, dayIn, isTimeZone, peopleCollection, publicCollections, type Person } from '../shared/schema.ts'
+import { datesIn, type Dates } from '../shared/dates.ts'
+import { DEFAULT_TIME_ZONE, SITE_ID, dateStyleOf, dayIn, isTimeZone, peopleCollection, publicCollections, type Person } from '../shared/schema.ts'
 import { buildTracker, type Tracker, type TrackerData } from '../src/lib/build-tracker.ts'
 import { PublicRows } from './public-rows.ts'
 
@@ -39,14 +40,15 @@ export async function loadRecord(db: D1Database, tables: ReadonlySet<string> = A
   }
 }
 
-// The room does not check what an editor writes, so a zone this runtime does not know reads as UTC.
-export async function siteTimeZone(db: D1Database): Promise<string> {
-  const row = await db.prepare(`SELECT time_zone FROM site WHERE id = ?`).bind(SITE_ID).first<{ time_zone: string }>()
-  return row && isTimeZone(row.time_zone) ? row.time_zone : DEFAULT_TIME_ZONE
+// The site's time zone, and its dates in the style it writes them. The room does not check what an editor writes,
+// so a zone this runtime does not know reads as UTC, and a style it does not know as the default.
+export async function siteSettings(db: D1Database): Promise<{ timeZone: string; dates: Dates }> {
+  const row = await db.prepare(`SELECT time_zone, date_style FROM site WHERE id = ?`).bind(SITE_ID).first<{ time_zone: string; date_style: string }>()
+  return { timeZone: row && isTimeZone(row.time_zone) ? row.time_zone : DEFAULT_TIME_ZONE, dates: datesIn(dateStyleOf(row?.date_style)) }
 }
 
 // Today on the site's calendar.
-export const siteDay = async (db: D1Database, at: Date = new Date()) => dayIn(await siteTimeZone(db), at)
+export const siteDay = async (db: D1Database, at: Date = new Date()) => dayIn((await siteSettings(db)).timeZone, at)
 
 export type RecordTracker = Tracker<Person>
 
@@ -67,7 +69,7 @@ export async function currentTracker(db: D1Database, reread = false): Promise<Re
     .catch(() => null)
   const kept = built.get(db)
   const upToDate = !reread && seq !== null && kept?.seq === seq ? kept : undefined
-  const timeZone = upToDate?.timeZone ?? (await siteTimeZone(db))
+  const timeZone = upToDate?.timeZone ?? (await siteSettings(db)).timeZone
   const day = dayIn(timeZone)
   if (upToDate?.day === day) return upToDate.tracker
   const tracker = buildTracker(await loadRecord(db), day)

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { datesIn } from '../../shared/dates.ts'
 import { claimLabel, claimTag, spanOf } from './position.ts'
 import { EDITORS_ID, type Decision, type Direction, type Question, type Review, type SameAct, type Weight } from '../../shared/schema.ts'
 import { asShown, readingsFrom, reviewerTiers, stoppedWork, type PutTo, type RecordEntry, type Reviewer } from './build-tracker.ts'
 import { reviewToConfirm } from './own-review.ts'
 import { act, decider, decision, holder, link, office, question, review, reviewer, relation, report, role, seat, setPosition, source, track } from './fixtures.ts'
+
+const { formatDate } = datesIn('month_first')
 
 const policy = question('policy')
 const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', sort: 1 })
@@ -546,7 +549,7 @@ describe('one kind of claim on a seat', () => {
   })
 
   it('says where each claim stands in the same words whoever holds it', () => {
-    const say = (r: Parameters<typeof claimLabel>[0], day = '2026-11-19') => [claimLabel(r, day), claimTag(r, day)]
+    const say = (r: Parameters<typeof claimLabel>[0], day = '2026-11-19') => [claimLabel(r, day, formatDate), claimTag(r, day, formatDate)]
     const claim = (over: object) => ({ starts_on: null, ends_on: null, certainty: 'certain' as const, contest: null, ...over })
     expect(say(claim({}))).toEqual(['holds the seat', 'now'])
     expect(say(claim({ ends_on: '2027-01-03' }))[0]).toBe('holds the seat until Jan 3, 2027')
@@ -998,7 +1001,7 @@ describe('the questions put to one person', () => {
   const next = track(rows, TERM)
   const ids = (list: { question: { id: string } }[]) => list.map((p) => p.question.id)
   // What the person page says of the seat or office that puts a question to them.
-  const reachNote = (t: ReturnType<typeof track>, p: PutTo) => [spanOf(p.claim, t.asOf), p.claim.certainty]
+  const reachNote = (t: ReturnType<typeof track>, p: PutTo) => [spanOf(p.claim, t.asOf, formatDate), p.claim.certainty]
 
   it('lists every open question put to them by body, once each, with where they stand and the footing', () => {
     const { current } = now.questionsOf('ann')
@@ -1042,7 +1045,7 @@ describe('the questions put to one person', () => {
 
   it('lists apart, under the question they belong to, an ask that has closed and one of an office they no longer hold', () => {
     expect(now.questionsOf('ann').former.map((p) => [p.question.id, p.parent?.id, p.roleLabel])).toEqual([['note', 'fares', 'Budget chair']])
-    expect(next.questionsOf('bob').former.map((p) => [p.question.id, p.parent?.id, spanOf(p.claim, next.asOf)])).toEqual([
+    expect(next.questionsOf('bob').former.map((p) => [p.question.id, p.parent?.id, spanOf(p.claim, next.asOf, formatDate)])).toEqual([
       ['fares', undefined, 'until Jan 3, 2027'],
       ['pledge', undefined, 'until Jan 3, 2027'],
     ])
@@ -1106,7 +1109,7 @@ describe('the questions put to one person', () => {
 
   it('keeps an open ask put to them by name with its question once their seat has ended', () => {
     const named = track({ ...rows, questionDeciders: [...rows.questionDeciders, link('markup', 'bob', 'Former chair')] }, TERM)
-    expect(named.questionsOf('bob').former.map((p) => [p.question.id, p.parent?.id, p.roleLabel, spanOf(p.claim, named.asOf)])).toEqual([
+    expect(named.questionsOf('bob').former.map((p) => [p.question.id, p.parent?.id, p.roleLabel, spanOf(p.claim, named.asOf, formatDate)])).toEqual([
       ['fares', undefined, null, 'until Jan 3, 2027'],
       ['markup', 'fares', 'Former chair', null],
       ['pledge', undefined, null, 'until Jan 3, 2027'],
@@ -1125,7 +1128,7 @@ describe('the questions put to one person', () => {
 
   it('marks a claim that ended before it began, as a withdrawn candidate’s does', () => {
     const quit = track({ ...rows, roles: [...rows.roles, role('w2', 'dee', { starts_on: '2027-05-04', ends_on: '2026-11-10', certainty: 'possible', contest: 'general' })] })
-    expect(quit.questionsOf('dee').former.map((p) => [p.question.id, spanOf(p.claim, quit.asOf)])).toEqual([
+    expect(quit.questionsOf('dee').former.map((p) => [p.question.id, spanOf(p.claim, quit.asOf, formatDate)])).toEqual([
       ['fares', 'no longer in line since Nov 10, 2026'],
       ['pledge', 'no longer in line since Nov 10, 2026'],
     ])

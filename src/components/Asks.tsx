@@ -4,15 +4,16 @@ import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import { isOpenOn } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { nounOf } from '../lib/question-form.ts'
-import { formatDate } from '../lib/position.ts'
-import { today, useTracker, type KeyPerson } from '../lib/tracker.tsx'
+import { today, useDates, useTracker, type KeyPerson } from '../lib/tracker.tsx'
 import { CertaintyTag, StandingPill } from './bits.tsx'
+import { DayInput } from './DayInput.tsx'
 import { Modal } from './Modal.tsx'
 import { useIsEditor } from '../lib/auth.ts'
 
 const CLOSED_LABEL = { resolved: 'Resolved', lapsed: 'Lapsed' } as const
 
 export function AskStatus({ ask }: { ask: FramedQuestion }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   if (ask.status === 'open' || tracker.isOpen(ask)) return null
   return (
@@ -120,7 +121,7 @@ export function CloseQuestion({ question }: { question: FramedQuestion }) {
             <label className="label" htmlFor="closed_on">
               Date
             </label>
-            <input id="closed_on" name="closed_on" type="date" required defaultValue={today()} className="field" />
+            <DayInput id="closed_on" name="closed_on" required defaultValue={today()} />
           </div>
           <div>
             <label className="label" htmlFor="closed_note">
@@ -144,6 +145,7 @@ export function CloseQuestion({ question }: { question: FramedQuestion }) {
 // A question can be known to close on a day still ahead, as a bill dies when its
 // Congress ends. Until then it is open, with the date given.
 export function ClosedNote({ question }: { question: FramedQuestion }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   if (question.status === 'open') return null
   if (tracker.isOpen(question)) {

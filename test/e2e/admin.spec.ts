@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { dayIn } from '../../shared/schema.ts'
-import { formatDay } from '../../src/lib/position.ts'
+import { datesIn } from '../../shared/dates.ts'
+import { DEFAULT_DATE_STYLE, dayIn } from '../../shared/schema.ts'
 import { query } from './db.ts'
 import { editorPage, insert, partyWrite, signInWithCode, TODAY } from './fixtures.ts'
 
@@ -15,7 +15,7 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   await expect(profile.getByText(name, { exact: true })).toBeVisible()
   await expect(profile.getByText('Member', { exact: true })).toBeVisible()
   const [{ createdAt }] = query<{ createdAt: string }>(`SELECT createdAt FROM auth_users WHERE email = 'promoted-${stamp}@example.org'`)
-  const joined = formatDay(createdAt)
+  const joined = datesIn(DEFAULT_DATE_STYLE).formatDate(createdAt)
   await expect(profile.getByText(joined, { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
   await page.goto('/admin')

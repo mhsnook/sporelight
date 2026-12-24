@@ -1,3 +1,4 @@
+import type { Dates } from '../shared/dates.ts'
 import { isWebAddress } from '../shared/schema.ts'
 import type { Story, StoryItem } from '../src/lib/feed.ts'
 import { KIND_LABEL, publishedLine, sourceLabel, standingSentence } from '../src/lib/position.ts'
@@ -22,6 +23,8 @@ export type AtomMeta = {
   // Both are paths with any query, on `origin`.
   self: string
   page: string
+  // The site's dates, for the text people read. The feed's own times are not in them.
+  dates: Dates
 }
 
 // Their record on the question the act is first read on.
@@ -32,14 +35,14 @@ const personPage = (origin: string, item: StoryItem) => `${origin}/p/${encodeURI
 
 const sourceTitle = (story: Story) => sourceLabel(story.source)
 
-// Dates in the feed stay as YYYY-MM-DD, as an act's do. No "8 years ago": a feed entry is kept and read later.
-const publishedText = (story: Story) => publishedLine(story.source, (day) => day)
+// No "8 years ago": a feed entry is kept and read later.
+const publishedText = (story: Story, { formatDate }: Dates) => publishedLine(story.source, formatDate)
 
-function storyText(story: Story, origin: string): string {
+function storyText(story: Story, { origin, dates }: AtomMeta): string {
   const people = story.items.map((item) => {
     const { act } = item
     return [
-      `${item.decider.name}, ${KIND_LABEL[act.kind].toLowerCase()} on ${act.occurred_on}${act.withdrawn_on ? `, withdrawn ${act.withdrawn_on}` : ''}${item.isNew ? '' : ', already on the record'}:`,
+      `${item.decider.name}, ${KIND_LABEL[act.kind].toLowerCase()}${act.occurred_on ? ` on ${dates.formatDate(act.occurred_on)}` : ', date not found'}${act.withdrawn_on ? `, withdrawn ${dates.formatDate(act.withdrawn_on)}` : ''}${item.isNew ? '' : ', already on the record'}:`,
       act.kind === 'says' ? `“${item.words}”` : item.words,
       ...item.readings.map(
         ({ reading, question, via }) =>
@@ -48,7 +51,7 @@ function storyText(story: Story, origin: string): string {
       recordPage(origin, item),
     ].join('\n')
   })
-  return [...people, `Source: ${sourceTitle(story)}${story.source.url && story.source.title ? ` ${story.source.url}` : ''} (${publishedText(story)})${isWebAddress(story.source.archive_url) ? ` (archived: ${story.source.archive_url})` : ''}`, ...(story.isDemo ? ['Demo data, not real.'] : [])].join('\n\n')
+  return [...people, `Source: ${sourceTitle(story)}${story.source.url && story.source.title ? ` ${story.source.url}` : ''} (${publishedText(story, dates)})${isWebAddress(story.source.archive_url) ? ` (archived: ${story.source.archive_url})` : ''}`, ...(story.isDemo ? ['Demo data, not real.'] : [])].join('\n\n')
 }
 
 export function atomFeed(stories: Story[], meta: AtomMeta): string {
@@ -60,12 +63,12 @@ export function atomFeed(stories: Story[], meta: AtomMeta): string {
       '  <entry>',
       // An entry's id must never change, so it holds the time the story came in and not the time shown.
       `    <id>urn:sporelight:story:${x(encodeURIComponent(story.source.id))}:${x(story.arrivedAt)}</id>`,
-      `    <title>${x(`${sourceTitle(story)} (${story.source.published_on ? `${publishedText(story)}; ` : ''}${people} ${people === 1 ? 'person' : 'people'})`)}</title>`,
+      `    <title>${x(`${sourceTitle(story)} (${story.source.published_on ? `${publishedText(story, meta.dates)}; ` : ''}${people} ${people === 1 ? 'person' : 'people'})`)}</title>`,
       `    <link rel="alternate" type="text/html" href="${x(story.source.url ?? recordPage(meta.origin, story.items[0]))}"/>`,
       ...story.items.map((item) => `    <link rel="related" type="text/html" title="${x(item.decider.name)}" href="${x(personPage(meta.origin, item))}"/>`),
       `    <published>${x(story.at)}</published>`,
       `    <updated>${x(story.at)}</updated>`,
-      `    <content type="text">${x(storyText(story, meta.origin))}</content>`,
+      `    <content type="text">${x(storyText(story, meta))}</content>`,
       '  </entry>',
     ].join('\n')
   })

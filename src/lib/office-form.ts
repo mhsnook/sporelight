@@ -145,15 +145,15 @@ export function holdingEdits(holder: OfficeHolder, input: HoldingInput, source: 
 export const endHolding = (holder: OfficeHolder, on: string): Write => ({ on: 'office_holders', type: 'update', id: holder.id, changes: { ends_on: on } })
 
 // Where a holding stands on a day, in a few words.
-export function holdingLabel(holder: Pick<OfficeHolder, 'starts_on' | 'ends_on' | 'certainty'>, day: string, formatDay: (day: string) => string): string {
+export function holdingLabel(holder: Pick<OfficeHolder, 'starts_on' | 'ends_on' | 'certainty'>, day: string, formatDate: (day: string) => string): string {
   if (holder.ends_on !== null && holder.ends_on <= day) {
-    return neverHeld(holder) ? `never took it up; ended ${formatDay(holder.ends_on)}` : `held it until ${formatDay(holder.ends_on)}`
+    return neverHeld(holder) ? `never took it up; ended ${formatDate(holder.ends_on)}` : `held it until ${formatDate(holder.ends_on)}`
   }
   if (holder.starts_on !== null && holder.starts_on > day) {
-    const from = formatDay(holder.starts_on)
+    const from = formatDate(holder.starts_on)
     return holder.certainty === 'certain' ? `takes it up ${from}` : holder.certainty === 'likely' ? `likely to take it up ${from}` : `may take it up ${from}`
   }
   if (holder.certainty === 'likely') return 'likely holds it'
   if (holder.certainty === 'possible') return 'may hold it'
-  return holder.ends_on ? `holds it until ${formatDay(holder.ends_on)}` : 'holds it'
+  return holder.ends_on ? `holds it until ${formatDate(holder.ends_on)}` : 'holds it'
 }

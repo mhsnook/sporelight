@@ -128,7 +128,7 @@ describe('searchNews', () => {
       const { env: stubbed, websearch } = stubbedEnv()
       const report = await searchNews(stubbed, await tracker(), monthTurning)
       expect(report.error).toBeUndefined()
-      return websearch.mock.calls.map(([args]) => /statement (\w+ \d{4})$/.exec(args.query)?.[1]).find(Boolean)
+      return websearch.mock.calls.map(([args]) => /statement (\w+ \w+)$/.exec(args.query)?.[1]).find(Boolean)
     }
     afterEach(() => setZone('UTC'))
 
@@ -141,6 +141,18 @@ describe('searchNews', () => {
     it('runs on UTC when the time zone on file is one the Worker does not know', async () => {
       await setZone('Mars/Olympus_Mons')
       expect(await monthSearched()).toBe('December 2026')
+    })
+
+    it('names the month in the site’s date style', async () => {
+      const setStyle = (style: string) => env.DB.prepare(`UPDATE site SET date_style = ?`).bind(style).run()
+      try {
+        await setStyle('day_first')
+        expect(await monthSearched()).toBe('December 2026')
+        await setStyle('year_first')
+        expect(await monthSearched()).toBe('2026 December')
+      } finally {
+        await setStyle('month_first')
+      }
     })
   })
 })

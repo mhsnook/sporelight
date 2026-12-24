@@ -11,8 +11,8 @@ import { groupBy } from '../lib/build-tracker.ts'
 import { claimOf, type Claim } from '../lib/claims.ts'
 import { decisionOf, draftEntries, outlook, proposalIsAcross, reportingAct, verdictOf, type EntryDraft } from '../lib/review-form.ts'
 import { narrowQueue, tallyQueue, type QuestionTally } from '../lib/queue-filter.ts'
-import { useTracker } from '../lib/tracker.tsx'
-import { formatDate, KIND_LABEL, sourceLabel, stanceLabel, WEIGHT_LABEL } from '../lib/position.ts'
+import { useDates, useTracker } from '../lib/tracker.tsx'
+import { KIND_LABEL, sourceLabel, stanceLabel, WEIGHT_LABEL } from '../lib/position.ts'
 import { Published } from '../components/Story.tsx'
 import { trialView, type TrialResponse, type TrialView } from '../lib/reader-trial.ts'
 import { Marked, splitPassage } from '../components/RecordItem.tsx'
@@ -518,6 +518,7 @@ function ReadArticleTrial() {
 }
 
 function TrialResult({ view }: { view: TrialView }) {
+  const { formatDate } = useDates()
   const pageText = view.article && (
     <details className="text-sm">
       <summary className="cursor-pointer font-semibold">
