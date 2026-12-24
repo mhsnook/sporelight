@@ -27,6 +27,8 @@ export const SAY_WHICH_REVIEWS = 'Say whether their reviews keep counting: revie
 // The prefix every agent's key starts with, so a leaked one is easy to recognise.
 export const AGENT_KEY_PREFIX = 'sporelight_'
 
+type AccountRecord = { id: string; role?: string | null; banned?: boolean | null }
+
 export function authOptions(env: Env) {
   return {
     database: env.DB,
@@ -84,13 +86,18 @@ export function authOptions(env: Env) {
         const caller = await getSessionFromCtx<{ role?: string | null }>(ctx)
         if (caller && roleOf(caller.user) === 'editor') throw new APIError('BAD_REQUEST', { message: LAST_EDITOR })
       }),
-      // Copies a deactivation or reactivation that went through, with the editor's choice for the person's reviews, which only the request carries.
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== '/admin/ban-user' && ctx.path !== '/admin/unban-user') return
-        const user = (ctx.context.returned as { user?: { id: string; role?: string | null; banned?: boolean | null } } | undefined)?.user
+        if (!ctx.path?.startsWith('/admin/')) return
+        const user = (ctx.context.returned as { user?: AccountRecord } | undefined)?.user
         if (!user) return
-        const { reviews } = ctx.body as { reviews?: string }
-        await (await room(env)).syncAccount(user.id, roleOf(user), user.banned === true, reviews === 'stop' || reviews === 'restore' ? reviews : null)
+        // Copies a deactivation or reactivation that went through, with the editor's choice for the person's reviews, which only the request carries.
+        if (ctx.path === '/admin/ban-user' || ctx.path === '/admin/unban-user') {
+          const { reviews } = ctx.body as { reviews?: string }
+          await (await room(env)).syncAccount(user.id, roleOf(user), user.banned === true, reviews === 'stop' || reviews === 'restore' ? reviews : null)
+        }
+        // set-role, ban-user and unban-user answer with the person's whole sign-in record, email address included. What is returned here is sent instead.
+        // Only answers shaped { user } are covered: get-user, update-user and list-users have other shapes, and ROLE_RIGHTS refuses them to everyone.
+        return ctx.json({ user: { id: user.id, role: roleOf(user), banned: user.banned === true } })
       }),
     },
     databaseHooks: {
@@ -101,7 +108,7 @@ export function authOptions(env: Env) {
           },
         },
         update: {
-          after: async (user: { id: string; role?: string | null; banned?: boolean | null }, ctx: { path?: string } | null) => {
+          after: async (user: AccountRecord, ctx: { path?: string } | null) => {
             // The request's after hook copies these, with the choice for the person's reviews; copying here too would write the row twice.
             if (ctx?.path === '/admin/ban-user' || ctx?.path === '/admin/unban-user') return
             await (await room(env)).syncAccount(user.id, roleOf(user), user.banned === true)
