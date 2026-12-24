@@ -45,6 +45,15 @@ describe('latestReports', () => {
     ).toEqual([['a1', 'ana', 1]])
   })
 
+  it('counts an act as in a source it is also reported in, whichever comes first', () => {
+    expect(
+      latest([
+        { id: 'a', by: 'ana', on: '2026-03-01', in: ['paper', 'letter'] },
+        { id: 'b', by: 'ben', on: '2026-02-01', in: ['letter', 'radio'] },
+      ]),
+    ).toEqual([['a', 'ana', 1]])
+  })
+
   it('stops at the limit and leaves out people with no claim on a seat now or to come', () => {
     const acts = [
       { id: 'g', by: 'gone', on: '2026-06-01', in: ['paper'] },

@@ -12,7 +12,7 @@ export function LatestReports({ question, reports, inRow }: { question: FramedQu
         Latest
       </h2>
       {reports.length === 0 ? (
-        <p className="text-muted">No reports on this question yet.</p>
+        <p className="text-muted">No reports yet on anyone with a seat here.</p>
       ) : (
         <ol className={`grid items-start gap-3 ${inRow ? 'lg:grid-cols-3' : ''}`}>
           {reports.map(({ entry, decider, others }) => (

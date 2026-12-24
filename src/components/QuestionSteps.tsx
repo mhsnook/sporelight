@@ -19,7 +19,7 @@ export function QuestionSteps({ question, bodyId }: { question: FramedQuestion; 
           <li key={step.question.id}>
             <Link to="/q/$slug" params={{ slug: step.question.slug }} className="flex h-full flex-col items-start gap-2 rounded-2xl border-2 border-ink bg-surface px-[18px] py-4 shadow-hard-md transition-transform hover:-translate-y-0.5">
               <span className="text-[17px] leading-tight font-extrabold text-balance">{framedText(step.question)}</span>
-              <span className="tag text-muted">{stepLabel(tracker, step)}</span>
+              <span className="tag text-muted">{stepLabel(tracker, step, bodyId)}</span>
               <AskStatus ask={step.question} />
             </Link>
           </li>

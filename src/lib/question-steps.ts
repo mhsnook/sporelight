@@ -1,8 +1,7 @@
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { NearbyQuestion, Tracker } from './build-tracker.ts'
-import { plural } from './position.ts'
 
-export type Step = NearbyQuestion
+export type Step = { question: FramedQuestion; kind: Exclude<NearbyQuestion['kind'], 'main_question'> }
 
 // What a question's page lists under it: its measures and asks put to the body
 // viewed, then the questions linked to it. An archived measure or ask stays,
@@ -22,7 +21,6 @@ export function stepsUnder(tracker: Pick<Tracker, 'measuresIn' | 'asksOf' | 'app
 }
 
 const STEP_LABEL: Record<Step['kind'], string> = {
-  main_question: 'Main question',
   measure: 'Measure',
   ask: 'Ask',
   smaller_step: 'Smaller step',
@@ -30,14 +28,19 @@ const STEP_LABEL: Record<Step['kind'], string> = {
   related: 'Related question',
 }
 
-// "Measure", "Ask · Council president". An ask names the office it is put to whether or not anyone holds it.
-export function stepLabel(tracker: Pick<Tracker, 'questionOffices' | 'offices' | 'questionDeciders' | 'deciderById'>, { kind, question }: Step): string {
+// "Measure", "Ask · Council president". An ask names the offices it is put to in the body viewed whether or not
+// anyone holds them, then the people it is put to there by name.
+export function stepLabel(tracker: Pick<Tracker, 'questionOffices' | 'offices' | 'questionDeciders' | 'deciderById' | 'everyRoleByDecider' | 'seatById'>, { kind, question }: Step, bodyId: string): string {
   if (kind !== 'ask') return STEP_LABEL[kind]
   const officeIds = new Set(tracker.questionOffices.filter((l) => l.question_id === question.id).map((l) => l.office_id))
+  const isSeated = (deciderId: string) => tracker.everyRoleByDecider.get(deciderId)?.some((r) => tracker.seatById.get(r.seat_id)?.body_id === bodyId)
   const askedOf = [
-    ...tracker.offices.filter((o) => officeIds.has(o.id)).map((o) => o.label),
-    ...tracker.questionDeciders.filter((l) => l.question_id === question.id).flatMap((l) => l.role_label ?? tracker.deciderById.get(l.decider_id)?.name ?? []),
+    ...new Set([
+      ...tracker.offices.filter((o) => officeIds.has(o.id) && (o.body_id === null || o.body_id === bodyId)).map((o) => o.label),
+      ...tracker.questionDeciders.filter((l) => l.question_id === question.id && isSeated(l.decider_id)).flatMap((l) => l.role_label ?? tracker.deciderById.get(l.decider_id)?.name ?? []),
+    ]),
   ]
   if (askedOf.length === 0) return STEP_LABEL.ask
-  return `${STEP_LABEL.ask} · ${askedOf.length > 2 ? plural(askedOf.length, 'person', 'people') : askedOf.join(' and ')}`
+  const named = askedOf.length > 2 ? [askedOf[0], `${askedOf.length - 1} more`] : askedOf
+  return `${STEP_LABEL.ask} · ${named.join(' and ')}`
 }

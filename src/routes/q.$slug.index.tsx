@@ -4,7 +4,7 @@ import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import type { Body, Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
 import { groupBy } from '../lib/build-tracker.ts'
-import { isHeld, useDates, useTracker, useViewedBody, type HeldSeat, type NearbyStanding } from '../lib/tracker.tsx'
+import { isHeld, useDates, useTracker, useViewedBody, type HeldSeat, type KeyPerson, type NearbyStanding } from '../lib/tracker.tsx'
 import { SPECTRUM, STANDINGS, STANDING_BG, claimTag, standingLabel, type Standing } from '../lib/position.ts'
 import { countIn, placementLabel, placementOf, tally, type Placement } from '../lib/presumed.ts'
 import { CertaintyTag, FilterIcon, FootingTag, NotFound, SearchIcon, StandingDot, StandingPill, Syncing, Token, hatched } from '../components/bits.tsx'
@@ -38,6 +38,8 @@ export const Route = createFileRoute('/q/$slug/')({
   }),
 })
 
+const whyAsked = ({ ask, roleLabel, certainty }: KeyPerson) => (!roleLabel ? `asked about ${ask.short_title}` : certainty === 'certain' ? roleLabel : `${certainty} ${roleLabel}`)
+
 function Board() {
   const { formatDate } = useDates()
   const { slug } = Route.useParams()
@@ -53,7 +55,7 @@ function Board() {
   const latest = useMemo(() => latestReports(everySeat, LATEST), [everySeat])
   const keyPeople = useMemo(() => (question && body ? tracker.keyPeople(question, body.id) : []), [tracker, question, body])
   const whyKey = useMemo(
-    () => new Map([...groupBy(keyPeople, (k) => k.contender.decider.id)].map(([id, asked]) => [id, [...new Set(asked.map((k) => k.roleLabel ?? `asked about ${k.ask.short_title}`))].join(', ')])),
+    () => new Map([...groupBy(keyPeople, (k) => k.contender.decider.id)].map(([id, asked]) => [id, [...new Set(asked.map(whyAsked))].join(', ')])),
     [keyPeople],
   )
   // The question whose charts have settled. A chart drawn again by a filter, a body or a day does not settle a second time.
