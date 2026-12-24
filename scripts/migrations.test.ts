@@ -449,11 +449,11 @@ describe('the seed', () => {
   })
 
   it('replays over a database whose seeded reviews the migration copied into decisions, without a second decision for any act', () => {
-    const db = database('0028')
+    const db = database('0029')
     db.exec(seed.replaceAll(/^INSERT INTO decisions .*$/gm, ''))
     db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at)
       SELECT id, '${EDITORS_ID}', id, (SELECT id FROM questions LIMIT 1), 'support', 'clear', created_at, created_at FROM acts`)
-    apply(db, '0028_decisions.sql')
+    apply(db, '0029_decisions.sql')
     const copied = count(db, 'decisions')
     expect(copied).toBe(count(db, 'acts'))
     db.exec(seed)
@@ -1045,8 +1045,8 @@ describe('0027_source_addresses', () => {
   })
 })
 
-describe('0028_decisions', () => {
-  const db = database('0028')
+describe('0029_decisions', () => {
+  const db = database('0029')
   db.exec(`
     INSERT INTO deciders (id, slug, name, sort_name) VALUES ('ann', 'ann', 'Ann', 'Ann');
     INSERT INTO bodies (id, slug, name) VALUES ('b', 'b', 'Body');
@@ -1072,7 +1072,7 @@ describe('0028_decisions', () => {
       ('by-reader', '${NEWS_READER_ID}', 'b', 'q', 'support', 'clear', NULL, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
   `)
   const reviewsBefore = all(db, `SELECT * FROM reviews ORDER BY id`)
-  apply(db, '0028_decisions.sql')
+  apply(db, '0029_decisions.sql')
 
   it('copies each review by someone who is an editor into a decision with the same id, at the time it was last changed', () => {
     expect(all(db, `SELECT id, act_id, question_id, position, weight, decided_by, decided_at FROM decisions ORDER BY id`)).toEqual([
@@ -1104,5 +1104,14 @@ describe('0028_decisions', () => {
     expect(insert(`('odd', 'a', 'q', 'maybe', 'clear', 'ed', 't')`)).toThrow(/CHECK/)
     expect(insert(`('stranger', 'a', 'q', 'support', 'clear', 'nobody', 't')`)).toThrow(/FOREIGN KEY/)
     expect(insert(`('no-act', 'gone-act', 'q', 'support', 'clear', 'ed', 't')`)).toThrow(/FOREIGN KEY/)
+  })
+
+  it('applies a second time, as on the Preview database: every decision on file stays as it is, and an editor’s review written since is copied', () => {
+    db.exec(`UPDATE decisions SET position = 'mixed', weight = 'passing' WHERE id = 'by-ed'`)
+    db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('since', 'ed', 'b', 'other', 'oppose', 'clear', NULL, '2026-12-12T00:00:00.000Z', '2026-12-12T00:00:00.000Z')`)
+    const onFile = all(db, `SELECT * FROM decisions ORDER BY id`)
+    apply(db, '0029_decisions.sql')
+    expect(all(db, `SELECT * FROM decisions WHERE id <> 'since' ORDER BY id`)).toEqual(onFile)
+    expect(all(db, `SELECT position, weight, decided_by, decided_at FROM decisions WHERE id = 'since'`)).toEqual([{ position: 'oppose', weight: 'clear', decided_by: 'ed', decided_at: '2026-12-12T00:00:00.000Z' }])
   })
 })
