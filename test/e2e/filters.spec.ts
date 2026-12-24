@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { TODAY } from './fixtures.ts'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { TODAY, signInAsEditor } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -58,4 +58,48 @@ test('asking for all of a group takes the reader to where the list starts', asyn
   await expect(page).toHaveURL(/standing=/)
   await expect(showAll).toHaveCount(0)
   await expect(page.getByRole('searchbox', { name: 'Search' })).toBeInViewport()
+})
+
+// Puts the cursor after the first letter of what is in the box, then types there.
+async function typeInTheMiddle(box: Locator, text: string) {
+  await box.press('Home')
+  await box.press('ArrowRight')
+  await box.pressSequentially(text)
+}
+
+test('typing in the middle of a search keeps the letters in order, and the address holds the text', async ({ page }) => {
+  await page.goto('/q/free-ferry?q=sto')
+  const search = page.getByRole('searchbox', { name: 'Search' })
+  await expect(search).toHaveValue('sto')
+  await typeInTheMiddle(search, 'abc')
+  await expect(search).toHaveValue('sabcto')
+  await expect(page).toHaveURL(/q=sabcto/)
+  await search.press('Backspace')
+  await search.press('Backspace')
+  await search.press('Backspace')
+  await search.press('a')
+  await search.press('Delete')
+  await search.press('t')
+  await expect(search).toHaveValue('sato')
+  await expect(page.getByText(/^1 of \d+$/)).toBeVisible()
+
+  // The box follows the address while the page stays open.
+  await page.getByRole('navigation', { name: 'Related questions' }).getByRole('link', { name: 'Ordinance 26-114' }).click()
+  await expect(page).toHaveURL(/free-ferry-ord-26-114/)
+  await expect(search).toHaveValue('')
+  await page.goBack()
+  await expect(search).toHaveValue('sato')
+  await expect(page.getByText(/^1 of \d+$/)).toBeVisible()
+  await page.goForward()
+  await expect(search).toHaveValue('')
+})
+
+test('typing in the middle of the seat search on a body’s admin page keeps the letters in order', async ({ page }) => {
+  await signInAsEditor(page)
+  await page.goto('/admin/bodies/us-congress?q=sto')
+  const search = page.getByRole('searchbox', { name: 'Find a seat' })
+  await expect(search).toHaveValue('sto')
+  await typeInTheMiddle(search, 'abc')
+  await expect(search).toHaveValue('sabcto')
+  await expect(page).toHaveURL(/q=sabcto/)
 })

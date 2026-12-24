@@ -12,6 +12,7 @@ import { Hemicycle } from '../components/Hemicycle.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { AskStatus, CloseQuestion, ClosedNote, KeyPeople } from '../components/Asks.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
+import { SearchInput } from '../components/SearchInput.tsx'
 import { nounOf } from '../lib/question-form.ts'
 import { useIsEditor } from '../lib/auth.ts'
 
@@ -184,13 +185,11 @@ function Board() {
 
       <div ref={filterBar} className="space-y-3 border-y border-line py-3">
         <div className="relative">
-          <input
-            type="search"
+          <SearchInput
             className="field min-h-14 pr-12 text-lg"
             placeholder="Search name, seat, party"
             aria-label="Search"
-            value={search.q ?? ''}
-            onChange={(e) => set({ q: e.target.value || undefined })}
+            onText={(q) => set({ q })}
           />
           <SearchIcon className="pointer-events-none absolute top-1/2 right-4 size-6 -translate-y-1/2" />
         </div>
