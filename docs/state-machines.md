@@ -1817,7 +1817,7 @@ These lifecycles run outside the app. Their rules live in `package.json` scripts
 
 Governs how a schema change reaches the database Previews share and then production.
 
-**Where.** The 28 files in `migrations/`, `0001_init.sql` to `0027_source_addresses.sql`. Scripts: `preview:ci` and `deploy:ci` (`package.json:14-15`), `db:migrate`, `db:migrate:remote`, `db:migrate:preview` (`package.json:21-22`, `:26`). The Preview database's own config: `wrangler.preview-migrations.jsonc`. The rule in words: `CLAUDE.md` ("A schema change is a new file in `migrations/`") and `README.md:159`. Tests: `scripts/migrations.test.ts`, which applies each file in one transaction to an in-memory SQLite with foreign keys on (`scripts/migrations.test.ts:11-21`).
+**Where.** The files in `migrations/`, from `0001_init.sql` on. Scripts: `preview:ci` and `deploy:ci` (`package.json:14-15`), `db:migrate`, `db:migrate:remote`, `db:migrate:preview` (`package.json:21-22`, `:26`). The Preview database's own config: `wrangler.preview-migrations.jsonc`. The rule in words: `CLAUDE.md` ("A schema change is a new file in `migrations/`") and `README.md:159`. Tests: `scripts/migrations.test.ts`, which applies each file in one transaction to an in-memory SQLite with foreign keys on (`scripts/migrations.test.ts:11-21`).
 
 **States.** Per migration file and per database: not applied, or applied. Wrangler keeps the list of applied files in the database. How it keys that list was not read.
 
@@ -1839,12 +1839,12 @@ Governs how a schema change reaches the database Previews share and then product
 **Invariants.**
 - A migration leaves the code already deployed working. Not enforced. It is a written rule (`CLAUDE.md`), because Previews from other branches, and production until its deploy finishes, run older code against the new schema.
 - Each file applies cleanly after the ones before it, and the seed loads into the result. Tested (`scripts/migrations.test.ts`, "the seed" at `:351`).
+- No two files share a number, apart from `0027_other_names.sql` and `0027_source_addresses.sql`, which do not depend on each other and apply in name order. Tested (`scripts/migrations.test.ts`, "the files in migrations/").
 - A file is not edited after it has been applied anywhere. Not enforced and not written down.
 
 **Gaps.**
 - The Preview database receives a migration from a branch that may never merge. If the branch is abandoned, or its file is edited or renamed after a push, the Preview database keeps the first version and no later build corrects it. Confirmed from the scripts: nothing un-applies. The only repair is by hand.
 - `deploy:ci` migrates and then deploys with `&&`. If the deploy step fails, production has the new schema and the old code, with no rollback. This is the case the "must leave the deployed code working" rule exists for; nothing tests a migration against the previous release's code.
-- Two branches that each add a file with the same number both apply to the Preview database, in push order. On `main` they apply in file-name order. `main` has two files numbered 0027, `0027_other_names.sql` and `0027_source_addresses.sql`, which do not depend on each other. A migration that depends on the other's result can pass on one database and fail on the other. Suspected: it follows from the scripts and was not run.
 - The Worker tests apply every migration to an empty database (`test/worker/apply-migrations.ts:4`), and the migration tests load rows for some files only. A migration that fails on rows production has, and no test loads, is first met by the production build.
 
 **Interactions.** The sync room serves whatever tables its build lists (section 28) and prunes the change log to those tables on start (section 36). The seed (section 2d) writes to the same databases by hand.
@@ -1902,7 +1902,6 @@ CI runs the checks and the browser flows on pull requests and on pushes to `main
 **Gaps.**
 - `pnpm test:e2e` deletes the developer's local database before it runs (`package.json:25`). `CLAUDE.md` says so; nothing asks first.
 - The browser specs run in file order against one database with no reset between them, so a spec's result can depend on the specs before it. Not verified for any particular spec: the specs were not read.
-- A comment in `.github/workflows/ci.yml:28` names `EDITOR_TOKEN`, which no longer exists in the Worker.
 
 **Interactions.** Section 33 (the `/setup` page) is exercised by `globalSetup`. Section 35 for what the tests do and do not prove about a migration.
 
