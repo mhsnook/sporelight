@@ -49,11 +49,11 @@ function Profile() {
         <div className="space-y-6">
           <section>
             <h2 className="mb-3 text-xl font-extrabold">Your reviews</h2>
-            <p className="rounded-xl border-2 border-dashed border-line p-5 text-center text-muted">Reviews you make will be listed here, newest first.</p>
+            <p className="rounded-xl border-2 border-dashed border-line p-5 text-center text-muted">Your reviews are not listed here. Each is shown with the act it is about, on that person’s page.</p>
           </section>
           <section>
             <h2 className="mb-3 text-xl font-extrabold">Your proposals</h2>
-            <p className="rounded-xl border-2 border-dashed border-line p-5 text-center text-muted">Statements you propose will be listed here, with whether they reached the record.</p>
+            <p className="rounded-xl border-2 border-dashed border-line p-5 text-center text-muted">What you send in is not listed here. It is shown on the person’s page, marked as not checked until an editor reviews it.</p>
           </section>
         </div>
       </div>

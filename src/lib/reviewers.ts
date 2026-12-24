@@ -57,7 +57,7 @@ export function readingFromLine(reviewers: Reviewers): string {
   return `${stoppedAbove ? 'No editor’s or member’s review counts here' : 'No editor or member has reviewed this yet'}, so the reading shown comes from ${what}.`
 }
 
-export const ORDER_NOTE = 'Editors’ reviews count first, then those of signed-in members, then those of the news reader and other agents. Within the group that counts, each reviewer counts once.'
+export const ORDER_NOTE = 'Editors’ reviews count first, then those of signed-in members, then those of the news reader and other agents.'
 
 export function notCountedLine(notCounted: NotCounted): string {
   if (notCounted.why === 'stopped') return 'Stopped counting when an editor deactivated this account.'
