@@ -243,11 +243,16 @@ describe('relatedChoices', () => {
       question('step'),
       question('near-bill'),
       question('closed-step', { status: 'resolved', closed_on: '2025-01-03' }),
+      question('shelved-bill', { parent_id: 'policy', kind: 'formal_act', archived_at: '2026-01-01T00:00:00.000Z', sort: 7 }),
+      question('shelved-step', { archived_at: '2026-01-01T00:00:00.000Z' }),
+      question('under-shelved', { parent_id: 'shelved-step' }),
     ],
     questionDeciders: [link('hearing', 'ann'), link('markup', 'bob')],
     questionRelations: [
       relation('policy', 'step', 'smaller_step'),
       relation('policy', 'closed-step', 'smaller_step', 1),
+      relation('policy', 'shelved-step', 'smaller_step', 2),
+      relation('policy', 'under-shelved', 'smaller_step', 3),
       relation('policy', 'bill', 'related'),
       relation('policy', 'markup', 'related', 1),
       relation('near-bill', 'bill', 'related'),
@@ -259,8 +264,10 @@ describe('relatedChoices', () => {
     expect(choices({ question_id: 'bill' })).toEqual([
       ['policy', 'main_question'],
       ['house-bill', 'measure'],
+      ['old-bill', 'measure'],
       ['hearing', 'ask'],
       ['step', 'smaller_step'],
+      ['closed-step', 'smaller_step'],
       ['near-bill', 'related'],
     ])
   })
@@ -269,8 +276,10 @@ describe('relatedChoices', () => {
     expect(choices({ question_id: 'policy' })).toEqual([
       ['bill', 'measure'],
       ['house-bill', 'measure'],
+      ['old-bill', 'measure'],
       ['hearing', 'ask'],
       ['step', 'smaller_step'],
+      ['closed-step', 'smaller_step'],
     ])
   })
 
@@ -278,14 +287,16 @@ describe('relatedChoices', () => {
     expect(choices({ question_id: 'policy', decider_id: 'bob' })).toEqual([
       ['bill', 'measure'],
       ['senate-bill', 'measure'],
+      ['old-bill', 'measure'],
       ['markup', 'ask'],
       ['step', 'smaller_step'],
+      ['closed-step', 'smaller_step'],
     ])
   })
 
-  it('never offers a closed question, the entry’s own question, or an ask put to someone else', () => {
+  it('never offers a question that takes no evidence, the entry’s own question, or an ask put to someone else', () => {
     const offered = [...choices({ question_id: 'bill' }), ...choices({ question_id: 'policy' })].map(([id]) => id)
-    for (const id of ['old-bill', 'closed-step', 'senate-bill', 'markup']) expect(offered).not.toContain(id)
+    for (const id of ['shelved-bill', 'shelved-step', 'under-shelved', 'senate-bill', 'markup']) expect(offered).not.toContain(id)
     expect(choices({ question_id: 'bill' }).map(([id]) => id)).not.toContain('bill')
   })
 

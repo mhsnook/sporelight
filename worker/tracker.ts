@@ -367,9 +367,9 @@ export class Tracker extends PartyDbServer<Env> {
 
   // Two requests from one new session can both find no row and both add it.
   async addPerson(id: string, createdAt: string, kind: Person['kind']) {
-    const person: Person = { id, kind, display_name: null, role: 'member', deactivated_at: null, reviews_stopped_at: null, created_at: createdAt }
+    const person: Person = { id, kind, display_name: null, role: 'member', deactivated_at: null, reviews_stopped_at: null }
     try {
-      await this.commit([{ channel: 'people', ops: [{ type: 'insert', value: person }] }])
+      await this.commit([{ channel: 'people', ops: [{ type: 'insert', value: { ...person, created_at: createdAt } }] }])
     } catch (e) {
       if (!String(e).includes('UNIQUE')) throw e
     }

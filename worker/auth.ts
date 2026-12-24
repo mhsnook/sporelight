@@ -230,7 +230,7 @@ export async function signedInPerson(req: Request, env: Env): Promise<Person | n
   const { user } = session
   // The role is read from the session, which is Better Auth's own, not from the public copy.
   const person = async () => {
-    const row = await env.DB.prepare(`SELECT id, kind, display_name, role, deactivated_at, created_at FROM people WHERE id = ?`).bind(user.id).first<Person>()
+    const row = await env.DB.prepare(`SELECT id, kind, display_name, role, deactivated_at FROM people WHERE id = ?`).bind(user.id).first<Person>()
     return row && { ...row, role: roleOf(user) }
   }
   const found = await person()

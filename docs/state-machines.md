@@ -389,7 +389,7 @@ Governs whether a question is open on a day. Closing stops the daily news search
 
 - Writes: `CloseQuestion` (`src/components/Asks.tsx:64-142`), which is shown on the edit page of any question (`src/routes/_editor.q.$slug.edit.tsx:49-56`), on the board of a question or measure and on an ask's page (`EditorTools`, `src/routes/q.$slug.index.tsx:339-355`), and on a person's page for an ask (`src/routes/q.$slug.$decider.tsx:117-122`). A new measure's "Closes on" (`src/lib/question-form.ts:126`, `src/lib/question-form.ts:142-143`; the field at `src/components/QuestionForm.tsx:243-247`). The seed, which writes all three columns for every question it holds (`scripts/build-seed.ts:52-55`; closed rows at `scripts/build-seed.ts:240-242` and from the data files at `scripts/build-seed.ts:482-484`, `scripts/build-seed.ts:542-544`).
 - Readers in the tracker: `isOpen` (`src/lib/build-tracker.ts:516`), `byOpenThenSort`, which puts open asks before closed ones (`src/lib/build-tracker.ts:517`, `src/lib/build-tracker.ts:524-527`), `entryOf` (`src/lib/build-tracker.ts:540-552`), and `questionsOf`, with `closedBeforeThem` (`src/lib/build-tracker.ts:899-952`, `src/lib/build-tracker.ts:908`).
-- Readers in pages: `AskStatus` and `ClosedNote` (`src/components/Asks.tsx:15-24`, `src/components/Asks.tsx:146-165`), the dimmed card of a closed ask (`src/components/Asks.tsx:39`), the "closed" tag on the edit page's list of sub-questions (`src/routes/_editor.q.$slug.edit.tsx:101`), `relatedChoices` on the review card (`src/lib/review-form.ts:170-174`), the default "To" day of a past-coverage search (`src/routes/_editor.q.$slug.past.tsx:38`), and the admin list, which prints the stored `status` (`src/routes/_editor.admin.index.tsx:366`, `src/routes/_editor.admin.index.tsx:394`).
+- Readers in pages: `AskStatus` and `ClosedNote` (`src/components/Asks.tsx:15-24`, `src/components/Asks.tsx:146-165`), the dimmed card of a closed ask (`src/components/Asks.tsx:39`), the "closed" tag on the edit page's list of sub-questions (`src/routes/_editor.q.$slug.edit.tsx:101`), the home page's "Open questions" (`src/routes/index.tsx:241-244`), the default "To" day of a past-coverage search (`src/routes/_editor.q.$slug.past.tsx:38`), and the admin list, which prints the stored `status` (`src/routes/_editor.admin.index.tsx:366`, `src/routes/_editor.admin.index.tsx:394`).
 - Readers in the Worker: MCP `list_questions` (`worker/mcp.ts:98`, `worker/mcp.ts:102`). The same rule in SQL, three times: `worker/news.ts:261`, `worker/reader.ts:48`, `worker/reader.ts:73`.
 
 **States.**
@@ -407,7 +407,8 @@ What each effective state does:
 | Past-coverage search | allowed | allowed (`worker/news.ts:278-293`) |
 | MCP `list_questions` | listed | left out; a closed top-level question is left out with everything under it (`worker/mcp.ts:98-102`) |
 | A person's page | under "Questions" | under "Past questions", or not at all if it closed on or before the day their role started (`src/lib/build-tracker.ts:908-925`) |
-| Review card, "Related proposals" | offered | not offered (`src/lib/review-form.ts:173`) |
+| Review card, "Related proposals" | offered | offered (`src/lib/review-form.ts:173`) |
+| The home page's "Open questions" | listed | left out; counted in "Browse all", which leads to a page that lists it (`src/routes/index.tsx:241-244`) |
 | As a sub-question or linked question in the reader's context | given to the model | given only for past coverage (`worker/reader.ts:48`, `worker/reader.ts:73`) |
 | A commitment read through it on its parent | holds | lapsed as "closed" (`src/lib/build-tracker.ts:547`) |
 | A commitment on its own record | withdrawal read on the viewed day | withdrawal read on the closing day (`src/lib/build-tracker.ts:543-547`) |
@@ -433,13 +434,13 @@ There is no control to change a closing date or note in place: the editor reopen
 
 **Gaps.**
 - Closing a question does not close what is under it. A measure or ask can be open under a closed parent. On a person's page `questionsOf` then lists the closed parent under "Past questions" and lists nothing beneath it, open or not (`src/lib/build-tracker.ts:914-919`). MCP `list_questions` leaves the closed parent out with its open sub-questions (`worker/mcp.ts:98-102`). The sub-question's own page and tab still work and it still takes proposals. Confirmed.
-- The lists and the evidence rule disagree on a closed question. `propose` takes an item on it (`worker/tracker.ts:58-65`). MCP `list_questions`, whose description says evidence can be sent on what it lists, does not list it, so an agent finds its id only by already knowing its slug (`worker/mcp.ts:90`, `worker/mcp.ts:98`). The review card offers only open questions as "Related proposals" (`src/lib/review-form.ts:173`), so an editor can read a late-found act on a closed measure only when the proposal came in on that measure; a reading it came in with on a closed related question shows as a stray (`src/components/review/ReviewEntry.tsx:176-179`). Confirmed.
+- The lists and the evidence rule disagree on a closed question. `propose` takes an item on it (`worker/tracker.ts:58-65`). MCP `list_questions`, whose description says evidence can be sent on what it lists, does not list it, so an agent finds its id only by already knowing its slug (`worker/mcp.ts:90`, `worker/mcp.ts:98`). Confirmed.
 - "Resolved" with a date ahead is accepted by the dialog and shows as "Closes" until the day comes (`src/components/Asks.tsx:149-152`). The admin list prints the stored status, so a measure with its closing date ahead reads "Lapsed" there while every other page treats it as open (`src/routes/_editor.admin.index.tsx:394`). Confirmed.
 - The label on the reopen button uses today (`src/components/Asks.tsx:91`); the note beside it uses the viewed day (`src/components/Asks.tsx:149`).
 - The open rule is written four times: `isOpenOn` and three SQL copies (`worker/news.ts:261`, `worker/reader.ts:48`, `worker/reader.ts:73`). They agree at this commit, including on a null date, where `closed_on > ?` is not true.
 - Running a seed file again restores the file's `status`, `closed_on` and `closed_note` on each question it holds, because the seed replaces whole rows (`scripts/build-seed.ts:37-39`, `scripts/build-seed.ts:52-55`). A close or reopen made on the site is lost for those rows. Confirmed for the row it writes; the seed script was not read in full.
 
-**Interactions.** Decides a commitment's "closed" lapse on the parent (section 8). Decides the daily search with section 6; section 6's "takes evidence" does not read it. Decides what section 7a offers on the review card. Time-shifted by section 4.
+**Interactions.** Decides a commitment's "closed" lapse on the parent (section 8). Decides the daily search with section 6; section 6's "takes evidence" does not read it. Time-shifted by section 4.
 
 ## 6. Question archiving, and news-search eligibility
 
@@ -449,7 +450,8 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 
 - Writes: Archive and Unarchive on `/admin` (`src/routes/_editor.admin.index.tsx:373-376`, `src/routes/_editor.admin.index.tsx:412-414`); `is_hot` through the question form (`src/lib/question-form.ts:71`, `src/lib/question-form.ts:138`, `src/lib/question-form.ts:197`; the box at `src/components/QuestionForm.tsx:237-242`); the seed, which writes `archived_at` as null and `is_hot` from its file on every question it holds (`scripts/build-seed.ts:52-55`).
 - The evidence rule: `takesEvidenceOn` and its refusal text (`shared/schema.ts:556-559`). Callers: `refusalOf` in `propose` (`worker/tracker.ts:58-65`), `planPastSearch` (`worker/news.ts:278-293`), the person's page (`src/routes/q.$slug.$decider.tsx:66`), the edit page (`src/routes/_editor.q.$slug.edit.tsx:61`), the past-coverage page (`src/routes/_editor.q.$slug.past.tsx:26`, `src/routes/_editor.q.$slug.past.tsx:77-78`).
-- Lists that read `archived_at`: `questionsIn` (`src/lib/build-tracker.ts:513`), `questionsOf` (`src/lib/build-tracker.ts:902`), `nearbyStandings` (`src/lib/build-tracker.ts:892`), MCP `list_questions` (`worker/mcp.ts:98`), the admin page's two lists (`src/routes/_editor.admin.index.tsx:267-268`).
+- Lists that read the evidence rule: the home page's questions through `isListed` (`src/lib/build-tracker.ts:625`, `src/routes/index.tsx:241`) and the review card's "Related proposals" (`src/lib/review-form.ts:173`).
+- Lists that read `archived_at` directly: `questionsIn` (`src/lib/build-tracker.ts:513`), `questionsOf` (`src/lib/build-tracker.ts:902`), `nearbyStandings` (`src/lib/build-tracker.ts:892`), MCP `list_questions` (`worker/mcp.ts:98`), the admin page's two lists (`src/routes/_editor.admin.index.tsx:267-268`).
 - Searches: the daily query (`worker/news.ts:258-262`), `planPastSearch` (`worker/news.ts:278-293`) behind `POST /api/editor/past-search` (`worker/index.ts:52-60`, `worker/index.ts:192-197`), `dryRunArticle` (`worker/news.ts:323-340`), and the sub-questions and linked questions the reader is given (`worker/reader.ts:48`, `worker/reader.ts:73`).
 - Readers of `is_hot` besides the daily query: the home page's order (`src/routes/index.tsx:243`), the review queue's list of questions (`src/lib/queue-filter.ts:17`), the reader trial's choice of question (`src/routes/_editor.news.review.tsx:494-496`), the admin list (`src/routes/_editor.admin.index.tsx:398`).
 
@@ -477,13 +479,14 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 **Invariants.**
 - An archived question's page still works. No route reads `archived_at` to refuse, and the question's pages show no sign that it is archived. On a person's page there, "Add to the record" is hidden (`src/routes/q.$slug.$decider.tsx:66`, `src/routes/q.$slug.$decider.tsx:156-164`).
 - Archiving is independent of status: any combination is allowed.
+- The review card offers a related question exactly when it takes evidence, closed or not, and marks a closed one with `AskStatus`. Tested in `src/lib/review-form.test.ts` and `test/e2e/flows.spec.ts`.
+- The home page's "Open questions" holds only top-level questions that are open on the viewed day and not archived. Tested in `test/e2e/home.spec.ts`.
 - An archived question, and a question under an archived one, takes no new proposal. Enforced by the Worker in `propose` for every origin (`worker/tracker.ts:58-65`, `worker/tracker.ts:120-129`): a person or agent is told why, and an automated item is left out. `planPastSearch` refuses the search before anything is fetched (`worker/news.ts:291`). The pages hide their controls with the same function.
 - Archiving removes nothing. The record, the standings, proposals already waiting and comments stay and still count; unarchiving brings back every list entry.
 - "In the news" is the stored flag, not the derived "searched daily". It stays set on a closed or archived question, and the admin list prints it as "In the news" for a question the search no longer reads (`src/routes/_editor.admin.index.tsx:398`).
 
 **Gaps.**
-- The home page lists archived and closed questions. "Open questions" takes every top-level question, in the news first, and shows the first two; "Browse all" counts them all (`src/routes/index.tsx:241-243`, `src/routes/index.tsx:251`). An archived question marked as in the news is shown first. Confirmed.
-- The evidence rule binds proposals only. A review is written through the sync room, whose rule checks the author and nothing about the question (`shared/schema.ts:703`). On an archived question's record each act still shows the member's own-review control (`src/routes/q.$slug.$decider.tsx:174`), and the review card offers an archived question as a "Related proposal", because `nearbyFor` and `relatedChoices` do not read `archived_at` (`src/lib/build-tracker.ts:873-888`, `src/lib/review-form.ts:170-174`). A proposal that was waiting when its question was archived can still be published. Confirmed that the controls are offered; `src/components/OwnReview.tsx` and `src/lib/review-plan.ts` were searched for a check and not read in full, so the write itself is suspected.
+- The evidence rule binds proposals only. A review is written through the sync room, whose rule checks the author and nothing about the question (`shared/schema.ts:703`). On an archived question's record each act still shows the member's own-review control (`src/routes/q.$slug.$decider.tsx:174`). A proposal that was waiting when its question was archived can still be published. Confirmed that the control is offered; `src/components/OwnReview.tsx` and `src/lib/review-plan.ts` were searched for a check and not read in full, so the write itself is suspected.
 - Archiving a sub-question takes it off no list. `archived_at` is read on top-level rows only (`src/lib/build-tracker.ts:513`, `src/lib/build-tracker.ts:902`, `worker/mcp.ts:98`). An archived measure or ask keeps its tab (`src/components/QuestionHeader.tsx:16-17`), its key-people cards (`src/lib/build-tracker.ts:862-863`), its line on a person's page (`src/lib/build-tracker.ts:926-938`), its place under its parent in MCP `list_questions` (`worker/mcp.ts:102`) and in the `/news` filter (`src/routes/news.tsx:175`). What archiving it does: no new proposals, no line in `nearbyStandings`, and no daily search of its own. Confirmed.
 - The daily query does not look at the parent (`worker/news.ts:258-262`). A sub-question marked as in the news under an archived parent is still searched: each article that names someone is fetched and read by the model, `propose` then leaves every item out because the parent is archived, and the read is recorded as finding nothing (`worker/news.ts:241-245`). The reads count toward the run's limit of 15. Confirmed.
 - The archived test in the reader's context is grouped with the wrong term: `(?3 AND q.archived_at IS NULL) OR q.status = 'open' OR q.closed_on > ?2` (`worker/reader.ts:48`, `worker/reader.ts:73`). For the daily search and the trial, an archived sub-question or linked question that is open is given to the model. For past coverage, only one that is both archived and closed is left out. An act the model returns on such a question takes one of the eight places for an article (`worker/reader.ts:361`) and is then left out by `propose`. Confirmed from the SQL.
@@ -491,7 +494,7 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 - The home page orders questions by in the news, then demo, then `sort` (`src/routes/index.tsx:243`). `sort` is numbered within a body (`src/lib/question-form.ts:122-125`), so with more than one real body, questions of different bodies tie and the two shown depend on the order the rows arrive in. Confirmed.
 - Running a seed file again clears `archived_at` and restores the file's `is_hot` on each question it holds (`scripts/build-seed.ts:52-55`). Confirmed for the row it writes.
 
-**Interactions.** Section 20 reads the daily and past-coverage rules and section 22 the trial. Section 16 applies "takes evidence". Section 5 supplies "open". Section 7a offers questions without reading `archived_at`.
+**Interactions.** Section 20 reads the daily and past-coverage rules and section 22 the trial. Section 16 applies "takes evidence". Section 5 supplies "open". Section 7a reads "takes evidence" for what the review card offers.
 
 ## 7. What kind of question a row is
 
@@ -565,7 +568,7 @@ The four readers apply different filters:
 | Reader | Direction | Body | Status | Archived |
 | --- | --- | --- | --- | --- |
 | `relatedTo`, the edit page | both | any | any | included |
-| `relatedChoices`, the review card | both | any | open on the viewed day | included |
+| `relatedChoices`, the review card | both | any | any | left out, and so is what is under one |
 | `nearbyStandings`, the board | both | any | any; only where the person has a record | left out |
 | the reader's context | rows where the question read for is `question_id` | the same body | open today; any for past coverage | as section 6's gap describes |
 
@@ -1447,6 +1450,8 @@ Governs how a reader becomes signed in, and stays so.
 
 On any change of the signed-in id the browser resets its sync (`src/lib/auth.ts:24`). A 401 on a post made with `postAsReader` makes the browser re-read the session (`src/lib/auth.ts:66`). When the room closes the person's sockets after a role change or a deactivation, the browser re-reads the session (`src/lib/auth.ts:14-16`).
 
+The IP address and browser string on a session row are cleared once the sign-in is more than 14 days old (`SIGN_IN_DETAILS_DAYS`, `shared/instance.ts`), by `clearSignInDetails` (`worker/sign-in-details.ts`) at the start of each scheduled pass. The session goes on. Tested (`test/worker/private-details.test.ts`). No cron runs on a Preview, so nothing is cleared there.
+
 **Invariants.**
 - A code works once.
 - The email address is never sent to a browser other than its owner's: `people` has no such column (`shared/schema.ts:633-650`), and an editor's rights include no route that returns one (tested at `test/worker/roles.test.ts:91`, `test/worker/identity.test.ts:92`).
@@ -1507,6 +1512,8 @@ Governs how often one address, one person or one key may ask for something. Four
 | `TOOL_LIMITER` | the signed-in person; editors are not counted | 5 a minute | reading an article and archiving (section 22) |
 | Better Auth | IP address and route (`better-auth/dist/api/rate-limiter/index.mjs:248`) | 3 a minute for asking for a code and for trying one (`plugins/email-otp/index.mjs:75-103`); 100 in 10 seconds for other routes (`better-auth/dist/context/create-context.mjs:173-174`); none for reading the session | requests to `/api/auth/` |
 | API key | the key | 120 a minute | every request that carries the key |
+
+A row in `auth_rate_limits` holds an IP address in its key. Better Auth deletes rows idle for longer than its longest window, but only when an address that already has a row comes back after its own window (`better-auth/dist/api/rate-limiter/index.mjs`, `deleteExpiredRows`), so the scheduled passes delete any last touched more than 14 days ago (section 25).
 
 **Invariants.** A code request passes two counters, the Worker's first. The limit on tries is per IP address and route, so it is 3 tries a minute across every email address tried from one address; each code separately allows three wrong tries (section 25).
 
@@ -1589,6 +1596,8 @@ The browser's collections are given the same zod schemas and validate what a pag
 - A slice column never changes on a row (`shared/schema.ts:716-719`). The room refuses such an update from a browser.
 - An editor's transaction lists its writes so each table's batch points only at rows an earlier batch wrote (`src/lib/review-plan.ts:120-122`, `worker/tracker.ts:194`). The batch runs its statements in that order.
 - Nobody adds or changes a person through the room (`test/worker/sync.test.ts:136`), posts or edits a comment through it (`test/worker/sync.test.ts:117`), or adds or removes a `site` row (`test/worker/sync.test.ts:218`). Nobody changes or removes a decision through it (`test/worker/sync.test.ts:472`).
+
+- When a person first signed in is stored in `people.created_at` and sent to nobody. party-db reads a table with `SELECT *`, so leaving a column out of the schema does not withhold it; `PublicRows` (`worker/public-rows.ts`) takes it out of the snapshot, each broadcast and the replayed log. Editors are sent the date from `auth_users` by `/api/editor/account-dates`. Tested (`test/worker/private-details.test.ts`).
 
 **Gaps.**
 - The room checks who may write, not what. Everything in sections 2, 5, 7, 8, 9, 15 and 16 marked "browser only" is open to any editor's direct write, as is any text for the site's time zone (section 4a). Confirmed for 0.2.0 by reading the write path.
@@ -1846,7 +1855,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 | --- | --- | --- | --- | --- | --- |
 | Change an account's role | `AccountRow`, `src/routes/_editor.admin.index.tsx:185-248` | idle; busy; error | the select calls `setRole`; it shows the public row's role, so it shows the old one until the room sends the new | nothing | a refusal is shown under the row. Disabled for the last editor, an agent and a deactivated account. Section 24 |
 | Deactivate or reactivate, with what happens to their reviews | `AccountControls`, `src/components/AccountControls.tsx:30-72`; forms at `src/components/AccountControls.tsx:84-186`; also on `src/routes/_editor.admin.accounts.$personId.tsx:45` | dialog closed; open with no choice; open with a choice; busy; error | Deactivate opens the dialog: keep counting or stop. Reactivate opens it only when their reviews were stopped: count again or leave stopped; otherwise it reactivates at once (`src/components/AccountControls.tsx:58`). The submit button is disabled until a choice is made | the choice | the dialog's form is chosen by the row's `deactivated_at`, which arrives through the room, not by the answer (`src/components/AccountControls.tsx:68`). Section 24 |
-| When each account was last seen | `Accounts`, `src/routes/_editor.admin.index.tsx:146-151` | not loaded; loaded | fetched once when /admin opens | refetched | a failed fetch shows "Not recorded" for everyone |
+| When each account joined and was last seen | `useAccountDates`, `src/components/AccountControls.tsx` | not loaded; loaded | fetched once when /admin opens | refetched | a failed fetch shows "Not recorded" for everyone |
 | Following a run the page started | `useStartedRun`, `src/components/NewsSearch.tsx:70-91`; `useEditorJson`, `src/components/NewsSearch.tsx:12-46`; `NewsSearch`, `src/components/NewsSearch.tsx:118-137` | no run; starting (an id chosen, no row yet); running, read every 1.5 s; finished; could not start | the button picks a run id and posts it; the request stays open for the whole run; "Close" puts a finished run away. Finished comes from the run's row (`runStatus`, `src/lib/news-trace.ts:54-71`), which includes "an hour old and still running" | which run the page was following; the run is still listed on /news/runs | each fetch belongs to one effect and is dropped once the path changes (`src/components/NewsSearch.tsx:23-43`). Section 20 |
 | Search past coverage | `PastSearchPage`, `src/routes/_editor.q.$slug.past.tsx:33-120`; `EarlierSearches`, `src/routes/_editor.q.$slug.past.tsx:122-160` | the form's four fields; problems; the run being followed, as above; the list of earlier searches, read every 5 s while one is unfinished and again when a run starts or ends (`src/routes/_editor.q.$slug.past.tsx:44`) | submit checks the fields against the shared schema, then starts a run; the Worker checks again and a refusal shows as "could not be started"; "Fill in the form with this search" copies an earlier search into the fields | the fields and the run being followed | the page is keyed by the question (`src/routes/_editor.q.$slug.past.tsx:23`). An archived question shows a note in place of the form. Section 20 |
 | The page of runs | `NewsRuns`, `src/routes/_editor.news.runs.tsx:13-62` | in the address: `?run=`, else the newest | the list is read every 5 s while a run is unfinished, the chosen run every 1.5 s | nothing | as for a started run |
@@ -1948,7 +1957,7 @@ Governs which database, scheduled work and sign-in hosts a deployed build has.
 | | Production | A Preview |
 | --- | --- | --- |
 | Database | `sporelight` (`wrangler.jsonc:18`) | `sporelight-preview`, one for all Previews (`wrangler.jsonc:48`) |
-| Scheduled passes | the news search daily and the archiving pass every six hours (`wrangler.jsonc:40`) | none declared: the `previews` block has no `triggers` |
+| Scheduled passes | the news search daily and the archiving pass every six hours (`wrangler.jsonc:40`), each after clearing old sign-in details (section 25) | none declared: the `previews` block has no `triggers` |
 | Sign-in hosts | `sporelight.emju.in` (`wrangler.jsonc:32`) | `*.sporelight.emju.in` (`wrangler.jsonc:56`) |
 | Rate-limit counters | namespaces 1001 and 1003 | namespaces 1002 and 1004, shared by all Previews |
 | AI Gateway | `sporelight` | the same gateway, so the same spending limits |

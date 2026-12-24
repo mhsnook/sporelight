@@ -44,7 +44,8 @@ export function isLastEditor(people: Iterable<Person>, personId: string) {
 export function useSession() {
   const session = authClient.useSession()
   const role: AccountRole | undefined = session.data ? roleOf(session.data.user) : undefined
-  return { id: session.data?.user.id, email: session.data?.user.email, role, isPending: session.isPending }
+  const joined = session.data && new Date(session.data.user.createdAt).toISOString()
+  return { id: session.data?.user.id, email: session.data?.user.email, joined, role, isPending: session.isPending }
 }
 
 export const useIsEditor = () => useSession().role === 'editor'
@@ -53,9 +54,9 @@ export const useIsEditor = () => useSession().role === 'editor'
 // room a moment after they first sign in, so `person` can lag `signedIn`.
 // Until `peopleReady`, a missing `person` says nothing about whether they have a row.
 export function useSignedIn() {
-  const { id, role, isPending } = useSession()
+  const { id, role, joined, isPending } = useSession()
   const people = usePeople()
-  return { id, signedIn: id !== undefined, role, person: id ? people.byId.get(id) : undefined, isPending, peopleReady: people.isReady }
+  return { id, signedIn: id !== undefined, role, joined, person: id ? people.byId.get(id) : undefined, isPending, peopleReady: people.isReady }
 }
 
 // A post only a signed-in person may make. A 401 means the session ended

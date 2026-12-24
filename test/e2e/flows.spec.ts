@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Browser, type Locator, type 
 import { SPECTRUM, STANDINGS, STANDING_COLOR, standingLabel, type Standing } from '../../src/lib/position.ts'
 import { NEWS_READER_ID } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { TODAY, codeFor, editorId, editorPage, partyWrite, signInAsEditor, signInWithCode } from './fixtures.ts'
+import { TODAY, codeFor, editorId, editorPage, insert, partyWrite, signInAsEditor, signInWithCode } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -430,6 +430,29 @@ test('an entry can be published as a report of an act already on the record, rea
   ])
 })
 
+test('a review card offers a closed question beside the open ones, marked as closed, and no archived one', async ({ page, request }) => {
+  const stamp = Date.now()
+  const [ordinance] = query<Record<string, unknown>>(`SELECT * FROM questions WHERE id = 'free-ferry-ord-26-114'`)
+  const measure = (name: string, over: Record<string, unknown>) => ({ ...ordinance, is_hot: false, against_parent: false, id: `${name}-${stamp}`, slug: `${name}-${stamp}`, short_title: `${name} ${stamp}`, ...over })
+  const rows = [measure('Closed', { status: 'lapsed', closed_on: '2026-10-30' }), measure('Shelved', { archived_at: '2026-10-30T00:00:00.000Z' })]
+  const made = await partyWrite(request, [insert('questions', rows)])
+  expect(made.ok(), await made.text()).toBe(true)
+  try {
+    const sourceTitle = `Sato on the old ordinance ${stamp}`
+    const quote = 'I was for the old ordinance.'
+    await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato said: ${quote}`, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
+    await openCard(page, sourceTitle)
+    const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
+    await entry.getByRole('button', { name: 'Related proposals' }).click()
+    await expect(entry.getByRole('radiogroup', { name: `Closed ${stamp}: which way it points` })).toBeVisible()
+    await expect(entry.getByText(`Closed ${stamp} Lapsed Oct 30, 2026`)).toBeVisible()
+    await expect(entry.getByText('Lapsed')).toHaveCount(1)
+    await expect(entry.getByText(`Shelved ${stamp}`)).toHaveCount(0)
+  } finally {
+    await partyWrite(request, [{ channel: 'questions', ops: rows.map((value) => ({ type: 'delete', value })) }])
+  }
+})
+
 test('an editor adds a person by typing part of their name or seat and choosing with the keyboard, and what they publish is about that person', async ({ page, request }) => {
   const sourceTitle = `Sato and a colleague ${Date.now()}`
   const words = `She said the same at the dock ${Date.now()}.`
@@ -498,9 +521,13 @@ test('letters typed to find a person are not taken as the review queue’s short
   await expect(page.getByRole('heading', { name: sourceTitle })).toBeVisible()
   expect(page.context().pages()).toHaveLength(1)
   expect(query(`SELECT status FROM proposals WHERE id = '${proposal}'`)).toEqual([{ status: 'pending' }])
-  // The same key outside the box does dismiss the card.
+  // The same key outside the box does ask whether to dismiss the card.
+  const confirm = page.getByRole('group', { name: 'Dismiss this card' })
+  await expect(confirm).toHaveCount(0)
   await picker.blur()
   await page.keyboard.press('r')
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: 'Dismiss' }).click()
   await expect(page.getByRole('heading', { name: sourceTitle })).toHaveCount(0)
 })
 
@@ -533,6 +560,10 @@ test('a card whose publish fails comes back as the editor left it', async ({ pag
 
 const statusOf = (proposalId: string) => query<{ status: string }>(`SELECT status FROM proposals WHERE id = '${proposalId}'`)[0].status
 
+// Takes a card a flow leaves waiting off the queue, which later flows page through.
+const setAside = async (request: APIRequestContext, proposalId: string) =>
+  expect((await partyWrite(request, [{ channel: 'proposals', ops: [{ type: 'update', value: { id: proposalId, status: 'reviewed', reviewed_at: TODAY.toISOString() } }] }])).ok()).toBe(true)
+
 // Requests signed in as an editor who is not the flows' own.
 async function otherEditor(browser: Browser): Promise<APIRequestContext> {
   const { request } = await browser.newContext({ extraHTTPHeaders: { origin: 'http://localhost:5179' } })
@@ -551,15 +582,12 @@ test('a card published just before the editor goes to another page is saved, and
   const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
   await openCard(page, sourceTitle)
 
+  // The clock runs here: while it is fixed, the queue's reads are never dropped after the page is left.
+  await page.clock.setSystemTime(TODAY)
   // The write is slow enough to be confirmed only after the queue has gone.
   await page.route('**/parties/tracker/**', async (route) => {
     if (isPartyPost(route.request())) await new Promise((resolve) => setTimeout(resolve, 500))
     await route.continue()
-  })
-  let askedToStay = false
-  page.on('dialog', (dialog) => {
-    askedToStay = true
-    return dialog.accept()
   })
   // The browser asks only on a page someone has clicked on.
   await page.getByLabel(/^Article review note/).click()
@@ -572,9 +600,14 @@ test('a card published just before the editor goes to another page is saved, and
   await expect.poll(() => statusOf(ids.proposal)).toBe('reviewed')
   expect(query(`SELECT alignment, decided_by FROM decisions WHERE act_id = '${ids.act}'`)).toEqual([{ alignment: 'aligned', decided_by: editorId() }])
 
-  await page.goto('/q/free-ferry/bartholomew-sato')
-  await expect(page.locator(`#act-${ids.act}`).getByTestId('reviewed-by').locator('summary')).toHaveText(/^Checked by an editor/)
-  expect(askedToStay, 'the write was confirmed, though the queue was not open').toBe(false)
+  // The write is confirmed though the queue is not open, so the tab closes without asking.
+  const other = await page.context().newPage()
+  const outcome = Promise.race([page.waitForEvent('close').then(() => 'closed'), page.waitForEvent('dialog').then(() => 'asked to stay')])
+  await page.close({ runBeforeUnload: true })
+  expect(await outcome).toBe('closed')
+
+  await other.goto('/q/free-ferry/bartholomew-sato')
+  await expect(other.locator(`#act-${ids.act}`).getByTestId('reviewed-by').locator('summary')).toHaveText(/^Checked by an editor/)
 })
 
 test('a card that could not be saved comes back named in a message, and the next card can still be published', async ({ page, request }) => {
@@ -597,6 +630,7 @@ test('a card that could not be saved comes back named in a message, and the next
   // The first is still waiting, and the page still says so.
   await expect(message).toBeVisible()
   expect(statusOf(first.proposal)).toBe('pending')
+  await setAside(request, first.proposal)
 })
 
 test('a write still on its way holds the tab open, and if it fails after the editor has left the queue, the card is there with its work when they return', async ({ page, request, browser }) => {
@@ -675,7 +709,7 @@ test('"Dismiss all" asks first, and pressing A twice publishes one card', async 
   const stamp = Date.now()
   const queued = (n: number) => queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Keyed words ${stamp} ${n}.`, passage: `Keyed words ${stamp} ${n}.`, reading: 'aligned', weight: 'clear', kind: 'says' }, `By keyboard ${stamp} no. ${n}`)
   const { proposal } = await queued(1)
-  await queued(2)
+  const next = await queued(2)
   await openCard(page, `By keyboard ${stamp} no. 1`)
 
   await page.getByRole('button', { name: 'Add another person' }).click()
@@ -692,6 +726,7 @@ test('"Dismiss all" asks first, and pressing A twice publishes one card', async 
   await expect(page.getByRole('status')).toContainText(`from “By keyboard ${stamp} no. 1”`)
   await expect(toGo).toHaveText(`${waiting - 1} to go`)
   await expect.poll(() => statusOf(proposal)).toBe('reviewed')
+  await setAside(request, next.proposal)
 })
 
 test('the list beside the open card pages through every waiting proposal', async ({ page, request }) => {
