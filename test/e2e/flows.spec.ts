@@ -565,8 +565,8 @@ const setAside = async (request: APIRequestContext, proposalId: string) =>
   expect((await partyWrite(request, [{ channel: 'proposals', ops: [{ type: 'update', value: { id: proposalId, status: 'reviewed', reviewed_at: TODAY.toISOString() } }] }])).ok()).toBe(true)
 
 // Requests signed in as an editor who is not the flows' own.
-async function otherEditor(browser: Browser): Promise<APIRequestContext> {
-  const { request } = await browser.newContext({ extraHTTPHeaders: { origin: 'http://localhost:5179' } })
+async function otherEditor(browser: Browser, origin: string): Promise<APIRequestContext> {
+  const { request } = await browser.newContext({ extraHTTPHeaders: { origin } })
   const email = `other-editor-${Date.now()}@example.org`
   expect((await request.post('/api/auth/email-otp/send-verification-otp', { data: { email, type: 'sign-in' } })).ok()).toBe(true)
   expect((await request.post('/api/auth/sign-in/email-otp', { data: { email, otp: codeFor(email) } })).ok()).toBe(true)
@@ -576,17 +576,19 @@ async function otherEditor(browser: Browser): Promise<APIRequestContext> {
 
 const isPartyPost = (request: Request) => request.method() === 'POST' && request.url().includes('/parties/tracker/')
 
-test('a card published just before the editor goes to another page is saved, and its act is checked', async ({ page, request }) => {
+test('a card published just before the editor goes to another page is saved, and its act is checked', async ({ browser, request }) => {
+  // A page with a running clock: on a fixed one, the queue's reads are never dropped after the page is left.
+  const page = await editorPage(browser)
   const quote = `The ferry has to be free by spring. (${Date.now()})`
   const sourceTitle = `Sato before lunch ${Date.now()}`
   const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
   await openCard(page, sourceTitle)
 
-  // The clock runs here: while it is fixed, the queue's reads are never dropped after the page is left.
-  await page.clock.setSystemTime(TODAY)
-  // The write is slow enough to be confirmed only after the queue has gone.
+  // The write reaches the room only once the queue is gone and what it read has been let go.
+  let letGo = () => {}
+  const held = new Promise<void>((resolve) => (letGo = resolve))
   await page.route('**/parties/tracker/**', async (route) => {
-    if (isPartyPost(route.request())) await new Promise((resolve) => setTimeout(resolve, 500))
+    if (isPartyPost(route.request())) await held
     await route.continue()
   })
   // The browser asks only on a page someone has clicked on.
@@ -597,15 +599,18 @@ test('a card published just before the editor goes to another page is saved, and
     document.querySelector('nav[aria-label="Editors"] a[href="/admin/bodies"]').click()
   `)
   await expect(page).toHaveURL(/\/admin\/bodies$/)
+  await expect(page.getByRole('heading', { name: 'Bodies', level: 1 })).toBeVisible()
+  await page.waitForTimeout(500)
+  letGo()
   await expect.poll(() => statusOf(ids.proposal)).toBe('reviewed')
   expect(query(`SELECT alignment, decided_by FROM decisions WHERE act_id = '${ids.act}'`)).toEqual([{ alignment: 'aligned', decided_by: editorId() }])
 
   // The write is confirmed though the queue is not open, so the tab closes without asking.
-  const other = await page.context().newPage()
   const outcome = Promise.race([page.waitForEvent('close').then(() => 'closed'), page.waitForEvent('dialog').then(() => 'asked to stay')])
   await page.close({ runBeforeUnload: true })
   expect(await outcome).toBe('closed')
 
+  const other = await editorPage(browser)
   await other.goto('/q/free-ferry/bartholomew-sato')
   await expect(other.locator(`#act-${ids.act}`).getByTestId('reviewed-by').locator('summary')).toHaveText(/^Checked by an editor/)
 })
@@ -671,7 +676,7 @@ test('a write still on its way holds the tab open, and if it fails after the edi
   await expect(page.getByLabel(/^Article review note/)).toHaveValue('Heard it again.')
 
   // Another editor reviews it first: it leaves the queue, and the message says why this one was not saved.
-  const other = await otherEditor(browser)
+  const other = await otherEditor(browser, new URL(page.url()).origin)
   const taken = await other.post('/parties/tracker/main?proto=party-db', { data: [{ channel: 'proposals', ops: [{ type: 'update', value: { id: proposal, status: 'reviewed', reviewed_at: new Date().toISOString() } }] }] })
   expect(taken.ok()).toBe(true)
   const overtaken = page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”. Another editor reviewed it first.` })
