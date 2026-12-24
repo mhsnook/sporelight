@@ -1,7 +1,7 @@
 import type { FramedQuestion } from '../../shared/framing.ts'
-import type { Act, Decider, Direction, Proposal, ProposalItem, Reading, SetPosition, Source } from '../../shared/schema.ts'
+import type { Act, Decider, Direction, Proposal, ProposalItem, Reading, Report, SetPosition, Source } from '../../shared/schema.ts'
 import { claimOf, type Claim } from './claims.ts'
-import { groupBy, type Tracker } from './build-tracker.ts'
+import { asShown, groupBy, laterDecision, stoppedWork, type Tracker } from './build-tracker.ts'
 import type { Standing } from './position.ts'
 
 // `question` keeps stories with a reading on that question or anything under
@@ -24,12 +24,15 @@ export type StoryItem = {
   isNew: boolean
 }
 
-// A source entering the record: everything an editor published from it in one
-// review. Its reports share the source and the moment they were written.
+// A source entering the record: what editors published from one proposal. Its
+// reports share the source and the moment they were written.
 export type Story = {
   key: string
   source: Source
+  // When editors first published anything in it.
   at: string
+  // When its reports were written, which for a proposal is when it came in.
+  arrivedAt: string
   items: StoryItem[]
   isDemo: boolean
 }
@@ -83,6 +86,67 @@ function matcher(tracker: Tracker, filter: FeedFilter) {
 
 const isDemoQuestion = (tracker: Tracker, question: FramedQuestion) => tracker.bodyById.get(question.body_id)?.is_demo === true
 
+type Times = Map<string, string>
+
+const later = (a: string, b: string) => (a > b ? a : b)
+
+// Keeps the earlier of the time on file and this one.
+function lower(times: Times, key: string, at: string) {
+  const known = times.get(key)
+  if (known === undefined || at < known) times.set(key, at)
+}
+
+// When each act was first published: `own` by a decision made on the act
+// itself, `shown` as readers saw it, following same-act marks. Joined acts are
+// worked out by going through their history in order. A publishing decision
+// counts even if its author's work was stopped later, so the time does not move
+// back when that work is restored.
+function firstPublished(tracker: Tracker): { own: Times; shown: Times } {
+  const own: Times = new Map()
+  for (const d of tracker.decisions) if (d.alignment !== null) lower(own, d.act_id, d.decided_at)
+  const shown: Times = new Map(own)
+  const decisionsOn = groupBy(tracker.decisions, (d) => d.act_id)
+  for (const [lastAct, marks] of groupBy(tracker.sameActs, (s) => tracker.shownAs(s.act_id))) {
+    const joined = [...new Set([lastAct, ...marks.map((m) => m.act_id)])]
+    for (const id of joined) shown.delete(id)
+    const decisions = joined.flatMap((id) => decisionsOn.get(id) ?? [])
+    const deciders = new Set(decisions.map((d) => d.decided_by))
+    const stopped = tracker.people.flatMap((p) => (p.reviews_stopped_at && deciders.has(p.id) ? [{ ...p, reviews_stopped_at: p.reviews_stopped_at }] : []))
+    const moments = new Set([...decisions.map((d) => d.decided_at), ...marks.map((m) => m.marked_at), ...stopped.map((p) => p.reviews_stopped_at)])
+    for (const at of moments) {
+      const { shownAs } = asShown({ acts: [], reports: [], reviews: [], sameActs: marks.filter((m) => m.marked_at <= at) })
+      const isStopped = stoppedWork(stopped.filter((p) => p.reviews_stopped_at <= at))
+      const counted = decisions.filter((d) => d.decided_at <= at && (d.alignment !== null || !isStopped(d.decided_by, d.decided_at)))
+      const published = new Set<string>()
+      for (const made of groupBy(counted, (d) => `${shownAs(d.act_id)} ${d.question_id}`).values()) {
+        const actId = shownAs(made[0].act_id)
+        const madeOnShown = made.filter((d) => d.act_id === actId)
+        const [stands] = [...(madeOnShown.length ? madeOnShown : made)].sort(laterDecision)
+        if (stands.alignment !== null) published.add(actId)
+      }
+      for (const id of joined) if (published.has(shownAs(id))) lower(shown, id, at)
+    }
+  }
+  return { own, shown }
+}
+
+const storyKey = (report: Report) => `${report.source_id}@${report.created_at}`
+
+// The time of every story, by key. It is worked out from all the reports on
+// file, whatever is filtered, so one story has one time on every page and feed.
+function storyTimes(tracker: Tracker): Times {
+  const { own, shown } = firstPublished(tracker)
+  const shownReports = new Set(tracker.shownReports.map((r) => r.id))
+  const times: Times = new Map()
+  for (const report of tracker.reports) {
+    // A same-act mark drops the second report of an act from one source. Readers saw that one only if its act was published by itself.
+    const published = (shownReports.has(report.id) ? shown : own).get(report.act_id)
+    // A report added to an act already published enters when the report was written.
+    if (published !== undefined) lower(times, storyKey(report), later(published, report.created_at))
+  }
+  return times
+}
+
 // What editors have published, as stories, newest first: an act shows once the
 // editors have reviewed it. A story keeps only the people the filter keeps, and
 // each person's readings that match it come first.
@@ -92,6 +156,7 @@ export function buildStories(tracker: Tracker, filter: FeedFilter = {}): Story[]
     tracker.readings.filter((r) => tracker.editorsVerdict(r.act_id, r.via_question_id ?? r.question_id) === 'published'),
     (r) => r.act_id,
   )
+  const times = storyTimes(tracker)
   const byKey = new Map<string, Story>()
   for (const report of tracker.shownReports) {
     const act = tracker.actById.get(report.act_id)
@@ -109,12 +174,12 @@ export function buildStories(tracker: Tracker, filter: FeedFilter = {}): Story[]
     if (!readings[0]?.matches) continue
     const item: StoryItem = { act, decider, readings: readings.map(({ matches: _, ...r }) => r), words: report.excerpt ?? act.body, passage: report.passage, isNew: act.created_at >= report.created_at }
     const isDemo = readings.some((r) => isDemoQuestion(tracker, r.question))
-    const key = `${source.id}@${report.created_at}`
+    const key = storyKey(report)
     const story = byKey.get(key)
     if (story) {
       story.items.push(item)
       story.isDemo ||= isDemo
-    } else byKey.set(key, { key, source, at: report.created_at, items: [item], isDemo })
+    } else byKey.set(key, { key, source, at: times.get(key) ?? report.created_at, arrivedAt: report.created_at, items: [item], isDemo })
   }
   for (const story of byKey.values()) story.items.sort((a, b) => Number(b.isNew) - Number(a.isNew) || a.decider.sort_name.localeCompare(b.decider.sort_name))
   return [...byKey.values()].sort((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key))
@@ -149,7 +214,8 @@ export function buildWaiting(tracker: Tracker, proposals: Proposal[], items: Pro
   return [...stories.values()].sort((a, b) => b.proposal.created_at.localeCompare(a.proposal.created_at) || a.proposal.id.localeCompare(b.proposal.id))
 }
 
-// The record and what is waiting, in one stream by when each entered it.
+// The record and what is waiting, in one stream: what is published by when it
+// was, and what is waiting by when it came in.
 export type FeedStory = { kind: 'published'; story: Story } | { kind: 'waiting'; story: WaitingStory }
 
 export function mergeFeed(stories: Story[], waiting: WaitingStory[]): FeedStory[] {
