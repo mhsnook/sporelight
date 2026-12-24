@@ -12,10 +12,10 @@ function deployment(changes: Record<string, unknown> = {}) {
   const EMAIL = { send: async (message: SentEmail) => (sent.push(message), { messageId: 'm' }) }
   const deployed = { ...env, EMAIL, CONTACT_TO: MAILBOX, ...changes } as unknown as Env
   const fetch = (path: string, init?: RequestInit) => worker.fetch(new Request(`https://sporelight.test${path}`, init) as Request<unknown, IncomingRequestCfProperties>, deployed, {} as ExecutionContext)
-  const contact = (body: unknown, { from = nextIp(), cookie }: { from?: string; cookie?: string } = {}) =>
+  const contact = (body: unknown, { from = nextIp(), cookie, origin }: { from?: string; cookie?: string; origin?: string } = {}) =>
     fetch('/api/contact', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'cf-connecting-ip': from, ...(cookie ? { cookie } : {}) },
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': from, ...(cookie ? { cookie } : {}), ...(origin ? { origin } : {}) },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     })
   const instance = async () => (await (await fetch('/api/instance')).json()) as Instance
@@ -125,6 +125,13 @@ describe('a message to the maintainers', () => {
     const site = deployment()
     expect((await site.contact(body)).status).toBe(400)
     expect(site.sent).toEqual([])
+  })
+
+  it("is taken from this site's own pages and not from another's", async () => {
+    const site = deployment()
+    expect((await site.contact(valid, { origin: 'https://other.example.com' })).status).toBe(400)
+    expect(site.sent).toEqual([])
+    expect((await site.contact(valid, { origin: 'https://sporelight.test' })).status).toBe(204)
   })
 
   it('looks sent to a bot that fills in the hidden field, and is not', async () => {

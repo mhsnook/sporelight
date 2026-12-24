@@ -164,10 +164,13 @@ async function dateReaderSource(env: Env, url: string) {
   if (facts?.published || facts?.canonical) await (await tracker(env)).notePageFacts(url, facts)
 }
 
-// Open to anyone, signed in or not: someone named on the record may have no account. Nothing sent here is stored.
+// Open to anyone, signed in or not: someone named on the record may have no account. Nothing sent here is written to the database.
 async function handleContact(req: Request, env: Env): Promise<Response> {
   if (!hasMailbox(env)) return Response.json({ error: 'This site has no mailbox for messages.' }, { status: 503 })
   if (await overLimit(req, env)) return tooMany()
+  const site = new URL(req.url).origin
+  // With no session to ask for, any page could otherwise have each of its visitors' browsers send a message, past the limit per address.
+  if ((req.headers.get('origin') ?? site) !== site) return Response.json({ error: 'Send this from the site itself.' }, { status: 400 })
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null
   if (!body) return Response.json({ error: 'Expected a JSON body.' }, { status: 400 })
   // Honeypot, as in readerPost.
@@ -175,7 +178,7 @@ async function handleContact(req: Request, env: Env): Promise<Response> {
   const parsed = contactInputSchema.safeParse(body)
   if (!parsed.success) return Response.json({ error: issueText(parsed.error) }, { status: 400 })
   const sender = await signedInAccount(req, env)
-  const sent = await sendToMaintainers(env, parsed.data, new URL(req.url).origin, sender?.id ?? null)
+  const sent = await sendToMaintainers(env, parsed.data, site, sender?.id ?? null)
   return sent ? new Response(null, { status: 204 }) : Response.json({ error: 'The message could not be sent. Try again later.' }, { status: 503 })
 }
 
