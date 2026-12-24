@@ -9,7 +9,7 @@ import { NotFound, Syncing } from '../components/bits.tsx'
 import { Section, notSaved } from '../components/form.tsx'
 import { SeatForm } from '../components/SeatForm.tsx'
 
-export const Route = createFileRoute('/_editor/seats/$seatId')({ component: EditSeat })
+export const Route = createFileRoute('/_editor/admin/seats/$seatId')({ component: EditSeat })
 
 function EditSeat() {
   const { seatId } = Route.useParams()
@@ -23,7 +23,7 @@ function EditSeat() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
-        <Link to="/bodies/$slug" params={{ slug: body.slug }} hash="seats" className="link text-sm">
+        <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="seats" className="link text-sm">
           ← {body.name}
         </Link>
         <h1 className="h-page">{seat.label}</h1>
@@ -57,7 +57,7 @@ function Claims({ seat, claims }: { seat: Seat; claims: Role[] }) {
                     {r.affiliation && ` · ${r.affiliation}`}
                   </span>
                 </span>
-                <Link to="/roles/$roleId" params={{ roleId: r.id }} className="link shrink-0">
+                <Link to="/admin/roles/$roleId" params={{ roleId: r.id }} className="link shrink-0">
                   Edit <span className="sr-only">the role of {decider?.name}</span>
                 </Link>
               </li>
@@ -65,7 +65,7 @@ function Claims({ seat, claims }: { seat: Seat; claims: Role[] }) {
           })}
         </ul>
       )}
-      <Link to="/roles/new" search={{ seat: seat.id }} className="btn btn-sm">
+      <Link to="/admin/roles/new" search={{ seat: seat.id }} className="btn btn-sm">
         Give someone a role on this seat
       </Link>
     </Section>
@@ -82,7 +82,7 @@ function DeleteSeat({ seat, claims, bodySlug }: { seat: Seat; claims: Role[]; bo
     setError(null)
     // Not optimistic: the seat stays on this page until the server has deleted it.
     db.seats.delete(seat.id, { optimistic: false }).isPersisted.promise.then(
-      () => navigate({ to: '/bodies/$slug', params: { slug: bodySlug }, hash: 'seats' }),
+      () => navigate({ to: '/admin/bodies/$slug', params: { slug: bodySlug }, hash: 'seats' }),
       (err: unknown) => setError(notSaved(err)),
     )
   }

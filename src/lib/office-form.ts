@@ -1,4 +1,4 @@
-import { CERTAINTIES, isWebAddress, neverHeld, sourceUrl, type Certainty, type Decider, type Office, type OfficeHolder, type QuestionOffice, type Source } from '../../shared/schema.ts'
+import { CERTAINTIES, isWebAddress, neverHeld, sourceAddress, type Certainty, type Decider, type Office, type OfficeHolder, type QuestionOffice, type Source } from '../../shared/schema.ts'
 import type { Write } from './review-plan.ts'
 import { changedFields, dateProblems, orNull, textField } from './form-input.ts'
 import { countPhrases } from './position.ts'
@@ -87,7 +87,7 @@ export const holdingInputOf = (holder: OfficeHolder | null, sourceById: Readonly
 // The source on file for an address, or a new one. A source is one row per address, so one on file is reused.
 export function sourceFor(url: string | null, sources: readonly Source[], now: string, newId: () => string = () => crypto.randomUUID()): { source: Source; isNew: boolean } | null {
   if (url === null) return null
-  const address = sourceUrl(url)
+  const address = sourceAddress(url)
   const held = sources.find((s) => s.url === address)
   if (held) return { source: held, isNew: false }
   return {

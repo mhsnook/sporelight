@@ -116,7 +116,7 @@ test('someone who decided an act as an editor before decisions were kept, and is
   const email = `once-editor-${stamp}@example.org`
   await signInWithCode(page, email)
   const [{ id: memberId }] = query<{ id: string }>(`SELECT id FROM auth_users WHERE email = '${email}'`)
-  // What migration 0027 leaves for a review they wrote as an editor: the review's row, and a decision with its id and time.
+  // What migration 0028 leaves for a review they wrote as an editor: the review's row, and a decision with its id and time.
   query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('copied-${stamp}', '${memberId}', '${actId}', 'free-ferry', 'support', 'clear', NULL, '${before}', '${before}')`)
   query(`INSERT INTO decisions (id, act_id, question_id, position, weight, decided_by, decided_at) VALUES ('copied-${stamp}', '${actId}', 'free-ferry', 'support', 'clear', '${memberId}', '${before}')`)
 

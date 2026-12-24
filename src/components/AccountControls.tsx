@@ -74,7 +74,7 @@ export function AccountControls({ person, disabled }: { person: Person; disabled
 type FormProps<T> = { person: Person; busy: boolean; error: string | null; onChoose: (choice: T) => void; onCancel: () => void }
 
 const SeeAll = ({ person }: { person: Person }) => (
-  <Link to="/admin/people/$personId" params={{ personId: person.id }} className="link">
+  <Link to="/admin/accounts/$personId" params={{ personId: person.id }} className="link">
     See everything they have posted
   </Link>
 )

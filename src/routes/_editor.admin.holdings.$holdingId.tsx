@@ -9,7 +9,7 @@ import { NotFound, Syncing } from '../components/bits.tsx'
 import { Section, notSaved } from '../components/form.tsx'
 import { HoldingForm } from '../components/OfficeForm.tsx'
 
-export const Route = createFileRoute('/_editor/holdings/$holdingId')({ component: EditHolding })
+export const Route = createFileRoute('/_editor/admin/holdings/$holdingId')({ component: EditHolding })
 
 function EditHolding() {
   const { holdingId } = Route.useParams()
@@ -24,7 +24,7 @@ function EditHolding() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
-        <Link to="/offices/$officeId" params={{ officeId: office.id }} hash="holders" className="link text-sm">
+        <Link to="/admin/offices/$officeId" params={{ officeId: office.id }} hash="holders" className="link text-sm">
           ← {office.label}
         </Link>
         <h1 className="h-page">
@@ -32,7 +32,7 @@ function EditHolding() {
         </h1>
         <p className="text-muted first-letter:uppercase">{holdingLabel(holder, tracker.asOf, formatDate)}</p>
         <p>
-          <Link to="/people/$slug" params={{ slug: person.slug }} className="link">
+          <Link to="/admin/people/$slug" params={{ slug: person.slug }} className="link">
             {person.name}
           </Link>
         </p>

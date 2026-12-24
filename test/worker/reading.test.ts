@@ -653,7 +653,7 @@ describe('fetchArticle', () => {
     const text = `Ann Alpha said she would vote for it.\n${FILLER.trim()}`
     serve(() => new Response(text, { headers: { 'content-type': 'text/plain; charset=utf-8' } }))
     const AI = ai()
-    expect(await fetchArticle({ AI } as unknown as Env, 'https://news.example/a', TODAY)).toEqual({ ok: true, text, truncated: false, published: null })
+    expect(await fetchArticle({ AI } as unknown as Env, 'https://news.example/a', TODAY)).toEqual({ ok: true, text, truncated: false, published: null, canonical: null })
     expect(AI.toMarkdown).not.toHaveBeenCalled()
   })
 })

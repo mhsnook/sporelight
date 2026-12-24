@@ -293,7 +293,7 @@ function EditorTools({ question, body }: { question: Question; body: Body | unde
       </Link>
       <CloseQuestion question={question} />
       {body && (
-        <Link to="/bodies/$slug" params={{ slug: body.slug }} className="btn btn-editor">
+        <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} className="btn btn-editor">
           Edit {body.name}
         </Link>
       )}
@@ -374,7 +374,7 @@ function SeatCard({ row, question, nearby }: { row: HeldSeat; question: Question
 function AddRunning({ seat, question, compact }: { seat: Seat; question: Question; compact?: boolean }) {
   if (!useIsEditor()) return null
   return (
-    <Link to="/roles/new" search={{ seat: seat.id, running: true, question: question.slug }} className={compact ? 'mt-1 block text-xs link' : 'block border-t border-line py-1.5 pr-3 pl-4 text-xs link'}>
+    <Link to="/admin/roles/new" search={{ seat: seat.id, running: true, question: question.slug }} className={compact ? 'mt-1 block text-xs link' : 'block border-t border-line py-1.5 pr-3 pl-4 text-xs link'}>
       Add someone running <span className="sr-only">for {seat.label}</span>
     </Link>
   )

@@ -16,7 +16,7 @@ import { Field, Problems, Section, notSaved, useSave } from '../components/form.
 // Enough to find a seat by its label; the search narrows the rest.
 const SHOWN = 50
 
-export const Route = createFileRoute('/_editor/bodies/$slug/')({
+export const Route = createFileRoute('/_editor/admin/bodies/$slug/')({
   component: EditBody,
   validateSearch: (s: Record<string, unknown>): { q?: string } => ({ q: typeof s.q === 'string' && s.q ? s.q : undefined }),
 })
@@ -31,7 +31,7 @@ function EditBody() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
-        <Link to="/bodies" className="link text-sm">
+        <Link to="/admin/bodies" className="link text-sm">
           ← Bodies
         </Link>
         <h1 className="h-page">{body.name}</h1>
@@ -163,7 +163,7 @@ function Seats({ body }: { body: Body }) {
                     {!s.is_voting && <span className="text-muted"> · non-voting</span>}
                     <span className="block text-xs text-muted">{held ? `Held by ${held}` : 'Vacant'}</span>
                   </span>
-                  <Link to="/seats/$seatId" params={{ seatId: s.id }} className="link shrink-0">
+                  <Link to="/admin/seats/$seatId" params={{ seatId: s.id }} className="link shrink-0">
                     Edit <span className="sr-only">{s.label}</span>
                   </Link>
                 </li>
@@ -172,7 +172,7 @@ function Seats({ body }: { body: Body }) {
           </ul>
         </>
       )}
-      <Link to="/bodies/$slug/seats/new" params={{ slug: body.slug }} className="btn btn-sm">
+      <Link to="/admin/bodies/$slug/seats/new" params={{ slug: body.slug }} className="btn btn-sm">
         Add seats
       </Link>
     </Section>
@@ -185,7 +185,7 @@ function Offices({ body }: { body: Body }) {
   return (
     <Section id="offices" title="Offices" hint="Key roles in the body, such as a committee chair. An ask put to an office goes to whoever holds it on the day viewed.">
       <OfficeList offices={offices} />
-      <Link to="/offices/new" search={{ in: body.slug }} className="btn btn-sm">
+      <Link to="/admin/offices/new" search={{ in: body.slug }} className="btn btn-sm">
         Add an office
       </Link>
     </Section>
@@ -232,7 +232,7 @@ function DeleteBody({ body }: { body: Body }) {
     setError(null)
     // Not optimistic: the body stays on this page until the server has deleted it.
     db.bodies.delete(body.id, { optimistic: false }).isPersisted.promise.then(
-      () => navigate({ to: '/bodies' }),
+      () => navigate({ to: '/admin/bodies' }),
       (err: unknown) => setError(notSaved(err)),
     )
   }
