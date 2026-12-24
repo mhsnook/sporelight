@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { ReviewerRow } from '../lib/build-tracker.ts'
 import { stanceLabel } from '../lib/position.ts'
@@ -20,7 +21,12 @@ export function ReviewedBy({ actId, questionId, className = '' }: { actId: strin
             <ReviewerItem key={row.review.id} row={row} question={question} people={people} />
           ))}
         </ul>
-        <p className="text-xs text-muted">{ORDER_NOTE}</p>
+        <p className="text-xs text-muted">
+          {ORDER_NOTE}{' '}
+          <Link to="/about" hash="reviews" className="link">
+            How reviews count
+          </Link>
+        </p>
       </div>
     </details>
   )

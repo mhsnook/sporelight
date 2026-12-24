@@ -103,7 +103,7 @@ function Person() {
                           </div>
                           <span className="flex shrink-0 flex-wrap items-center gap-2">
                             <StandingPill standing={p.contender.standing} presumed={p.contender.presumed} question={p.question} />
-                            <FootingTag footing={p.contender.footing} />
+                            <FootingTag footing={p.contender.footing} linked />
                           </span>
                         </div>
                         <PresumedLine putTo={p} decider={decider} className="mt-2" />
