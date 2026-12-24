@@ -97,7 +97,7 @@ function DeciderOnQuestion() {
           </div>
           <div className="flex items-center gap-2">
             <StandingPill standing={me.standing} presumed={me.presumed} question={question} />
-            <FootingTag footing={me.footing} linked />
+            <FootingTag footing={me.footing} />
           </div>
         </div>
         {outOfScope ? (

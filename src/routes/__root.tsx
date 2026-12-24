@@ -4,8 +4,8 @@ import { TrackerProvider, useTracker } from '../lib/tracker.tsx'
 import { dayIn } from '../../shared/schema.ts'
 import { formatDate } from '../lib/position.ts'
 import { useIsEditor } from '../lib/auth.ts'
+import { scrollToStart } from '../lib/scroll.ts'
 import { Logo } from '../components/bits.tsx'
-import { MethodLink } from '../components/MethodLink.tsx'
 import { NameDialog } from '../components/NameDialog.tsx'
 import { SignIn, SignInDialog } from '../components/SignIn.tsx'
 
@@ -117,8 +117,12 @@ function Root() {
         <footer className="-mx-5 mt-10 flex flex-wrap justify-between gap-2 border-t-2 border-ink px-5 py-5 text-[15px] sm:-mx-8 sm:px-8">
           <span>Every position links to its source.</span>
           <span className="flex gap-4">
-            <MethodLink>About and method</MethodLink>
-            <MethodLink to="privacy">Privacy</MethodLink>
+            <Link to="/about" className="link" onClick={scrollToStart}>
+              About and method
+            </Link>
+            <Link to="/about" hash="privacy" className="link" onClick={scrollToStart}>
+              Privacy
+            </Link>
           </span>
           <span className="tag">Open source · MIT licence</span>
         </footer>

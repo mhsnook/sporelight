@@ -3,7 +3,6 @@ import type { DecisionRow, ReviewerRow } from '../lib/build-tracker.ts'
 import { stanceLabel } from '../lib/position.ts'
 import { ORDER_NOTE, answersLabel, confirmsLine, deciderOf, notCountedLine, notStandingLine, readingFromLine, reviewedByLine, reviewerOf, type ReviewerPerson } from '../lib/reviewers.ts'
 import { useTracker } from '../lib/tracker.tsx'
-import { MethodLink } from './MethodLink.tsx'
 
 // Whose word the reading of an act on a question is: a short line that opens to every decision and review of it.
 export function ReviewedBy({ actId, questionId, className = '' }: { actId: string; questionId: string; className?: string }) {
@@ -24,10 +23,7 @@ export function ReviewedBy({ actId, questionId, className = '' }: { actId: strin
             <ReviewerItem key={row.review.id} row={row} question={question} people={people} />
           ))}
         </ul>
-        <p className="text-xs text-muted">
-          {ORDER_NOTE}{' '}
-          <MethodLink to="reviews">How reviews count</MethodLink>
-        </p>
+        <p className="text-xs text-muted">{ORDER_NOTE}</p>
       </div>
     </details>
   )

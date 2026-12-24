@@ -1,10 +1,26 @@
 import { expect, test, type Page } from '@playwright/test'
-import { NEWS_READER_ID } from '../../shared/schema.ts'
-import { query } from './db.ts'
-import { TODAY, insert, partyWrite, signInAsEditor } from './fixtures.ts'
+import type { Instance } from '../../src/lib/instance.ts'
+import { TODAY } from './fixtures.ts'
+
+const INSTANCE: Instance = {
+  contact: true,
+  source_url: 'https://github.com/example/sporelight-copy',
+  retention: { sign_in_details_days: 9 },
+  services: [
+    { id: 'host', name: 'Example Hosting', purpose: 'Hosts the site.' },
+    { id: 'model', name: 'Example Models', purpose: 'Runs the model that reads articles.', note: 'Keeps nothing it is sent.' },
+  ],
+}
+
+// What /api/instance answers. Null stands for an instance that does not have it.
+const instanceSays = (page: Page, instance: Instance | null) =>
+  page.route('**/api/instance', (route) => (instance ? route.fulfill({ json: instance }) : route.fulfill({ status: 404, body: 'not found' })))
+
+const contentsOf = (page: Page) => page.getByRole('navigation', { name: 'On this page' })
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
+  await instanceSays(page, INSTANCE)
 })
 
 // The page is open at a section: its heading is on screen, and the address names it.
@@ -21,58 +37,54 @@ test('the footer opens the About page from any page, and every link on it leads 
   }
 
   const main = page.getByRole('main')
+  await expect(main.getByRole('link', { name: 'Sporelight', exact: true })).toHaveAttribute('href', INSTANCE.source_url)
   const hrefs = await main.getByRole('link').evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute('href')!))])
   const anchors = hrefs.filter((href) => href.includes('#'))
   expect(anchors.length).toBeGreaterThan(0)
   for (const href of anchors) await expect(main.locator(`section[id="${href.split('#')[1]}"]`)).toHaveCount(1)
-  for (const href of hrefs.filter((h) => !h.includes('#'))) {
-    await page.goto(href)
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  }
+  await main.getByRole('link', { name: 'profile' }).click()
+  await expect(page).toHaveURL(/\/profile/)
 })
 
 test('a section opens from the contents, from the footer, and from its address', async ({ page }) => {
+  const heading = 'How to calculate a position'
   await page.goto('/about')
   await expect(page).toHaveTitle('About · Sporelight')
-  await page.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: 'How the seat charts are drawn' }).click()
-  await expectSection(page, 'charts', 'How the seat charts are drawn')
-
-  // Again, from the top: the address does not change, and the page still moves.
-  await page.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded()
-  await expect(page.getByRole('heading', { level: 2, name: 'How the seat charts are drawn' })).not.toBeInViewport()
-  await page.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: 'How the seat charts are drawn' }).click()
-  await expectSection(page, 'charts', 'How the seat charts are drawn')
+  await contentsOf(page).getByRole('link', { name: heading }).click()
+  await expectSection(page, 'positions', heading)
 
   await page.goto('/questions')
   await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
   await expectSection(page, 'privacy', 'Privacy')
 
-  await page.goto('/about#footing')
-  await expectSection(page, 'footing', 'What the footing tags mean')
+  // Again, from the footer below it: the address does not change, and the page still moves.
+  await page.getByRole('contentinfo').scrollIntoViewIfNeeded()
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
+  await expectSection(page, 'privacy', 'Privacy')
+
+  await page.goto('/about#contribute')
+  await expectSection(page, 'contribute', 'Adding or disputing something')
 })
 
 test('the list of sections stays beside the text and marks the one being read, down to the last', async ({ page }) => {
   await page.goto('/about')
-  const contents = page.getByRole('navigation', { name: 'On this page' })
+  const contents = contentsOf(page)
   const current = contents.locator('[aria-current]')
-  await expect(current).toHaveText('What this site is')
+  await expect(current).toHaveText('What is this site?')
 
   // Scrolling, not following a link.
-  await page.locator('#footing').evaluate((section) => section.scrollIntoView())
-  await expect(current).toHaveText('What the footing tags mean')
+  await page.locator('#positions').evaluate((section) => section.scrollIntoView())
+  await expect(current).toHaveText('How to calculate a position')
   await expect(contents).toBeInViewport({ ratio: 1 })
 
-  await contents.getByRole('link', { name: 'Programs that read or send evidence' }).click()
-  await expect(current).toHaveText('Programs that read or send evidence')
-  await expect(page).toHaveURL(/#agents$/)
+  await contents.getByRole('link', { name: 'Adding or disputing something' }).click()
+  await expect(current).toHaveText('Adding or disputing something')
+  await expect(page).toHaveURL(/#contribute$/)
 
   // The end of the page, in a window tall enough to show the last sections together.
   await page.setViewportSize({ width: 1280, height: 1800 })
-  await page.getByRole('contentinfo').scrollIntoViewIfNeeded()
   await page.locator('html').evaluate((html) => html.scrollTo(0, html.scrollHeight))
   await expect(current).toHaveText('Privacy')
-  await contents.getByRole('link', { name: 'Programs that read or send evidence' }).click()
-  await expect(current).toHaveText('Programs that read or send evidence')
 })
 
 test('the page fits a phone', async ({ page }) => {
@@ -82,61 +94,71 @@ test('the page fits a phone', async ({ page }) => {
   expect(await page.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true)
 })
 
-test.describe('the tags the page explains', () => {
-  let cleanup = async () => {}
-  test.afterEach(() => cleanup())
+test('the page names the site, the services it uses and how long sign-in details are kept, as the instance says them', async ({ page }) => {
+  await page.goto('/about')
+  await expect(page.locator('#what')).toContainText(`${new URL(page.url()).host} is an instance of a tool called Sporelight`)
+  await expect(page.locator('#services')).toContainText('Example HostingHosts the site.')
+  await expect(page.locator('#services')).toContainText('Runs the model that reads articles. Keeps nothing it is sent.')
+  await expect(page.locator('#privacy')).toContainText('delete them after 9 days')
+})
 
-  test('the footing tag, the unchecked tag, the list of reviews and a waiting report each link to their section', async ({ page, request }) => {
-    const stamp = Date.now()
-    const at = TODAY.toISOString()
-    const id = (kind: string) => `about-${kind}-${stamp}`
-    const words = `Words for the About page (${stamp})`
-    const write = await partyWrite(request, [
-      insert('sources', [{ id: id('src'), url: `https://example.com/about-${stamp}`, title: `About source ${stamp}`, publisher: null, published_on: null, published_on_from: null, kind: 'article', archive_url: null, stored_copy: null, created_at: at }]),
-      insert('acts', [{ id: id('act'), decider_id: 'demo-suvi-castellanos', kind: 'says', occurred_on: '2026-11-18', body: words, primary_source_id: null, withdrawn_on: null, created_at: at }]),
-      insert('reports', [{ id: id('rep'), source_id: id('src'), act_id: id('act'), excerpt: null, passage: null, created_at: at }]),
-      insert('proposals', [{ id: id('prop'), source_id: id('src'), origin: 'model', submitted_by: NEWS_READER_ID, status: 'pending', unread: null, created_at: at, reviewed_at: null, reviewed_by: null }]),
-      insert('proposal_items', [{ id: id('item'), proposal_id: id('prop'), sort: 0, decider_id: 'demo-suvi-castellanos', question_id: 'free-ferry', act_id: id('act'), excerpt: null }]),
-    ])
-    expect(write.ok(), await write.text()).toBe(true)
-    query(
-      `INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ('${id('rev')}', '${NEWS_READER_ID}', '${id('act')}', 'free-ferry', 'aligned', 'clear', NULL, '${at}', '${at}')`,
-    )
-    cleanup = async () => {
-      query(`DELETE FROM reviews WHERE act_id = '${id('act')}'`)
-      const remove = (channel: string, row: string) => ({ channel, ops: [{ type: 'delete' as const, value: { id: row } }] })
-      const removed = await partyWrite(request, [remove('proposal_items', id('item')), remove('proposals', id('prop')), remove('reports', id('rep')), remove('acts', id('act')), remove('sources', id('src'))])
-      expect(removed.ok(), await removed.text()).toBe(true)
-    }
-
-    const record = '/q/free-ferry/suvi-castellanos'
-    await page.goto(record)
-    await page.locator('a[href*="/about#footing"]').click()
-    await expectSection(page, 'footing', 'What the footing tags mean')
-
-    const entry = page.getByRole('listitem').filter({ hasText: words })
-    await page.goto(record)
-    await entry.getByRole('link', { name: 'Not checked by an editor' }).click()
-    await expectSection(page, 'reviews', 'Who reviews the record')
-
-    await page.goto(record)
-    await entry.getByTestId('reviewed-by').locator('summary').click()
-    await entry.getByRole('link', { name: 'How reviews count' }).click()
-    await expectSection(page, 'reviews', 'Who reviews the record')
-
-    await page.goto(`/news?proposal=${id('prop')}`)
-    await page.getByRole('link', { name: 'What a waiting report is' }).click()
-    await expectSection(page, 'waiting', 'Reports waiting for review')
-
-    // An editor's unpublished work in the queue would be lost if the page went elsewhere.
-    await signInAsEditor(page)
-    await page.goto('/news/review?question=free-ferry')
-    const card = page.getByRole('article', { name: `About source ${stamp}` })
-    await card.getByRole('button', { name: /^Already on the record/ }).click()
-    const link = card.getByRole('link', { name: 'How reviews count' }).first()
-    await card.getByTestId('reviewed-by').first().locator('summary').click()
-    const [tab] = await Promise.all([page.context().waitForEvent('page'), link.click()])
-    await expectSection(tab, 'reviews', 'Who reviews the record')
-    await expect(page).toHaveURL(/\/news\/review/)
+test('a reader writes to the maintainers, keeps what they wrote when it is refused, and asks for a removal from a form of its own', async ({ page }) => {
+  let status = 429
+  const sent: unknown[] = []
+  await page.route('**/api/contact', (route) => {
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({ status, body: '' })
   })
+  await page.goto('/about')
+  await page.getByRole('button', { name: 'Contact the maintainers' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Message').fill('Hello there')
+
+  // Closed by accident, the message is still there.
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: 'Contact the maintainers' }).click()
+  await expect(dialog.getByLabel('Message')).toHaveValue('Hello there')
+
+  const send = dialog.getByRole('button', { name: 'Send' })
+  const refusals: [number, string][] = [[429, 'a lot of messages in a short time'], [400, 'Check the message'], [503, 'The mailbox could not take the message'], [500, 'Something went wrong']]
+  for (const [answer, says] of refusals) {
+    status = answer
+    await send.click()
+    await expect(dialog.getByRole('alert')).toContainText(says)
+    await expect(dialog.getByLabel('Message')).toHaveValue('Hello there')
+  }
+
+  status = 204
+  await dialog.getByLabel('Where can we reply?').fill('reader@example.org')
+  await send.click()
+  await expect(dialog.getByRole('heading', { name: 'Message sent' })).toBeVisible()
+  await expect(dialog).toContainText('reader@example.org')
+  expect(sent.at(-1)).toEqual({ topic: 'general', message: 'Hello there', reply_to: 'reader@example.org', website: '' })
+  await dialog.getByRole('button', { name: 'Done' }).click()
+
+  await page.getByRole('button', { name: 'Ask for something to be removed' }).click()
+  await expect(dialog.getByLabel('Message')).toHaveValue('')
+  await dialog.getByLabel('Message').fill('Please take this down')
+  await send.click()
+  await expect(dialog).toContainText('You left no address')
+  expect(sent.at(-1)).toEqual({ topic: 'removal', message: 'Please take this down', website: '' })
+})
+
+test('a site with no mailbox says so and offers no form', async ({ page }) => {
+  await instanceSays(page, { ...INSTANCE, contact: false })
+  await page.goto('/about')
+  await expect(page.locator('#what')).toContainText('have not set up an incoming mailbox')
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
+})
+
+test('where the instance says nothing about itself, the page leaves out what depends on it', async ({ page }) => {
+  await instanceSays(page, null)
+  await page.goto('/about')
+  await expect(page.locator('#what')).toContainText('run independently by its own maintainers')
+  await expect(page.locator('#what')).not.toContainText('mailbox')
+  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0)
+  await expect(contentsOf(page).getByRole('link', { name: 'Other services used' })).toHaveCount(0)
+  await expect(page.locator('#services')).toHaveCount(0)
+  await expect(page.locator('#privacy')).toContainText('IP address and browser details of each sign-in. A cookie')
 })

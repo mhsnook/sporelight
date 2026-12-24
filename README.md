@@ -181,8 +181,6 @@ wrangler secret put ARCHIVE_ORG_KEY   # optional; see Archiving sources
 wrangler secret put FIRST_EDITOR_EMAIL  # optional; only this address can become the first editor at /setup
 ```
 
-`/about` explains the method and says who runs the site, how to contact them and what they promise about people's data. Those statements are in `src/lib/operator.ts`: replace them with your own before you deploy.
-
 Then connect the repo in the Cloudflare dashboard and push to `main`. Secrets persist across deploys. Once it is deployed, open `/setup` to make the first editor.
 
 ### Reader sign-in

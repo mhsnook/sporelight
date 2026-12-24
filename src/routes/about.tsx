@@ -1,284 +1,168 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
-import type { Weight } from '../../shared/schema.ts'
-import { FOOTING_HINT, type Footing } from '../../shared/standing.ts'
-import { FootingTag, Token } from '../components/bits.tsx'
-import { MethodLink, type MethodSection } from '../components/MethodLink.tsx'
+import { useMemo, type ReactNode } from 'react'
+import { ContactMaintainers } from '../components/ContactMaintainers.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
-import { OPERATOR } from '../lib/operator.ts'
-import { SPECTRUM, WEIGHT_LABEL, standingLabel } from '../lib/position.ts'
+import { readInstance } from '../lib/instance.ts'
 import { useCurrentSection } from '../lib/scroll.ts'
 
-export const Route = createFileRoute('/about')({ head: () => headTitle('About'), component: About })
+// Read before the page shows, so a link to a section lands on it and nothing above it appears later.
+export const Route = createFileRoute('/about')({ component: About, head: () => headTitle('About'), loader: readInstance, staleTime: Infinity })
 
-const SECTIONS: Record<MethodSection, string> = {
-  what: 'What this site is',
-  positions: 'How a position is worked out',
-  footing: 'What the footing tags mean',
-  reviews: 'Who reviews the record',
-  waiting: 'Reports waiting for review',
-  charts: 'How the seat charts are drawn',
+const SECTIONS = {
+  what: 'What is this site?',
   sources: 'Where the evidence comes from',
+  positions: 'How to calculate a position',
   contribute: 'Adding or disputing something',
-  agents: 'Programs that read or send evidence',
+  services: 'Other services used',
   privacy: 'Privacy',
 }
-
-const LEGEND_QUESTION = { kind: 'position', act_label: null, verb: 'support' } as const
-
-const WEIGHTS_EXPLAINED: [Weight, string][] = [
-  ['concrete', 'A vote, a signature, a pledge or another use of office on the question itself.'],
-  ['clear', 'Words that say in plain terms where the person stands on the question.'],
-  ['passing', 'A remark in passing, or an act about something next to the question. It is tagged “Signal”.'],
-  ['presumed', 'Someone else’s account of where the person stands. It is tagged “Presumed, no quote of their own yet”.'],
-]
-
-// The order `footingOf` checks them in, so the first that fits is the tag shown.
-const FOOTINGS: Footing[] = ['unknown', 'on_record', 'stale', 'sparse', 'fresh', 'established']
+type SectionId = keyof typeof SECTIONS
 
 function About() {
+  const instance = Route.useLoaderData()
+  const services = instance?.services ?? []
+  const hasServices = services.length > 0
+  const shown = useMemo(() => (Object.keys(SECTIONS) as SectionId[]).filter((id) => id !== 'services' || hasServices), [hasServices])
+  const { host, origin } = window.location
+
   return (
     <div className="mx-auto max-w-[720px] leading-[1.6] lg:grid lg:max-w-none lg:grid-cols-[17rem_minmax(0,720px)] lg:justify-center lg:gap-x-12">
       <header className="space-y-4 lg:col-start-2">
         <h1 className="h-page">About and method</h1>
         <p className="text-muted sm:text-lg">
-          Sporelight records where the people who decide public questions stand on them, and what each position rests on. This page says how a position is worked out, who checks it, and what is
-          kept about people who sign in.
+          Sporelight is a tool for following civic decision-making as it happens, either on your own, with an AI assistant, or with volunteers and trusted partner organisations. Set it up with the
+          questions, bodies, and seats that matter to you, and then follow the news – review public statements and log what they mean – does this person support or oppose the measure? Are they sending
+          mixed signals, or keeping quiet? Trust is shared with your team, and spread across the network you choose. Sporelight is open source and nearly free to run, built for civic education and
+          research, for anyone who wants to understand civic governance in real-time.
         </p>
       </header>
-      <Contents />
+      <Contents ids={shown} />
 
       <div className="mt-12 space-y-12 lg:col-start-2">
         <Section id="what">
           <p>
-            Each question names a thing and asks whether to support or oppose it. It is put to the members of a body, such as a legislature. Under a main question there can be others: about one step or
-            one bill, or put only to the people in a key role.
+            <strong className="rounded-lg bg-mixed box-decoration-clone px-1.5 py-0.5 break-words">{host}</strong> is an instance of a tool called{' '}
+            {instance ? (
+              <a href={instance.source_url} target="_blank" rel="noreferrer" className="link">
+                Sporelight
+              </a>
+            ) : (
+              'Sporelight'
+            )}
+            . Sporelight is open source software, with each instance being run independently by its own maintainers.{' '}
+            {instance && (instance.contact ? 'If the maintainers have set up an incoming mailbox, you can find it here:' : 'The maintainers of this one have not set up an incoming mailbox.')}
           </p>
-          <p>
-            A main question always asks whether to support the thing. A question under it asks whether to oppose, where the thing it names works against the main question. Green always means on the side
-            of the main question, so on “Whether to oppose the amendment”, someone who opposes the amendment is shown in green.
-          </p>
-          <h3 className="h-card">Who runs it</h3>
-          <p>{OPERATOR.runBy}</p>
-          <p>{OPERATOR.contact}</p>
-        </Section>
-
-        <Section id="positions">
-          <p>Each person is shown in one of these places on a question:</p>
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
-            {SPECTRUM.map((standing) => (
-              <li key={standing} className="flex items-center gap-2">
-                <Token standing={standing} className="size-4" />
-                {standingLabel(standing, LEGEND_QUESTION)}
-              </li>
-            ))}
-            <li className="flex items-center gap-2">
-              <Token standing="aligned" presumed className="size-4" />
-              Presumed
-            </li>
-          </ul>
-          <p>
-            A person’s record on a question is a list of dated acts: things they said, commitments they made, and uses of their office such as a vote. For each act,{' '}
-            <MethodLink to="reviews">an editor’s decision or the reviews of it</MethodLink> say which side it is on and how much it counts:
-          </p>
-          <dl className="space-y-2">
-            {WEIGHTS_EXPLAINED.map(([weight, meaning]) => (
-              <div key={weight} className="sm:grid sm:grid-cols-[7rem_1fr] sm:gap-x-4">
-                <dt className="font-bold">{WEIGHT_LABEL[weight]}</dt>
-                <dd>{meaning}</dd>
-              </div>
-            ))}
-          </dl>
-          <p>The position shown is worked out from those acts each time a page is opened:</p>
-          <ol className="list-decimal space-y-1.5 pl-6">
-            <li>A commitment that has been taken back does not count.</li>
-            <li>The most recent concrete act decides. A later vote replaces an earlier one.</li>
-            <li>A clear statement made after that act, on another side, moves the result one step toward “Mixed”.</li>
-            <li>With no concrete act, the most recent clear statement decides.</li>
-            <li>Passing remarks count only when there is nothing stronger, and give “Probably supports” or “Probably opposes” at most.</li>
-            <li>Someone else’s account counts only when there is nothing of the person’s own, and also gives “Probably” at most.</li>
-          </ol>
-          <p>An act whose date is not known is listed, and counts toward nothing until it is dated.</p>
-          <h3 className="h-card">Questions about one act</h3>
-          <p>
-            Some questions ask only whether someone has done one thing, such as signing a bill. There the page says whether that act is on their record and still holds, and “Has not” if it is not.
-          </p>
-          <h3 className="h-card">Questions under a main question</h3>
-          <p>
-            A decision or a review that puts an act on the side of a question also counts on the question above it, if the act is clear or concrete. It does not where an editor has decided, or the same
-            reviewer has said, what the act shows on the question above. An act against a question does not count as being against the one above.
-          </p>
-          <h3 className="h-card">Presumed positions</h3>
-          <p>
-            Members of a legislature often leave it to a leader to speak. Where editors have recorded who speaks on a question for a party or for another group of members, a member with nothing of
-            their own on it is presumed to stand where that speaker stands. The member has not said so. Presumed positions are drawn in stripes, counted apart from the others, and name the speaker they come
-            from.
-          </p>
-          <p>
-            Anything of the member’s own on the question replaces the presumption. A speaker is counted only on their own acts that an editor has checked, or a position editors have set. Where a member’s speakers are on
-            different sides, the member is shown as “Presumed both ways”. Nothing is presumed on a question about one act, or on one put only to particular people.
-          </p>
-          <h3 className="h-card">Positions set by editors</h3>
-          <p>
-            Editors can set a person’s position on a question by hand. It is then shown in place of the calculated one until editors change or lift it. The person’s page on that question gives the reason,
-            the date it was set, and what the record alone works out to.
-          </p>
-        </Section>
-
-        <Section id="footing">
-          <p>The tag beside a position says how much there is behind it. The first of these that fits is the one shown:</p>
-          <dl className="space-y-2.5">
-            {FOOTINGS.map((footing) => (
-              <div key={footing} className="sm:grid sm:grid-cols-[7rem_1fr] sm:items-baseline sm:gap-x-4">
-                <dt>
-                  <FootingTag footing={footing} />
-                </dt>
-                <dd>{FOOTING_HINT[footing]}</dd>
-              </div>
-            ))}
-          </dl>
-          <p>
-            The tag describes the dated acts on the record. It does not say whether an editor has checked them, and where editors have set a position by hand it still describes the record.
-          </p>
-        </Section>
-
-        <Section id="reviews">
-          <p>
-            A review is one person’s or program’s judgement of what an act shows on a question. Reviews come from people who have signed in, and from agents, which are programs. The site’s own news reader
-            is an agent. A decision is an editor’s ruling on the same thing.
-          </p>
-          <p>
-            An editor’s decision stands over every review. Decisions are kept, and the latest one on an act and a question stands over earlier ones. Where no editor has decided, people’s reviews count,
-            and where there are none, agents’ reviews count. When several people have reviewed an act their reviews are averaged, so one on each side comes to “Mixed”. Agents’ reviews are averaged the
-            same way.
-          </p>
-          <p>
-            The line “Checked by an editor” or “Reviewed by” on an act says whose judgement is shown, and opens to list every decision and review of it.
-          </p>
-          <p>
-            “Not checked by an editor” means no editor’s decision stands on the act for that question. It still counts toward the person’s position, as the reading of whoever sent it in or reviewed it,
-            until an editor decides. What an editor sends in is treated the same way: it is a review until an editor decides on it. If the decision is that the act says nothing on the question, it comes
-            off the person’s record there.
-          </p>
-        </Section>
-
-        <Section id="waiting">
-          <p>
-            In the <Link to="/news" className="link">news feed</Link>, an entry with a dashed border marked “Not checked yet” is a report that no editor has decided on. It gives the source, whether it was sent in or read from
-            an article by the model, and what it claims about each person.
-          </p>
-          <p>
-            Its claims already count toward positions, by the rules above, and are marked as not checked. Open the entry to compare the words with the source. When an editor has decided on the report, what they accept is shown in the feed as a story, and the waiting entry goes.
-          </p>
-          <p>“Show only what is on the record” on that page hides waiting entries, and the Atom feed never carries them.</p>
-        </Section>
-
-        <Section id="charts">
-          <p>
-            A question’s page draws a chart for each chamber, or one for the whole body if it has no chambers. There is one dot for each voting seat that someone holds. Vacant and non-voting seats are not drawn. Seats run from those on the side of the
-            question on the left to those against it on the right, with mixed positions and people with no record in between. A dashed empty dot is someone with no record, and a striped dot is a{' '}
-            <MethodLink to="positions">presumed position</MethodLink>.
-          </p>
-          <p>
-            The line marks how many seats carry the question, counted from the left. That is more than half of the seats drawn, unless the question sets a number of its own. The large number in the
-            chart counts only people shown as fully on the question’s side. It leaves out “Probably” and presumed positions, and gives the presumed ones beside it.
-          </p>
+          {instance?.contact && (
+            <ContactMaintainers
+              topic="general"
+              label="Contact the maintainers"
+              title="Contact the maintainers"
+              description="This goes by email to the people who run this site."
+              className="btn btn-lg btn-primary"
+            />
+          )}
         </Section>
 
         <Section id="sources">
-          <h3 className="h-card">The news search</h3>
           <p>
-            Once a day the site searches the news for each open question that editors have marked as in the news, and follows up results that name one to three of the people it is put to. The daily
-            search pauses while earlier finds are waiting and no editor has reviewed one in the last day. Editors can also start a search, or search past coverage of a question.
+            A lot of it comes from the news. The site searches regularly for the questions that are marked as in the news, and a language model reads the articles it finds, looking for anything the people
+            involved have said or done. The model has to quote the article, and the quote is checked against the article’s text. If the words aren’t there, it isn’t kept. The model can still get the
+            meaning wrong, so editors compare what it found with the source.
           </p>
+          <p>The rest is sent in by people who use the site, and by their AI assistants. Editors compare that with the source too.</p>
+          <p>We also look for a copy of each source in the Internet Archive’s Wayback Machine, in case the original page disappears.</p>
+        </Section>
+
+        <Section id="positions">
+          <p>We look at everything a person has said and done about a question, and some of it counts for more:</p>
+          <ul className="list-disc space-y-1.5 pl-6">
+            <li>Votes, signatures and formal pledges count most, and the latest one decides the position.</li>
+            <li>If they have clearly come down on a different side since then, the position moves one step toward mixed.</li>
+            <li>If they haven’t done anything like that, we go by the latest clear statement.</li>
+            <li>Passing remarks, and other people’s accounts of what someone thinks, only count when there is nothing better. They get someone as far as “probably”.</li>
+            <li>A pledge that has been taken back doesn’t count, and neither does anything we can’t put a date on.</li>
+          </ul>
           <p>
-            A language model reads each article and lists what those people did or said about the question. An act is kept only if its words are found in the article’s text, word for word, apart from capitals, spacing and
-            the style of quote marks and dashes. That shows the words are in the article. It does not show that the model understood them, which is what an editor’s check is for. An article that could not be read
-            is passed to editors and counts toward nothing.
+            Backing a smaller step, like one bill, usually counts toward the bigger question behind it. Being against the step doesn’t count against the bigger question, since people can want the same
+            thing and disagree about how to get there.
           </p>
-          <h3 className="h-card">Readers and agents</h3>
-          <p>Signed-in readers and agents send in acts with a link to the source. Their words are not compared with the source automatically; an editor does that.</p>
-          <h3 className="h-card">Archived copies</h3>
+          <p>Some members leave the talking to their party or group. If we know who speaks for it, we presume the member agrees, until there is something of their own to go on.</p>
           <p>
-            The site looks for a copy of each source in the Internet Archive’s Wayback Machine, and can ask for one to be made. Where there is a copy, “archived” beside the source links to it. Not every site
-            allows it, so some sources have none.
+            People don’t always read a statement the same way. Whose reading counts is decided according to the trust settings of the server. Editors can also set a position themselves, and then their
+            reason is shown on the person’s page.
           </p>
         </Section>
 
         <Section id="contribute">
-          <p>Reading needs no account. To contribute, sign in with an email address and open the person’s page on the question.</p>
-          <ul className="list-disc space-y-1.5 pl-6">
-            <li>
-              <strong>Something is missing.</strong> Use “Add to the record” to send what the person said or did, a link to the source, and what you think it shows. It counts at once as your review, marked as not checked, and waits for an editor to decide on it.
-            </li>
-            <li>
-              <strong>You read an act differently.</strong> Use “Review it yourself” under the act. Members’ reviews count ahead of the news reader’s and other agents’. Where an editor’s decision stands, yours is listed and does not count.
-            </li>
-            <li>
-              <strong>Something is wrong.</strong> Say so in the discussion on that page. A comment does not change the record by itself.
-            </li>
-          </ul>
+          <p>
+            You can read everything without an account. To add something, sign in with your email address, find the person’s page on the question, and choose “Add to the record”. You will need a link to
+            where you saw it. It goes on the record straight away, and an editor checks it afterwards.
+          </p>
+          <p>If you think something has been read wrong, you can review it yourself on that same page, or bring it up in the discussion there. Comments don’t change anyone’s position by themselves.</p>
+          <p>
+            An AI assistant can help. Connect it to <code className="font-mono text-[0.9em] break-all">{origin}/mcp</code>, and it can read the record, or sign up for a key and send in what it finds. How
+            much its word counts is up to the trust settings of the server.
+          </p>
         </Section>
 
-        <Section id="agents">
-          <p>
-            Programs can read the record and send evidence through a Model Context Protocol (MCP) endpoint at <code className="font-mono text-[0.9em] break-all">{window.location.origin}/mcp</code>. Reading
-            needs no account. It returns acts that no editor has checked as well, and a person’s record says of each act whether one has.
-          </p>
-          <p>
-            To send evidence an agent signs up under a name, with no email address, and is given a key. What it sends counts at once and waits for an editor, as a reader’s does, and a person’s review or an editor’s decision counts ahead of it. In the list of reviews its name has the word “agent” beside it.
-          </p>
-        </Section>
+        {hasServices && (
+          <Section id="services">
+            <dl className="space-y-3">
+              {services.map((service) => (
+                <div key={service.id}>
+                  <dt className="font-bold">{service.name}</dt>
+                  <dd>
+                    {service.purpose} {service.note}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Section>
+        )}
 
         <Section id="privacy">
           <h3 className="h-card">When you sign in</h3>
           <p>
-            We keep your email address with your sign-in account, to send you sign-in codes. It is sent to no browser but your own, and no page shows it to anyone else, editors
-            included. The people who run the site can see it in the database.
+            We keep your email address so we can send you sign-in codes. It is only visible to the staff who run the server’s database, not to the other users of the site, including editors.
           </p>
           <p>
-            Each sign-in is kept with the IP address and the browser details it came from, and we count requests from an IP address to limit how often it can ask for sign-in codes or post. A cookie keeps you signed in for about a
-            week after your last visit. The site, its database and its email run on Cloudflare, which logs requests to the site.
+            We also keep the IP address and browser details of each sign-in{instance ? `, and delete them after ${instance.retention.sign_in_details_days} days` : ''}. A cookie keeps you signed in.
           </p>
-          <h3 className="h-card">What is public</h3>
-          <ul className="list-disc space-y-1.5 pl-6">
-            <li>The display name you choose, whether you are a member or an editor, and when you first signed in.</li>
-            <li>Your comments and your reviews, under that name. Until you choose a name, your reviews are listed as “No name yet”.</li>
-            <li>What you send in: the words, the link, and your reading of it, which is listed as your review.</li>
-            <li>If you are an editor, the decisions you make, under your name. A later decision can replace one, but none is removed.</li>
-          </ul>
+          <h3 className="h-card">What other people can see</h3>
           <p>
-            A note you add for the editor when sending something in is not public, but anyone signed in can read it. The page you link to may be copied to the Wayback Machine, which is public.
+            Your display name, whether you are a member or an editor, your comments and reviews, and anything you send in. If you leave a note for the editor when you send something in, other people who
+            are signed in can read it too.
           </p>
-          <p>
-            You can change your name on your <Link to="/profile" className="link">profile</Link>, and members can change or remove their own reviews. You cannot remove a comment or a report yourself. Editors can
-            remove comments.
-          </p>
-          <h3 className="h-card">Deactivated accounts</h3>
-          <p>
-            Editors can deactivate an account. Its owner is signed out and cannot sign in again unless an editor reactivates it. Their comments, reviews and decisions stay, listed as from “A deactivated account”. The
-            editor chooses whether the reviews and decisions go on counting. If they stop, an earlier decision by another editor stands again, or the reviews left decide. Deactivating is not deleting: the email address stays in the database, and the name is hidden on public pages but stays in the
-            data they load.
-          </p>
-          <h3 className="h-card">How long things are kept</h3>
-          <p>{OPERATOR.retention}</p>
+          <p>If an account is deactivated, what it posted stays on the site, shown as from “A deactivated account”.</p>
           <h3 className="h-card">Asking for something to be removed</h3>
-          <p>{OPERATOR.removal}</p>
+          <p>
+            You can change your name on your{' '}
+            <Link to="/profile" className="link">
+              profile
+            </Link>
+            , and members can change or remove their own reviews.{instance?.contact && ' For anything else, write to the maintainers and say what it is and where you saw it.'}
+          </p>
+          {instance?.contact && (
+            <ContactMaintainers
+              topic="removal"
+              label="Ask for something to be removed"
+              title="Ask for something to be removed"
+              description="Say what it is and where you saw it. A link helps. This goes by email to the people who run this site."
+            />
+          )}
         </Section>
       </div>
     </div>
   )
 }
 
-const SECTION_IDS = Object.keys(SECTIONS) as MethodSection[]
-
 // A list above the text, or a column that stays beside it where there is room.
-function Contents() {
-  const current = useCurrentSection(SECTION_IDS)
+function Contents({ ids }: { ids: SectionId[] }) {
+  const current = useCurrentSection(ids)
   return (
     <nav aria-label="On this page" className="mt-5 lg:sticky lg:top-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-2 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto">
       <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-1 lg:gap-y-0">
-        {SECTION_IDS.map((id) => (
+        {ids.map((id) => (
           <li key={id}>
             {/* Not a router link, which would mark the section in the address as current wherever the reader is. */}
             <a
@@ -296,7 +180,7 @@ function Contents() {
 }
 
 // The last section is tall enough that its heading can reach the top of the window, so it too can be the current one.
-function Section({ id, children }: { id: MethodSection; children: ReactNode }) {
+function Section({ id, children }: { id: SectionId; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-6 space-y-4 last:min-h-[85vh]">
       <h2 id={`${id}-heading`} className="text-2xl leading-tight font-black sm:text-[28px]">

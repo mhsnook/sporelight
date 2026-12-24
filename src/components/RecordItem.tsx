@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { isWebAddress, type Act, type Source, type Weight } from '../../shared/schema.ts'
 import { ArchiveControls } from './ArchiveControls.tsx'
-import { MethodLink } from './MethodLink.tsx'
 import { ReviewedBy } from './ReviewedBy.tsx'
 import { useSession } from '../lib/auth.ts'
 import type { RecordEntry } from '../lib/tracker.tsx'
@@ -71,11 +70,7 @@ export function SourceList({ reports }: { reports: RecordEntry['reports'] }) {
 }
 
 export function UncheckedTag() {
-  return (
-    <MethodLink to="reviews" className="rounded border border-dashed border-line px-1.5 py-0.5 hover:text-ink hover:underline">
-      Not checked by an editor
-    </MethodLink>
-  )
+  return <span className="rounded border border-dashed border-line px-1.5 py-0.5">Not checked by an editor</span>
 }
 
 // Marks a reading that is less than the person saying where they stand: a signal, or someone else's account of them.

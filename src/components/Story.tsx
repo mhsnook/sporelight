@@ -6,7 +6,6 @@ import type { Decider, Position, Proposal, SetPosition, Source, Weight } from '.
 import type { Story, StoryItem, WaitingStory } from '../lib/feed.ts'
 import { beforeTitle, KIND_LABEL, SPECTRUM, STANDING_COLOR, timeAgo, actDate, formatDate, hostOf, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
 import { Token } from './bits.tsx'
-import { MethodLink } from './MethodLink.tsx'
 import { ActWords, ArchivedCopy, UncheckedTag, WeightTag } from './RecordItem.tsx'
 import { ReviewedBy } from './ReviewedBy.tsx'
 
@@ -273,8 +272,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
             <p>
               {story.source && `${publishedLine(story.source)}. `}
               {ORIGIN[story.proposal.origin]} on {formatDate(story.proposal.created_at)}. No editor has checked it yet. It counts toward positions now, as the reading
-              of whoever sent it, marked as not checked. Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.{' '}
-              <MethodLink to="waiting">What a waiting report is</MethodLink>
+              of whoever sent it, marked as not checked. Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.
             </p>
             <p className="flex flex-wrap gap-x-4 gap-y-1">
               {story.source?.url && (
