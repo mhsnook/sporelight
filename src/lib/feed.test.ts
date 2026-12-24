@@ -157,9 +157,32 @@ describe('a story’s time', () => {
     expect(publishedAt([filed], { ...onRecord, sameActs })).toBe(weekLater)
     // Published on its own before it was marked, so readers saw it then.
     expect(publishedAt([filed, decision('late-act', 'policy', 'aligned', 'clear', 'ed', nextDay)], { ...onRecord, sameActs })).toBe(nextDay)
+    // An editor had turned the marked act down on its own, which does not hide it once it is shown as the other.
+    expect(publishedAt([filed, decision('late-act', 'policy', null, null, 'ed', nextDay)], { ...onRecord, sameActs })).toBe(weekLater)
     // The story of the act on the record keeps its own time.
     const stories = buildStories(track(came({ ...onRecord, sameActs, decisions: [filed] })))
     expect(stories.find((s) => s.source.id === 'filed')?.at).toBe(at('2026-10-01'))
+  })
+
+  it('is when a published act was marked the same as one still waiting, but not when that one had been turned down', () => {
+    const sameActs = [{ act_id: 'prompt-act', same_as_id: 'late-act', marked_by: 'ed', marked_at: weekLater }]
+    expect(publishedAt([], { sameActs })).toBe(weekLater)
+    const turnedDown = decision('late-act', 'policy', null, null, 'ed', nextDay)
+    expect(publishedAt([turnedDown], { sameActs })).toBeUndefined()
+    expect(publishedAt([turnedDown, decision('late-act', 'policy', 'aligned', 'clear', 'ed', later)], { sameActs })).toBe(later)
+  })
+
+  it('does not count a repeat that a mark dropped before it was published, and counts one readers had seen', () => {
+    // The same source reported `first-act` in an earlier story, and `late-act` repeats it.
+    const repeat = {
+      acts: [...base.acts, act('first-act', 'ann', { created_at: at('2026-10-01') })],
+      reports: [...base.reports, report('late', 'first-act', { created_at: at('2026-10-01') })],
+      sameActs: [{ act_id: 'late-act', same_as_id: 'first-act', marked_by: 'ed', marked_at: weekLater }],
+    }
+    const made = [decision('first-act', 'policy', 'aligned', 'clear', 'ed', at('2026-10-01')), decision('late-too', 'policy', 'aligned', 'clear', 'ed', later)]
+    const time = (more: TrackerData['decisions']) => buildStories(track(came({ ...repeat, decisions: [...made, ...more] }))).find((s) => s.arrivedAt === arrived)?.at
+    expect(time([])).toBe(later)
+    expect(time([decision('late-act', 'policy', 'aligned', 'clear', 'ed', nextDay)])).toBe(nextDay)
   })
 })
 

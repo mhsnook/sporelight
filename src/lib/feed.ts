@@ -86,50 +86,65 @@ function matcher(tracker: Tracker, filter: FeedFilter) {
 
 const isDemoQuestion = (tracker: Tracker, question: FramedQuestion) => tracker.bodyById.get(question.body_id)?.is_demo === true
 
-// When each act was first published, by act as stored: an editor's first
-// decision that it says something, or, if earlier, the moment a same-act mark
-// joined it to an act that was published. Stopped and replaced decisions count,
-// so the time does not move back when one is restored.
-function firstPublished({ decisions, sameActs }: Pick<Tracker, 'decisions' | 'sameActs'>): Map<string, string> {
-  const times = new Map<string, string>()
-  const lower = (actId: string, at: string) => {
-    const known = times.get(actId)
-    if (known !== undefined && known <= at) return false
-    times.set(actId, at)
-    return true
+type Times = Map<string, string>
+
+const later = (a: string, b: string) => (a > b ? a : b)
+
+function lower(times: Times, key: string, at: string): boolean {
+  const known = times.get(key)
+  if (known !== undefined && known <= at) return false
+  times.set(key, at)
+  return true
+}
+
+// When each act was first published: `own` by a decision made on the act
+// itself, `shown` by that or by a same-act mark that joined it to a published
+// act. Stopped and replaced decisions count, so the time does not move back
+// when one is restored.
+function firstPublished({ decisions, sameActs }: Pick<Tracker, 'decisions' | 'sameActs'>): { own: Times; shown: Times } {
+  const own: Times = new Map()
+  const byQuestion = new Map<string, Times>()
+  const onAct = (actId: string) => byQuestion.get(actId) ?? byQuestion.set(actId, new Map()).get(actId)!
+  for (const d of decisions) {
+    if (d.alignment === null) continue
+    lower(own, d.act_id, d.decided_at)
+    lower(onAct(d.act_id), d.question_id, d.decided_at)
   }
-  for (const d of decisions) if (d.alignment !== null) lower(d.act_id, d.decided_at)
-  const passOn = (from: string, to: string, markedAt: string) => {
-    const at = times.get(from)
-    return at !== undefined && lower(to, at > markedAt ? at : markedAt)
-  }
+  const decisionsOn = groupBy(decisions, (d) => `${d.act_id} ${d.question_id}`)
   // Marks can chain, so repeat until no time gets earlier.
-  let changed = sameActs.length > 0
+  let changed = true
   while (changed) {
     changed = false
-    for (const s of sameActs) {
-      if (passOn(s.act_id, s.same_as_id, s.marked_at)) changed = true
-      if (passOn(s.same_as_id, s.act_id, s.marked_at)) changed = true
+    for (const mark of sameActs) {
+      const marked = onAct(mark.act_id)
+      const shownAs = onAct(mark.same_as_id)
+      for (const [questionId, at] of [...marked]) {
+        const joined = later(at, mark.marked_at)
+        // A decision on the act shown stands over one on the act marked as it, so a published act does not publish one turned down.
+        const isDecided = (decisionsOn.get(`${mark.same_as_id} ${questionId}`) ?? []).some((d) => d.decided_at <= joined)
+        if (!isDecided && lower(shownAs, questionId, joined)) changed = true
+      }
+      for (const [questionId, at] of [...shownAs]) if (lower(marked, questionId, later(at, mark.marked_at))) changed = true
     }
   }
-  return times
+  const shown: Times = new Map()
+  for (const [actId, times] of byQuestion) for (const at of times.values()) lower(shown, actId, at)
+  return { own, shown }
 }
 
 const storyKey = (report: Report) => `${report.source_id}@${report.created_at}`
 
 // The time of every story, by key. It is worked out from all the reports on
-// file, whatever is shown or filtered, so one story has one time on every page and feed.
-function storyTimes(tracker: Tracker): Map<string, string> {
-  const published = firstPublished(tracker)
-  const times = new Map<string, string>()
+// file, whatever is filtered, so one story has one time on every page and feed.
+function storyTimes(tracker: Tracker): Times {
+  const { own, shown } = firstPublished(tracker)
+  const shownReports = new Set(tracker.shownReports.map((r) => r.id))
+  const times: Times = new Map()
   for (const report of tracker.reports) {
-    const decided = published.get(report.act_id)
-    if (decided === undefined) continue
+    // A same-act mark drops the second report of an act from one source. Readers saw that one only if its act was published by itself.
+    const published = (shownReports.has(report.id) ? shown : own).get(report.act_id)
     // A report added to an act already published enters when the report was written.
-    const at = decided > report.created_at ? decided : report.created_at
-    const key = storyKey(report)
-    const known = times.get(key)
-    if (known === undefined || at < known) times.set(key, at)
+    if (published !== undefined) lower(times, storyKey(report), later(published, report.created_at))
   }
   return times
 }
