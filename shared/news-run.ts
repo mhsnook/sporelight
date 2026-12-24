@@ -48,6 +48,9 @@ export type NewsReader = {
   queue: { paused: boolean; waiting: number; reviewed_at: string | null; review_lasts_hours: number }
 }
 
+const PROVIDER_NAME: Record<string, string> = { exa: 'Exa' }
+export const providerName = (id: string) => PROVIDER_NAME[id] ?? id
+
 export const RUN_ID = /^[0-9a-f-]{36}$/
 
 // One run searches each month of the range once, so this is also the most searches a run of past coverage makes.

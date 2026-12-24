@@ -6,7 +6,7 @@ import { isOnSite, pastMonths, pastSearchSchema, type NewsReader, type NewsRepor
 import { siteDay, siteTimeZone } from './record.ts'
 import type { SubmitResult } from './tracker.ts'
 
-const PROVIDER = 'exa'
+export const PROVIDER = 'exa'
 const RESULTS_PER_QUERY = 10
 // Articles fetched and sent to the model in one run; the rest wait for the next
 // run. A failed model call also ends reading for the run, since the usual
