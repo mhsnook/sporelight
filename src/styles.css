@@ -70,6 +70,27 @@ html:has(dialog[open]) {
   outline-offset: 2px;
 }
 
+/* A seat chart as its page opens: each seat goes from an empty outline to its colour, and the rings come last. */
+@media (prefers-reduced-motion: no-preference) {
+  .seat-settles > circle {
+    animation: seat-settles 400ms ease-out var(--settle-after) backwards;
+  }
+  .ring-settles {
+    animation: ring-settles 400ms ease-out var(--settle-after) backwards;
+  }
+}
+@keyframes seat-settles {
+  from {
+    fill: transparent;
+    stroke: var(--color-line);
+  }
+}
+@keyframes ring-settles {
+  from {
+    opacity: 0;
+  }
+}
+
 @layer components {
   .card {
     @apply rounded-2xl border-2 border-ink bg-surface shadow-hard;
