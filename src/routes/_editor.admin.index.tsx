@@ -12,6 +12,8 @@ import { nounOf } from '../lib/question-form.ts'
 import { AccountControls, useAccountDates } from '../components/AccountControls.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
+import { StopsUnder } from '../components/Asks.tsx'
+import { Modal } from '../components/Modal.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 
@@ -261,8 +263,10 @@ function Questions() {
       ),
     [tracker],
   )
-  const listed = all.filter((q) => q.archived_at === null)
-  const archived = all.filter((q) => q.archived_at !== null)
+  // What is under an archived question is archived with it. What is under a closed one stays beside it here.
+  const isArchived = (q: FramedQuestion) => q.archived_at !== null || tracker.rootOf(q).archived_at !== null
+  const listed = all.filter((q) => !isArchived(q))
+  const archived = all.filter(isArchived)
 
   return (
     <section>
@@ -292,7 +296,7 @@ function Questions() {
 }
 
 function QuestionList({ questions }: { questions: FramedQuestion[] }) {
-  // A sub-question whose question is in the other list, one archived and one not, gets a row of its own here.
+  // A sub-question archived on its own is in the other list from its question, and gets a row of its own there.
   const ids = new Set(questions.map((q) => q.id))
   const ownRows = questions.filter((q) => !q.parent_id || !ids.has(q.parent_id))
   return (
@@ -372,9 +376,14 @@ function QuestionRow({ question, grouped }: { question: FramedQuestion; grouped:
   const { tracker } = useTracker()
   const parent = question.parent_id ? tracker.questionById.get(question.parent_id) : undefined
   const [error, setError] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
   const archived = question.archived_at !== null
+  // Open or lapsed in its own right, but archived with the question it is under.
+  const withParent = !archived && !tracker.isListed(question)
+  const stopsOthers = tracker.subQuestionsOf(question.id).some(tracker.isListed)
   function setArchived(on: boolean) {
     setError(null)
+    setConfirming(false)
     db.questions.update(question.id, (q) => void (q.archived_at = on ? new Date().toISOString() : null)).isPersisted.promise.catch((err: unknown) => setError(`Not saved: ${errorText(err)}`))
   }
   return (
@@ -394,7 +403,7 @@ function QuestionRow({ question, grouped }: { question: FramedQuestion; grouped:
         <span>{tracker.bodyById.get(question.body_id)?.name}</span>
         <span>
           <span className="md:hidden">· </span>
-          {STATUS[question.status]}
+          {withParent ? 'Archived with its question' : STATUS[question.status]}
         </span>
         <span className="md:text-muted">
           <span className="md:hidden">· </span>
@@ -412,10 +421,23 @@ function QuestionRow({ question, grouped }: { question: FramedQuestion; grouped:
         <Link to="/q/$slug/edit" params={{ slug: question.slug }} className="link text-sm font-semibold">
           Edit
         </Link>
-        <button type="button" className="btn btn-sm" onClick={() => setArchived(!archived)}>
+        <button type="button" className="btn btn-sm" onClick={() => (!archived && stopsOthers ? setConfirming(true) : setArchived(!archived))}>
           {archived ? 'Unarchive' : 'Archive'}
         </button>
       </span>
+      {stopsOthers && <Modal open={confirming} onClose={() => setConfirming(false)} title="Archive this question" description={framedText(question)}>
+        <div className="space-y-4">
+          <StopsUnder question={question} back="Unarchiving it brings back what is under it as it was." />
+          <div className="flex gap-2">
+            <button type="button" className="btn btn-primary" onClick={() => setArchived(true)}>
+              Archive the question
+            </button>
+            <button type="button" className="btn" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </Modal>}
       {error && (
         <p role="status" className="text-sm text-oppose md:col-span-5">
           {error}

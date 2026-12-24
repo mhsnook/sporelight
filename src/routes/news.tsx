@@ -174,7 +174,7 @@ function QuestionOptions({ tracker }: { tracker: Tracker }) {
         {' '.repeat(depth)}
         {depth ? q.short_title : framedText(q)}
       </option>,
-      ...tracker.subQuestionsOf(q.id).flatMap((c) => option(c, depth + 1)),
+      ...tracker.subQuestionsOf(q.id).filter(tracker.isListed).flatMap((c) => option(c, depth + 1)),
     ]
   }
   return tracker.bodiesInOrder.map((b) => {
