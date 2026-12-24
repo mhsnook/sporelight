@@ -183,6 +183,7 @@ export function planReview(
 
     const cameIn = cameInOf(entry.items)
     const onFile = actById.get(entry.act_id)
+    if (onFile && onFile.decider_id !== entry.decider_id) throw new Error('The act chosen for an entry belongs to someone else.')
     if (cameIn && cameIn !== entry.act_id) {
       // The editor found the act that came in to be one already on the record.
       if (!onFile) throw new Error('The act chosen as the same one is not on file.')

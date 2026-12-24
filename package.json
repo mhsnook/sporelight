@@ -28,6 +28,7 @@
     "seed:fetch": "node scripts/fetch-congress.ts"
   },
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
     "@better-auth/api-key": "^1.7.27",
     "@fontsource-variable/recursive": "^5.3.0",
     "@modelcontextprotocol/server": "2.4.0",
