@@ -2,6 +2,8 @@
 
 An inventory of every state machine, explicit or implicit, found by reading `main` at commit `557baf3` on 24 December 2026. Code is named by function and file, without line numbers. Nothing was run. Sections 7, 11, 12, 13 and 15 were later changed for how a question is asked (`shared/framing.ts`).
 
+Section 31 was rewritten again when the queue began sending a card at the click, and the lines it names are current for that change.
+
 Sections 9 to 11a, 16, 17, 23, 24, 28 and 31 were rewritten with the change that stores editors' decisions (`migrations/0031_decisions.sql`, section 10a). The design behind section 10a is in [trust.md](trust.md).
 
 ## How to read this
@@ -1672,21 +1674,22 @@ A route's component is not remounted when only its address parameters change: th
 
 Governs which card an editor has open and what happens to their work on it.
 
-**Where.** `Queue` (`src/routes/_editor.news.review.tsx`), `QuestionFilter` (`src/routes/_editor.news.review.tsx`), `Desk` (`src/routes/_editor.news.review.tsx`), `ReviewCard` and `PublishedOnControl` (`src/components/review/ReviewCard.tsx`, `src/components/review/ReviewCard.tsx`), `tallyQueue` and `narrowQueue` (`src/lib/queue-filter.ts`), `commit` (`src/lib/review.ts`).
+**Where.** `Queue` (`src/routes/_editor.news.review.tsx`), `QuestionFilter` (`src/routes/_editor.news.review.tsx`), `Desk` (`src/routes/_editor.news.review.tsx`), `ReviewCard` and `PublishedOnControl` (`src/components/review/ReviewCard.tsx`, `src/components/review/ReviewCard.tsx`), `tallyQueue` and `narrowQueue` (`src/lib/queue-filter.ts`), `commit` and `reviewSender` (`src/lib/review.ts`), `createReviewSender` (`src/lib/review-sender.ts`), `HeldTracker` (`src/lib/tracker.tsx`).
 
 **States.**
 - In the address: `?question=`, a question's slug (`src/routes/_editor.news.review.tsx`). It narrows the waiting list to proposals with an item on that question or one under it (`src/routes/_editor.news.review.tsx`). The reviewed list is not narrowed.
+- A card is open, leaving (sent, and animating out for 470 ms), gone, or failed (open again, with a message naming it).
+- In `reviewSender`, which lives as long as the tab and not the page (`src/lib/review-sender.ts`): the cards whose write failed, each with the work that was on it, who sent it and the reason; and how many writes are not yet confirmed.
 - In `Queue` (`src/routes/_editor.news.review.tsx`):
   - `tab`: pending or reviewed.
   - `selectedId`: a proposal, or none (the first in the list).
   - `listPage`: which twelve of the list are shown beside the card.
-  - `leaving`: none, or a proposal that is publishing or dismissing, for 470 ms.
+  - `sent`: none, or the proposal that is leaving, as its row was when it was sent, and whether it was published or dismissed. `leaving` is `sent` unless that card's write has failed (`src/routes/_editor.news.review.tsx`).
   - `started`: a map from proposal to the work kept on it (drafts, the article note, the publish date).
-  - `attempts`: a counter that remounts the desk after a failed write.
-  - `toast`, `error`, and the pending timers.
+  - `toast`, and the two timers.
 - In `QuestionFilter`: `showAll`, whether more than the six busiest questions are listed.
-- Card phase: arriving, in, publishing, dismissing (`src/components/review/ReviewCard.tsx`, `src/components/review/ReviewCard.tsx`).
-- In `Desk` (`src/routes/_editor.news.review.tsx`): `drafts`, `reviewNote`, `publishedOn` (untouched, a day, or "not known"), `error`, and two flags, `touched` and `finished`. The desk is read-only when the proposal is not pending.
+- Card phase: arriving, in, publishing, dismissing (`src/components/review/ReviewCard.tsx`, `src/components/review/ReviewCard.tsx`). In `ReviewCard`, `asking`: whether the card is asking the editor to confirm dismissing all of it (`src/components/review/ReviewCard.tsx`).
+- In `Desk` (`src/routes/_editor.news.review.tsx`): `drafts`, `reviewNote`, `publishedOn` (untouched, a day, or "not known"), `error`, and a flag, `touched`. The desk is read-only when the proposal is not pending.
 - Router state `setUpBy`, set by /setup to the id of the person who set the site up, shows a banner while that person is signed in (`src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`). The browser keeps it with the history entry, so it can outlive the visit.
 
 **Transitions.**
@@ -1694,11 +1697,14 @@ Governs which card an editor has open and what happens to their work on it.
 | Transition | Trigger | Who | Enforced |
 | --- | --- | --- | --- |
 | no card → a card open | the list has an entry: the selected one if it is still in the list, else the first (`src/routes/_editor.news.review.tsx`) | browser | browser |
-| card A → card B | a click in the list, `J`, `K` (`src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`) | editor | browser. The desk is keyed by proposal and attempt (`src/routes/_editor.news.review.tsx`), so it remounts, and on unmount hands back its work if anything was touched (`src/routes/_editor.news.review.tsx`) |
+| card A → card B | a click in the list, `J`, `K` (`src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`) | editor | browser. The desk is keyed by list and proposal (`src/routes/_editor.news.review.tsx`), so it remounts, and on unmount hands back its work if anything was touched (`src/routes/_editor.news.review.tsx`) |
 | untouched → touched | any change to a draft, the article note or the publish date (`src/routes/_editor.news.review.tsx`) | editor | browser |
-| open → leaving | Publish or Dismiss, by button or by `A` or `R`: the desk builds the verdict and the plan from the tracker as it is at that moment, marks itself finished and starts the leave animation (`src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`) | editor | browser. `verdictOf` and `planReview` throw for a missing piece, and the message is shown under the article note (`src/routes/_editor.news.review.tsx`) |
-| leaving → sent | 470 ms later: `commit(writes)`, the selection is cleared, a toast shows for 4.2 s (`src/routes/_editor.news.review.tsx`) | browser | the sync room, for the writes of sections 8 to 18 |
-| sent → put back | the room refuses the transaction or it does not arrive: the toast is hidden, the error is shown, the work goes back under `started`, `attempts` is bumped and the card is reselected (`src/routes/_editor.news.review.tsx`) | browser | browser |
+| open → asking → open | `R`, or "Dismiss all" on a card with more than one entry; Cancel or Escape goes back (`src/components/review/ReviewCard.tsx`, `src/components/review/ReviewCard.tsx`) | editor | browser. While it asks, `A` does nothing |
+| open → leaving | Publish, by button or `A`; Dismiss on a card with one entry; the answer to the question above. The desk builds the verdict and the plan from the tracker as it is at that moment, and `send` calls `commit` in the same event (`src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`, `src/lib/review-sender.ts`) | editor | the sync room, for the writes of sections 8 to 18. `verdictOf` and `planReview` throw for a missing piece, and the message is shown under the article note (`src/routes/_editor.news.review.tsx`) |
+| leaving → gone | 470 ms later: the next card comes up and a toast shows for 4.2 s (`src/routes/_editor.news.review.tsx`) | browser | browser. Only what is shown waits on this timer |
+| leaving or gone → failed | `commit` throws, the room refuses the transaction, or it does not arrive: the write is rolled back, `reviewSender` keeps the card's work, and the queue opens the card again with "Not saved", its title and the reason (`src/lib/review-sender.ts`, `src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`) | browser | browser. If the editor has left the queue, this happens when they come back to it |
+| failed → leaving | the editor publishes or dismisses the card again; its message goes (`src/lib/review-sender.ts`) | editor | as for open → leaving |
+| failed → reviewed by another editor | another editor's review of it arrives: the message says so, and stays until it is closed (`src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`) | browser | browser |
 | waiting list ↔ reviewed list | the two counts in the heading (`src/routes/_editor.news.review.tsx`) | editor | browser |
 | every question ↔ one question | a button under "By question", which rewrites `?question=` in place (`src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`) | editor | browser |
 | list page | Previous, Next; it also follows the open card and is clamped as the list shrinks (`src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`) | editor, browser | browser |
@@ -1708,20 +1714,21 @@ Order: waiting proposals across from a set position first, then oldest first; re
 **Invariants.**
 - Nothing on a card is stored until it is published or dismissed, with three exceptions that write at once: a related question added from an entry (section 32), and "Archive now" and the archived copy's address in the card's header (`src/components/review/ReviewCard.tsx`, section 34). Held by construction.
 - The Publish button is disabled while any open entry is missing something (`src/components/review/ReviewCard.tsx`, `src/components/review/ReviewCard.tsx`). `A` clicks that button, so the rule holds for the key too.
-- One card leaves at a time: `finish` returns while `leaving` is set (`src/routes/_editor.news.review.tsx`).
-- A reviewed card offers no Publish or Dismiss: the buttons are not rendered (`src/components/review/ReviewCard.tsx`) and `A` and `R` act only on the waiting tab (`src/routes/_editor.news.review.tsx`).
+- A write is sent in the event of the click or key press, so going to another page cannot stop it. Tested. Closing or reloading the tab can cancel a request on its way and loses the work on a failed card, so the browser asks first while a write is not confirmed or a failed card is still waiting (`src/lib/review.ts`). Tested. A write is confirmed when its rows stream back, and the proposal tables stream only while something reads them, so they are read until then (`commitFromQueue`, `src/lib/review.ts`). Tested.
+- One card leaves at a time: `finish` returns while a card is leaving (`src/routes/_editor.news.review.tsx`), and the leaving card takes no clicks (`inert`, `src/components/review/ReviewCard.tsx`). A key held down does not publish the next card (`src/routes/_editor.news.review.tsx`).
+- The leaving card goes on showing the record as it was when it was sent (`HeldTracker`).
+- A failed write never holds up a later card: `leaving` is worked out from the failures, and `reviewSender` handles a throw and a rejection alike (`src/lib/review-sender.ts`). Unit tested for the throw, tested in the browser for a request that does not arrive.
+- A reviewed card offers no Publish or Dismiss: the buttons are not rendered (`src/components/review/ReviewCard.tsx`, `src/components/review/ReviewCard.tsx`), `A` acts only on the waiting tab and `R` only on a card that is not read-only (`src/routes/_editor.news.review.tsx`, `src/components/review/ReviewCard.tsx`).
 - The publish date an editor sets on a card is written with the card, on a publish and on a dismissal alike (`src/lib/review-plan.ts`).
 
 **Gaps.**
-- Kept work is in memory for the life of the `Queue` component. A reload loses it. So does leaving the queue page, the session ending, and a sync reset: the editor layout remounts every page under it on a reset (`src/routes/_editor.tsx`, `src/routes/_editor.tsx`). Confirmed.
-- The write waits on a timer. `Queue` clears its timers when it unmounts (`src/routes/_editor.news.review.tsx`), so an editor who leaves the page within 470 ms of Publish or Dismiss sends nothing, after the card has animated away, and the work goes with the component. Confirmed by reading.
-- A throw from `commit` leaves the queue stuck. The plan is built at the click and applied 470 ms later. If a row it inserts has arrived in between, `commit` throws before `.catch` is attached (see the note at the top of this part), and the lines after it do not run (`src/routes/_editor.news.review.tsx`). `leaving` is never cleared: that card stays invisible, and every later Publish or Dismiss returns at `src/routes/_editor.news.review.tsx` after its desk has marked itself finished, so that card's work is not handed back when the editor leaves it. A reload clears it. Rows that can collide: the act of a lead, which takes the proposal item's id (`src/lib/review-form.ts`, `src/lib/review-plan.ts`), when two editors publish the same lead; a same-act mark, keyed by the act; a set position, keyed by question and person. Each step read; not run.
+- Kept work is in memory. A reload loses it, and the browser asks first only for a card whose write is on its way or failed. Work under `started` is also lost on leaving the queue page, on the session ending, and on a sync reset: the editor layout remounts every page under it on a reset (`src/routes/_editor.tsx`, `src/routes/_editor.tsx`). Work on a card whose write failed outlives those, for the person who sent it, and not a reload. Confirmed.
+- An editor who is on another page when a write fails is not told until they come back to the queue.
+- The room's answer can be lost after it has saved the write, or take longer than the wait for it. The card is then shown as not saved until the room's copy arrives and takes it off the waiting list, which also takes the message away.
 - Drafts are built once from the claims when a card opens (`src/routes/_editor.news.review.tsx`). If the record changes while it is open (another editor's same-act mark, a member's review), the draft does not follow; the plan is built from the tracker at the moment of publishing.
 - When another editor's review of the open card arrives, the card leaves the waiting list, the desk unmounts and its touched work is kept under `started`. On the reviewed tab that card then opens read-only showing the first editor's unfinished drafts in place of what was published (`restored?.drafts ?? draftEntries(…)`, `src/routes/_editor.news.review.tsx`), with a "started" tag in the list (`src/routes/_editor.news.review.tsx`). It stays so until a reload, because a restored desk counts as touched and hands the work back each time (`src/routes/_editor.news.review.tsx`). Confirmed by reading.
-- `R` dismisses every entry on the card with no confirmation (`src/routes/_editor.news.review.tsx`, `src/components/review/ReviewCard.tsx`), and no page reopens a reviewed proposal (section 16). The key handler ignores keys typed into an input, a textarea or a select only (`src/routes/_editor.news.review.tsx`). Confirmed.
-- Keyboard `A` and `R` click the buttons by element id (`src/routes/_editor.news.review.tsx`).
-- A selection made during the 470 ms is overwritten when the timer clears `selectedId` (`src/routes/_editor.news.review.tsx`).
-- The "Not saved" line does not name the card, and stays until the next Publish or Dismiss (`src/routes/_editor.news.review.tsx`, `src/routes/_editor.news.review.tsx`).
+- No page reopens a reviewed proposal (section 16). The key handlers ignore keys typed into an input, a textarea or a select only (`src/components/review/ReviewCard.tsx`). Confirmed.
+- `A` clicks the Publish button by element id (`src/routes/_editor.news.review.tsx`).
 - "By question" lists every top-level question marked as in the news, with "nothing waiting", whether or not it is archived or closed (`src/lib/queue-filter.ts`). Confirmed.
 - A waiting proposal whose source row is missing shows a message in place of the desk, with no way to dismiss it from the page (`src/routes/_editor.news.review.tsx`). Whether a source can be removed while a proposal points at it was not verified (section 18).
 
@@ -2016,7 +2023,7 @@ Stake is what a reader or an editor would be misled about if the machine were wr
 | 5, 6 | Question status, and archiving | what counts as open; which lists show a question; what is searched | medium | closed-needs-a-date is an HTML attribute; the open and evidence rules are repeated in SQL, in one file |
 | 16, 17 | Proposal and claim | the queue; duplicates | medium | status and verdict can disagree; the repeat rule is per source row |
 | 3, 3a | Office holding, and office | who an ask is put to | medium | no one-holder rule; a holder with no seat is not shown; a holding cannot be deleted |
-| 31, 32 | Review queue and entry draft | an editor's unsaved work; which act a published entry names | medium | work is in memory only; the write waits on a timer; an entry moved to another person keeps the first person's act |
+| 31, 32 | Review queue and entry draft | an editor's unsaved work; which act a published entry names | medium | work is in memory only; an entry moved to another person keeps the first person's act |
 | 13 | Standing | the headline of every page | low in itself | a pure function with tests; its risk is its inputs |
 | 4, 4a | The viewed day, and the site's day | everything dated | medium | the zone is not checked on write; several clocks |
 | 7, 7a | Question kind, and relations | how a question is counted; which questions are offered beside it | medium | a kind change recounts a whole question; relations are insert-only and read by two rules that differ |
@@ -2105,12 +2112,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
     
     The same holds for production between the migration and the end of its deploy, and for a Preview of a branch that has not merged `main` (section 35).
 
-13. **A publish is dropped when the editor leaves the page.** Confirmed by reading; not run.
-    1. An editor presses Publish. The card animates out, and the write is sent by a timer when the animation ends (`src/routes/_editor.news.review.tsx`).
-    2. The editor follows a link before the timer fires. Unmounting clears the timers (`src/routes/_editor.news.review.tsx`).
-    3. Nothing was written. The card is back in the queue on the next visit, without the editor's work.
-
-14. **A migration is applied and the deploy after it fails.** Confirmed from the scripts; not run.
+13. **A migration is applied and the deploy after it fails.** Confirmed from the scripts; not run.
     1. A merge to `main` runs `deploy:ci`: `db:migrate:remote`, then `wrangler deploy` (`package.json`).
     2. The migration applies. The deploy step fails.
     3. Production runs the previous release against the new schema until a later build deploys. Nothing un-applies a migration (section 35).
@@ -2164,7 +2166,7 @@ All of these depend on time only through a day or a clock passed as an argument.
 | 28 Sync room | sign-in fixed per connection and the role read per write; reconnect on change; optimistic writes confirmed later; a log pruned on start |
 | 30 The Worker's built record | keyed on a sequence number, a zone and a day; a five-minute feed cache |
 | 4 The viewed day | several clocks, and a day chosen per browser |
-| 31 The queue | two editors on one card; work held in memory; a write sent by a timer |
+| 31 The queue | two editors on one card; work held in memory; several writes unconfirmed at once |
 | 33, 34 The other UI flows | each waits on a server answer |
 | 35, 36 Migrations and Previews | builds from several branches applying to one database; rooms from different builds sharing one change log |
 

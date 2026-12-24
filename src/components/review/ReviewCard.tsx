@@ -41,8 +41,12 @@ const PHASE: Record<CardPhase, string> = {
   arriving: 'translate-x-2.5 translate-y-3.5 opacity-0',
 }
 
+// Whether a key press is one of the page's shortcuts, and not typing or a browser shortcut.
+export const isShortcut = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select'))
+
 export const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const TAG = 'tag text-faint'
+const FOOTER = 'sticky bottom-0 z-[3] flex gap-2.5 rounded-b-[20px] border-t-2 border-ink bg-surface px-5 pt-3.5 pb-[18px]'
 const SHEET = 'absolute inset-0 rounded-[22px] border-2 border-ink bg-surface'
 
 export function ReviewCard({
@@ -88,6 +92,22 @@ export function ReviewCard({
     const frame = requestAnimationFrame(() => setArrived(true))
     return () => cancelAnimationFrame(frame)
   }, [])
+  // Whether the card is asking the editor to confirm dismissing all of it.
+  const [asking, setAsking] = useState(false)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!isShortcut(e) || e.key !== 'r' || readOnly || leaving) return
+      setAsking(true)
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [readOnly, leaving])
+
+  const dismissAll = () => {
+    setAsking(false)
+    onDismissAll()
+  }
   const phase: CardPhase = leaving ?? (arrived ? 'in' : 'arriving')
   const shown: Source = publishedOn === undefined ? source : { ...source, published_on: publishedOn, published_on_from: 'editor' }
   const age = timeAgo(shown.published_on, today())
@@ -139,6 +159,7 @@ export function ReviewCard({
       <article
         aria-label={sourceLabel(source)}
         data-phase={phase}
+        inert={leaving !== null}
         className={`relative rounded-[22px] border-ink bg-surface motion-reduce:transition-none ${across ? 'border-[3px] shadow-hard-lg' : 'border-2'} ${PHASE[phase]}`}
       >
         {across && (
@@ -288,9 +309,33 @@ export function ReviewCard({
           </div>
         </div>
 
-        {!readOnly && (
-          <div className="sticky bottom-0 z-[3] flex gap-2.5 rounded-b-[20px] border-t-2 border-ink bg-surface px-5 pt-3.5 pb-[18px]">
-            <button id="reject" type="button" onClick={onDismissAll} className="btn btn-lg flex-1">
+        {!readOnly && asking && (
+          <div
+            role="group"
+            aria-label="Dismiss this card"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setAsking(false)
+              // Enter held down on the button that asked would answer too.
+              if (e.repeat) e.preventDefault()
+            }}
+            className={`${FOOTER} flex-wrap items-center justify-between`}
+          >
+            <p>
+              <b>{drafts.length > 1 ? `Dismiss all ${drafts.length} entries?` : 'Dismiss this card?'}</b> <span className="text-muted">Nothing on it is published, and it leaves the queue.</span>
+            </p>
+            <span className="flex gap-2.5">
+              <button type="button" onClick={() => setAsking(false)} className="btn btn-lg">
+                Cancel
+              </button>
+              <button type="button" autoFocus onClick={dismissAll} className="btn btn-lg btn-primary">
+                {drafts.length > 1 ? 'Dismiss all' : 'Dismiss'}
+              </button>
+            </span>
+          </div>
+        )}
+        {!readOnly && !asking && (
+          <div className={FOOTER}>
+            <button type="button" onClick={() => (drafts.length > 1 ? setAsking(true) : dismissAll())} className="btn btn-lg flex-1">
               {drafts.length > 1 ? 'Dismiss all' : 'Dismiss'} <span className="hidden font-semibold text-faint sm:inline">[R]</span>
             </button>
             <button id="approve" type="button" onClick={onPublish} disabled={!!missing} className={`btn btn-lg flex-[2] ${across ? 'btn-primary' : 'btn-go'}`}>
