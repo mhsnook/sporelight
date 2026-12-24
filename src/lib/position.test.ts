@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { datesIn } from '../../shared/dates.ts'
-import { publishedLine, timeAgo } from './position.ts'
+import { publicationOf, publishedLine, timeAgo } from './position.ts'
 
 const { formatDate } = datesIn('month_first')
 
@@ -35,5 +35,15 @@ describe('timeAgo', () => {
   it('says nothing for an unknown date or one ahead of today', () => {
     expect(timeAgo(null, '2026-11-23')).toBeNull()
     expect(timeAgo('2026-12-01', '2026-11-23')).toBeNull()
+  })
+})
+
+describe('publicationOf', () => {
+  it('is the publisher, or else the site’s address, and nothing when neither adds to what the source is called', () => {
+    const address = 'https://tideline.example/a'
+    expect(publicationOf({ title: 'A vote', url: address, publisher: 'Tideline' })).toBe('Tideline')
+    expect(publicationOf({ title: 'A vote', url: address, publisher: null })).toBe('tideline.example')
+    expect(publicationOf({ title: null, url: address, publisher: null })).toBeNull()
+    expect(publicationOf({ title: 'A press release', url: null, publisher: null })).toBeNull()
   })
 })

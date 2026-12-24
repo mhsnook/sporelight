@@ -23,3 +23,18 @@ it('leads to the review page of the top-level question, with the proposal in the
 it('leads to the page for everything else when no review page lists the question', () => {
   expect(linkFor({ archived_at: '2026-11-01T00:00:00.000Z' })).toEqual({ to: '/news/review/other', search: { proposal: 'p' } })
 })
+
+it('goes by every item of the proposal, also those the feed’s filter leaves out', () => {
+  const sent = proposal('p', 'paper', { submitted_by: 'ana' })
+  const rows = [item('i', 'p', 'ann', 'old'), item('j', 'p', 'ann', 'policy')]
+  const tracker = track({
+    deciders: [decider('ann')],
+    questions: [question('old', { archived_at: '2026-11-01T00:00:00.000Z' }), question('policy')],
+    sources: [source('paper')],
+    people: [reviewer('ana')],
+    ...onFile(...rows.map((row) => incoming(row, sent, { reading: 'aligned' }))),
+  })
+  const [story] = buildWaiting(tracker, [sent], rows, { questionId: 'old' })
+  expect(story.items.flatMap((i) => i.claims.map((c) => c.item.id))).toEqual(['i'])
+  expect(queueCardLink(tracker, story)).toMatchObject({ to: '/q/$slug/review', params: { slug: 'policy' } })
+})

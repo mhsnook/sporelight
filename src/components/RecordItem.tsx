@@ -85,7 +85,8 @@ export function NewsItem({
   return (
     <li id={id} className={onRecord ? `scroll-mt-20 rounded-2xl border-2 bg-surface px-4 py-3.5 sm:px-5 ${checked ? 'border-ink' : 'border-line'}` : 'py-4'}>
       <div className="flow-root">
-        <div className="float-right mb-1 ml-3 flex max-w-1/2 flex-wrap justify-end gap-1">{chips}</div>
+        {/* An act's own label can be long, so a chip wraps here where it does not elsewhere. */}
+        <div className="float-right mb-1 ml-3 flex max-w-1/2 flex-wrap justify-end gap-1 **:whitespace-normal">{chips}</div>
         {lead ? (
           <SourceHead source={lead.source} sender={tracker.senderOf(lead.report.id)} />
         ) : onRecord ? (
@@ -146,8 +147,11 @@ function ReadingChips({ readings }: { readings: NewsReading[] }) {
 function ReadingLine({ decider, alignment, question, via, weight, claimed, checked = true, reviewedBy }: Omit<NewsReading, 'key'> & { decider: Pick<Decider, 'slug'>; claimed: boolean }) {
   return (
     <li className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-      {claimed ? <span className="text-muted">Claimed:</span> : <Token standing={alignment} className="size-3" />}
-      <span className="font-semibold">{standingLabel(alignment, question)}</span>
+      {claimed && <span className="text-muted">Claimed:</span>}
+      <span className="flex items-center gap-x-1.5 font-semibold">
+        {!claimed && <Token standing={alignment} className="size-3" />}
+        {standingLabel(alignment, question)}
+      </span>
       {beforeTitle(alignment, question) && <span className="text-muted">{beforeTitle(alignment, question)}</span>}
       <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: decider.slug }} className="link">
         {question.title}
