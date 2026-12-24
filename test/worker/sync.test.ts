@@ -407,7 +407,7 @@ describe('reviews in the sync room', () => {
     expect(await rows(`SELECT reviewer_id, alignment FROM reviews WHERE id = 'by-member'`)).toEqual([{ reviewer_id: member.personId, alignment: 'mixed' }])
   })
 
-  it('dates a review by the Worker’s clock when it is first stored, and keeps that time whatever a later write sends', async () => {
+  it('dates a review by the Worker’s clock when it is first stored, and keeps that time, its act and its question whatever a later write sends', async () => {
     const createdAt = async () => (await rows<{ created_at: string }>(`SELECT created_at FROM reviews WHERE id = 'dated'`))[0].created_at
     const before = Date.now()
     expect((await write('insert', { ...review('dated', member.personId), question_id: 'closing' }, member.cookie)).status).toBe(200)
@@ -415,8 +415,8 @@ describe('reviews in the sync room', () => {
     expect(Date.parse(stored)).toBeGreaterThanOrEqual(before)
     expect((await write('update', { id: 'dated', alignment: 'mixed', created_at: '2026-11-24T00:00:00.000Z' }, member.cookie)).status).toBe(200)
     expect(await createdAt()).toBe(stored)
-    expect((await write('update', { id: 'dated', created_at: '2026-11-24T00:00:00.000Z' }, member.cookie)).ok).toBe(true)
-    expect(await createdAt()).toBe(stored)
+    expect((await write('update', { id: 'dated', alignment: 'against', act_id: 'act-elsewhere', question_id: 'cold' }, member.cookie)).status).toBe(200)
+    expect(await rows(`SELECT act_id, question_id, alignment, created_at FROM reviews WHERE id = 'dated'`)).toEqual([{ act_id: 'act-reviewed', question_id: 'closing', alignment: 'against', created_at: stored }])
     expect((await write('delete', { id: 'dated' }, member.cookie)).status).toBe(200)
   })
 
