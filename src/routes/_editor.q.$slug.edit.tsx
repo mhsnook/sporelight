@@ -7,6 +7,7 @@ import { NotFound, Syncing } from '../components/bits.tsx'
 import { CloseQuestion, ClosedNote } from '../components/Asks.tsx'
 import { Columns } from '../components/form.tsx'
 import { QuestionForm } from '../components/QuestionForm.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 export const Route = createFileRoute('/_editor/q/$slug/edit')({ component: EditQuestion })
 
@@ -29,6 +30,7 @@ function EditQuestion() {
 
   return (
     <div className="space-y-6">
+      <PageTitle>{`Edit ${question.short_title}`}</PageTitle>
       <div className="space-y-2">
         {parent && (
           <Link to="/q/$slug/edit" params={{ slug: parent.slug }} className="link text-sm">

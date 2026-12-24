@@ -6,6 +6,7 @@ import { formatDate } from '../lib/position.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { RoleForm } from '../components/RoleForm.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
 // `seat` is a seat id and `person` a person's slug, either known in advance.
 // `running` starts the form as someone running for the seat. `question` is the
@@ -14,6 +15,7 @@ type NewRoleSearch = { seat?: string; person?: string; running?: boolean; questi
 
 export const Route = createFileRoute('/_editor/admin/roles/new')({
   component: NewRole,
+  head: () => headTitle('New role'),
   validateSearch: (s: Record<string, unknown>): NewRoleSearch => ({
     seat: typeof s.seat === 'string' && s.seat ? s.seat : undefined,
     person: typeof s.person === 'string' && s.person ? s.person : undefined,

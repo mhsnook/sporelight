@@ -10,6 +10,7 @@ import { today, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { Columns, Section, notSaved } from '../components/form.tsx'
 import { RoleForm } from '../components/RoleForm.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 export const Route = createFileRoute('/_editor/admin/roles/$roleId')({ component: EditRole })
 
@@ -27,6 +28,7 @@ function EditRole() {
 
   return (
     <div className="space-y-6">
+      <PageTitle>{`${decider.name} on ${seat.label}`}</PageTitle>
       <div className="space-y-2">
         <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="link text-sm">
           ← {decider.name}

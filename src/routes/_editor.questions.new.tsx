@@ -4,6 +4,7 @@ import type { Placement } from '../lib/question-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { QuestionForm } from '../components/QuestionForm.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
 // With no search, a new question in a body: the one `in` names by its slug, or
 // else the first. `in` is not `body`, which the root route carries along every
@@ -14,6 +15,7 @@ type NewSearch = { in?: string; parent?: string; sub?: 'measure' | 'ask'; linkTo
 
 export const Route = createFileRoute('/_editor/questions/new')({
   component: NewQuestion,
+  head: () => headTitle('New question'),
   validateSearch: (s: Record<string, unknown>): NewSearch => ({
     in: typeof s.in === 'string' && s.in ? s.in : undefined,
     parent: typeof s.parent === 'string' && s.parent ? s.parent : undefined,

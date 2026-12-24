@@ -6,6 +6,7 @@ import { takesEvidenceOn } from '../../shared/schema.ts'
 import { StartedRun, useRunList, useStartedRun } from '../components/NewsSearch.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { Columns, Field } from '../components/form.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 import { pastLine, runSummary, startedAt } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
@@ -54,6 +55,7 @@ function PastSearchPage({ question, bodyName, takesEvidence }: { question: Frame
 
   return (
     <div className="space-y-6">
+      <PageTitle>{`Past coverage of ${question.short_title}`}</PageTitle>
       <div className="space-y-2">
         <Link to="/q/$slug/edit" params={{ slug: question.slug }} className="link text-sm">
           ← Edit {question.short_title}

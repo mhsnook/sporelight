@@ -1,4 +1,4 @@
-import { Link, Outlet, createRootRoute, retainSearchParams, useLocation } from '@tanstack/react-router'
+import { HeadContent, Link, Outlet, createRootRoute, retainSearchParams, useLocation } from '@tanstack/react-router'
 import { useState } from 'react'
 import { TrackerProvider, useTracker } from '../lib/tracker.tsx'
 import { dayIn } from '../../shared/schema.ts'
@@ -15,6 +15,7 @@ export type SiteSearch = { as?: string; body?: string }
 
 export const Route = createRootRoute({
   component: Root,
+  head: () => ({ meta: [{ title: 'Sporelight' }] }),
   validateSearch: (s: Record<string, unknown>): SiteSearch => ({
     as: typeof s.as === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.as) ? s.as : undefined,
     body: typeof s.body === 'string' && s.body ? s.body : undefined,
@@ -103,6 +104,7 @@ function Root() {
   const { as } = Route.useSearch()
   return (
     <TrackerProvider asOf={as}>
+      <HeadContent />
       <div className="mx-auto flex min-h-dvh max-w-[1200px] flex-col px-5 sm:px-8">
         <Header />
         <SignInDialog />
