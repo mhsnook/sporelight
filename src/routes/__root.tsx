@@ -1,7 +1,7 @@
-import { HeadContent, Link, Outlet, createRootRoute, retainSearchParams, useLocation } from '@tanstack/react-router'
+import { HeadContent, Link, Outlet, createRootRoute, retainSearchParams, useLocation, useMatch } from '@tanstack/react-router'
 import { useState } from 'react'
 import { TrackerProvider, useTracker } from '../lib/tracker.tsx'
-import { dayIn } from '../../shared/schema.ts'
+import { dayIn, isCalendarDay } from '../../shared/schema.ts'
 import { formatDate } from '../lib/position.ts'
 import { useIsEditor } from '../lib/auth.ts'
 import { scrollToStart } from '../lib/scroll.ts'
@@ -18,7 +18,7 @@ export const Route = createRootRoute({
   component: Root,
   head: () => ({ meta: [{ title: 'Sporelight' }] }),
   validateSearch: (s: Record<string, unknown>): SiteSearch => ({
-    as: typeof s.as === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.as) ? s.as : undefined,
+    as: typeof s.as === 'string' && isCalendarDay(s.as) ? s.as : undefined,
     body: typeof s.body === 'string' && s.body ? s.body : undefined,
   }),
   search: { middlewares: [retainSearchParams(['as', 'body'])] },
@@ -102,7 +102,10 @@ function ViewedDay({ day }: { day: string }) {
 }
 
 function Root() {
-  const { as } = Route.useSearch()
+  const { as: asked } = Route.useSearch()
+  // What an editor publishes goes on the record now, so the queue is always worked through as of today.
+  const reviewing = useMatch({ from: '/_editor/news/review', shouldThrow: false }) !== undefined
+  const as = reviewing ? undefined : asked
   return (
     <TrackerProvider asOf={as}>
       <HeadContent />

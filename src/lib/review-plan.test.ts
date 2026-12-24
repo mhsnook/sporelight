@@ -121,6 +121,12 @@ describe('planReview', () => {
     expect(updatesOf(writes, 'proposal_items')).toEqual([{ on: 'proposal_items', type: 'update', id: 'lead', changes: { act_id: 'typed', excerpt: null } }])
   })
 
+  it('refuses an entry whose act belongs to someone else', () => {
+    const added: EntryVerdict = { ...(publish([ann]) as Publish), decider_id: 'cy', items: [], act_id: 'bobs', readings: [{ question_id: 'policy', reading: 'against', item: null }] }
+    expect(() => plan(verdict([added]), published({ acts: [act('bobs', 'bob')] }))).toThrow('belongs to someone else')
+    expect(() => plan(verdict([{ ...added, decider_id: 'bob' }]), published({ acts: [act('bobs', 'bob')] }))).not.toThrow()
+  })
+
   it('publishes an entry the editor added, which has no item, and numbers its item after the proposal’s', () => {
     const added: EntryVerdict = { ...(publish([ann]) as Publish), decider_id: 'cy', items: [], act_id: 'added', readings: [{ question_id: 'policy', reading: 'against', item: null }] }
     const writes = plan(verdict([publish([ann]), added]), cameIn([ann]))

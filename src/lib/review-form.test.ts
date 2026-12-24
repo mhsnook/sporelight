@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PositionDecision } from './review-plan.ts'
-import { addedEntry, decisionOf, dateOffer, draftEntries, missingFrom, outlook, presumedEntry, relatedChoices, reportingAct, verdictOf, withWeight, type EntryDraft } from './review-form.ts'
+import { aboutPerson, addedEntry, decisionOf, dateOffer, draftEntries, missingFrom, outlook, presumedEntry, relatedChoices, reportingAct, verdictOf, withWeight, type EntryDraft } from './review-form.ts'
 import { act, claimed, decider, link, proposal, question, review, relation, role, seat, setPosition, source, track } from './fixtures.ts'
 
 
@@ -93,6 +93,34 @@ describe('addedEntry', () => {
   it('has its own readings on other questions, so changing them leaves the first entry alone', () => {
     added.related.markup = null
     expect(first.related).toEqual({ markup: 'lean_aligned' })
+  })
+})
+
+describe('aboutPerson', () => {
+  const added = addedEntry(ready({ related: { markup: 'lean_aligned' } }), 'Ann')
+
+  it('keeps the readings an added entry started from when its first person is chosen', () => {
+    expect(aboutPerson(added, 'bob')).toEqual({ ...added, decider_id: 'bob' })
+  })
+
+  it('clears the act and the related readings chosen for one person when the entry moves to another', () => {
+    const onBobsAct = reportingAct(aboutPerson(added, 'bob'), act('bobs', 'bob', { kind: 'does', occurred_on: '2026-06-09' }))
+    expect(aboutPerson(onBobsAct, 'cy')).toMatchObject({ decider_id: 'cy', act_id: added.newActId, kind: 'says', occurred_on: '', related: {} })
+    expect(aboutPerson({ ...onBobsAct, weight: 'concrete' }, 'cy').kind).toBe('does')
+  })
+
+  it('keeps the kind and date of a new act, which come from the source', () => {
+    expect(aboutPerson({ ...added, decider_id: 'bob', kind: 'commits' }, 'cy')).toMatchObject({ kind: 'commits', occurred_on: '2026-11-10' })
+  })
+
+  it('clears a position to set and the decision on a set position, which were for the person before', () => {
+    const decided: EntryDraft = { ...added, decider_id: 'bob', setPosition: { alignment: 'against', reason: 'About Bob.' }, decision: { action: 'set', alignment: 'against', reason: 'About Bob.' } }
+    expect(aboutPerson(decided, 'cy')).toMatchObject({ setPosition: null, decision: { action: 'keep', alignment: null, reason: '' } })
+  })
+
+  it('changes nothing when the same person is chosen again', () => {
+    const onBobsAct = reportingAct({ ...added, decider_id: 'bob' }, act('bobs', 'bob'))
+    expect(aboutPerson(onBobsAct, 'bob')).toBe(onBobsAct)
   })
 })
 
