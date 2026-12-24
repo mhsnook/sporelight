@@ -385,8 +385,8 @@ function QuestionRow({ question, grouped }: { question: Question; grouped: boole
     <div className={`list-row ${questionCols}`}>
       <div className={`min-w-0 ${grouped ? 'md:pl-6' : ''}`}>
         {question.parent_id && (
-          <p className="text-sm text-muted">
-            <span className="first-letter:uppercase inline-block">{nounOf(question, tracker.isAsk(question))}</span>
+          <p className="text-sm text-muted first-letter:uppercase">
+            {nounOf(question, tracker.isAsk(question))}
             {!grouped && parent && ` under ${parent.short_title}`}
           </p>
         )}
