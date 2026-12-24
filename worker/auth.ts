@@ -95,7 +95,8 @@ export function authOptions(env: Env) {
           const { reviews } = ctx.body as { reviews?: string }
           await (await room(env)).syncAccount(user.id, roleOf(user), user.banned === true, reviews === 'stop' || reviews === 'restore' ? reviews : null)
         }
-        // The admin routes answer with the person's whole sign-in record, email address included. What is returned here is sent instead.
+        // set-role, ban-user and unban-user answer with the person's whole sign-in record, email address included. What is returned here is sent instead.
+        // Only answers shaped { user } are covered: get-user, update-user and list-users have other shapes, and ROLE_RIGHTS refuses them to everyone.
         return ctx.json({ user: { id: user.id, role: roleOf(user), banned: user.banned === true } })
       }),
     },
