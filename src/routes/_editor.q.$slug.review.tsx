@@ -87,17 +87,18 @@ function CaughtUp({ question, queue, reviewed }: { question: FramedQuestion; que
           See the question’s page
         </Link>
         {shown.length > 0 && (
-          <p className="mt-5 text-[15px]">
-            Discussions of the people in what you reviewed:{' '}
-            {shown.map(({ on, decider }, i) => (
-              <span key={decider.id} className="whitespace-nowrap">
-                <Link to="/q/$slug/$decider" params={{ slug: on.slug, decider: decider.slug }} hash="discussion" className="link font-semibold">
-                  {decider.name}
-                </Link>
-                {i < shown.length - 1 && ', '}
-              </span>
-            ))}
-          </p>
+          <div className="mt-5 text-[15px]">
+            <h3 className="font-semibold">Discussions of the people in what you reviewed</h3>
+            <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              {shown.map(({ on, decider }) => (
+                <li key={decider.id}>
+                  <Link to="/q/$slug/$decider" params={{ slug: on.slug, decider: decider.slug }} hash="discussion" className="link">
+                    {decider.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
       <section>
