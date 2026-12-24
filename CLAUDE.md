@@ -33,6 +33,7 @@ The README describes what the app is and how to run it. This file is how changes
   Why a change was made goes in the commit message or PR, not in a comment.
 - Prefer a two-word name that makes a comment unnecessary over a generic one-word name that needs one: `articleText` over `text` with a note saying which text.
 - When a library or a Cloudflare feature covers a job, use it fully. One snag is not a reason to drop it and write its job by hand. If you do drop one, say so and why.
+- Documents name code by function and file, never by line number: `queueState` in `worker/news.ts`. Line numbers go stale with every edit, and two pull requests that correct them conflict.
 - Anything written as the project (README, UI copy, PR text, test names, prompts) is plain and factual, with no emphasis for effect.
 - Unreviewed proposals are public. Text the public should not see goes in a table whose reads need a signed-in person, never in a column of a synced public table.
 - Email addresses live only in Better Auth's `auth_` tables, which no collection serves. The public sees a person through `people`.
