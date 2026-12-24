@@ -1,9 +1,10 @@
+import { DayInput } from '../DayInput.tsx'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { SOURCE_KINDS, isUnreadLead, latestDayAnywhere, type Proposal, type ProposalMention, type ProposalNote, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
-import { today, useTracker } from '../../lib/tracker.tsx'
+import { today, useDates, useTracker } from '../../lib/tracker.tsx'
 import { addedEntry, decisionStandings, missingFrom, outlook, presumedEntry, type EntryDraft } from '../../lib/review-form.ts'
 import { rosterOptions } from '../../lib/person-search.ts'
-import { KIND_NOUN, UNREAD_TEXT, timeAgo, formatDate, hostOf, publishedLine, sourceLabel, standingLabel } from '../../lib/position.ts'
+import { KIND_NOUN, UNREAD_TEXT, timeAgo, hostOf, publishedLine, sourceLabel, standingLabel } from '../../lib/position.ts'
 import { Token } from '../bits.tsx'
 import { ArchivedCopy } from '../RecordItem.tsx'
 import { ArchiveControls } from '../ArchiveControls.tsx'
@@ -86,6 +87,7 @@ export function ReviewCard({
   onPublish: () => void
   onDismissAll: () => void
 }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const [arrived, setArrived] = useState(false)
   useEffect(() => {
@@ -182,7 +184,7 @@ export function ReviewCard({
           </div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <p className="text-[17px] font-extrabold" data-testid="published">
-              {publishedLine(shown)}
+              {publishedLine(shown, formatDate)}
             </p>
             {age && (
               <span className="rounded-full border-2 border-ink bg-mixed/40 px-2.5 py-[2px] text-sm font-bold">
@@ -352,21 +354,23 @@ export function ReviewCard({
 // written with it, like the rest of the editor's changes.
 function PublishedOnControl({ value, edited, onChange }: { value: string | null; edited: boolean; onChange: (day: string | null) => void }) {
   const id = useId()
+  // Counted to drop any text left in the box that was not a day.
+  const [cleared, setCleared] = useState(0)
   return (
     <details className="text-[13px] text-muted">
       <summary className="cursor-pointer underline underline-offset-2">{value ? 'Change the date' : 'Set the date'}</summary>
       <span className="mt-1 flex flex-wrap items-center gap-2">
         <label htmlFor={id}>Publish date</label>
-        <input
+        <DayInput
+          key={cleared}
           id={id}
-          type="date"
           value={value ?? ''}
           max={latestDayAnywhere()}
-          // A date input reads empty while a date is half typed; only "Not known" says the date is not known.
-          onChange={(e) => e.target.value && onChange(e.target.value)}
-          className="field w-auto py-1 text-[13px]"
+          // Only "Not known" says the date is not known, so an emptied box shows the date it had.
+          onChange={(day) => day && onChange(day)}
+          compact
         />
-        <button type="button" className="underline underline-offset-2" onClick={() => onChange(null)}>
+        <button type="button" className="underline underline-offset-2" onClick={() => (onChange(null), setCleared(cleared + 1))}>
           Not known
         </button>
         <span>{edited ? 'Saved when this card is published or dismissed.' : ''}</span>

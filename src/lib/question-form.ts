@@ -1,4 +1,5 @@
 import {
+  isCalendarDay,
   isWebAddress,
   slugOf,
   type Question,
@@ -9,7 +10,7 @@ import {
 } from '../../shared/schema.ts'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Write } from './review-plan.ts'
-import { allFields, changedFields, chooseSlug, isDay, orNull, textField } from './form-input.ts'
+import { allFields, changedFields, chooseSlug, orNull, textField } from './form-input.ts'
 
 // What the question form holds once read. Text is trimmed, and an empty
 // optional field is null.
@@ -92,8 +93,8 @@ export function questionProblems(input: QuestionInput, isAsk: boolean): string[]
   if (input.act_label && input.act_label.length > LIMITS.act_label) problems.push(`The name for having done it is longer than ${LIMITS.act_label} characters.`)
   if (input.threshold !== null && !(Number.isInteger(input.threshold) && input.threshold > 0)) problems.push('The seats needed must be a whole number above zero, or left empty for a simple majority.')
   if (input.reference_url !== null && !isWebAddress(input.reference_url)) problems.push('The reference link must be a web address starting with http:// or https://.')
-  if (input.decides_on !== null && !isDay(input.decides_on)) problems.push('The decision date is not a date.')
-  if (input.closes_on !== null && !isDay(input.closes_on)) problems.push('The closing date is not a date.')
+  if (input.decides_on !== null && !isCalendarDay(input.decides_on)) problems.push('The decision date is not a date.')
+  if (input.closes_on !== null && !isCalendarDay(input.closes_on)) problems.push('The closing date is not a date.')
   if (isAsk && input.deciders.length === 0 && input.office_ids.length === 0) problems.push('An ask needs at least one person or office to be put to.')
   input.deciders.forEach((d, i) => {
     if (!d.decider_id) problems.push(`Nobody is chosen for person ${i + 1}. Choose someone from the list, or remove the row.`)

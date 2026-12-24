@@ -1,16 +1,19 @@
 import { useState } from 'react'
+import type { Dates } from '../../shared/dates.ts'
 import type { Act } from '../../shared/schema.ts'
 import { useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
-import { useTracker } from '../lib/tracker.tsx'
+import { useDates, useTracker } from '../lib/tracker.tsx'
 import { KIND_LABEL, actDate } from '../lib/position.ts'
+import { DayInput } from './DayInput.tsx'
 
-const describe = (act: Act) => `${actDate(act.occurred_on)} · ${KIND_LABEL[act.kind]} · ${act.body.slice(0, 60)}`
+const describe = (act: Act, formatDate: Dates['formatDate']) => `${actDate(act.occurred_on, formatDate)} · ${KIND_LABEL[act.kind]} · ${act.body.slice(0, 60)}`
 const failed = (setError: (e: string) => void) => (err: unknown) => setError(err instanceof Error ? err.message : String(err))
 
 // Editors only: says this act and another on file are the same thing. Both
 // stay on file, and this one is shown as the other until they are separated.
 export function MergeAct({ act }: { act: Act }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const editorId = useSession().id!
   const [error, setError] = useState<string | null>(null)
@@ -19,7 +22,7 @@ export function MergeAct({ act }: { act: Act }) {
 
   function markSame(sameAsId: string) {
     const other = tracker.actById.get(sameAsId)
-    if (!other || !window.confirm(`Show this act as the one from ${actDate(other.occurred_on)}? Its sources and reviews are counted there. It can be separated again.`)) return
+    if (!other || !window.confirm(`Show this act as the one from ${actDate(other.occurred_on, formatDate)}? Its sources and reviews are counted there. It can be separated again.`)) return
     setError(null)
     db.same_acts.insert({ act_id: act.id, same_as_id: sameAsId, marked_by: editorId, marked_at: new Date().toISOString() }).isPersisted.promise.catch(failed(setError))
   }
@@ -33,7 +36,7 @@ export function MergeAct({ act }: { act: Act }) {
     <div className="mt-1 flex flex-col gap-1 text-xs text-muted">
       {alsoRecordedAs.map((a) => (
         <p key={a.id}>
-          Also recorded as {describe(a)} ·{' '}
+          Also recorded as {describe(a, formatDate)} ·{' '}
           <button type="button" className="underline underline-offset-2" onClick={() => separate(a.id)}>
             Separate
           </button>
@@ -46,7 +49,7 @@ export function MergeAct({ act }: { act: Act }) {
             <option value="">Choose…</option>
             {others.map((a) => (
               <option key={a.id} value={a.id}>
-                {describe(a)}
+                {describe(a, formatDate)}
               </option>
             ))}
           </select>
@@ -81,7 +84,7 @@ export function WithdrawAct({ act }: { act: Act }) {
       ) : (
         <>
           <label htmlFor={`withdraw-${act.id}`}>Withdrawn on</label>
-          <input id={`withdraw-${act.id}`} name="withdrawn_on" type="date" required className="field w-auto py-1 text-xs" />
+          <DayInput id={`withdraw-${act.id}`} name="withdrawn_on" required compact />
           <button className="underline underline-offset-2">Save</button>
         </>
       )}

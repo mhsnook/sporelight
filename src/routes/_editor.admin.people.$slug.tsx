@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useTracker } from '../lib/tracker.tsx'
-import { claimLabel, formatDate } from '../lib/position.ts'
+import { useDates, useTracker } from '../lib/tracker.tsx'
+import { claimLabel } from '../lib/position.ts'
 import { holdingLabel } from '../lib/office-form.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { PersonForm } from '../components/PersonForm.tsx'
@@ -10,6 +10,7 @@ import { PageTitle } from '../components/PageTitle.tsx'
 export const Route = createFileRoute('/_editor/admin/people/$slug')({ component: EditPerson })
 
 function EditPerson() {
+  const { formatDate } = useDates()
   const { slug } = Route.useParams()
   const { tracker, isReady } = useTracker()
   if (!isReady) return <Syncing />
@@ -60,7 +61,7 @@ function EditPerson() {
                             </>
                           )}
                           <span className="block text-xs text-muted first-letter:uppercase">
-                            {claimLabel(r, tracker.asOf)}
+                            {claimLabel(r, tracker.asOf, formatDate)}
                             {r.affiliation && ` · ${r.affiliation}`}
                           </span>
                         </span>

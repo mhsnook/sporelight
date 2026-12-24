@@ -1,10 +1,11 @@
 import { fetchArticle } from './article.ts'
 import { hitPublished, leadFromHit, peopleInHit, rosterMatcher, type RosterEntry, type SearchHit } from './leads.ts'
 import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
+import type { Dates } from '../shared/dates.ts'
 import { dayIn, issueText, latestDayAnywhere, sourceAddress, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type Question, type UnreadReason } from '../shared/schema.ts'
 import { isOnSite, pastMonths, pastSearchSchema, type NewsReader, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
 import { openSql, takesEvidenceSql } from './question-rules.ts'
-import { siteDay, siteTimeZone } from './record.ts'
+import { siteDay, siteSettings } from './record.ts'
 import type { SubmitResult } from './tracker.ts'
 
 export const PROVIDER = 'exa'
@@ -25,8 +26,6 @@ export type Submitter = {
   propose(draft: ProposalDraft, origin: Proposal['origin']): Promise<SubmitResult>
   catalogue(source: ProposalDraft['source']): Promise<string>
 }
-
-const monthNamed = (day: Date, timeZone = 'UTC') => day.toLocaleString('en', { month: 'long', year: 'numeric', timeZone })
 
 function queriesFor(question: HotQuestion, month: string): string[] {
   const topic = `"${question.short_title}" ${question.body_name}`
@@ -266,9 +265,9 @@ async function questionsInTheNews(db: D1Database, today: string): Promise<HotQue
 // Searches the news for each question marked as in the news and still open.
 // Nothing found is published without review.
 export async function searchNews(env: Env, tracker: Submitter, now: Date = new Date(), onStep: (step: NewsStep) => void = () => {}): Promise<NewsReport> {
-  const timeZone = await siteTimeZone(env.DB)
+  const { timeZone, dates } = await siteSettings(env.DB)
   const today = dayIn(timeZone, now)
-  const month = monthNamed(now, timeZone)
+  const month = dates.formatMonth(today)
   const hot = await questionsInTheNews(env.DB, today)
 
   const run = newRun()
@@ -303,8 +302,8 @@ export async function planPastSearch(db: D1Database, asked: unknown, today: stri
 }
 
 // One search for each month of the range, named in the query, since the search provider takes no dates.
-const pastQueries = (search: PastSearch, today: string) =>
-  pastMonths(search, today).map((month) => `${search.terms} ${monthNamed(new Date(`${month}T00:00:00Z`))}${search.site ? ` ${search.site}` : ''}`)
+const pastQueries = (search: PastSearch, today: string, { formatMonth }: Dates) =>
+  pastMonths(search, today).map((month) => `${search.terms} ${formatMonth(month)}${search.site ? ` ${search.site}` : ''}`)
 
 // Searches past coverage for one question an editor chose, open or closed,
 // with the same reading, checks and limits as the news search. A run reads
@@ -318,7 +317,8 @@ export async function searchPast(
   now: Date = new Date(),
   onStep: (step: NewsStep) => void = () => {},
 ): Promise<NewsReport> {
-  const queries = pastQueries(search, await siteDay(env.DB, now))
+  const { timeZone, dates } = await siteSettings(env.DB)
+  const queries = pastQueries(search, dayIn(timeZone, now), dates)
   const run = newRun()
   onStep({ kind: 'plan', questions: [question.short_title], queriesPerQuestion: queries.length, maxReads: MAX_READS_PER_RUN, past: search })
   await searchQuestion(env, tracker, now, onStep, run, question, queries, search)

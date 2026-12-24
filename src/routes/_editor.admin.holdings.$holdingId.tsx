@@ -2,10 +2,10 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { OfficeHolder } from '../../shared/schema.ts'
 import { endHolding, holdingLabel } from '../lib/office-form.ts'
-import { formatDate } from '../lib/position.ts'
 import { commit } from '../lib/review.ts'
-import { today, useTracker } from '../lib/tracker.tsx'
+import { today, useDates, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
+import { DayInput } from '../components/DayInput.tsx'
 import { Columns, Section, notSaved } from '../components/form.tsx'
 import { HoldingForm } from '../components/OfficeForm.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
@@ -13,6 +13,7 @@ import { PageTitle } from '../components/PageTitle.tsx'
 export const Route = createFileRoute('/_editor/admin/holdings/$holdingId')({ component: EditHolding })
 
 function EditHolding() {
+  const { formatDate } = useDates()
   const { holdingId } = Route.useParams()
   const { tracker, isReady } = useTracker()
   const [ends, setEnds] = useState(0)
@@ -48,6 +49,7 @@ function EditHolding() {
 
 // `onEnded` resets the form above, whose end date field would otherwise still show it empty.
 function EndHolding({ holder, onEnded }: { holder: OfficeHolder; onEnded: () => void }) {
+  const { formatDate } = useDates()
   const [error, setError] = useState<string | null>(null)
   const save = (ends_on: string) => {
     setError(null)
@@ -70,7 +72,7 @@ function EndHolding({ holder, onEnded }: { holder: OfficeHolder; onEnded: () => 
             <label className="label" htmlFor="end-on">
               Ends on
             </label>
-            <input id="end-on" name="ends_on" type="date" required defaultValue={today()} className="field" />
+            <DayInput id="end-on" name="ends_on" required defaultValue={today()} />
           </div>
           <button className="btn">End the holding</button>
         </form>

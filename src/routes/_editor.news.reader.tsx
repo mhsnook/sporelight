@@ -6,6 +6,7 @@ import { Syncing } from '../components/bits.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 import { queueReason, scheduleText } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
+import { useDates } from '../lib/tracker.tsx'
 
 export const Route = createFileRoute('/_editor/news/reader')({ component: NewsReaderPage, head: () => headTitle('News reader') })
 
@@ -36,6 +37,7 @@ function NewsReaderPage() {
 }
 
 function Settings({ reader }: { reader: NewsReader }) {
+  const { formatTime } = useDates()
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <div className="space-y-6">
@@ -76,7 +78,7 @@ function Settings({ reader }: { reader: NewsReader }) {
           <Connections provider={providerName(reader.search_provider)} />
           <div className="space-y-1 border-t border-line pt-4">
             <p className="font-extrabold">{reader.queue.paused ? 'The daily search is paused.' : 'The daily search is on.'}</p>
-            <p>{queueReason(reader.queue)}</p>
+            <p>{queueReason(reader.queue, formatTime)}</p>
             <p className="text-sm text-muted">
               The daily search is skipped while automated proposals are waiting and no editor has reviewed one in the last {reader.queue.review_lasts_hours} hours. The first one due after a review goes ahead. An editor can start a
               search from the review queue at any time.

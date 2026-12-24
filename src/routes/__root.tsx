@@ -1,8 +1,7 @@
 import { HeadContent, Link, Outlet, createRootRoute, retainSearchParams, useLocation, useMatch } from '@tanstack/react-router'
 import { useState } from 'react'
-import { TrackerProvider, useTracker } from '../lib/tracker.tsx'
+import { TrackerProvider, useDates, useTracker } from '../lib/tracker.tsx'
 import { dayIn, isCalendarDay } from '../../shared/schema.ts'
-import { formatDate } from '../lib/position.ts'
 import { useIsEditor } from '../lib/auth.ts'
 import { scrollToStart } from '../lib/scroll.ts'
 import { Logo } from '../components/bits.tsx'
@@ -87,6 +86,7 @@ function Header() {
 // `as` rides along on every link, including to pages with no control for it,
 // so the day being viewed is always said here with a way back.
 function ViewedDay({ day }: { day: string }) {
+  const { formatDate } = useDates()
   const today = dayIn(useTracker().timeZone)
   if (day === today) return null
   return (

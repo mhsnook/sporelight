@@ -155,6 +155,13 @@ describe('missingFrom', () => {
     expect(missingFrom(ready({ occurred_on: '' }))).toBeNull()
   })
 
+  it('holds back an entry whose date box has text that is not a day, until an act on file gives its own date', () => {
+    const misread = ready({ occurred_on: '', dateMisread: true })
+    expect(missingFrom(misread)).toBe('a valid date')
+    expect(missingFrom(reportingAct(misread, act('on-file', 'ann', { occurred_on: null })))).toBeNull()
+    expect(addedEntry(misread, 'Ann').dateMisread).toBe(false)
+  })
+
   it('names the person first, then the words, then the answers', () => {
     const empty = ready({ decider_id: null, quote: '', reading: null, weight: null, occurred_on: '' })
     expect(missingFrom(empty)).toBe('the person')

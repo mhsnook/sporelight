@@ -1,4 +1,5 @@
 import { stanceOf, type FramedQuestion, type Verb } from '../../shared/framing.ts'
+import type { Dates } from '../../shared/dates.ts'
 import { neverHeld, type ActKind, type Position, type Role, type Source, type UnreadReason, type Weight } from '../../shared/schema.ts'
 
 export type Standing = Position | 'unknown'
@@ -102,22 +103,22 @@ export const KIND_CHOICE: Record<ActKind, string> = {
   does: 'Did it (voted, scheduled, ratified)',
 }
 
-const dateFmt = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 // Counts of things as phrases, leaving out what there are none of: "2 seats, 1 office".
 export const countPhrases = (counts: [number, string, string][]) => counts.filter(([n]) => n > 0).map(([n, one, many]) => plural(n, one, many))
 
-export const formatDate = (iso: string) => dateFmt.format(new Date(iso))
-// The day of a stored time, as UTC, which is the day the database records it on.
-export const formatDay = (at: string) => formatDate(at.slice(0, 10))
+// The sentences below that hold a date are given `formatDate` in the site's date style, from `useDates` or `datesIn`.
+type FormatDate = Dates['formatDate']
+
 // An act's date, or that it has not been found yet.
-export const actDate = (occurredOn: string | null) => (occurredOn ? formatDate(occurredOn) : 'Date not found')
+export const DATE_NOT_FOUND = 'Date not found'
+export const actDate = (occurredOn: string | null, formatDate: FormatDate) => (occurredOn ? formatDate(occurredOn) : DATE_NOT_FOUND)
 
 // The first date shown for a source. A date from the search results is not
 // called a publish date: it may be when the page last changed.
-export function publishedLine(source: Pick<Source, 'published_on' | 'published_on_from'>, formatDay: (day: string) => string = formatDate): string {
+export function publishedLine(source: Pick<Source, 'published_on' | 'published_on_from'>, formatDate: FormatDate): string {
   if (!source.published_on) return 'Publish date not known'
-  return `${source.published_on_from === 'search' ? 'Search result dated' : 'Published'} ${formatDay(source.published_on)}`
+  return `${source.published_on_from === 'search' ? 'Search result dated' : 'Published'} ${formatDate(source.published_on)}`
 }
 
 // A source published at least this long ago says how long ago.
@@ -150,7 +151,7 @@ const CONTEST: Record<NonNullable<Role['contest']>, string> = { primary: 'primar
 // Where someone's claim on a seat stands on a day, in a few words. A sitting
 // member, a member-elect, the leader in a recount and a challenger are all
 // claims; only the dates, the certainty and the contest differ.
-export function claimLabel(role: Claim, day: string): string {
+export function claimLabel(role: Claim, day: string, formatDate: FormatDate): string {
   const pending = role.contest ? `, ${CONTEST[role.contest]} pending` : ', not settled'
   if (role.ends_on !== null && role.ends_on <= day) {
     return neverHeld(role) ? `no longer in line for the seat since ${formatDate(role.ends_on)}` : `held the seat until ${formatDate(role.ends_on)}`
@@ -167,7 +168,7 @@ export function claimLabel(role: Claim, day: string): string {
 }
 
 // The same, as the few words that go before a name in a list under a seat.
-export function claimTag(role: Claim, day: string): string {
+export function claimTag(role: Claim, day: string, formatDate: FormatDate): string {
   if (role.certainty === 'possible' && role.contest) return CONTEST[role.contest]
   const upcoming = role.starts_on !== null && role.starts_on > day
   const when = upcoming ? `from ${formatDate(role.starts_on!)}` : 'now'
@@ -176,7 +177,7 @@ export function claimTag(role: Claim, day: string): string {
 
 
 // When a seat or office that is not someone's on a day was or will be theirs, or null while it is.
-export function spanOf(held: { starts_on: string | null; ends_on: string | null }, day: string): string | null {
+export function spanOf(held: { starts_on: string | null; ends_on: string | null }, day: string, formatDate: FormatDate): string | null {
   if (held.ends_on && held.ends_on <= day) return `${neverHeld(held) ? 'no longer in line since' : 'until'} ${formatDate(held.ends_on)}`
   if (held.starts_on && held.starts_on > day) return `from ${formatDate(held.starts_on)}`
   return null

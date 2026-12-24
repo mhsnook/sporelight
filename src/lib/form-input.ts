@@ -1,4 +1,4 @@
-import { slugOf } from '../../shared/schema.ts'
+import { isCalendarDay, slugOf } from '../../shared/schema.ts'
 
 // Reading an editor's form: text is trimmed, and an empty optional field is null.
 export const textField = (f: FormData, name: string) => {
@@ -8,15 +8,13 @@ export const textField = (f: FormData, name: string) => {
 export const orNull = (value: string) => value || null
 export const allFields = (f: FormData, name: string) => f.getAll(name).map((v) => (typeof v === 'string' ? v.trim() : ''))
 
-export const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
-
 // The dates of a claim on a seat or an office. On an edit, an end before the
 // start is how a claim ends before it takes effect, as when a candidate withdraws.
 export function dateProblems(starts_on: string | null, ends_on: string | null, isNew: boolean): string[] {
   const problems: string[] = []
-  if (starts_on !== null && !isDay(starts_on)) problems.push('The start date is not a date.')
-  if (ends_on !== null && !isDay(ends_on)) problems.push('The end date is not a date.')
-  if (isNew && starts_on && ends_on && isDay(starts_on) && isDay(ends_on) && ends_on <= starts_on) problems.push('The end date is not after the start date.')
+  if (starts_on !== null && !isCalendarDay(starts_on)) problems.push('The start date is not a date.')
+  if (ends_on !== null && !isCalendarDay(ends_on)) problems.push('The end date is not a date.')
+  if (isNew && starts_on && ends_on && isCalendarDay(starts_on) && isCalendarDay(ends_on) && ends_on <= starts_on) problems.push('The end date is not after the start date.')
   return problems
 }
 

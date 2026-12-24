@@ -1,6 +1,6 @@
-import type { Bloc, Body, GroupSpeaker, Office, Question, QuestionBody, Seat } from '../../shared/schema.ts'
+import { isCalendarDay, type Bloc, type Body, type GroupSpeaker, type Office, type Question, type QuestionBody, type Seat } from '../../shared/schema.ts'
 import type { Write } from './review-plan.ts'
-import { changedFields, chooseSlug, isDay, orNull, textField } from './form-input.ts'
+import { changedFields, chooseSlug, orNull, textField } from './form-input.ts'
 import { countPhrases } from './position.ts'
 
 // What the body form holds once read. Text is trimmed, and an empty optional field is null.
@@ -38,7 +38,7 @@ export function bodyProblems(input: BodyInput): string[] {
   if (input.jurisdiction && input.jurisdiction.length > BODY_LIMITS.jurisdiction) problems.push(`The jurisdiction is longer than ${BODY_LIMITS.jurisdiction} characters.`)
   if (input.description && input.description.length > BODY_LIMITS.description) problems.push(`The description is longer than ${BODY_LIMITS.description} characters.`)
   if (input.sort !== null && !Number.isInteger(input.sort)) problems.push('The order in the list must be a whole number, or left empty.')
-  if (input.next_term_on !== null && !isDay(input.next_term_on)) problems.push('The day the next term starts is not a date.')
+  if (input.next_term_on !== null && !isCalendarDay(input.next_term_on)) problems.push('The day the next term starts is not a date.')
   if (input.next_term_label && input.next_term_label.length > BODY_LIMITS.next_term_label) problems.push(`The name of the next term is longer than ${BODY_LIMITS.next_term_label} characters.`)
   if (input.next_term_label && !input.next_term_on) problems.push('The next term has a name but no day it starts.')
   return problems

@@ -6,9 +6,9 @@ import type { AccountDates, Person } from '../../shared/schema.ts'
 import { authClient } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
-import { formatDay, plural } from '../lib/position.ts'
+import { plural } from '../lib/position.ts'
 import { postedBy } from '../lib/posted.ts'
-import { useTracker } from '../lib/tracker.tsx'
+import { useDates, useTracker } from '../lib/tracker.tsx'
 import { Choice } from './form.tsx'
 import { Modal } from './Modal.tsx'
 import { useEditorJson } from './NewsSearch.tsx'
@@ -126,11 +126,12 @@ function DeactivateForm({ person, ...form }: FormProps<ReviewsOnDeactivate>) {
 }
 
 function ReactivateForm({ person, ...form }: FormProps<ReviewsOnReactivate>) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const reviewCount = tracker.reviews.filter((r) => r.reviewer_id === person.id).length
   const decisionCount = tracker.decisions.filter((d) => d.decided_by === person.id).length
   const each = eachOf(decisionCount > 0)
-  const stoppedOn = formatDay(person.reviews_stopped_at!)
+  const stoppedOn = formatDate(person.reviews_stopped_at!)
   return (
     <ReviewsForm
       action="Reactivate"

@@ -4,8 +4,7 @@ import { useState } from 'react'
 import type { Office } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { holdingLabel, officeDependents } from '../lib/office-form.ts'
-import { formatDate } from '../lib/position.ts'
-import { useTracker } from '../lib/tracker.tsx'
+import { useDates, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { Columns, Section, notSaved } from '../components/form.tsx'
 import { OfficeForm } from '../components/OfficeForm.tsx'
@@ -53,6 +52,7 @@ function EditOffice() {
 }
 
 function Holders({ office }: { office: Office }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const holders = tracker.officeHolders.filter((h) => h.office_id === office.id).sort((a, b) => (a.starts_on ?? '').localeCompare(b.starts_on ?? '') || a.id.localeCompare(b.id))
   return (
