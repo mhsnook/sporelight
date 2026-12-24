@@ -1133,7 +1133,7 @@ Of an address: unknown; the `url` of a source; remembered for a source; or both 
 
 Governs the effort to get an archived copy of each reported source.
 
-**Where.** `archive_attempts` (`migrations/0011_archive_attempts.sql:7-22`; `source_id` is the key and not a foreign key), `sources.archive_url`. All of `worker/archive.ts`: `step` (`worker/archive.ts:210-226`), `settle` (`worker/archive.ts:185-207`), the due rule (`worker/archive.ts:231-235`), `archiveSources` (`worker/archive.ts:238-278`), `archiveNow` (`worker/archive.ts:288-326`). Entry points: the cron (`worker/index.ts:231`, `ARCHIVE_CRON` at `worker/archive.ts:11`, `wrangler.jsonc:36`), `POST /api/archive` (`worker/index.ts:107-120`), the button (`src/components/ArchiveControls.tsx:21-34`, shown at `:48`).
+**Where.** `archive_attempts` (`migrations/0011_archive_attempts.sql:7-22`; `source_id` is the key and not a foreign key), `sources.archive_url`. All of `worker/archive.ts`: `step` (`worker/archive.ts:210-226`), `settle` (`worker/archive.ts:185-207`), the due rule (`worker/archive.ts:231-235`), `archiveSources` (`worker/archive.ts:238-278`), `archiveNow` (`worker/archive.ts:288-326`). Entry points: the cron (`worker/index.ts:231`, `ARCHIVE_CRON` at `worker/archive.ts:11`, `wrangler.jsonc:40`), `POST /api/archive` (`worker/index.ts:107-120`), the button (`src/components/ArchiveControls.tsx:21-34`, shown at `:48`).
 
 **States.** Stored in `archive_attempts.outcome`, with `attempts`, `next_try_at`, `job_id`:
 
@@ -1176,7 +1176,7 @@ A run can also end in `stop` (the archive is down, rate-limiting or refusing the
 
 Governs one run of the news search: scheduled, started by an editor for every question in the news, or started by an editor as a search of past coverage for one question (section 20a).
 
-**Where.** `news_runs` (`migrations/0016_news_run_steps.sql:5-17`), `news_run_steps` (`migrations/0016_news_run_steps.sql:25-31`), types `shared/news-run.ts:6-33`. `runNewsSearch` (`worker/news.ts:343-354`), `runPastSearch` (`worker/news.ts:357-359`), `recorded` (`worker/news.ts:361-370`), `runLog` (`worker/news.ts:376-390`), `queueState` (`worker/news.ts:420-430`), `searchNews` (`worker/news.ts:254-272`), `searchQuestion` (`worker/news.ts:142-250`), `listRuns` and `runWithSteps` (`worker/news.ts:395-414`). Entry points: the cron (`worker/index.ts:229-236`; `NEWS_CRON`, `worker/news.ts:18`; `wrangler.jsonc:36`), `POST /api/editor/news-search` (`worker/index.ts:45-49`, `:196`), `POST /api/editor/past-search` (`worker/index.ts:52-60`, `:197`). Reading it back: `GET /api/editor/news-runs` and `/news-runs/<id>` (`worker/index.ts:198`, `:204-208`), `runStatus` (`src/lib/news-trace.ts:54-71`), `applyStep` (`src/lib/news-trace.ts:15-34`), `useStartedRun` and `NewsRunView` (`src/components/NewsSearch.tsx:70-91`, `:169-233`), `/news/runs` (`src/routes/_editor.news.runs.tsx`).
+**Where.** `news_runs` (`migrations/0016_news_run_steps.sql:5-17`), `news_run_steps` (`migrations/0016_news_run_steps.sql:25-31`), types `shared/news-run.ts:6-33`. `runNewsSearch` (`worker/news.ts:343-354`), `runPastSearch` (`worker/news.ts:357-359`), `recorded` (`worker/news.ts:361-370`), `runLog` (`worker/news.ts:376-390`), `queueState` (`worker/news.ts:420-430`), `searchNews` (`worker/news.ts:254-272`), `searchQuestion` (`worker/news.ts:142-250`), `listRuns` and `runWithSteps` (`worker/news.ts:395-414`). Entry points: the cron (`worker/index.ts:229-236`; `NEWS_CRON`, `worker/news.ts:18`; `wrangler.jsonc:40`), `POST /api/editor/news-search` (`worker/index.ts:45-49`, `:196`), `POST /api/editor/past-search` (`worker/index.ts:52-60`, `:197`). Reading it back: `GET /api/editor/news-runs` and `/news-runs/<id>` (`worker/index.ts:198`, `:204-208`), `runStatus` (`src/lib/news-trace.ts:54-71`), `applyStep` (`src/lib/news-trace.ts:15-34`), `useStartedRun` and `NewsRunView` (`src/components/NewsSearch.tsx:70-91`, `:169-233`), `/news/runs` (`src/routes/_editor.news.runs.tsx`).
 
 **States.**
 - Stored `outcome`: running, skipped, searched, stopped, failed. Stored `started_by`: cron, editor.
@@ -1487,7 +1487,7 @@ A key becomes a session inside Better Auth's request hook: the key is validated,
 
 Governs how often one address, one person or one key may ask for something. Four separate counters.
 
-**Where.** `POST_LIMITER` and `TOOL_LIMITER` (`wrangler.jsonc:31-34`, and the `previews` block at `:54-57`), `overLimit` (`worker/index.ts:123`), `toolUser` (`worker/index.ts:77-84`), the MCP tools' check (`worker/mcp.ts:83`). Better Auth's limiter, kept in `auth_rate_limits` (`worker/auth.ts:42`, `migrations/0014_reader_identity.sql:15`). The key limit (`worker/auth.ts:66`), kept on the key's row (`requestCount`, `lastRequest`, `migrations/0020_agents.sql:7`).
+**Where.** `POST_LIMITER` and `TOOL_LIMITER` (`wrangler.jsonc:35-38`, and the `previews` block at `:54-57`), `overLimit` (`worker/index.ts:123`), `toolUser` (`worker/index.ts:77-84`), the MCP tools' check (`worker/mcp.ts:83`). Better Auth's limiter, kept in `auth_rate_limits` (`worker/auth.ts:42`, `migrations/0014_reader_identity.sql:15`). The key limit (`worker/auth.ts:66`), kept on the key's row (`requestCount`, `lastRequest`, `migrations/0020_agents.sql:7`).
 
 **States.** Each counter, per key and window: under the limit; at it, when the request is answered 429 until the window passes.
 
@@ -1922,22 +1922,22 @@ Governs how a schema change reaches the database Previews share and then product
 
 Governs which database, scheduled work and sign-in hosts a deployed build has.
 
-**Where.** `wrangler.jsonc`: the top level is production; the `previews` block (`wrangler.jsonc:40-58`) is every Preview. The scheduled handler: `worker/index.ts:229-236`. The room's start: `onStart` (`worker/tracker.ts:75-86`).
+**Where.** `wrangler.jsonc`: the top level is production; the `previews` block (`wrangler.jsonc:44-62`) is every Preview. The scheduled handler: `worker/index.ts:229-236`. The room's start: `onStart` (`worker/tracker.ts:75-86`).
 
 **States.** A build is production or a Preview. Not stored; it follows from which block of the config the build used.
 
 | | Production | A Preview |
 | --- | --- | --- |
-| Database | `sporelight` (`wrangler.jsonc:14`) | `sporelight-preview`, one for all Previews (`wrangler.jsonc:44`) |
-| Scheduled passes | the news search daily and the archiving pass every six hours (`wrangler.jsonc:36`) | none declared: the `previews` block has no `triggers` |
-| Sign-in hosts | `sporelight.emju.in` (`wrangler.jsonc:28`) | `*.sporelight.emju.in` (`wrangler.jsonc:52`) |
+| Database | `sporelight` (`wrangler.jsonc:18`) | `sporelight-preview`, one for all Previews (`wrangler.jsonc:48`) |
+| Scheduled passes | the news search daily and the archiving pass every six hours (`wrangler.jsonc:40`) | none declared: the `previews` block has no `triggers` |
+| Sign-in hosts | `sporelight.emju.in` (`wrangler.jsonc:32`) | `*.sporelight.emju.in` (`wrangler.jsonc:56`) |
 | Rate-limit counters | namespaces 1001 and 1003 | namespaces 1002 and 1004, shared by all Previews |
 | AI Gateway | `sporelight` | the same gateway, so the same spending limits |
 
 **Transitions.** A push makes or replaces a branch's Preview. A merge to `main` replaces production. Both are builds (section 35).
 
 **Invariants.**
-- A binding the Worker reads and the `previews` block lacks is undefined on a Preview at runtime, not a build error (`wrangler.jsonc:38-39`). Not enforced; a new binding has to be added twice.
+- A binding the Worker reads and the `previews` block lacks is undefined on a Preview at runtime, not a build error (`wrangler.jsonc:42-43`). Not enforced; a new binding has to be added twice.
 - All Previews read and write one database, whatever their branch's code expects of it.
 
 **Gaps.**
