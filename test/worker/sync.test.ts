@@ -485,10 +485,49 @@ describe('decisions in the sync room', () => {
     expect(await rows(`SELECT id FROM decisions WHERE id IN ('half', 'no-act')`)).toEqual([])
   })
 
-  // The room lets a role holder write a row under any name, here as for same_acts.marked_by and proposals.reviewed_by.
-  it('does not check which person an editor names as the one deciding', async () => {
+  it('records the editor whose session it is as the one deciding, whoever the write names, or nobody', async () => {
     expect((await write('insert', decision('named-another', member.personId, { question_id: 'cold' }), editorOne.cookie)).status).toBe(200)
-    expect(await rows(`SELECT decided_by FROM decisions WHERE id = 'named-another'`)).toEqual([{ decided_by: member.personId }])
+    expect((await write('insert', decision('named-nobody', '', { question_id: 'cold', decided_by: undefined }), editorOne.cookie)).status).toBe(200)
+    expect(await rows(`SELECT id, decided_by FROM decisions WHERE question_id = 'cold' ORDER BY decided_at`)).toEqual([
+      { id: 'named-another', decided_by: editorOne.personId },
+      { id: 'named-nobody', decided_by: editorOne.personId },
+    ])
+  })
+
+  it.each([
+    ['far ahead', '9999-12-31T23:59:59.999Z'],
+    ['long ago', '2001-01-01T00:00:00.000Z'],
+    ['not a time', 'zzz'],
+    ['missing', undefined],
+  ])('dates a decision by the Worker’s clock when the time sent is %s, and tells the browser that time', async (name, decided_at) => {
+    const before = Date.now()
+    const res = await write('insert', decision(`dated ${name}`, editorOne.personId, { decided_at }), editorOne.cookie)
+    expect(res.status).toBe(200)
+    const [{ decided_at: stored }] = await rows<{ decided_at: string }>(`SELECT decided_at FROM decisions WHERE id = ?`, `dated ${name}`)
+    expect(new Date(stored).toISOString()).toBe(stored)
+    expect(Date.parse(stored)).toBeGreaterThanOrEqual(before)
+    // Each decision on the pair is a millisecond after the last at the earliest, so it can run a few ahead.
+    expect(Date.parse(stored)).toBeLessThan(Date.now() + 1000)
+    const { changed } = await res.json<{ changed: Frame[] }>()
+    expect(rowsOn(changed, 'decisions')).toMatchObject([{ decided_by: editorOne.personId, decided_at: stored }])
+  })
+
+  it('dates a decision one millisecond after the latest on its act and question when that is ahead, and each of several in one write after the one before', async () => {
+    await env.DB.prepare(`INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-ahead', 'ann', 'says', '2026-11-20', 'Ahead.', '2026-11-20T00:00:00Z')`).run()
+    await env.DB.prepare(`INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES ('ahead', 'act-ahead', 'hot', 'mixed', 'clear', ?, '2090-01-01T00:00:00.000Z')`).bind(editorOne.personId).run()
+    const on = (id: string, question_id: string) => ({ type: 'insert', value: decision(id, editorOne.personId, { act_id: 'act-ahead', question_id }) })
+    const batches = [
+      { channel: 'decisions', ops: [on('z-next', 'hot'), on('elsewhere', 'cold')] },
+      { channel: 'decisions', ops: [on('a-after', 'hot')] },
+    ]
+    expect((await partyWrite(batches, undefined, editorOne.cookie)).status).toBe(200)
+    expect(await rows(`SELECT id, decided_at FROM decisions WHERE act_id = 'act-ahead' AND question_id = 'hot' ORDER BY decided_at`)).toEqual([
+      { id: 'ahead', decided_at: '2090-01-01T00:00:00.000Z' },
+      { id: 'z-next', decided_at: '2090-01-01T00:00:00.001Z' },
+      { id: 'a-after', decided_at: '2090-01-01T00:00:00.002Z' },
+    ])
+    const [{ decided_at }] = await rows<{ decided_at: string }>(`SELECT decided_at FROM decisions WHERE id = 'elsewhere'`)
+    expect(Date.parse(decided_at)).toBeLessThan(Date.now() + 1000)
   })
 
   it('refuses a decision from someone who was an editor and is a member again, and keeps the ones they made', async () => {
@@ -533,6 +572,17 @@ describe('acts marked as the same in the sync room', () => {
     expect(await rows(`SELECT act_id FROM same_acts`)).toEqual([])
   })
 
+  it('records the editor whose session it is as the one marking, on a new mark and on a changed one', async () => {
+    const editorTwo = await editor('second-marker@reader.test', 'Second Marker')
+    const markedBy = () => rows(`SELECT marked_by FROM same_acts WHERE act_id = 'act-again'`)
+    const write = (type: string, value: Record<string, unknown>) => partyWrite([{ channel: 'same_acts', ops: [{ type, value }] }], undefined, editorTwo.cookie)
+    expect((await write('insert', mark())).status).toBe(200)
+    expect(await markedBy()).toEqual([{ marked_by: editorTwo.personId }])
+    expect((await partyWrite([{ channel: 'same_acts', ops: [{ type: 'update', value: { act_id: 'act-again', same_as_id: 'act-first' } }] }], undefined, editorOne.cookie)).status).toBe(200)
+    expect(await markedBy()).toEqual([{ marked_by: editorOne.personId }])
+    expect((await write('delete', { act_id: 'act-again' })).status).toBe(200)
+  })
+
   it('takes a mark from an editor, sends it to a signed-out reader, and lets the editor take it away', async () => {
     expect((await partyWrite(insert(), undefined, editorOne.cookie)).status).toBe(200)
     const socket = await partySocket()
@@ -541,5 +591,17 @@ describe('acts marked as the same in the sync room', () => {
     expect((await partyWrite([{ channel: 'same_acts', ops: [{ type: 'delete', value: { act_id: 'act-again' } }] }], undefined, editorOne.cookie)).status).toBe(200)
     expect(await rows(`SELECT act_id FROM same_acts`)).toEqual([])
     expect(await rows(`SELECT id FROM acts WHERE id IN ('act-first', 'act-again') ORDER BY id`)).toEqual([{ id: 'act-again' }, { id: 'act-first' }])
+  })
+})
+
+describe('who reviewed a proposal, in the sync room', () => {
+  it('records the editor whose session it is once a proposal is reviewed, and leaves a pending one with no reviewer', async () => {
+    const [{ id }] = await rows<{ id: string }>(`SELECT id FROM proposals WHERE status = 'pending' LIMIT 1`)
+    const reviewer = () => rows(`SELECT status, reviewed_by FROM proposals WHERE id = ?`, id)
+    const update = (value: Record<string, unknown>) => partyWrite([{ channel: 'proposals', ops: [{ type: 'update', value: { id, ...value } }] }], undefined, editorOne.cookie)
+    expect((await update({ unread: null })).status).toBe(200)
+    expect(await reviewer()).toEqual([{ status: 'pending', reviewed_by: null }])
+    expect((await update({ status: 'reviewed', reviewed_by: member.personId })).status).toBe(200)
+    expect(await reviewer()).toEqual([{ status: 'reviewed', reviewed_by: editorOne.personId }])
   })
 })
