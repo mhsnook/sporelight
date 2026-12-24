@@ -86,7 +86,7 @@ function Queue() {
   // The question filter narrows only what is waiting.
   const narrowed = useMemo(() => (question ? narrowQueue(tracker, pending, itemsOf, question.id) : pending), [tracker, pending, itemsByProposal, question])
   const list = tab === 'pending' ? narrowed : reviewed
-  const chooseQuestion = (slug: string | undefined) => navigate({ search: { question: slug }, replace: true })
+  const chooseQuestion = (slug: string | undefined) => navigate({ search: { question: slug }, replace: true, resetScroll: false })
   const selected = list.find((p) => p.id === selectedId) ?? list[0]
   const selectedAt = list.findIndex((p) => p.id === selected?.id)
   const selectedSource = selected && tracker.sourceById.get(selected.source_id)
