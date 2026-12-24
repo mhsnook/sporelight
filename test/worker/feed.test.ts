@@ -134,6 +134,34 @@ describe('GET /feed.xml', () => {
     expect(xml).toContain('<link rel="alternate" type="text/html" href="http://sporelight.test/news?question=hot"/>')
   })
 
+  it('puts a report published late at the top, above 20 that came in after it, and never dates it back', async () => {
+    const day = (n: number) => `2026-11-${String(n).padStart(2, '0')}T09:00:00.000Z`
+    const file = (name: string, arrived: string) => [
+      env.DB.prepare(`INSERT INTO sources (id, url, created_at) VALUES (?1, 'https://news.example/' || ?1, ?2)`).bind(`src-${name}`, arrived),
+      env.DB.prepare(`INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES (?1, 'ann', 'says', '2026-11-01', ?1, ?2)`).bind(`act-${name}`, arrived),
+      env.DB.prepare(`INSERT INTO reports (id, source_id, act_id, created_at) VALUES (?1, ?2, ?3, ?4)`).bind(`rep-${name}`, `src-${name}`, `act-${name}`, arrived),
+    ]
+    const decide = (name: string, id: string, decidedAt: string) =>
+      env.DB.prepare(`INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES (?, ?, 'cold', 'against', 'clear', '${EDITORS_ID}', ?)`).bind(id, `act-${name}`, decidedAt)
+    const later = Array.from({ length: 20 }, (_, i) => `later-${i}`)
+    await env.DB.batch([...file('late', day(1)), decide('late', 'd-late', day(29)), ...later.flatMap((name) => [...file(name, day(20)), decide(name, `d-${name}`, day(20))])])
+    const entries = async () => {
+      await caches.default.delete(new Request('http://sporelight.test/feed.xml'))
+      return (await (await feed()).text()).split('<entry>')
+    }
+
+    const [head, first, ...rest] = await entries()
+    expect(rest).toHaveLength(19)
+    expect(head).toContain(`<updated>${day(29)}</updated>`)
+    expect(first).toContain(`<id>urn:sporelight:story:src-late:${day(1)}</id>`)
+    expect(first).toContain(`<published>${day(29)}</published>`)
+    expect(first).toContain(`<updated>${day(29)}</updated>`)
+
+    // Another decision on it, later still, leaves the entry as it was.
+    await decide('late', 'd-late-again', day(30)).run()
+    expect((await entries())[1]).toBe(first)
+  })
+
   it('answers 404 for a question or body that does not exist', async () => {
     expect((await feed('?question=nope')).status).toBe(404)
     expect((await feed('?body=nope')).status).toBe(404)
