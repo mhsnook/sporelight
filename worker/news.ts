@@ -2,7 +2,7 @@ import { fetchArticle } from './article.ts'
 import { hitPublished, leadFromHit, peopleInHit, rosterMatcher, type RosterEntry, type SearchHit } from './leads.ts'
 import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
 import { dayIn, issueText, latestDayAnywhere, sourceAddress, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
-import { isOnSite, pastMonths, pastSearchSchema, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
+import { isOnSite, pastMonths, pastSearchSchema, type NewsReader, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
 import { siteDay, siteTimeZone } from './record.ts'
 import type { SubmitResult } from './tracker.ts'
 
@@ -18,7 +18,7 @@ export const MAX_READS_PER_RUN = 15
 export const NEWS_CRON = '17 14 * * *'
 
 export type SearchedQuestion = { id: string; short_title: string; body_id: string }
-type HotQuestion = SearchedQuestion & { body_name: string }
+type HotQuestion = SearchedQuestion & { slug: string; body_name: string }
 
 export type Submitter = {
   propose(draft: ProposalDraft, origin: Proposal['origin']): Promise<SubmitResult>
@@ -249,23 +249,30 @@ async function searchQuestion(
   return true
 }
 
+// The questions the news search covers: marked as in the news, still open, and not of a demo body.
+async function questionsInTheNews(db: D1Database, today: string): Promise<HotQuestion[]> {
+  const hot = await db
+    .prepare(
+      `SELECT q.id, q.slug, q.short_title, q.body_id, b.name AS body_name
+       FROM questions q JOIN bodies b ON b.id = q.body_id
+       WHERE q.is_hot = 1 AND q.archived_at IS NULL AND b.is_demo = 0 AND (q.status = 'open' OR q.closed_on > ?)`,
+    )
+    .bind(today)
+    .all<HotQuestion>()
+  return hot.results
+}
+
 // Searches the news for each question marked as in the news and still open.
 // Nothing found is published without review.
 export async function searchNews(env: Env, tracker: Submitter, now: Date = new Date(), onStep: (step: NewsStep) => void = () => {}): Promise<NewsReport> {
   const timeZone = await siteTimeZone(env.DB)
   const today = dayIn(timeZone, now)
   const month = monthNamed(now, timeZone)
-  const hot = await env.DB.prepare(
-    `SELECT q.id, q.short_title, q.body_id, b.name AS body_name
-     FROM questions q JOIN bodies b ON b.id = q.body_id
-     WHERE q.is_hot = 1 AND q.archived_at IS NULL AND b.is_demo = 0 AND (q.status = 'open' OR q.closed_on > ?)`,
-  )
-    .bind(today)
-    .all<HotQuestion>()
+  const hot = await questionsInTheNews(env.DB, today)
 
   const run = newRun()
-  onStep({ kind: 'plan', questions: hot.results.map((q) => q.short_title), queriesPerQuestion: hot.results.length ? queriesFor(hot.results[0], month).length : 0, maxReads: MAX_READS_PER_RUN })
-  for (const question of hot.results) {
+  onStep({ kind: 'plan', questions: hot.map((q) => q.short_title), queriesPerQuestion: hot.length ? queriesFor(hot[0], month).length : 0, maxReads: MAX_READS_PER_RUN })
+  for (const question of hot) {
     if (!(await searchQuestion(env, tracker, now, onStep, run, question, queriesFor(question, month)))) break
   }
   return run.report
@@ -413,12 +420,14 @@ export async function runWithSteps(db: D1Database, runId: string): Promise<{ run
   return found ? { run: runOf(found), steps: (steps.results as { step: string }[]).map((r) => JSON.parse(r.step) as NewsStep) } : null
 }
 
+const REVIEW_LASTS_HOURS = 24
+
 // Whether the scheduled search should run today: when nothing it queued earlier
 // is waiting, or when an editor has reviewed something it queued in the last
 // day. An unattended queue stops filling, and the first review starts it again
 // at the next run.
 async function queueState(db: D1Database, now: Date): Promise<{ attended: boolean; waiting: number; reviewedAt: string | null }> {
-  const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()
+  const dayAgo = new Date(now.getTime() - REVIEW_LASTS_HOURS * 60 * 60 * 1000).toISOString()
   const { waiting, reviewedAt } = (await db
     .prepare(
       `SELECT
@@ -430,3 +439,17 @@ async function queueState(db: D1Database, now: Date): Promise<{ attended: boolea
 }
 
 export const queueIsAttended = async (db: D1Database, now: Date) => (await queueState(db, now)).attended
+
+// The settings the news search and the article reader run with, and whether the daily search is paused.
+export async function newsReader(env: Env, now: Date = new Date()): Promise<NewsReader> {
+  const [questions, queue] = await Promise.all([siteDay(env.DB, now).then((today) => questionsInTheNews(env.DB, today)), queueState(env.DB, now)])
+  return {
+    gateway: env.AI_GATEWAY,
+    model: MODEL,
+    search_provider: PROVIDER,
+    schedule: NEWS_CRON,
+    max_reads: MAX_READS_PER_RUN,
+    questions: questions.map(({ slug, short_title, body_name }) => ({ slug, short_title, body_name })),
+    queue: { paused: !queue.attended, waiting: queue.waiting, reviewed_at: queue.reviewedAt, review_lasts_hours: REVIEW_LASTS_HOURS },
+  }
+}

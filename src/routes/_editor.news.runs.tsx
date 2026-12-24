@@ -1,8 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { NewsRunView, useNewsRun, useRunList } from '../components/NewsSearch.tsx'
+import { NewsRunView, RunLine, useNewsRun, useRunList } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
-import { runSummary, startedAt } from '../lib/news-trace.ts'
 
 type RunsSearch = { run?: string }
 
@@ -22,9 +21,12 @@ function NewsRuns() {
   return (
     <div className="space-y-6">
       <header className="space-y-2">
-        <p className="text-sm">
+        <p className="flex flex-wrap gap-x-4 text-sm">
           <Link to="/news/review" className="link font-semibold">
             Review queue
+          </Link>
+          <Link to="/news/reader" className="link font-semibold">
+            News reader
           </Link>
         </p>
         <h1 className="h-page">News search runs</h1>
@@ -45,11 +47,7 @@ function NewsRuns() {
                   search={{ run: run.id }}
                   className={`block rounded-[14px] border-2 border-ink px-3.5 py-2.5 hover:shadow-hard-md ${run.id === chosenId ? 'bg-mint shadow-hard-md' : 'bg-surface'}`}
                 >
-                  <span className="flex items-baseline justify-between gap-2 font-bold">
-                    {startedAt(run)}
-                    <span className="tag shrink-0 text-faint">{run.started_by === 'cron' ? 'scheduled' : run.past ? 'editor · past coverage' : 'editor'}</span>
-                  </span>
-                  <span className="block text-sm text-muted">{runSummary(run, new Date())}</span>
+                  <RunLine run={run} />
                 </Link>
               </li>
             ))}
