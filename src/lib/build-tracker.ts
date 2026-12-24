@@ -1,5 +1,5 @@
 import type { Act, Bloc, BlocMember, BlocQuestion, Body, Decider, Decision, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
-import { WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, type Certainty } from '../../shared/schema.ts'
+import { WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
 import { REVIEWER_TIERS, average, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
 import { frameQuestions, questionsAbove, type FramedQuestion } from '../../shared/framing.ts'
 import type { Standing } from './position.ts'
@@ -621,6 +621,8 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
 
   // The question a sub-question sits under, or the question itself.
   const rootOf = (question: FramedQuestion): FramedQuestion => (question.parent_id && questionById.get(question.parent_id)) || question
+  // Whether lists of questions show it, closed or not. Archiving takes a question off them, and what is under it too.
+  const isListed = (question: FramedQuestion) => takesEvidenceOn(question, rootOf(question))
 
   // Whether a seat is one a question is put to: in one of its bodies, and in its chamber if it names one.
   const seatsPutTo = (question: Question) => {
@@ -1018,6 +1020,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     presumedFor,
     entryOf,
     rootOf,
+    isListed,
     rosterOf,
     relatedTo,
     nearbyFor,

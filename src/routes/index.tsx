@@ -239,8 +239,9 @@ function HowItWorks() {
 function OpenQuestions() {
   const { tracker, isReady } = useTracker()
   const demo = new Set(tracker.bodies.filter((b) => b.is_demo).map((b) => b.id))
-  const questions = tracker.questions
-    .filter((q) => !q.parent_id)
+  const listed = tracker.questions.filter((q) => !q.parent_id && tracker.isListed(q))
+  const open = listed
+    .filter(tracker.isOpen)
     .sort((a, b) => Number(b.is_hot) - Number(a.is_hot) || Number(demo.has(a.body_id)) - Number(demo.has(b.body_id)) || a.sort - b.sort)
 
   return (
@@ -249,13 +250,13 @@ function OpenQuestions() {
         <h2 className="h-section">Open questions</h2>
         {isReady && (
           <Link to="/questions" className="link text-[15px] font-semibold">
-            Browse all {questions.length}
+            Browse all {listed.length}
           </Link>
         )}
       </div>
       {isReady ? (
         <ul className="mt-5 grid gap-[18px] sm:mt-6 sm:gap-6 md:grid-cols-2">
-          {questions.slice(0, 2).map((question) => (
+          {open.slice(0, 2).map((question) => (
             <li key={question.id}>
               <QuestionCard question={question} />
             </li>
