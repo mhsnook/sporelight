@@ -1,7 +1,7 @@
 import { Link, Navigate, createFileRoute } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
-import type { Proposal } from '../../shared/schema.ts'
+import type { Decider, Proposal } from '../../shared/schema.ts'
 import { CardStack } from '../components/review/CardStack.tsx'
 import { QuestionList } from '../components/review/QuestionList.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
@@ -65,11 +65,11 @@ function CaughtUp({ question, queue, reviewed }: { question: FramedQuestion; que
   const { tracker, personId, pending, itemsOf, tallies } = queue
   const mine = reviewedLately(reviewed, personId, new Date())
   // A discussion belongs to one person on one question, so it is offered for the people just reviewed.
-  const discussions = new Map<string, { question: FramedQuestion; name: string; slug: string }>()
+  const discussions = new Map<string, { on: FramedQuestion; decider: Decider }>()
   for (const item of mine.flatMap((p) => itemsOf(p.id))) {
     const decider = tracker.deciderById.get(item.decider_id)
     const on = tracker.questionById.get(item.question_id)
-    if (decider && on && tracker.rootOf(on).id === question.id && !discussions.has(decider.id)) discussions.set(decider.id, { question: on, name: decider.name, slug: decider.slug })
+    if (decider && on && tracker.rootOf(on).id === question.id && !discussions.has(decider.id)) discussions.set(decider.id, { on, decider })
   }
   const shown = [...discussions.values()].slice(0, PEOPLE_SHOWN)
   const others = tallies.filter((t) => t.waiting > 0 && t.question.id !== question.id)
@@ -89,10 +89,10 @@ function CaughtUp({ question, queue, reviewed }: { question: FramedQuestion; que
         {shown.length > 0 && (
           <p className="mt-5 text-[15px]">
             Discussions of the people in what you reviewed:{' '}
-            {shown.map((d, i) => (
-              <span key={d.slug} className="whitespace-nowrap">
-                <Link to="/q/$slug/$decider" params={{ slug: d.question.slug, decider: d.slug }} hash="discussion" className="link font-semibold">
-                  {d.name}
+            {shown.map(({ on, decider }, i) => (
+              <span key={decider.id} className="whitespace-nowrap">
+                <Link to="/q/$slug/$decider" params={{ slug: on.slug, decider: decider.slug }} hash="discussion" className="link font-semibold">
+                  {decider.name}
                 </Link>
                 {i < shown.length - 1 && ', '}
               </span>

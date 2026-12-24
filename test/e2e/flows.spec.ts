@@ -620,7 +620,7 @@ test('a card published just before the editor goes to another page is saved, and
 test('a card that could not be saved comes back named in a message, and the next card can still be published', async ({ page, request }) => {
   const stamp = Date.now()
   const queued = (n: number) => queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: `Ferry words ${stamp} ${n}.`, passage: `Ferry words ${stamp} ${n}.`, reading: 'aligned', weight: 'clear', kind: 'says' }, `Refused ${stamp} no. ${n}`)
-  const [first, second] = [await queued(1), await queued(2)]
+  const [first, second, third] = [await queued(1), await queued(2), await queued(3)]
   await openCard(page, `Refused ${stamp} no. 1`)
 
   await page.route('**/parties/tracker/**', (route) => (isPartyPost(route.request()) && route.request().postData()?.includes(first.proposal) ? route.abort() : route.continue()))
@@ -639,7 +639,6 @@ test('a card that could not be saved comes back named in a message, and the next
   expect(statusOf(first.proposal)).toBe('pending')
 
   // With a later card not saved either, the message for each leads to its own card.
-  const third = await queued(3)
   await page.route('**/parties/tracker/**', (route) => (isPartyPost(route.request()) ? route.abort() : route.continue()))
   await openFromList(page, `Refused ${stamp} no. 3`)
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
