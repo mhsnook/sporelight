@@ -167,10 +167,10 @@ function Queue() {
           </button>
         </p>
         <NewsSearch>
-          <Link to="/people" className="btn btn-sm shadow-none">
+          <Link to="/admin" hash="people" className="btn btn-sm shadow-none">
             People
           </Link>
-          <Link to="/bodies" className="btn btn-sm shadow-none">
+          <Link to="/admin/bodies" className="btn btn-sm shadow-none">
             Bodies
           </Link>
         </NewsSearch>

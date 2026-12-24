@@ -11,9 +11,9 @@ const RANDOM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-/
 type SeatRow = { id: string; label: string; chamber: string | null; region: string | null; is_voting: number }
 const seatsOf = (bodyId: string) => query<SeatRow>(`SELECT id, label, chamber, region, is_voting FROM seats WHERE body_id = '${bodyId}' ORDER BY label`)
 
-// Adds a body from /bodies and returns its row, with the editor left on its page.
+// Adds a body from /admin/bodies and returns its row, with the editor left on its page.
 async function addBody(page: Page, name: string, fill: (form: Locator) => Promise<void> = async () => {}) {
-  await page.goto('/bodies')
+  await page.goto('/admin/bodies')
   await page.getByRole('link', { name: 'Add a body' }).click()
   const form = page.getByRole('form', { name: 'The new body' })
   await form.getByLabel('Name', { exact: true }).fill(name)
@@ -21,7 +21,7 @@ async function addBody(page: Page, name: string, fill: (form: Locator) => Promis
   await form.getByRole('button', { name: 'Add the body' }).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
   const [body] = query<{ id: string; slug: string; next_term_on: string | null; next_term_label: string | null }>(`SELECT id, slug, next_term_on, next_term_label FROM bodies WHERE name = '${name}'`)
-  await expect(page).toHaveURL(new RegExp(`/bodies/${body.slug}$`))
+  await expect(page).toHaveURL(new RegExp(`/admin/bodies/${body.slug}$`))
   return body
 }
 
@@ -136,7 +136,7 @@ test('an editor adds a body with two chambers and its seats, puts someone in a s
   await expect(figures.filter({ has: page.getByRole('heading', { name: 'Upper House' }) })).toContainText('2 voting seats')
 
   // Something hangs from it, so it cannot be removed.
-  await page.goto(`/bodies/${body.slug}`)
+  await page.goto(`/admin/bodies/${body.slug}`)
   await page.getByRole('region', { name: 'Questions' }).getByRole('link', { name: 'Add a question' }).click()
   await expect(page.getByRole('form', { name: 'The new question' }).getByLabel('Body')).toHaveValue(body.id)
   await page.goBack()
@@ -213,7 +213,7 @@ test('an editor gives a body an office and a holder, puts an ask to it, and the 
   const slug = await addQuestion(page, name, `Cedar boardwalk ${stamp}`)
 
   // An office of the body, with someone on file in it.
-  await page.goto(`/bodies/${body.slug}`)
+  await page.goto(`/admin/bodies/${body.slug}`)
   await page.getByRole('region', { name: 'Offices' }).getByRole('link', { name: 'Add an office' }).click()
   await expect(page.getByRole('heading', { level: 1, name: `A new office in ${name}` })).toBeVisible()
   await page.getByRole('button', { name: 'Add the office' }).click()

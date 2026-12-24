@@ -16,7 +16,7 @@ export type BodyInput = {
 
 export const BODY_LIMITS = { name: 120, jurisdiction: 80, description: 1000, next_term_label: 60 } as const
 
-// Addresses under /bodies that are pages of their own, not a body.
+// Addresses under /admin/bodies that are pages of their own, not a body.
 const RESERVED_SLUGS = ['new']
 
 export function readBodyForm(f: FormData): BodyInput {

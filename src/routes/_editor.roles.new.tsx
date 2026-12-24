@@ -52,7 +52,7 @@ function NewRole() {
           </Link>
         )}
         {person && !from && (
-          <Link to="/people/$slug" params={{ slug: person.slug }} className="link text-sm">
+          <Link to="/admin/people/$slug" params={{ slug: person.slug }} className="link text-sm">
             ← {person.name}
           </Link>
         )}
@@ -66,7 +66,7 @@ function NewRole() {
         onSaved={(role, holder) => {
           const at = tracker.seatById.get(role.seat_id)
           if (from && at) navigate({ to: '/q/$slug', params: { slug: from.slug }, search: { q: at.label } })
-          else navigate({ to: '/people/$slug', params: { slug: holder.slug } })
+          else navigate({ to: '/admin/people/$slug', params: { slug: holder.slug } })
         }}
       />
     </div>
