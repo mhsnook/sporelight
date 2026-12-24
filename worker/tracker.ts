@@ -5,7 +5,6 @@ import {
   sourceAddress,
   pairId,
   replacesPublishedOn,
-  takesEvidenceOn,
   takesNoEvidence,
   usualWeight,
   type Act,
@@ -59,7 +58,7 @@ function refusalOf(tracker: RecordTracker, item: Pick<ProposalItem, 'question_id
   const question = tracker.questionById.get(item.question_id)
   const decider = tracker.deciderById.get(item.decider_id)
   if (!question || !decider) return UNKNOWN
-  if (!takesEvidenceOn(question, tracker.rootOf(question))) return takesNoEvidence(question)
+  if (!tracker.isListed(question)) return takesNoEvidence(question, tracker.rootOf(question))
   if (!tracker.isPutTo(question, decider.id)) return `"${question.short_title}" is not put to ${decider.name}.`
   return null
 }

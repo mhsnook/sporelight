@@ -556,10 +556,17 @@ const dayFormats = new Map<string, Intl.DateTimeFormat>()
 // dates a page on its own calendar, which can be ahead of the site's.
 export const latestDayAnywhere = (at: Date = new Date()) => dayIn('Pacific/Kiritimati', at)
 
-// Whether evidence is taken on a question. A closed question still takes it: an act found late belongs on the
-// record under its own date, and closing only stops the news search. An archived one, or one under it, does not.
-export const takesEvidenceOn = (question: Pick<Question, 'archived_at'>, root: Pick<Question, 'archived_at'>) => question.archived_at === null && root.archived_at === null
-export const takesNoEvidence = (question: Pick<Question, 'short_title'>) => `"${question.short_title}" is archived, so nothing more is added to its record.`
+// Whether evidence is taken on a question on a day. A closed question still takes it: an act found late belongs on the
+// record under its own date, and closing only stops the news search. An archived one does not. Closing or archiving a
+// question archives everything under it. That is worked out from `root`, the question it sits under or itself, and not
+// stored, so reopening brings each one back as it was. worker/question-rules.ts holds the same rule in SQL.
+type EvidenceRoot = Pick<Question, 'id' | 'archived_at' | 'status' | 'closed_on'>
+export const takesEvidenceOn = (question: Pick<Question, 'id' | 'archived_at'>, root: EvidenceRoot, day: string) =>
+  question.archived_at === null && root.archived_at === null && (root.id === question.id || isOpenOn(root, day))
+export const takesNoEvidence = (question: Pick<Question, 'id' | 'short_title' | 'archived_at'>, root: Pick<Question, 'id' | 'short_title' | 'archived_at'>) =>
+  question.archived_at !== null || root.id === question.id
+    ? `"${question.short_title}" is archived, so nothing more is added to its record.`
+    : `"${question.short_title}" is under "${root.short_title}", which is ${root.archived_at === null ? 'closed' : 'archived'}, so nothing more is added to its record.`
 
 // The first thing wrong with what was sent, as a refusal names it.
 export const issueText = (error: z.ZodError) => `${error.issues[0].path.join('.')}: ${error.issues[0].message}`
