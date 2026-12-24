@@ -47,6 +47,7 @@ function serverFor(env: Env, req: Request) {
   const recordPage = (t: TrackerView, q: Question, slug: string) => `${origin}/q/${t.rootOf(q).slug}/${slug}`
 
   // Where someone with nothing on record is presumed to stand, kept apart from `standing`, which it never changes.
+  // It leaves out the speaker's words, which would repeat for everyone presumed from them.
   const presumption = (t: TrackerView, q: Question, presumed: Presumption | undefined) =>
     presumed
       ? {
@@ -57,8 +58,6 @@ function serverFor(env: Env, req: Request) {
             speaks_for: f.group.name,
             group_kind: f.group.kind,
             position: f.position,
-            words: f.entry?.act.body ?? null,
-            occurred_on: f.entry?.act.occurred_on ?? null,
             url: recordPage(t, q, f.speaker.slug),
           })),
         }
@@ -134,7 +133,7 @@ function serverFor(env: Env, req: Request) {
     'get_positions',
     {
       description:
-        'Where each person a question is put to stands today, worked out from their record the way the question’s page shows it. `standing` comes only from what is on their own record. `presumed` is set for someone with nothing on record when a person who speaks for their party or bloc has a position: it is where they are presumed to stand, not something they said, and its `position` is null when their speakers are on different sides.',
+        'Where each person a question is put to stands today, worked out from their record the way the question’s page shows it. `standing` comes only from what is on their own record. `presumed` is set for someone with nothing on record when a person who speaks for their party or bloc has a position: it is where they are presumed to stand, not something they said, and its `position` is null when their speakers are on different sides. get_record for the speaker gives their act.',
       inputSchema: z.object({
         question: z.string().describe('A question id or slug from list_questions.'),
         body: z.string().optional().describe('Only the people in this body, by its slug from list_questions.'),

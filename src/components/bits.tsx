@@ -29,10 +29,10 @@ export function Token({ standing, presumed = false, className = 'size-5' }: { st
 }
 
 // The same token inside an SVG seat chart. `stroke` is a fraction of the radius.
-// A presumed one needs `PresumedPatterns` in the same SVG.
-export function SeatToken({ cx, cy, r, standing, presumed = false, stroke = 0.12, dashed = true }: { cx: number; cy: number; r: number; standing: Standing; presumed?: boolean; stroke?: number; dashed?: boolean }) {
+// `presumedFill` is the id of the `PresumedPatterns` to fill a presumed one with.
+export function SeatToken({ cx, cy, r, standing, presumedFill, stroke = 0.12, dashed = true }: { cx: number; cy: number; r: number; standing: Standing; presumedFill?: string; stroke?: number; dashed?: boolean }) {
   const hollow = standing === 'unknown'
-  const unsaid = hollow || presumed
+  const unsaid = hollow || presumedFill !== undefined
   return (
     <>
       {!unsaid && <circle cx={cx} cy={cy + r * 0.24} r={r} fill="var(--color-ink)" stroke="var(--color-ink)" strokeWidth={r * stroke} />}
@@ -40,7 +40,7 @@ export function SeatToken({ cx, cy, r, standing, presumed = false, stroke = 0.12
         cx={cx}
         cy={cy}
         r={r}
-        fill={hollow ? 'none' : presumed ? `url(#presumed-${standing})` : STANDING_COLOR[standing]}
+        fill={hollow ? 'none' : presumedFill ? `url(#${presumedFill}-${standing})` : STANDING_COLOR[standing]}
         stroke="var(--color-ink)"
         strokeWidth={r * stroke}
         strokeDasharray={unsaid && dashed ? `${r * 0.32} ${r * 0.22}` : undefined}
@@ -50,12 +50,12 @@ export function SeatToken({ cx, cy, r, standing, presumed = false, stroke = 0.12
 }
 
 // The stripes `SeatToken` fills a presumed seat with, scaled to a seat of radius `r`.
-export function PresumedPatterns({ r }: { r: number }) {
+export function PresumedPatterns({ id, r }: { id: string; r: number }) {
   const step = r * 0.6
   return (
     <defs>
       {POSITIONS.map((position) => (
-        <pattern key={position} id={`presumed-${position}`} width={step} height={step} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <pattern key={position} id={`${id}-${position}`} width={step} height={step} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <rect width={step} height={step} fill="var(--color-surface)" />
           <rect width={step * 0.45} height={step} fill={STANDING_COLOR[position]} />
         </pattern>

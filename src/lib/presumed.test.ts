@@ -89,6 +89,19 @@ describe('presumedFor', () => {
     expect(presumedOf({ acts: [act('lena-says', 'lena', { kind: 'commits', withdrawn_on: '2026-02-01' })], reviews: [review('lena-says', 'ferry', 'support', 'concrete')] }, 'nils')).toBeUndefined()
   })
 
+  it('presumes nothing from a claim about a speaker until an editor has published it', () => {
+    const sentIn = review('lena-says', 'ferry', 'support', 'clear', 'a-reader')
+    expect(track(chamber({ reviews: [sentIn] })).listingFor(ferry, 'lena').standing).toBe('support')
+    expect(presumedOf({ reviews: [sentIn] }, 'nils')).toBeUndefined()
+    expect(presumedOf({ reviews: [sentIn, review('lena-says', 'ferry', 'support')] }, 'nils')?.position).toBe('support')
+  })
+
+  it('does not point to an act that sits across from the position editors set for the speaker', () => {
+    const presumed = presumedOf({ setPositions: [setPosition('ferry', 'lena', 'oppose')] }, 'nils')!
+    expect(presumed.position).toBe('oppose')
+    expect(presumed.from[0].entry).toBeUndefined()
+  })
+
   it('takes a position editors set for the speaker, with no act to point to', () => {
     const presumed = presumedOf({ acts: [], reports: [], reviews: [], setPositions: [setPosition('ferry', 'lena', 'oppose')] }, 'nils')!
     expect(presumed.position).toBe('oppose')

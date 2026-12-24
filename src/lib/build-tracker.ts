@@ -54,7 +54,7 @@ export type PresumedFrom = {
   speaker: Decider
   group: SpokenFor
   position: Position
-  // The speaker's act it rests on most. Undefined when editors set the speaker's position with no act behind it.
+  // The speaker's act it rests on most. Undefined when editors set the speaker's position and no act of theirs is on that side.
   entry: RecordEntry | undefined
 }
 
@@ -557,17 +557,20 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   }
 
   // A speaker's own position on a question and the act it rests on most: the
-  // weightiest, then the newest. Someone else's account of a speaker is not
-  // the speaker speaking, so it presumes nothing of the people they speak for.
+  // weightiest, then the newest. Only acts the editors have published count,
+  // since one claim about a speaker reaches everyone they speak for. Someone
+  // else's account of a speaker is not the speaker speaking.
   const speakerPositions = new Map<string, Pick<PresumedFrom, 'position' | 'entry'> | null>()
   function speakerPosition(question: Question, deciderId: string) {
     const key = pairId(question.id, deciderId)
     const known = speakerPositions.get(key)
     if (known !== undefined) return known
-    const { standing, set } = listingFor(question, deciderId)
-    const own = dated(recordFor(question, deciderId)).filter((e) => e.lapse !== 'withdrawn' && e.reading.weight !== 'presumed')
-    const entry = own.reduce<RecordEntry | undefined>((best, e) => (best && WEIGHTS.indexOf(best.reading.weight) >= WEIGHTS.indexOf(e.reading.weight) ? best : e), undefined)
-    const found = standing !== 'unknown' && (set || entry) ? { position: standing, entry } : null
+    const own = recordFor(question, deciderId).filter((e) => e.checked && e.reading.weight !== 'presumed')
+    const set = setPositionById.get(key)
+    const position = set?.position ?? calculate(own)
+    const basis = dated(own).filter((e) => e.lapse !== 'withdrawn' && (!set || sideOf(e.reading.position) === sideOf(set.position)))
+    const entry = basis.reduce<RecordEntry | undefined>((best, e) => (best && WEIGHTS.indexOf(best.reading.weight) >= WEIGHTS.indexOf(e.reading.weight) ? best : e), undefined)
+    const found = position === 'unknown' ? null : { position, entry }
     speakerPositions.set(key, found)
     return found
   }
@@ -578,7 +581,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   // about what they will do. As with any reading, a speaker's position on a
   // question says nothing about the questions under it.
   function presumedFor(question: Question, deciderId: string): Presumption | undefined {
-    if (question.kind !== 'position' || isAsk(question) || recordFor(question, deciderId).length > 0 || setPositionById.has(pairId(question.id, deciderId))) return undefined
+    if (c.groupSpeakers.length === 0 || question.kind !== 'position' || isAsk(question) || recordFor(question, deciderId).length > 0 || setPositionById.has(pairId(question.id, deciderId))) return undefined
     const from = groupsOf(question, deciderId).flatMap((group) =>
       (speakersByGroup.get(group.key) ?? []).flatMap((s): PresumedFrom[] => {
         const speaker = deciderById.get(s.decider_id)

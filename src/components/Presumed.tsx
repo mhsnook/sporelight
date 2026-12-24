@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { Question } from '../../shared/schema.ts'
 import type { Presumption, PresumedFrom } from '../lib/tracker.tsx'
 import { presumedLabel } from '../lib/presumed.ts'
-import { ActDateAndKind, ActWords, UncheckedTag } from './RecordItem.tsx'
+import { ActDateAndKind, ActWords } from './RecordItem.tsx'
 
 // Who someone is presumed to agree with, each linked to that speaker's act.
 // Presumed both ways, each source says which way it points.
@@ -37,14 +37,15 @@ export function PresumedNote({ presumed, question, name }: { presumed: Presumpti
           <p className="text-sm font-medium">
             <PresumedSources presumed={{ ...presumed, from: [from] }} question={question} />
           </p>
-          {from.entry && (
+          {from.entry ? (
             <>
               <ActWords kind={from.entry.act.kind} words={from.entry.act.body} />
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                 <ActDateAndKind act={from.entry.act} />
-                {!from.entry.checked && <UncheckedTag />}
               </p>
             </>
+          ) : (
+            <p className="text-sm text-muted">Editors set {from.speaker.name}’s position by hand.</p>
           )}
         </div>
       ))}

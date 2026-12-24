@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useId, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { Question } from '../../shared/schema.ts'
 import { hemicycleLayout, thresholdPath } from '../lib/hemicycle.ts'
@@ -23,6 +23,7 @@ export function Hemicycle({
   isLit: (row: HeldSeat) => boolean
 }) {
   const navigate = useNavigate()
+  const patternId = useId()
   const lastPointer = useRef('mouse')
   const [hovered, setHovered] = useState<string | null>(null)
   const [pinned, setPinned] = useState<string | null>(null)
@@ -124,13 +125,13 @@ export function Hemicycle({
           onPointerLeave={() => setHovered(null)}
           onClick={onClick}
         >
-          {anyPresumed && <PresumedPatterns r={r} />}
+          {anyPresumed && <PresumedPatterns id={patternId} r={r} />}
           {seats.map((row, i) => {
             const { standing, presumed } = placementOf(row.incumbent)
             const active = shown?.seat.id === row.seat.id
             return (
               <g key={row.seat.id} opacity={active || isLit(row) ? 1 : 0.18}>
-                <SeatToken cx={layout.dots[i].x * UNIT} cy={layout.dots[i].y * UNIT} r={r * 0.9} standing={standing} presumed={presumed} stroke={active ? 0.3 : 0.12} dashed={!active} />
+                <SeatToken cx={layout.dots[i].x * UNIT} cy={layout.dots[i].y * UNIT} r={r * 0.9} standing={standing} presumedFill={presumed ? patternId : undefined} stroke={active ? 0.3 : 0.12} dashed={!active} />
               </g>
             )
           })}

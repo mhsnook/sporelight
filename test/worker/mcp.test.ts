@@ -60,7 +60,7 @@ describe('/mcp: reading the record', () => {
   })
 
   it('gives a presumed position in a field of its own, and leaves the standing and the record as they are', async () => {
-    const presumed = { position: 'support', from: [expect.objectContaining({ speaker_id: 'ann', speaks_for: 'Unity', group_kind: 'party', words: 'I support this, plainly.' })] }
+    const presumed = { position: 'support', from: [expect.objectContaining({ speaker_id: 'ann', speaks_for: 'Unity', group_kind: 'party', position: 'support' })] }
     const { people } = (await call('get_positions', { question: 'hot' })).structuredContent as { people: { decider_id: string }[] }
     expect(people.find((p) => p.decider_id === 'eve')).toMatchObject({ standing: 'unknown', from_record: 'unknown', acts_on_record: 0, presumed })
     for (const id of ['ann', 'bob']) expect(people.find((p) => p.decider_id === id)).toMatchObject({ presumed: null })
