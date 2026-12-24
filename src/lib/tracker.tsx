@@ -41,6 +41,7 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
   const sameActs = useLiveQuery((q) => q.from({ row: db.same_acts }))
   const blocs = useLiveQuery((q) => q.from({ row: db.blocs }))
   const blocMembers = useLiveQuery((q) => q.from({ row: db.bloc_members }))
+  const blocQuestions = useLiveQuery((q) => q.from({ row: db.bloc_questions }))
   const groupSpeakers = useLiveQuery((q) => q.from({ row: db.group_speakers }))
   const people = useLiveQuery((q) =>
     q.from({ row: db.people }).select(({ row }) => ({ id: row.id, role: row.role, kind: row.kind, display_name: row.display_name, deactivated_at: row.deactivated_at, reviews_stopped_at: row.reviews_stopped_at })),
@@ -79,12 +80,13 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
         sameActs: sameActs.data,
         blocs: blocs.data,
         blocMembers: blocMembers.data,
+        blocQuestions: blocQuestions.data,
         groupSpeakers: groupSpeakers.data,
         people: reviewers,
       }, day),
-    [bodies.data, deciders.data, seats.data, roles.data, questions.data, questionBodies.data, questionDeciders.data, offices.data, officeHolders.data, questionOffices.data, questionRelations.data, setPositions.data, sources.data, acts.data, reports.data, reviews.data, sameActs.data, blocs.data, blocMembers.data, groupSpeakers.data, reviewers, day],
+    [bodies.data, deciders.data, seats.data, roles.data, questions.data, questionBodies.data, questionDeciders.data, offices.data, officeHolders.data, questionOffices.data, questionRelations.data, setPositions.data, sources.data, acts.data, reports.data, reviews.data, sameActs.data, blocs.data, blocMembers.data, blocQuestions.data, groupSpeakers.data, reviewers, day],
   )
-  const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, sameActs, blocs, blocMembers, groupSpeakers, people, site].every((q) => q.isReady)
+  const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, sameActs, blocs, blocMembers, blocQuestions, groupSpeakers, people, site].every((q) => q.isReady)
 
   return <TrackerContext value={{ tracker, isReady, people: peopleById, timeZone: siteTimeZone }}>{children}</TrackerContext>
 }

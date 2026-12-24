@@ -387,7 +387,7 @@ describe('the seed', () => {
 
   describe('seed/remove-demo.sql', () => {
     const removeDemo = readFileSync(new URL('seed/remove-demo.sql', root), 'utf8')
-    const tables = ['bodies', 'seats', 'roles', 'deciders', 'questions', 'set_positions', 'question_relations', 'question_deciders', 'question_bodies', 'question_offices', 'offices', 'office_holders', 'sources', 'acts', 'reports', 'reviews', 'proposals', 'proposal_items', 'proposal_notes', 'proposal_contexts', 'proposal_mentions', 'comments', 'article_reads', 'archive_attempts']
+    const tables = ['blocs', 'bloc_members', 'bloc_questions', 'group_speakers', 'bodies', 'seats', 'roles', 'deciders', 'questions', 'set_positions', 'question_relations', 'question_deciders', 'question_bodies', 'question_offices', 'offices', 'office_holders', 'sources', 'acts', 'reports', 'reviews', 'proposals', 'proposal_items', 'proposal_notes', 'proposal_contexts', 'proposal_mentions', 'comments', 'article_reads', 'archive_attempts']
     const counts = (db: DatabaseSync) => Object.fromEntries(tables.map((t) => [t, count(db, t)]))
 
     it('takes out a demo council and what readers added to it, and leaves every other row', () => {
@@ -411,6 +411,10 @@ describe('the seed', () => {
         INSERT INTO proposal_mentions (id, proposal_id, decider_id, words) VALUES ('m-demo', 'p-demo', 'demo-bartholomew-sato', 'Named.');
         INSERT INTO comments (id, thread_id, person_id, body, created_at) VALUES ('c-demo', 'free-ferry:demo-bartholomew-sato', 'u', 'B', '2026-11-01');
         INSERT INTO article_reads (source_id, question_id, read_at, outcome) VALUES ('src-reader', 'free-ferry', '2026-11-01', 'no_acts');
+        INSERT INTO blocs (id, body_id, name) SELECT 'bloc-demo', body_id, 'Dock wards' FROM questions WHERE id = 'free-ferry';
+        INSERT INTO bloc_members (id, bloc_id, decider_id) VALUES ('m-demo', 'bloc-demo', 'demo-bartholomew-sato');
+        INSERT INTO bloc_questions (id, bloc_id, question_id) VALUES ('q-demo', 'bloc-demo', 'free-ferry');
+        INSERT INTO group_speakers (id, bloc_id, decider_id) VALUES ('s-demo', 'bloc-demo', 'demo-bartholomew-sato');
         INSERT INTO archive_attempts (source_id, tried_at, outcome) VALUES ((SELECT id FROM sources WHERE url = 'https://example.com/harbor-city/1'), '2026-11-01', 'gave_up');
         INSERT INTO reports (id, source_id, act_id, created_at) VALUES ('rep-shared', '${sharedSource}', 'demo-e1', '2026-11-01');
       `)
@@ -1023,8 +1027,8 @@ describe('0027_source_addresses', () => {
   })
 })
 
-describe('0029_framed_questions', () => {
-  const db = database('0029')
+describe('0030_framed_questions', () => {
+  const db = database('0030')
   db.exec(`
     INSERT INTO bodies (id, slug, name) VALUES ('b', 'b', 'Body');
     INSERT INTO deciders (id, slug, name, sort_name) VALUES ('ann', 'ann', 'Ann', 'Ann'), ('bob', 'bob', 'Bob', 'Bob');
@@ -1041,7 +1045,7 @@ describe('0029_framed_questions', () => {
       ('r3', '${EDITORS_ID}', 'a3', 'mine', NULL, NULL, 't', 't');
     INSERT INTO set_positions (id, question_id, decider_id, position, reason, set_at) VALUES ('mine:ann', 'mine', 'ann', 'lean_oppose', 'Because.', 't');
   `)
-  apply(db, '0029_framed_questions.sql')
+  apply(db, '0030_framed_questions.sql')
   const both = (table: string, id: string) => all(db, `SELECT position, alignment FROM ${table} WHERE id = '${id}'`)[0]
 
   it('names each reading by whether it is aligned with the question as it is asked, and changes what none of them says', () => {

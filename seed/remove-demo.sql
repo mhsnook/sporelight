@@ -51,6 +51,8 @@ DELETE FROM group_speakers WHERE decider_id IN (SELECT id FROM removed_deciders)
    OR bloc_id IN (SELECT id FROM blocs WHERE body_id IN (SELECT id FROM removed_bodies));
 DELETE FROM bloc_members WHERE decider_id IN (SELECT id FROM removed_deciders)
    OR bloc_id IN (SELECT id FROM blocs WHERE body_id IN (SELECT id FROM removed_bodies));
+DELETE FROM bloc_questions WHERE question_id IN (SELECT id FROM removed_questions)
+   OR bloc_id IN (SELECT id FROM blocs WHERE body_id IN (SELECT id FROM removed_bodies));
 DELETE FROM blocs WHERE body_id IN (SELECT id FROM removed_bodies);
 DELETE FROM set_positions WHERE question_id IN (SELECT id FROM removed_questions) OR decider_id IN (SELECT id FROM removed_deciders);
 DELETE FROM question_relations WHERE question_id IN (SELECT id FROM removed_questions) OR related_id IN (SELECT id FROM removed_questions);
