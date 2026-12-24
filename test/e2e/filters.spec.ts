@@ -175,3 +175,14 @@ test('a window made taller still keeps the reader’s place when a search shorte
   await expect(page.getByText('Nobody matches those filters.')).toBeVisible()
   expect(await settledScroll(page)).toBe(from)
 })
+
+test('turning a phone on its side near the end of a list leaves no space under it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/q/medicare-for-all?standing=aligned')
+  await expect(page.getByRole('searchbox', { name: 'Search' })).toBeVisible()
+  await page.locator('html').evaluate((html) => html.scrollTo({ top: html.scrollHeight, behavior: 'instant' }))
+  await settledScroll(page)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await settledScroll(page)
+  expect(await gapAboveFooter(page)).toBeLessThan(100)
+})

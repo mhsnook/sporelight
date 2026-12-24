@@ -231,7 +231,7 @@ function Board() {
 
       <div ref={results}>
         {/* A screen tall while the list is narrowed, so that coming back to it can scroll to where the reader was. */}
-        <div className={`space-y-6 ${visible.length < scoped.length ? 'min-h-dvh' : ''}`}>
+        <div className={`space-y-6 ${visible.length < rows.length ? 'min-h-dvh' : ''}`}>
           {statedGroups.length + presumedGroups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
           {undecided.length > 0 && (
             <section>
@@ -369,11 +369,18 @@ function useHeldHeight() {
       const belowWindow = Math.max(0, page.scrollHeight - windowHeight - window.scrollY)
       held.current.style.minHeight = `${Math.max(0, held.current.getBoundingClientRect().height - belowWindow)}px`
     }
+    // At a new width the lists have a new height of their own, so the old one is let go before measuring.
+    let width = window.innerWidth
+    const onResize = () => {
+      if (held.current && window.innerWidth !== width) held.current.style.minHeight = ''
+      width = window.innerWidth
+      hold()
+    }
     window.addEventListener('scroll', hold, { passive: true })
-    window.addEventListener('resize', hold)
+    window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('scroll', hold)
-      window.removeEventListener('resize', hold)
+      window.removeEventListener('resize', onResize)
     }
   }, [])
   return held
