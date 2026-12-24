@@ -14,11 +14,14 @@ const HEADROOM = 7
 export function Hemicycle({
   title,
   rows,
+  votingSeats,
   question,
   isLit,
 }: {
   title: string
   rows: HeldSeat[]
+  // Every seat that votes, held or not. Only held ones are drawn.
+  votingSeats: number
   question: FramedQuestion
   isLit: (row: HeldSeat) => boolean
 }) {
@@ -43,7 +46,10 @@ export function Hemicycle({
   if (seats.length === 0) return null
 
   const nonVoting = rows.length - seats.length
-  const needed = question.threshold ?? Math.floor(seats.length / 2) + 1
+  const unheld = votingSeats - seats.length
+  const needed = question.threshold ?? Math.floor(votingSeats / 2) + 1
+  // With fewer seats drawn than are needed, any line would show them as enough.
+  const canReach = needed <= seats.length
   const counts = tally(seats.map((r) => r.incumbent))
   const alignedSeats = countIn(counts, 'aligned', false)
   const presumedAligned = countIn(counts, 'aligned', true)
@@ -59,7 +65,7 @@ export function Hemicycle({
   const [lineExit, lineEnd] = line.slice(-2)
   const bend = Math.min(4, (lineEnd.y - view.y) / 2)
   const backOff = bend / Math.hypot(lineEnd.x - lineExit.x, lineEnd.y - lineExit.y)
-  const flag = place(lineEnd.x, view.y)
+  const flag = place(canReach ? lineEnd.x : 0, view.y)
   const point = (p: { x: number; y: number }) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`
   const linePath = [
     `M${line.slice(0, -1).map(point).join(' L')}`,
@@ -94,14 +100,15 @@ export function Hemicycle({
   }
 
   const summary = counts.map((c) => `${placementLabel(c, question)}: ${c.count}`).join(', ')
-  const flagText = question.threshold ? `${needed} needed` : `${needed} is a majority`
+  const flagText = `${needed} ${question.threshold ? 'needed' : 'is a majority'}${canReach ? '' : ', more than are held'}`
 
   return (
     <figure className="card p-4 sm:p-5">
       <figcaption className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
         <h2 className="text-lg font-semibold">{title}</h2>
         <p className="text-xs text-muted">
-          {seats.length} voting {seats.length === 1 ? 'seat' : 'seats'}
+          {votingSeats} voting {votingSeats === 1 ? 'seat' : 'seats'}
+          {unheld > 0 && ` · ${unheld} vacant or undecided, not drawn`}
           {nonVoting > 0 && ` · ${nonVoting} non-voting not drawn`}
         </p>
       </figcaption>
@@ -135,7 +142,7 @@ export function Hemicycle({
               </g>
             )
           })}
-          <path d={linePath} fill="none" stroke="var(--color-ink)" strokeWidth={0.5} strokeLinejoin="round" strokeLinecap="round" />
+          {canReach && <path d={linePath} fill="none" stroke="var(--color-ink)" strokeWidth={0.5} strokeLinejoin="round" strokeLinecap="round" />}
         </svg>
         <p className="pointer-events-none absolute inset-x-0 bottom-0 text-center leading-none">
           <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{alignedSeats}</span>
