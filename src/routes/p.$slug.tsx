@@ -12,6 +12,7 @@ import { ActDateAndKind, ActWords, SourceList } from '../components/RecordItem.t
 import { PresumedSources, notSaidBy } from '../components/Presumed.tsx'
 import { ReviewedBy } from '../components/ReviewedBy.tsx'
 import { ReadingLine } from '../components/Story.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 import type { SiteSearch } from './__root.tsx'
 
 const ACTS_SHOWN = 8
@@ -35,6 +36,7 @@ function Person() {
 
   return (
     <div className="space-y-10">
+      <PageTitle>{decider.name}</PageTitle>
       <header className="space-y-4">
         <h1 className="h-page">{decider.name}</h1>
         {decider.other_names.length > 0 && <p className="text-sm text-muted">Also known as {decider.other_names.join(', ')}</p>}

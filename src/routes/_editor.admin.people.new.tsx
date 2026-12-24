@@ -2,8 +2,9 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useTracker } from '../lib/tracker.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { PersonForm } from '../components/PersonForm.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/admin/people/new')({ component: NewPerson })
+export const Route = createFileRoute('/_editor/admin/people/new')({ component: NewPerson, head: () => headTitle('New person') })
 
 function NewPerson() {
   const { isReady } = useTracker()

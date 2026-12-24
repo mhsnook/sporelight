@@ -5,6 +5,7 @@ import { holdingLabel } from '../lib/office-form.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { PersonForm } from '../components/PersonForm.tsx'
 import { Columns, Section } from '../components/form.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 export const Route = createFileRoute('/_editor/admin/people/$slug')({ component: EditPerson })
 
@@ -23,6 +24,7 @@ function EditPerson() {
 
   return (
     <div className="space-y-6">
+      <PageTitle>{`Edit ${decider.name}`}</PageTitle>
       <div className="space-y-2">
         <Link to="/admin" hash="people" className="link text-sm">
           ← People

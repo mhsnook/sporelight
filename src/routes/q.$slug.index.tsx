@@ -1,16 +1,18 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import type { Body, Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
 import { isHeld, useTracker, useViewedBody, type HeldSeat, type NearbyStanding } from '../lib/tracker.tsx'
 import { SPECTRUM, STANDINGS, STANDING_BG, claimTag, formatDate, standingLabel, type Standing } from '../lib/position.ts'
 import { countIn, placementLabel, placementOf, tally, type Placement } from '../lib/presumed.ts'
-import { CertaintyTag, FootingTag, NotFound, StandingDot, StandingPill, Syncing, Token, hatched } from '../components/bits.tsx'
+import { CertaintyTag, FilterIcon, FootingTag, NotFound, SearchIcon, StandingDot, StandingPill, Syncing, Token, hatched } from '../components/bits.tsx'
 import { PresumedSources } from '../components/Presumed.tsx'
 import { Hemicycle } from '../components/Hemicycle.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { AskStatus, CloseQuestion, ClosedNote, KeyPeople } from '../components/Asks.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
+import { SearchInput } from '../components/SearchInput.tsx'
 import { nounOf } from '../lib/question-form.ts'
 import { useIsEditor } from '../lib/auth.ts'
 
@@ -35,6 +37,7 @@ function Board() {
   const { slug } = Route.useParams()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const filterBar = useRef<HTMLDivElement>(null)
   const { tracker, isReady } = useTracker()
   const question = tracker.questionBySlug.get(slug)
   const { body } = useViewedBody(question)
@@ -55,7 +58,7 @@ function Board() {
   if (!question || !body) return <NotFound what="question" />
   if (tracker.isAsk(question)) return <Ask question={question} bodyId={body.id} />
 
-  const set = (patch: BoardSearch) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true })
+  const set = (patch: BoardSearch) => navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false })
   const chambers = [...new Set(rows.map((r) => r.seat.chamber).filter((c) => c !== null))].sort()
   const chamber = chambers.includes(search.chamber ?? '') ? search.chamber : undefined
   // Everyone with a claim on the seat besides its holder: possible holders on
@@ -98,6 +101,11 @@ function Board() {
   })).filter((g) => g.rows.length > 0)
   const statedGroups = groupsOf(false)
   const presumedGroups = groupsOf(true)
+  // The groups above this one leave the page, so the reader is taken to where the full list starts.
+  const showAll = ({ standing, presumed }: Placement) => {
+    set({ standing, presumed: presumed || undefined })
+    filterBar.current?.scrollIntoView()
+  }
   const listOf = (group: Placement & { rows: HeldSeat[] }) => {
     const shown = search.standing || needle ? group.rows : group.rows.slice(0, PREVIEW)
     return (
@@ -109,7 +117,7 @@ function Board() {
           ))}
         </ul>
         {shown.length < group.rows.length && (
-          <button type="button" className="mt-3 text-sm link" onClick={() => set({ standing: group.standing, presumed: group.presumed || undefined })}>
+          <button type="button" className="mt-3 text-sm link" onClick={() => showAll(group)}>
             Show all {group.rows.length}
           </button>
         )}
@@ -129,6 +137,7 @@ function Board() {
 
   return (
     <div className="space-y-6">
+      <PageTitle>{question.short_title}</PageTitle>
       <QuestionHeader question={question} />
       <ClosedNote question={question} />
       <EditorTools question={question} body={body} />
@@ -174,117 +183,123 @@ function Board() {
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-y border-line py-3">
-        <input
-          type="search"
-          className="field max-w-56"
-          placeholder="Search name, seat, party"
-          aria-label="Search"
-          value={search.q ?? ''}
-          onChange={(e) => set({ q: e.target.value || undefined })}
-        />
-        {chambers.length > 1 && (
-          <div className="flex" role="group" aria-label="Chamber">
-            {[undefined, ...chambers].map((c) => (
-              <button
-                key={c ?? 'all'}
-                type="button"
-                aria-pressed={chamber === c}
-                onClick={() => set({ chamber: c })}
-                className={`btn -ml-px rounded-none first:ml-0 first:rounded-l-md last:rounded-r-md ${chamber === c ? 'btn-primary relative' : ''}`}
-              >
-                {c ?? 'Both'}
-              </button>
-            ))}
-          </div>
-        )}
-        {(hasPresumed || search.presumed) && (
-          <Toggle on={!!search.presumed} onChange={(presumed) => set({ presumed: presumed || undefined })}>
-            Presumed, not yet on record
+      <div ref={filterBar} className="space-y-3 border-y border-line py-3">
+        <div className="relative">
+          <SearchInput
+            className="field min-h-14 pr-12 text-lg"
+            placeholder="Search name, seat, party"
+            aria-label="Search"
+            onText={(q) => set({ q })}
+          />
+          <SearchIcon className="pointer-events-none absolute top-1/2 right-4 size-6 -translate-y-1/2" />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {chambers.length > 1 && (
+            <div className="flex" role="group" aria-label="Chamber">
+              {[undefined, ...chambers].map((c) => (
+                <button
+                  key={c ?? 'all'}
+                  type="button"
+                  aria-pressed={chamber === c}
+                  onClick={() => set({ chamber: c })}
+                  className={`btn -ml-px rounded-none first:ml-0 first:rounded-l-md last:rounded-r-md ${chamber === c ? 'btn-primary relative' : ''}`}
+                >
+                  {c ?? 'Both'}
+                </button>
+              ))}
+            </div>
+          )}
+          {(hasPresumed || search.presumed) && (
+            <Toggle on={!!search.presumed} onChange={(presumed) => set({ presumed: presumed || undefined })}>
+              Presumed, not yet on record
+            </Toggle>
+          )}
+          <Toggle on={!!search.thin} onChange={(thin) => set({ thin: thin || undefined })}>
+            Needs more evidence
           </Toggle>
-        )}
-        <Toggle on={!!search.thin} onChange={(thin) => set({ thin: thin || undefined })}>
-          Thin evidence
-        </Toggle>
-        {hasOthers && (
-          <Toggle on={!!search.contested} onChange={(contested) => set({ contested: contested || undefined })}>
-            Challenger or successor on record
-          </Toggle>
-        )}
-        <span className="ml-auto text-sm text-muted tabular-nums">
-          {visible.length} of {scoped.length}
-        </span>
+          {hasOthers && (
+            <Toggle on={!!search.contested} onChange={(contested) => set({ contested: contested || undefined })}>
+              Challenger or successor on record
+            </Toggle>
+          )}
+          <span className="ml-auto text-sm text-muted tabular-nums">
+            {visible.length} of {scoped.length}
+          </span>
+        </div>
       </div>
 
-      {statedGroups.length + presumedGroups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
-      {undecided.length > 0 && (
-        <section>
-          <h2 className="mb-3 text-lg font-semibold">Not decided yet</h2>
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {undecided.map((row) => (
-              <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
-                <span className="block text-xs text-muted">{row.seat.label}</span>
-                {row.alternates.map((a, i) => (
-                  <span key={a.decider.id}>
-                    {i > 0 && ' or '}
-                    <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: a.decider.slug }} className="link font-medium">
-                      {a.decider.name}
-                    </Link>
-                  </span>
-                ))}
-                <AddRunning seat={row.seat} question={question} compact />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {vacant.length > 0 && (
-        <section>
-          <h2 className="mb-3 text-lg font-semibold">Vacant</h2>
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {vacant.map((row) => (
-              <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
-                <span className="block text-xs text-muted">{row.seat.label}</span>
-                {row.upcoming.length === 0 && <span className="text-sm text-muted">Nobody holds this seat.</span>}
-                {row.upcoming.map((c) => (
-                  <span key={c.role.id} className="block text-sm">
-                    <span className="text-muted">{claimTag(c.role, tracker.asOf)}:</span>{' '}
-                    <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: c.decider.slug }} className="link font-medium">
-                      {c.decider.name}
-                    </Link>
-                  </span>
-                ))}
-                <AddRunning seat={row.seat} question={question} compact />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {statedGroups.filter((g) => g.standing !== 'unknown').map(statedSection)}
-      {presumedGroups.length > 0 && (
-        <section aria-labelledby="presumed" className="space-y-5">
-          <div>
-            <h2 id="presumed" className="flex items-center gap-2 text-lg font-semibold">
-              Presumed, not yet on record
-              <span className="font-sans text-sm font-normal text-muted tabular-nums">{presumedGroups.reduce((n, g) => n + g.rows.length, 0)}</span>
-            </h2>
-            <p className="max-w-3xl text-sm text-muted">
-              These people have not said where they stand. Someone who speaks for their party or for a bloc they are in has, so they are presumed to agree until they say so themselves.
-            </p>
-          </div>
-          {presumedGroups.map((group) => (
-            <div key={group.standing}>
-              <h3 className="mb-3 flex items-center gap-2 font-semibold">
-                <StandingDot standing={group.standing} presumed />
-                {placementLabel(group, question)}
-                <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
-              </h3>
-              {listOf(group)}
+      {/* A screen tall at least: a page cut short by a filter would scroll the reader up. */}
+      <div className="min-h-dvh space-y-6">
+        {statedGroups.length + presumedGroups.length === 0 && <p className="py-8 text-center text-muted">Nobody matches those filters.</p>}
+        {undecided.length > 0 && (
+          <section>
+            <h2 className="mb-3 text-lg font-semibold">Not decided yet</h2>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {undecided.map((row) => (
+                <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                  <span className="block text-xs text-muted">{row.seat.label}</span>
+                  {row.alternates.map((a, i) => (
+                    <span key={a.decider.id}>
+                      {i > 0 && ' or '}
+                      <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: a.decider.slug }} className="link font-medium">
+                        {a.decider.name}
+                      </Link>
+                    </span>
+                  ))}
+                  <AddRunning seat={row.seat} question={question} compact />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {vacant.length > 0 && (
+          <section>
+            <h2 className="mb-3 text-lg font-semibold">Vacant</h2>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {vacant.map((row) => (
+                <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                  <span className="block text-xs text-muted">{row.seat.label}</span>
+                  {row.upcoming.length === 0 && <span className="text-sm text-muted">Nobody holds this seat.</span>}
+                  {row.upcoming.map((c) => (
+                    <span key={c.role.id} className="block text-sm">
+                      <span className="text-muted">{claimTag(c.role, tracker.asOf)}:</span>{' '}
+                      <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: c.decider.slug }} className="link font-medium">
+                        {c.decider.name}
+                      </Link>
+                    </span>
+                  ))}
+                  <AddRunning seat={row.seat} question={question} compact />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {statedGroups.filter((g) => g.standing !== 'unknown').map(statedSection)}
+        {presumedGroups.length > 0 && (
+          <section aria-labelledby="presumed" className="space-y-5">
+            <div>
+              <h2 id="presumed" className="flex items-center gap-2 text-lg font-semibold">
+                Presumed, not yet on record
+                <span className="font-sans text-sm font-normal text-muted tabular-nums">{presumedGroups.reduce((n, g) => n + g.rows.length, 0)}</span>
+              </h2>
+              <p className="max-w-3xl text-sm text-muted">
+                These people have not said where they stand. Someone who speaks for their party or for a bloc they are in has, so they are presumed to agree until they say so themselves.
+              </p>
             </div>
-          ))}
-        </section>
-      )}
-      {statedGroups.filter((g) => g.standing === 'unknown').map(statedSection)}
+            {presumedGroups.map((group) => (
+              <div key={group.standing}>
+                <h3 className="mb-3 flex items-center gap-2 font-semibold">
+                  <StandingDot standing={group.standing} presumed />
+                  {placementLabel(group, question)}
+                  <span className="font-sans text-sm font-normal text-muted tabular-nums">{group.rows.length}</span>
+                </h3>
+                {listOf(group)}
+              </div>
+            ))}
+          </section>
+        )}
+        {statedGroups.filter((g) => g.standing === 'unknown').map(statedSection)}
+      </div>
     </div>
   )
 }
@@ -296,6 +311,7 @@ function Ask({ question, bodyId }: { question: FramedQuestion; bodyId: string })
   const people = tracker.peopleOf(question, bodyId)
   return (
     <div className="space-y-6">
+      <PageTitle>{question.short_title}</PageTitle>
       <QuestionHeader question={question} />
       <ClosedNote question={question} />
       {people.length === 0 && <p className="text-muted">Nobody holds the role this is asked of on {formatDate(tracker.asOf)}.</p>}
@@ -356,7 +372,8 @@ function EditorTools({ question, body }: { question: FramedQuestion; body: Body 
 
 function Toggle({ on, onChange, children }: { on: boolean; onChange: (on: boolean) => void; children: string }) {
   return (
-    <button type="button" aria-pressed={on} onClick={() => onChange(!on)} className={`btn ${on ? 'btn-primary' : ''}`}>
+    <button type="button" aria-pressed={on} onClick={() => onChange(!on)} className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[15px] font-semibold ${on ? 'bg-ink text-paper' : 'link'}`}>
+      <FilterIcon className="size-4 shrink-0" />
       {children}
     </button>
   )

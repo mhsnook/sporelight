@@ -65,7 +65,7 @@ export function TermToggle({ body }: { body: Body }) {
   const now = today()
   if (!body.next_term_on || body.next_term_on <= now) return null
   const isNext = tracker.asOf >= body.next_term_on
-  const view = (as: string | undefined) => navigate({ to: '.', search: (prev) => ({ ...prev, as }), replace: true })
+  const view = (as: string | undefined) => navigate({ to: '.', search: (prev) => ({ ...prev, as }), replace: true, resetScroll: false })
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
       <div className="flex flex-wrap gap-2" role="group" aria-label="When">
@@ -97,7 +97,7 @@ function BodySwitch({ body, choices, home }: { body: Body; choices: Body[]; home
           type="button"
           aria-pressed={b.id === body.id}
           className={`btn btn-sm ${b.id === body.id ? 'btn-primary' : ''}`}
-          onClick={() => navigate({ to: '.', search: (prev) => ({ ...prev, body: b.id === home ? undefined : b.slug }), replace: true })}
+          onClick={() => navigate({ to: '.', search: (prev) => ({ ...prev, body: b.id === home ? undefined : b.slug }), replace: true, resetScroll: false })}
         >
           {b.name}
         </button>

@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { HoldingForm } from '../components/OfficeForm.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 export const Route = createFileRoute('/_editor/admin/offices/$officeId/holders/new')({ component: NewHolding })
 
@@ -15,6 +16,7 @@ function NewHolding() {
 
   return (
     <div className="@container space-y-6">
+      <PageTitle>{`A holder for ${office.label}`}</PageTitle>
       <div className="space-y-2">
         <Link to="/admin/offices/$officeId" params={{ officeId: office.id }} className="link text-sm">
           ← {office.label}

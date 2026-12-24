@@ -8,6 +8,7 @@ import { answersLabel, notCountedLine, notStandingLine } from '../lib/reviewers.
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { AccountControls, usePosted } from '../components/AccountControls.tsx'
 import { Columns } from '../components/form.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 export const Route = createFileRoute('/_editor/admin/accounts/$personId')({ component: AccountPosts })
 
@@ -29,6 +30,7 @@ function AccountPosts() {
 
   return (
     <div className="space-y-8">
+      <PageTitle>{person.display_name ?? 'No name yet'}</PageTitle>
       <div className="space-y-2">
         <Link to="/admin" className="link text-sm">
           ← Admin

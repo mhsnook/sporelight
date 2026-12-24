@@ -1,10 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { openSignIn } from '../components/SignIn.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 import { setDisplayName, signOut, useSignedIn } from '../lib/auth.ts'
 import { formatDate } from '../lib/position.ts'
 
-export const Route = createFileRoute('/profile')({ component: Profile })
+export const Route = createFileRoute('/profile')({ component: Profile, head: () => headTitle('Your profile') })
 
 const ROLE_NOTE = {
   member: 'Members propose statements, comment and review the news.',

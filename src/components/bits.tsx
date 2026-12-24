@@ -159,3 +159,20 @@ export function SeatLine({ role, seat, day }: { role: Role; seat: Seat; day: str
     </>
   )
 }
+
+export function SearchIcon({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden className={className}>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 5 5" />
+    </svg>
+  )
+}
+
+export function FilterIcon({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+      <path d="M3 5h18l-7 8.5V20l-4-2v-4.5Z" />
+    </svg>
+  )
+}
