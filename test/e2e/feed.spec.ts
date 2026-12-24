@@ -100,6 +100,27 @@ test('an article with several people in it is one story, with the people as repl
   expect(xml).toContain(`${title} (4 people)`)
 })
 
+test('a report published long after it came in is first on the page and in the Atom feed', async ({ page, request }) => {
+  const stamp = Date.now()
+  const cameIn = '2026-01-05T09:00:00.000Z'
+  const title = `Harbor Ledger: a report that waited (${stamp})`
+  const write = await partyWrite(request, [
+    { channel: 'sources', ops: [{ type: 'insert', value: { id: `src-waited-${stamp}`, url: `https://example.com/waited-${stamp}`, title, publisher: null, published_on: null, published_on_from: null, kind: 'article', archive_url: null, stored_copy: null, created_at: cameIn } }] },
+    { channel: 'acts', ops: [{ type: 'insert', value: { id: `act-waited-${stamp}`, decider_id: 'demo-ikenna-vasquez', kind: 'says', occurred_on: '2026-01-04', body: `Words that waited (${stamp})`, primary_source_id: null, withdrawn_on: null, created_at: cameIn } }] },
+    { channel: 'reports', ops: [{ type: 'insert', value: { id: `rep-waited-${stamp}`, source_id: `src-waited-${stamp}`, act_id: `act-waited-${stamp}`, excerpt: null, created_at: cameIn } }] },
+    // The sync room sets the decision's time to now, whatever is sent.
+    { channel: 'decisions', ops: [{ type: 'insert', value: { id: `rd-waited-${stamp}`, act_id: `act-waited-${stamp}`, question_id: 'free-ferry', alignment: 'aligned', weight: 'clear', decided_by: editorId(), decided_at: cameIn } }] },
+  ])
+  expect(write.ok()).toBe(true)
+
+  await page.goto('/news?question=free-ferry&body=harbor-city-council&recordOnly=true')
+  await expect(page.getByRole('region', { name: 'Stories' }).getByRole('article').first()).toHaveAccessibleName(title)
+
+  // Asked for with a body, which no other test does, so the answer is not one cached before the write.
+  const xml = await (await request.get('/feed.xml?question=free-ferry&body=harbor-city-council')).text()
+  expect(xml.split('<entry>')[1]).toContain(`${title} (1 person)`)
+})
+
 test('a feed link to a question that does not exist says so instead of showing everything', async ({ page }) => {
   await page.goto('/news?question=no-such-question')
   await expect(page.getByText('No question here.')).toBeVisible()

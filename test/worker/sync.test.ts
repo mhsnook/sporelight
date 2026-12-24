@@ -572,14 +572,19 @@ describe('acts marked as the same in the sync room', () => {
     expect(await rows(`SELECT act_id FROM same_acts`)).toEqual([])
   })
 
-  it('records the editor whose session it is as the one marking, on a new mark and on a changed one', async () => {
+  it('records the editor whose session it is as the one marking, and the time of the write, on a new mark and on a changed one', async () => {
     const editorTwo = await editor('second-marker@reader.test', 'Second Marker')
+    const before = new Date().toISOString()
     const markedBy = () => rows(`SELECT marked_by FROM same_acts WHERE act_id = 'act-again'`)
     const write = (type: string, value: Record<string, unknown>) => partyWrite([{ channel: 'same_acts', ops: [{ type, value }] }], undefined, editorTwo.cookie)
     expect((await write('insert', mark())).status).toBe(200)
     expect(await markedBy()).toEqual([{ marked_by: editorTwo.personId }])
+    const markedAt = async () => (await rows<{ marked_at: string }>(`SELECT marked_at FROM same_acts WHERE act_id = 'act-again'`))[0].marked_at
+    const first = await markedAt()
+    expect(first >= before && first <= new Date().toISOString()).toBe(true)
     expect((await partyWrite([{ channel: 'same_acts', ops: [{ type: 'update', value: { act_id: 'act-again', same_as_id: 'act-first' } }] }], undefined, editorOne.cookie)).status).toBe(200)
     expect(await markedBy()).toEqual([{ marked_by: editorOne.personId }])
+    expect((await markedAt()) > first).toBe(true)
     expect((await write('delete', { act_id: 'act-again' })).status).toBe(200)
   })
 

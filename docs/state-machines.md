@@ -180,10 +180,10 @@ Governs the seats of a body: what exists to be held, which chart it is drawn in,
 - A seat that has had a claim stays on file. Browser and database, as above.
 - Labels are distinct within a body. Not enforced. The bulk form does not compare lines with each other or with seats on file. Links that find a seat on a question's page search by label (`src/routes/_editor.admin.roles.new.tsx:69`).
 - A seat's chamber is one of its body's chambers. There is no such list: a chamber is whatever name a seat carries (section 2c). Typing a name no seat has makes a chamber, with a chart of its own (`src/components/SeatForm.tsx:8-31`).
+- The majority line depends only on how many voting seats the chamber has and on the question's own threshold, never on how many are held. The question's page counts every voting seat, vacant and undecided ones included, and gives the count to `Hemicycle` (`votingSeats`). Only held seats are drawn, and the chart says how many are not. When fewer are held than are needed, the chart says so and draws no line. Held by construction, and tested in `test/e2e/bodies.spec.ts`.
 - `next_election_on` is a date. Browser only. It is read only while it is ahead of the site's day (`nextTermStart`, `src/lib/role-form.ts:70-72`).
 
 **Gaps.**
-- The majority line counts held seats, not seats. `Hemicycle` is given only the seats that have an incumbent (`src/routes/q.$slug.index.tsx:42`, `:143`) and, where the question sets no threshold, draws the line at half of those plus one (`src/components/Hemicycle.tsx:46`). A chamber with vacant or undecided seats shows a smaller majority than it has: the seed's own test expects 433 held voting House seats on the next-term day (`scripts/migrations.test.ts:598-608`), which puts the line at 217 where a majority of 435 is 218. A body whose seats are being filled in shows a majority of however many have been entered. Confirmed by reading; not run.
 - A chamber name typed with a different spelling or case makes a second chamber and a second chart. The form lists the body's chambers as suggestions and accepts anything. Confirmed.
 
 **Interactions.** Roles (2) hang from seats. `seats.chamber` decides which seats a question narrowed to a chamber is put to (`src/lib/build-tracker.ts:626-629`, `:819`). `next_election_on` feeds a candidate's default start (2).
@@ -528,7 +528,7 @@ Governs how a question is counted, where it sits under another, and who it is pu
 **Invariants.**
 - `isAsk` does not look at `parent_id`. A top-level question with a link row would count as an ask. The form never makes one (`src/lib/question-form.ts:149-154`).
 - `against_parent` is written as false on a question with no parent (`newQuestionRows`, `questionEdits`). Browser only. The verb of a top-level question is `support` whatever the column holds. `implies_on_parent` is still a column, read only by code deployed before `migrations/0030_framed_questions.sql`.
-- Sub-questions are one level deep. `rootOf` goes up one level (`src/lib/build-tracker.ts:623`); readings carry up any number of levels (section 11); the evidence rule looks at one parent (section 6). Nothing in the database prevents a deeper tree or a question that is its own ancestor; `questionFamily` and the `/news` filter walk any depth and stop on a loop (`src/lib/feed.ts:62-71`, `src/routes/news.tsx:165-176`).
+- Sub-questions are one level deep. `rootOf` goes up one level (`src/lib/build-tracker.ts:623`); readings carry up any number of levels (section 11); the evidence rule looks at one parent (section 6). Nothing in the database prevents a deeper tree or a question that is its own ancestor; `questionFamily` and the `/news` filter walk any depth and stop on a loop (`src/lib/feed.ts:65-74`, `src/routes/news.tsx:165-176`).
 - A sub-question is listed under its parent's body (`src/lib/question-form.ts:112`, `src/lib/question-form.ts:121`). The other bodies it is put to start as the parent's (`src/components/QuestionForm.tsx:27`) and are then edited apart from it. Not enforced.
 - `chamber` names a chamber that seats in the question's bodies have. It is matched as text (`src/lib/build-tracker.ts:628`, `src/lib/build-tracker.ts:819`); nothing ties it to a seat. A question whose chamber matches no seat has an empty board.
 - A slug is unique (`migrations/0001_init.sql:45`). The form picks a free one from its local copy (`src/lib/form-input.ts:32-38`); the constraint refuses a clash between two editors.
@@ -638,7 +638,7 @@ No page deletes an act. No page sets `primary_source_id`: `propose` and `planRev
 - An editor who changes an act's kind from commits to says on a card leaves `withdrawn_on` in place (`src/lib/review-plan.ts:194` writes kind, date and words only). The record stops treating it as withdrawn; the feed, the story card and the person's page still say it was. Confirmed by reading; needs that sequence.
 - A lapse of `closed` stops `onRecord` but not the position: `calculate` passes `inForce: e.lapse !== 'withdrawn'` (`src/lib/build-tracker.ts:594`), so a commitment on a measure that has closed still decides the parent's standing as a concrete act. This matches the README ("stay as dated history") only if dated history is meant to decide. Confirmed.
 - An act dated in the future is accepted from a reader or an agent (`shared/schema.ts:471`; the form's date input has no upper bound, `src/components/SubmitEvidence.tsx:125`) and from an editor (`src/components/review/ReviewEntry.tsx:419`). The model path drops a date after the later of the site's day and the page's own date (`worker/reader.ts:331`, `worker/reader.ts:374`). A future act is the most recent act.
-- An undated act an editor has published is in the published feed. The Atom feed prints its date as "on null" (`worker/atom.ts:42`; `buildStories` does not leave undated acts out, `src/lib/feed.ts:89-121`). Confirmed by reading.
+- An undated act an editor has published is in the published feed. The Atom feed prints its date as "on null" (`worker/atom.ts:42`; `buildStories` does not leave undated acts out, `src/lib/feed.ts:153-186`). Confirmed by reading.
 - A date is compared as a string and never checked by the sync room (section 13), so an editor's write made outside the pages can store any text in `occurred_on` or `withdrawn_on`.
 
 **Interactions.** Sections 11, 13 and 14 read it. Section 9 can show it as another act. Section 5 decides the `closed` lapse. Section 23 prints the act in a story.
@@ -651,7 +651,7 @@ Governs which acts are shown as one.
 
 **States.** Stored: a mark from one act to another, or none. Derived: the act an act is shown as (the end of its chain); for a loop, every act in it is shown as itself (`src/lib/build-tracker.ts:147-155`).
 
-**Transitions.** Editor chooses "Same act as" on a record entry, or picks an act on file in a review card (insert, or update if a mark already exists and points elsewhere). Editor presses "Separate" on the entry of the act the mark points at (delete). Sync room enforces the editor role (`shared/schema.ts:706`), tested (`test/worker/sync.test.ts:569`, `test/worker/sync.test.ts:586`).
+**Transitions.** Editor chooses "Same act as" on a record entry, or picks an act on file in a review card (insert, or update if a mark already exists and points elsewhere). Editor presses "Separate" on the entry of the act the mark points at (delete). Sync room enforces the editor role (`shared/schema.ts:706`), tested (`test/worker/sync.test.ts:569`, `test/worker/sync.test.ts:591`).
 
 **Precedence when acts are shown as one.**
 - Reports: one per source; the shown act's own report wins (`src/lib/build-tracker.ts:165-174`). A report moved from another act keeps that act's words as its excerpt when they differ.
@@ -665,7 +665,7 @@ Governs which acts are shown as one.
 - An act has at most one mark. Primary key on `act_id`.
 - Both acts belong to the same person. Browser only: both pickers list one person's acts (`src/components/MergeAct.tsx:17`, `src/components/review/ReviewEntry.tsx:152`). Across people, the reviews of one person's act would count on another's.
 - No loops. Not enforced by the database or the room; handled when read (tested, `src/lib/build-tracker.test.ts:765`). The pages cannot make one: both pickers list `actsByDecider`, which holds only acts shown as themselves, and such an act has no mark of its own. Two editors marking two acts as each other at the same moment could. Confirmed by reading both pickers.
-- `marked_by` is the person whose session wrote the mark, or last changed it, whatever the browser sent. Sync room (`SignedWrites`, `worker/signed-writes.ts`); tested (`test/worker/sync.test.ts:575`). `marked_at` is set by the browser.
+- `marked_by` is the person whose session wrote the mark, or last changed it, and `marked_at` is the Worker's time when they did, whatever the browser sent. Sync room (`SignedWrites`, `worker/signed-writes.ts`); tested (`test/worker/sync.test.ts:575`).
 
 **Gaps.**
 - A mark changes which reviews and decisions count without touching any of them. Marking an act with only a member's review as the same as one an editor decided makes the first read as published on that question (section 11) while its proposal is still pending (section 16). The code expects this (`src/lib/review-plan.ts:189`).
@@ -900,7 +900,7 @@ Governs the position shown for a person on a question.
 
 **Where.** Not stored. `calculatePosition` (`shared/standing.ts:79-96`), `together` (`shared/standing.ts:57-62`), `newestOf` (`shared/standing.ts:64-67`), `calculate` (`src/lib/build-tracker.ts:593-594`), `agreed` (`src/lib/build-tracker.ts:584-587`), `listingFor` (`src/lib/build-tracker.ts:602-613`), `Standing` (`src/lib/position.ts:4-6`), `standingLabel` (`src/lib/position.ts:55-59`). Also built in the Worker for the MCP tools (`currentTracker`, `worker/record.ts:61-76`; `worker/mcp.ts:247`).
 
-**States.** Six: aligned, lean_aligned, mixed, lean_against, against, unknown. Each listing carries three values: `calculated`, `set` (section 15) and `standing`, which is the set position if one exists, otherwise the calculated one. `listingFor` also takes an entry not on file yet and acts to leave out, which is how a review card and a waiting story show where publishing would leave someone (`src/lib/review-form.ts:156-167`, `src/lib/feed.ts:144`).
+**States.** Six: aligned, lean_aligned, mixed, lean_against, against, unknown. Each listing carries three values: `calculated`, `set` (section 15) and `standing`, which is the set position if one exists, otherwise the calculated one. `listingFor` also takes an entry not on file yet and acts to leave out, which is how a review card and a waiting story show where publishing would leave someone (`src/lib/review-form.ts:156-167`, `src/lib/feed.ts:209`).
 
 **Rules on a position question**, over the person's dated readings on that question, each marked in force unless its commitment is withdrawn:
 1. Readings not in force are left out.
@@ -979,7 +979,7 @@ Governs the override editors place on a calculated standing, and what happens wh
 - A set position stays when the person's record changes in any other way: an act withdrawn, a member's review, a same-act mark. Only an incoming proposal is checked against it.
 - A row written with any other id is ignored by the listing and then blocks the card's insert through the UNIQUE constraint. Suspected; needs a write outside the pages.
 
-**Interactions.** Overrides section 13. Sorted to the front of the queue (section 31). Shown as a notice on waiting stories (section 23, `src/lib/feed.ts:144`) and to the sender (`src/components/SubmitEvidence.tsx:47`). Counted among what a role keeps reachable when an editor deletes it (`src/lib/role-form.ts:168`).
+**Interactions.** Overrides section 13. Sorted to the front of the queue (section 31). Shown as a notice on waiting stories (section 23, `src/lib/feed.ts:209`) and to the sender (`src/components/SubmitEvidence.tsx:47`). Counted among what a role keeps reachable when an editor deletes it (`src/lib/role-form.ts:168`).
 
 ---
 
@@ -1006,7 +1006,7 @@ Governs one suggested set of changes from one source, from arrival to an editor'
 | reviewed → pending | no page does it | — | the sync room would accept it from an editor |
 
 **Invariants.**
-- `reviewed_by` is the person whose session set the proposal reviewed, whatever the browser sent. Sync room (`SignedWrites`, `worker/signed-writes.ts`); tested (`test/worker/sync.test.ts:598`). `reviewed_at` is set by the browser.
+- `reviewed_by` is the person whose session set the proposal reviewed, whatever the browser sent. Sync room (`SignedWrites`, `worker/signed-writes.ts`); tested (`test/worker/sync.test.ts:603`). `reviewed_at` is set by the browser.
 - `reviewed_at` and `reviewed_by` are set exactly when status is reviewed. `planReview` writes all three together (`src/lib/review-plan.ts:257`); no constraint.
 - `unread` is one of the five reasons. Schema only; the column has no CHECK (`migrations/0012_review_model.sql:43`).
 - A proposal's source exists. Foreign key. The queue still handles a missing one (`src/routes/_editor.news.review.tsx:185-188`).
@@ -1045,7 +1045,7 @@ So the lifecycle across tables is: lead → (published: an act, report and decis
 - An item's person and question match its act's. Not enforced; `propose` writes them together.
 
 **Gaps.**
-- A claim's verdict and its proposal's status are two separate facts and can disagree: a pending proposal whose act reads as `published` (a same-act mark, or a decision made through another card that reports the act), or a reviewed proposal whose act reads as `waiting` (the work of the editor who decided it was stopped, or the card was reviewed by code deployed before migration 0031). The waiting feed requires both pending and `waiting` (`src/lib/feed.ts:135-137`); the queue goes by status alone. Confirmed.
+- A claim's verdict and its proposal's status are two separate facts and can disagree: a pending proposal whose act reads as `published` (a same-act mark, or a decision made through another card that reports the act), or a reviewed proposal whose act reads as `waiting` (the work of the editor who decided it was stopped, or the card was reviewed by code deployed before migration 0031). The waiting feed requires both pending and `waiting` (`src/lib/feed.ts:200-202`); the queue goes by status alone. Confirmed.
 - "Turned down" in the repeat rule is derived from the standing decision, so the rule's answer changes when a later decision is made or the decider's work is stopped.
 - Where one page has two source rows that have not been merged (section 18a), the rule sees only the items of the row it was handed. A reader's address resolves to the row stored at that address and the search's to the row at the canonical address, so the same person and question can be queued once on each. Confirmed by reading `sourceAt` and `filed` (`worker/tracker.ts:297-312`); not run.
 
@@ -1327,21 +1327,28 @@ Governs the claim a signed-in person's request takes while it runs, and the reus
 
 Governs what appears in `/news` and the Atom feed, as a published story or a waiting one.
 
-**Where.** Not stored. `buildStories` (`src/lib/feed.ts:89-121`), `buildWaiting` (`src/lib/feed.ts:127-150`), `mergeFeed`, `feedPage`, `pageHolding` (`src/lib/feed.ts:155-185`), the page (`src/routes/news.tsx:24-163`), the cards (`src/components/Story.tsx:130-186`, `:203-299`), the Atom feed (`worker/feed.ts:10-36`, `worker/atom.ts:38-84`).
+**Where.** Not stored. `buildStories` (`src/lib/feed.ts:153-186`), `buildWaiting` (`src/lib/feed.ts:192-215`), `mergeFeed`, `feedPage`, `pageHolding` (`src/lib/feed.ts:221-251`), the page (`src/routes/news.tsx:24-163`), the cards (`src/components/Story.tsx:130-186`, `:203-299`), the Atom feed (`worker/feed.ts:10-36`, `worker/atom.ts:38-85`).
 
 **States.**
-- A report is in a published story when its act has a reading on a matching question whose editors' verdict is `published` (`src/lib/feed.ts:92`). Stories are keyed by source row and the report's creation time (`src/lib/feed.ts:112`).
-- An item is in a waiting story when its proposal is pending, it has an act, its claim's verdict is `waiting` and the claim has a reading (`src/lib/feed.ts:135-137`).
-- A story item is "new" if its act was created at or after its report; otherwise it is shown as "already on the record" (`src/lib/feed.ts:110`, `src/components/Story.tsx:161`, `worker/atom.ts:42`). It is not new when the report was written later than the act: an editor published an entry as an act already on file, or a same-act mark shows a later report under an older act.
+- A report is in a published story when its act has a reading on a matching question whose editors' verdict is `published` (`src/lib/feed.ts:156`). Stories are keyed by source row and the report's creation time (`src/lib/feed.ts:177`).
+- An item is in a waiting story when its proposal is pending, it has an act, its claim's verdict is `waiting` and the claim has a reading (`src/lib/feed.ts:200-202`).
+- A story item is "new" if its act was created at or after its report; otherwise it is shown as "already on the record" (`src/lib/feed.ts:175`, `src/components/Story.tsx:161`, `worker/atom.ts:42`). It is not new when the report was written later than the act: an editor published an entry as an act already on file, or a same-act mark shows a later report under an older act.
 - A linked proposal (`?proposal=`) is: waiting (opened and scrolled to), reviewed (a note says so), or absent (`src/routes/news.tsx:155-161`).
-- In the address: `recordOnly` (no proposal table is loaded) and `before`, a cursor that names a place in the order and not a story (`src/lib/feed.ts:160-167`).
+- A published story's time is the first editor's decision that one of its acts says something (`firstPublished` and `storyTimes`, `src/lib/feed.ts:99-148`), and never before its report was written. Where acts are marked as the same, it is the first moment the decisions and marks on file by then showed the act as published, so an act published by a mark takes the time of the mark. A waiting story's time is when its proposal came in. The feed is in order of those times, newest first.
+- In the address: `recordOnly` (no proposal table is loaded) and `before`, a cursor that names a place in the order and not a story (`src/lib/feed.ts:226-233`).
 
 **Transitions.** Follows sections 9, 11, 16 and 17.
 
-**Invariants.** The Atom feed never carries anything waiting: it loads no proposal tables (`worker/feed.ts:7`).
+**Invariants.**
+- The Atom feed never carries anything waiting: it loads no proposal tables (`worker/feed.ts:7`).
+- `/news` and the Atom feed time a story the same way: both call `buildStories`. The time is worked out from every report on file, so a filter does not change it. Tested (`src/lib/feed.test.ts`, `test/worker/feed.test.ts`, `test/e2e/feed.spec.ts`).
+- An Atom entry's `updated` does not move back. Stopped and replaced publishing decisions still count toward the time, so a story that leaves the feed when its decisions do, and returns, has the time it had. Its `id` holds the time the report was written, which does not change (`worker/atom.ts:55-56`).
 
 **Gaps.**
-- A story's time is the report's creation time, which is the time the proposal came in, not the time an editor published it (`worker/tracker.ts:172`). On `/news` the story takes the place its waiting form held. An item published a week after it arrived enters the feed a week down. The Atom feed takes the 20 newest stories by that time (`worker/feed.ts:25`) and stamps each entry and the feed with it (`worker/atom.ts:56`, `:65-66`), so a story published after 20 later ones never appears there. The comment on `Story` still describes reports written at publication (`src/lib/feed.ts:27-28`). Confirmed.
+- A second person published from the same proposal a week later joins the story where it already is. Neither its place on `/news` nor its entry's `updated` shows that it changed.
+- Acts marked as the same are timed from the marks and stops on file now, which do not keep their history (sections 9 and 24). Separating two acts, pointing a mark at another act, a mark that drops a second report from one source, and stopping the same editor's work a second time can each move a story published that way up the feed.
+- A publishing decision whose author's work was stopped still counts when its act is marked the same as a waiting one, so the waiting act is timed by the mark even if it is published later. Leaving such decisions out would move an entry's `updated` back when the work is restored.
+- A decision copied by migration 0031 has the time its review was last changed, so a review corrected before then times its story by the correction.
 - Membership follows the editors' verdict, so a story leaves the published feed when the work of the editor who decided it is stopped and no earlier decision stands (section 11). An editor's own submission waits like anyone's (section 16).
 - The Atom feed prints "on null" for an act with no date (`worker/atom.ts:42`); the page shows such an act as undated (`src/components/Story.tsx:159`). An undated act can be published: the form's date is optional (`shared/schema.ts:471`) and the model's can be null. Confirmed.
 - One page with two unmerged source rows (section 18a) is two stories.
@@ -1639,6 +1646,7 @@ Governs when the Worker's copy of the derived record is rebuilt.
 **Gaps.**
 - A write that skips the change log (a seed, a migration that changes rows, SQL by hand) is not seen by the MCP read tools until the next logged write or a new isolate (`worker/record.ts:58-60`). `propose` recovers only for a missing question or person, not for a changed one.
 - Any logged write causes a full rebuild on the next call, including writes to tables the record does not read: comments, proposals, a display name, the site row.
+- The Atom feed holds the 20 stories published last (`worker/feed.ts:25`), by the time section 23 gives them. A feed reader misses some when more than 20 are published between two of its requests.
 - The Atom feed is not rebuilt by a write, by a change of time zone, or by the site's day turning. It can be five minutes behind, and the response tells other caches to keep it for five minutes more (`worker/feed.ts:33`).
 - The feed's build leaves out offices, asks' rosters, links between questions and positions set by hand (`worker/feed.ts:7`), so it is a third build of the record beside the browser's and the kept one, from fewer tables.
 
@@ -1854,7 +1862,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 | Name dialog | `askForName`, `NameDialog`, `src/components/NameDialog.tsx:9-74`; `NameForm`, `src/components/NameDialog.tsx:76-108` | closed; asked, with a continuation and a decline; saving; error. "Not now" is kept per person in `sessionStorage` | opens by itself for a signed-in person with no name, except on /setup. Section 27 |
 | A form only a signed-in person sees | `SignedInOnly`, `src/components/SignIn.tsx:46-60` | session pending; signed out (a prompt); signed in (the form) | derived from the session on every render |
 | Modal | `Modal`, `src/components/Modal.tsx:3-53` | closed; open | a native dialog; content is unmounted when closed unless `keepMounted` |
-| Feed paging and filters | `src/lib/feed.ts:162-185`, `src/routes/news.tsx:110-142`; filters at `src/routes/news.tsx:12-22`, `src/routes/news.tsx:46` | in the address: question, body, record only, a cursor, a linked proposal | a cursor names a place in the order, so it survives the story being reviewed. Changing a filter drops the cursor and the linked proposal. Section 23 |
+| Feed paging and filters | `src/lib/feed.ts:228-251`, `src/routes/news.tsx:110-142`; filters at `src/routes/news.tsx:12-22`, `src/routes/news.tsx:46` | in the address: question, body, record only, a cursor, a linked proposal | a cursor names a place in the order, so it survives the story being reviewed. Changing a filter drops the cursor and the linked proposal. Section 23 |
 | A waiting story, a folded story | `WaitingStoryCard`, `src/components/Story.tsx:203-299`; `Folded`, `src/components/Story.tsx:98-110` | closed; open | a linked waiting story starts open and is scrolled to |
 | Who reviewed an act | `ReviewedBy`, `src/components/ReviewedBy.tsx:8-70` | closed; open (a native `details`) | no state of its own; what it lists is derived (section 11) |
 | A seat on the chart | `Hemicycle`, `src/components/Hemicycle.tsx:27-29`, `src/components/Hemicycle.tsx:89-94` | none; hovered; pinned | with a mouse a click opens the seat's page; with a finger the first tap names the seat and a second tap on it opens the page |

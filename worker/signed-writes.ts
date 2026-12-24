@@ -10,7 +10,7 @@ const SIGNED: Record<string, { column: string; signs: (row: Row) => boolean }> =
   proposals: { column: 'reviewed_by', signs: (row) => row.status === 'reviewed' },
 }
 
-// Sets who wrote a row, and when a decision was made, from the session and the
+// Sets who wrote a row, and when a decision or a same-act mark was made, from the session and the
 // Worker's clock, whatever the browser sent. party-db's 'owner' rule stamps an
 // author only on a table any signed-in person may write; for a role it takes
 // the author the browser names. It calls the adapter after it has checked the
@@ -43,6 +43,7 @@ export class SignedWrites extends D1Adapter {
         const { [signed.column]: _named, ...row } = op.value
         if (signed.signs(row)) row[signed.column] = writer
         if (batch.channel === 'decisions') row.decided_at = nextTime(row)
+        if (batch.channel === 'same_acts') row.marked_at = new Date().toISOString()
         return { ...op, value: row }
       }
       return { ...batch, ops: batch.ops.map(sign) }
