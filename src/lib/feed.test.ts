@@ -99,6 +99,70 @@ describe('stories', () => {
   })
 })
 
+describe('a story’s time', () => {
+  const [arrived, nextDay, weekLater, later] = [at('2026-11-10'), at('2026-11-11'), at('2026-11-17'), at('2026-11-20')]
+  // One report that came in on `arrived`, beside stories published on the day they came in.
+  const came = (over: Partial<TrackerData> = {}) =>
+    data({
+      bodies,
+      deciders: trackerData.deciders,
+      questions: trackerData.questions,
+      sources: ['late', 'prompt', 'filed'].map((id) => source(id)),
+      acts: [act('late-act', 'ann', { created_at: arrived }), act('late-too', 'bob', { created_at: arrived }), act('prompt-act', 'ann', { created_at: nextDay })],
+      reports: [report('late', 'late-act', { created_at: arrived }), report('late', 'late-too', { created_at: arrived }), report('prompt', 'prompt-act', { created_at: nextDay })],
+      decisions: [decision('prompt-act', 'policy', 'aligned', 'clear', 'ed', nextDay)],
+      ...over,
+    })
+  const base = came()
+  const publishedAt = (more: TrackerData['decisions'], over: Partial<TrackerData> = {}, filter = {}) =>
+    buildStories(track(came({ decisions: [...base.decisions, ...more], ...over })), filter).find((s) => s.source.id === 'late')?.at
+
+  it('is when an editor published it, so one published late is at the top', () => {
+    const stories = buildStories(track(came({ decisions: [...base.decisions, decision('late-act', 'policy', 'aligned', 'clear', 'ed', weekLater)] })))
+    expect(stories.map((s) => [s.source.id, s.at, s.arrivedAt])).toEqual([
+      ['late', weekLater, arrived],
+      ['prompt', nextDay, nextDay],
+    ])
+  })
+
+  it('is the first publishing decision, not a later one or an earlier one that turned it down', () => {
+    const first = decision('late-act', 'policy', 'aligned', 'clear', 'ed', weekLater)
+    expect(publishedAt([decision('late-act', 'policy', null, null, 'ed', nextDay), first, decision('late-act', 'other', 'against', 'clear', 'ed', later)])).toBe(weekLater)
+  })
+
+  it('stays the same when more of the story is published, when it is filtered, and when the first decision is turned round', () => {
+    const both = [decision('late-act', 'policy', 'aligned', 'clear', 'ed', weekLater), decision('late-too', 'other', 'against', 'clear', 'ed', later)]
+    expect(publishedAt(both)).toBe(weekLater)
+    expect(publishedAt(both, {}, { questionId: 'other' })).toBe(weekLater)
+    expect(publishedAt([...both, decision('late-act', 'policy', null, null, 'ed', at('2026-11-21'))])).toBe(weekLater)
+  })
+
+  it('stays the same when the editor who published it is stopped and another decision stands', () => {
+    const people = [reviewer('ed'), reviewer('gone', 'person', { deactivated_at: later, reviews_stopped_at: later })]
+    const made = [decision('late-act', 'policy', 'aligned', 'clear', 'gone', weekLater), decision('late-act', 'policy', 'aligned', 'clear', 'ed', at('2026-11-21'))]
+    expect(publishedAt(made, { people })).toBe(weekLater)
+  })
+
+  it('is never before the report came in, as for a report added to an act already published', () => {
+    expect(publishedAt([decision('late-act', 'policy', 'aligned', 'clear', 'ed', at('2026-11-01'))])).toBe(arrived)
+  })
+
+  it('is when an editor marked it as an act already on the record, when that is what published it', () => {
+    const onRecord = {
+      acts: [...base.acts, act('filed-act', 'ann', { created_at: at('2026-10-01') })],
+      reports: [...base.reports, report('filed', 'filed-act', { created_at: at('2026-10-01') })],
+    }
+    const filed = decision('filed-act', 'policy', 'aligned', 'clear', 'ed', at('2026-10-01'))
+    const sameActs = [{ act_id: 'late-act', same_as_id: 'filed-act', marked_by: 'ed', marked_at: weekLater }]
+    expect(publishedAt([filed], { ...onRecord, sameActs })).toBe(weekLater)
+    // Published on its own before it was marked, so readers saw it then.
+    expect(publishedAt([filed, decision('late-act', 'policy', 'aligned', 'clear', 'ed', nextDay)], { ...onRecord, sameActs })).toBe(nextDay)
+    // The story of the act on the record keeps its own time.
+    const stories = buildStories(track(came({ ...onRecord, sameActs, decisions: [filed] })))
+    expect(stories.find((s) => s.source.id === 'filed')?.at).toBe(at('2026-10-01'))
+  })
+})
+
 describe('filters', () => {
   it('take a question and everything under it, at any depth', () => {
     expect([...questionFamily(tracker, 'policy')].sort()).toEqual(['bill', 'markup', 'policy'])
