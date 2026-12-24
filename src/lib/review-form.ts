@@ -1,4 +1,4 @@
-import { takesEvidenceOn, type Act, type ActKind, type Direction, type Position, type ProposalContext, type ProposalItem, type PublishedOnFrom, type Question, type Source, type Weight } from '../../shared/schema.ts'
+import type { Act, ActKind, Direction, Position, ProposalContext, ProposalItem, PublishedOnFrom, Question, Source, Weight } from '../../shared/schema.ts'
 import { cameInOf, type Claim } from './claims.ts'
 import type { Listing, NearbyQuestion, Tracker } from './build-tracker.ts'
 import type { Standing } from './position.ts'
@@ -191,10 +191,10 @@ export function outlook(tracker: Pick<Tracker, 'actById' | 'listingFor' | 'entry
 }
 
 // The other questions an entry may be read on: the ones near its question that take evidence, closed ones included.
-export function relatedChoices(tracker: Pick<Tracker, 'questionById' | 'nearbyFor' | 'rootOf'>, entry: EntryDraft): NearbyQuestion[] {
+export function relatedChoices(tracker: Pick<Tracker, 'questionById' | 'nearbyFor' | 'isListed'>, entry: EntryDraft): NearbyQuestion[] {
   const question = tracker.questionById.get(entry.question_id)
   if (!question || !entry.decider_id) return []
-  return tracker.nearbyFor(question, entry.decider_id).filter((c) => takesEvidenceOn(c.question, tracker.rootOf(c.question)))
+  return tracker.nearbyFor(question, entry.decider_id).filter((c) => tracker.isListed(c.question))
 }
 
 // The editor's decisions as the plan takes them. `decide` gives the decision

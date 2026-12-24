@@ -2,7 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { memo, useState } from 'react'
 import { MAX_PAST_MONTHS, pastMonths, pastSearchSchema, type NewsRun } from '../../shared/news-run.ts'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
-import { takesEvidenceOn } from '../../shared/schema.ts'
+import { takesEvidenceOn, takesNoEvidence } from '../../shared/schema.ts'
 import { StartedRun, useRunList, useStartedRun } from '../components/NewsSearch.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { DayInput } from '../components/DayInput.tsx'
@@ -20,19 +20,20 @@ function PastCoverage() {
   if (!isReady) return <Syncing />
   const question = tracker.questionBySlug.get(slug)
   if (!question) return <NotFound what="question" />
+  const root = tracker.rootOf(question)
   return (
     <PastSearchPage
       key={question.id}
       question={question}
       bodyName={tracker.bodyById.get(question.body_id)?.name ?? ''}
-      takesEvidence={takesEvidenceOn(question, tracker.rootOf(question))}
+      refusal={takesEvidenceOn(question, root, today()) ? null : takesNoEvidence(question, root)}
     />
   )
 }
 
 type Asked = { terms: string; from: string; to: string; site: string }
 
-function PastSearchPage({ question, bodyName, takesEvidence }: { question: FramedQuestion; bodyName: string; takesEvidence: boolean }) {
+function PastSearchPage({ question, bodyName, refusal }: { question: FramedQuestion; bodyName: string; refusal: string | null }) {
   const day = today()
   const [asked, setAsked] = useState<Asked>({
     terms: `"${question.short_title}" ${bodyName}`.trim(),
@@ -77,8 +78,8 @@ function PastSearchPage({ question, bodyName, takesEvidence }: { question: Frame
       </div>
 
       <Columns side={<EarlierSearches runs={earlier.data?.runs} failure={earlier.failure} onRefill={setAsked} />}>
-        {!takesEvidence ? (
-          <p className="card p-4 font-bold">This question is archived, so nothing more is added to its record.</p>
+        {refusal ? (
+          <p className="card p-4 font-bold">{refusal}</p>
         ) : (
           <form onSubmit={submit} className="card space-y-4 p-4 sm:p-6" aria-label="Search past coverage">
             {problems.length > 0 && (

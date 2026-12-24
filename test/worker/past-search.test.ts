@@ -13,19 +13,20 @@ const NOW = new Date('2026-11-19T12:00:00Z')
 const TODAY = NOW.toISOString().slice(0, 10)
 
 // `closed` lapsed in 2020, so the news search leaves it alone. Under it, a step
-// that lapsed with it. `closed-upper` is put to the upper chamber only, where
+// nobody closed. Under `cold`, which is open, a step that has lapsed and `closed-ask`,
+// put to Eve alone. `closed-upper` is put to the upper chamber only, where
 // nobody seeded sits. `shelved` is archived, and `shelved-step` sits under it.
-// `closed-ask` is put to Eve alone.
 beforeAll(async () => {
   await seed()
   await env.DB.batch(
     [
       `INSERT INTO questions (id, slug, body_id, parent_id, chamber, kind, title, short_title, is_hot, status, closed_on, archived_at) VALUES
-        ('closed-step', 'closed-step', 'congress', 'closed', NULL, 'formal_act', 'Did they vote for the closed bill?', 'Closed bill vote', 0, 'lapsed', '2020-01-01', NULL),
+        ('under-closed', 'under-closed', 'congress', 'closed', NULL, 'position', 'A step of the closed question?', 'Step under closed', 0, 'open', NULL, NULL),
+        ('closed-step', 'closed-step', 'congress', 'cold', NULL, 'formal_act', 'Did they vote for the closed bill?', 'Closed bill vote', 0, 'lapsed', '2020-01-01', NULL),
         ('closed-upper', 'closed-upper', 'congress', NULL, 'upper', 'position', 'Closed upper question?', 'Upper Topic', 0, 'lapsed', '2020-01-01', NULL),
         ('shelved', 'shelved', 'congress', NULL, NULL, 'position', 'Shelved question?', 'Shelved Topic', 0, 'lapsed', '2020-01-01', '2021-01-01T00:00:00Z'),
         ('shelved-step', 'shelved-step', 'congress', 'shelved', NULL, 'position', 'A step of the shelved question?', 'Shelved step', 0, 'lapsed', '2020-01-01', NULL),
-        ('closed-ask', 'closed-ask', 'congress', 'closed', NULL, 'position', 'Will Eve bring the closed bill to the floor?', 'Closed ask', 0, 'lapsed', '2020-01-01', NULL)`,
+        ('closed-ask', 'closed-ask', 'congress', 'cold', NULL, 'position', 'Will Eve bring the closed bill to the floor?', 'Closed ask', 0, 'lapsed', '2020-01-01', NULL)`,
       `INSERT INTO question_deciders (id, question_id, decider_id) VALUES ('qd-closed-ask-eve', 'closed-ask', 'eve')`,
     ].map((sql) => env.DB.prepare(sql)),
   )
@@ -150,12 +151,29 @@ describe('searchPast', () => {
   it('gives the model a sub-question that has closed, which reading for the news search leaves out', async () => {
     const url = 'https://news.example/past-step'
     const s = stubbedReading({ search: () => [hit(url)], pages: { [url]: page(said, PUBLISHED) }, answer: () => ({ acts: [] }) })
-    await searchPast(s.env, await tracker(), closed, asked(), NOW)
+    await searchPast(s.env, await tracker(), { id: 'cold', short_title: 'Cold Topic', body_id: 'congress' }, asked({ question_id: 'cold' }), NOW)
     expect(s.run.mock.calls[0][1].messages[1].content).toContain('"question_id": "closed-step"')
 
     const ann = [{ id: 'ann', name: 'Ann Alpha' }]
-    expect((await readingContext(env.DB, 'closed', ann, TODAY))?.subQuestions).toEqual([])
-    expect((await readingContext(env.DB, 'closed', ann, TODAY, true))?.people[0].questions).toEqual(['closed', 'closed-step'])
+    expect((await readingContext(env.DB, 'cold', ann, TODAY))?.subQuestions).toEqual([])
+    expect((await readingContext(env.DB, 'cold', ann, TODAY, true))?.people[0].questions).toEqual(['cold', 'closed-step'])
+  })
+
+  it('gives the model no sub-question or linked question that takes no evidence, past coverage or not', async () => {
+    await env.DB.batch(
+      [
+        `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, is_hot, status, archived_at) VALUES ('shelved-under-cold', 'shelved-under-cold', 'congress', 'cold', 'position', 'a shelved step', 'Shelved under cold', 0, 'open', '2021-01-01T00:00:00Z')`,
+        `INSERT INTO question_relations (id, question_id, related_id, kind) VALUES ('rel-shelved', 'cold', 'shelved', 'related'), ('rel-under-closed', 'cold', 'under-closed', 'related'), ('rel-closed', 'cold', 'closed', 'related')`,
+      ].map((sql) => env.DB.prepare(sql)),
+    )
+    const context = async (id: string, past: boolean) => {
+      const read = (await readingContext(env.DB, id, [], TODAY, past))!
+      return [read.subQuestions.map((q) => q.id), read.relatedQuestions.map((q) => q.id)]
+    }
+    expect(await context('cold', false)).toEqual([[], []])
+    expect(await context('cold', true)).toEqual([['closed-step', 'closed-ask'], ['closed']])
+    expect(await context('closed', true)).toEqual([[], []])
+    expect(await context('shelved', true)).toEqual([[], []])
   })
 
   it('reads at most MAX_READS_PER_RUN articles in a run, and the same search run again reads the rest', async () => {
@@ -216,7 +234,8 @@ describe('/api/editor/past-search', () => {
     ['a run id that is not a UUID', { run_id: '../other' }, 400, 'Expected a run_id that is a UUID.'],
     ['a question that does not exist', { question_id: 'no-such-question' }, 404, 'Unknown question.'],
     ['an archived question', { question_id: 'shelved' }, 400, '"Shelved Topic" is archived, so nothing more is added to its record.'],
-    ['a question under an archived one', { question_id: 'shelved-step' }, 400, '"Shelved step" is archived, so nothing more is added to its record.'],
+    ['a question under an archived one', { question_id: 'shelved-step' }, 400, '"Shelved step" is under "Shelved Topic", which is archived, so nothing more is added to its record.'],
+    ['an open question under a closed one', { question_id: 'under-closed' }, 400, '"Step under closed" is under "Closed Topic", which is closed, so nothing more is added to its record.'],
   ])('refuses %s, without searching or recording a run', async (_, over, status, error) => {
     const websearch = vi.spyOn(env.AI, 'websearch')
     const before = await runCount()

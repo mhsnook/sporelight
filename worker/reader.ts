@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { frameQuestions, framedText, type Verb } from '../shared/framing.ts'
 import { ACT_KINDS, DIRECTIONS, OWN_WEIGHTS, type FoundPublishedOn, type ProposalDraft } from '../shared/schema.ts'
+import { openSql, takesEvidenceSql } from './question-rules.ts'
 
 // An article as the reader is given it. `published` is the page's own date when
 // it has one, or else the date the search result came with.
@@ -20,7 +21,7 @@ export const MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1017'
 type Asked = { id: string; title: string; verb: Verb; short_title: string; description: string | null; kind: 'position' | 'formal_act' }
 
 // What the model is told about the question: the question itself, the
-// sub-questions under it that are open, and for each person which of them are
+// sub-questions under it that are open and take evidence, and for each person which of them are
 // put to that person. The rules are the ones `buildTracker` applies: a measure
 // is put to everyone in the body, or in its chamber; an ask only to the people
 // it names or who hold an office it is put to on the day.
@@ -46,8 +47,8 @@ export async function readingContext(db: D1Database, questionId: string, people:
       .prepare(
         `SELECT q.id, q.title, q.short_title, q.description, q.kind, q.chamber,
            EXISTS (SELECT 1 FROM question_deciders l WHERE l.question_id = q.id) OR EXISTS (SELECT 1 FROM question_offices l WHERE l.question_id = q.id) AS is_ask
-         FROM questions q
-         WHERE q.parent_id = ?1 AND ((?3 AND q.archived_at IS NULL) OR q.status = 'open' OR q.closed_on > ?2)
+         FROM questions q JOIN questions root ON root.id = q.parent_id
+         WHERE q.parent_id = ?1 AND ${takesEvidenceSql('q', 'root', '?2')} AND (?3 OR ${openSql('q', '?2')})
          ORDER BY q.sort`,
       )
       .bind(questionId, day, past),
@@ -72,7 +73,8 @@ export async function readingContext(db: D1Database, questionId: string, people:
       .prepare(
         `SELECT q.id, q.title, q.short_title, q.description, q.kind, r.kind AS relation
          FROM question_relations r JOIN questions q ON q.id = r.related_id JOIN questions main ON main.id = r.question_id
-         WHERE r.question_id = ?1 AND q.body_id = main.body_id AND ((?3 AND q.archived_at IS NULL) OR q.status = 'open' OR q.closed_on > ?2)
+           JOIN questions root ON root.id = COALESCE(q.parent_id, q.id)
+         WHERE r.question_id = ?1 AND q.body_id = main.body_id AND ${takesEvidenceSql('q', 'root', '?2')} AND (?3 OR ${openSql('q', '?2')})
          ORDER BY r.sort`,
       )
       .bind(questionId, day, past),

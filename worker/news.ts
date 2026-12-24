@@ -2,8 +2,9 @@ import { fetchArticle } from './article.ts'
 import { hitPublished, leadFromHit, peopleInHit, rosterMatcher, type RosterEntry, type SearchHit } from './leads.ts'
 import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
 import type { Dates } from '../shared/dates.ts'
-import { dayIn, issueText, latestDayAnywhere, sourceAddress, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type UnreadReason } from '../shared/schema.ts'
+import { dayIn, issueText, latestDayAnywhere, sourceAddress, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type Question, type UnreadReason } from '../shared/schema.ts'
 import { isOnSite, pastMonths, pastSearchSchema, type NewsReader, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
+import { openSql, takesEvidenceSql } from './question-rules.ts'
 import { siteDay, siteSettings } from './record.ts'
 import type { SubmitResult } from './tracker.ts'
 
@@ -248,13 +249,13 @@ async function searchQuestion(
   return true
 }
 
-// The questions the news search covers: marked as in the news, still open, and not of a demo body.
+// The questions the news search covers: marked as in the news, still open, not of a demo body, and not under a closed or archived question.
 async function questionsInTheNews(db: D1Database, today: string): Promise<HotQuestion[]> {
   const hot = await db
     .prepare(
       `SELECT q.id, q.slug, q.short_title, q.body_id, b.name AS body_name
-       FROM questions q JOIN bodies b ON b.id = q.body_id
-       WHERE q.is_hot = 1 AND q.archived_at IS NULL AND b.is_demo = 0 AND (q.status = 'open' OR q.closed_on > ?)`,
+       FROM questions q JOIN bodies b ON b.id = q.body_id JOIN questions root ON root.id = COALESCE(q.parent_id, q.id)
+       WHERE q.is_hot = 1 AND b.is_demo = 0 AND ${openSql('q', '?1')} AND ${takesEvidenceSql('q', 'root', '?1')}`,
     )
     .bind(today)
     .all<HotQuestion>()
@@ -288,13 +289,15 @@ export async function planPastSearch(db: D1Database, asked: unknown, today: stri
   if (pastMonths(search, today).length === 0) return { ok: false, status: 400, error: 'from: The first day is after today.' }
   const question = await db
     .prepare(
-      `SELECT q.id, q.short_title, q.body_id, q.archived_at, root.archived_at AS root_archived_at
+      `SELECT q.id, q.short_title, q.body_id, q.archived_at,
+         root.id AS root_id, root.short_title AS root_short_title, root.archived_at AS root_archived_at, root.status AS root_status, root.closed_on AS root_closed_on
        FROM questions q JOIN questions root ON root.id = COALESCE(q.parent_id, q.id) WHERE q.id = ?`,
     )
     .bind(search.question_id)
-    .first<SearchedQuestion & { archived_at: string | null; root_archived_at: string | null }>()
+    .first<SearchedQuestion & Pick<Question, 'archived_at'> & { root_id: string; root_short_title: string; root_archived_at: string | null; root_status: Question['status']; root_closed_on: string | null }>()
   if (!question) return { ok: false, status: 404, error: 'Unknown question.' }
-  if (!takesEvidenceOn(question, { archived_at: question.root_archived_at })) return { ok: false, status: 400, error: takesNoEvidence(question) }
+  const root = { id: question.root_id, short_title: question.root_short_title, archived_at: question.root_archived_at, status: question.root_status, closed_on: question.root_closed_on }
+  if (!takesEvidenceOn(question, root, today)) return { ok: false, status: 400, error: takesNoEvidence(question, root) }
   return { ok: true, question: { id: question.id, short_title: question.short_title, body_id: question.body_id }, search }
 }
 
