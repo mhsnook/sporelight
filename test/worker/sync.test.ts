@@ -595,13 +595,15 @@ describe('acts marked as the same in the sync room', () => {
 })
 
 describe('who reviewed a proposal, in the sync room', () => {
-  it('records the editor whose session it is once a proposal is reviewed, and leaves a pending one with no reviewer', async () => {
+  it('records the editor whose session it is once a proposal is reviewed, and takes no other write’s word for it', async () => {
     const [{ id }] = await rows<{ id: string }>(`SELECT id FROM proposals WHERE status = 'pending' LIMIT 1`)
     const reviewer = () => rows(`SELECT status, reviewed_by FROM proposals WHERE id = ?`, id)
     const update = (value: Record<string, unknown>) => partyWrite([{ channel: 'proposals', ops: [{ type: 'update', value: { id, ...value } }] }], undefined, editorOne.cookie)
-    expect((await update({ unread: null })).status).toBe(200)
+    expect((await update({ unread: null, reviewed_by: member.personId })).status).toBe(200)
     expect(await reviewer()).toEqual([{ status: 'pending', reviewed_by: null }])
     expect((await update({ status: 'reviewed', reviewed_by: member.personId })).status).toBe(200)
+    expect(await reviewer()).toEqual([{ status: 'reviewed', reviewed_by: editorOne.personId }])
+    for (const reviewed_by of [null, member.personId]) expect((await update({ reviewed_by })).status).toBe(200)
     expect(await reviewer()).toEqual([{ status: 'reviewed', reviewed_by: editorOne.personId }])
   })
 })

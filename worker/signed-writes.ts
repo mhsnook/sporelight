@@ -3,11 +3,11 @@ import { D1Adapter, type D1AdapterOptions, type PartyCollection, type WriteIdent
 
 type Row = Record<string, unknown>
 
-// The column that names who made a row, where only editors may write the table, and which writes it is set on.
+// The column that names who made a row, where only editors may write the table, and which writes set it.
 const SIGNED: Record<string, { column: string; signs: (row: Row) => boolean }> = {
   decisions: { column: 'decided_by', signs: () => true },
   same_acts: { column: 'marked_by', signs: () => true },
-  proposals: { column: 'reviewed_by', signs: (row) => row.status === 'reviewed' || row.reviewed_by != null },
+  proposals: { column: 'reviewed_by', signs: (row) => row.status === 'reviewed' },
 }
 
 // Sets who wrote a row, and when a decision was made, from the session and the
@@ -38,8 +38,12 @@ export class SignedWrites extends D1Adapter {
       const signed = SIGNED[batch.channel]
       if (!signed) return batch
       const sign = (op: WriteEvent): WriteEvent => {
-        if (op.type === 'delete' || !signed.signs(op.value)) return op
-        return { ...op, value: { ...op.value, [signed.column]: writer, ...(batch.channel === 'decisions' && { decided_at: nextTime(op.value) }) } }
+        if (op.type === 'delete') return op
+        // A name the browser sent is dropped, also from a write that sets none, so it cannot replace or clear the one on file.
+        const { [signed.column]: _named, ...row } = op.value
+        if (signed.signs(row)) row[signed.column] = writer
+        if (batch.channel === 'decisions') row.decided_at = nextTime(row)
+        return { ...op, value: row }
       }
       return { ...batch, ops: batch.ops.map(sign) }
     })
