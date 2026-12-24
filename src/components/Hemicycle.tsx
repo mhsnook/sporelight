@@ -14,11 +14,14 @@ const HEADROOM = 7
 export function Hemicycle({
   title,
   rows,
+  votingSeats,
   question,
   isLit,
 }: {
   title: string
   rows: HeldSeat[]
+  // Every seat that votes, held or not. Only held ones are drawn.
+  votingSeats: number
   question: FramedQuestion
   isLit: (row: HeldSeat) => boolean
 }) {
@@ -43,7 +46,8 @@ export function Hemicycle({
   if (seats.length === 0) return null
 
   const nonVoting = rows.length - seats.length
-  const needed = question.threshold ?? Math.floor(seats.length / 2) + 1
+  const unheld = votingSeats - seats.length
+  const needed = question.threshold ?? Math.floor(votingSeats / 2) + 1
   const counts = tally(seats.map((r) => r.incumbent))
   const alignedSeats = countIn(counts, 'aligned', false)
   const presumedAligned = countIn(counts, 'aligned', true)
@@ -101,7 +105,8 @@ export function Hemicycle({
       <figcaption className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
         <h2 className="text-lg font-semibold">{title}</h2>
         <p className="text-xs text-muted">
-          {seats.length} voting {seats.length === 1 ? 'seat' : 'seats'}
+          {votingSeats} voting {votingSeats === 1 ? 'seat' : 'seats'}
+          {unheld > 0 && ` · ${unheld} vacant or undecided, not drawn`}
           {nonVoting > 0 && ` · ${nonVoting} non-voting not drawn`}
         </p>
       </figcaption>

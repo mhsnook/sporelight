@@ -180,10 +180,10 @@ Governs the seats of a body: what exists to be held, which chart it is drawn in,
 - A seat that has had a claim stays on file. Browser and database, as above.
 - Labels are distinct within a body. Not enforced. The bulk form does not compare lines with each other or with seats on file. Links that find a seat on a question's page search by label (`src/routes/_editor.admin.roles.new.tsx:69`).
 - A seat's chamber is one of its body's chambers. There is no such list: a chamber is whatever name a seat carries (section 2c). Typing a name no seat has makes a chamber, with a chart of its own (`src/components/SeatForm.tsx:8-31`).
+- The majority line depends only on how many voting seats the chamber has and on the question's own threshold, never on how many are held. The question's page counts every voting seat, vacant and undecided ones included, and gives the count to `Hemicycle` (`votingSeats`). Only held seats are drawn, and the chart says how many are not. Held by construction, and tested in `test/e2e/bodies.spec.ts`.
 - `next_election_on` is a date. Browser only. It is read only while it is ahead of the site's day (`nextTermStart`, `src/lib/role-form.ts:70-72`).
 
 **Gaps.**
-- The majority line counts held seats, not seats. `Hemicycle` is given only the seats that have an incumbent (`src/routes/q.$slug.index.tsx:42`, `:143`) and, where the question sets no threshold, draws the line at half of those plus one (`src/components/Hemicycle.tsx:46`). A chamber with vacant or undecided seats shows a smaller majority than it has: the seed's own test expects 433 held voting House seats on the next-term day (`scripts/migrations.test.ts:598-608`), which puts the line at 217 where a majority of 435 is 218. A body whose seats are being filled in shows a majority of however many have been entered. Confirmed by reading; not run.
 - A chamber name typed with a different spelling or case makes a second chamber and a second chart. The form lists the body's chambers as suggestions and accepts anything. Confirmed.
 
 **Interactions.** Roles (2) hang from seats. `seats.chamber` decides which seats a question narrowed to a chamber is put to (`src/lib/build-tracker.ts:626-629`, `:819`). `next_election_on` feeds a candidate's default start (2).

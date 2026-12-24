@@ -188,6 +188,28 @@ test('a body made on the site with no chambers draws one chart, a seat put in a 
   await expect(figure.filter({ has: page.getByRole('heading', { name: 'North' }) }).getByRole('img')).toHaveAttribute('aria-label', 'North. No record yet: 1. 1 is a majority.')
 })
 
+test('the majority line counts every voting seat, however many are held', async ({ page, request }) => {
+  const stamp = Date.now()
+  const name = `Saltmarsh Board ${stamp}`
+  await signInAsEditor(page)
+  const body = await addBody(page, name)
+  await addSeats(page, 'M1\nM2\nM3\nM4\nM5\nM6', '')
+  await addSeats(page, 'Observer', '', { voting: false })
+  const seats = seatsOf(body.id)
+  const some = ['M1', 'M2', 'M3']
+  await fillSeats(request, seats.filter((s) => some.includes(s.label)), stamp)
+
+  const slug = await addQuestion(page, name, `Saltmarsh boardwalk ${stamp}`)
+  await page.goto(`/q/${slug}`)
+  const figure = page.locator('figure')
+  await expect(figure).toContainText('6 voting seats · 3 vacant or undecided, not drawn')
+  await expect(figure.getByRole('img')).toHaveAttribute('aria-label', `${name}. No record yet: 3. 4 is a majority.`)
+
+  await fillSeats(request, seats.filter((s) => s.label.startsWith('M') && !some.includes(s.label)), stamp)
+  await expect(figure.getByRole('img')).toHaveAttribute('aria-label', `${name}. No record yet: 6. 4 is a majority.`)
+  await expect(figure).not.toContainText('vacant or undecided')
+})
+
 test('a body with nothing hanging from it can be removed', async ({ page }) => {
   const name = `Short-lived Board ${Date.now()}`
   await signInAsEditor(page)
