@@ -224,6 +224,8 @@ Each run, scheduled or started by an editor, is recorded in the table `news_runs
 wrangler d1 execute DB --remote --command "SELECT started_at, started_by, outcome, detail FROM news_runs ORDER BY started_at DESC LIMIT 5"
 ```
 
+`/news/reader` shows editors how the news reader is set up: the gateway, the model, the search provider, the schedule, the questions it searches for, and whether the daily search is paused. These settings are in the code and cannot be changed there.
+
 ### Reading the article
 
 For each result followed up, the Worker:

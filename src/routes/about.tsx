@@ -84,8 +84,8 @@ function About() {
           </li>
         </ul>
         <p>
-          A person’s record on a question is a list of dated acts: things they said, commitments they made, and uses of their office such as a vote. For each act, a{' '}
-          <MethodLink to="reviews">review</MethodLink> says which side it is on and how much it counts:
+          A person’s record on a question is a list of dated acts: things they said, commitments they made, and uses of their office such as a vote. For each act,{' '}
+          <MethodLink to="reviews">an editor’s decision or the reviews of it</MethodLink> say which side it is on and how much it counts:
         </p>
         <dl className="space-y-2">
           {WEIGHTS_EXPLAINED.map(([weight, meaning]) => (
@@ -111,8 +111,8 @@ function About() {
         </p>
         <h3 className="h-card">Questions under a main question</h3>
         <p>
-          An act that is fully on the side of a question, and not only “Probably”, also counts on the question above it if it is clear or concrete. An act against a question does not count as being
-          against the one above.
+          A decision or a review that puts an act on the side of a question also counts on the question above it, if the act is clear or concrete. It does not where an editor has decided, or the same
+          reviewer has said, what the act shows on the question above. An act against a question does not count as being against the one above.
         </p>
         <h3 className="h-card">Presumed positions</h3>
         <p>
@@ -121,7 +121,7 @@ function About() {
           from.
         </p>
         <p>
-          Anything of the member’s own on the question replaces the presumption. A speaker is counted only on acts an editor has checked or a position editors have set. Where a member’s speakers are on
+          Anything of the member’s own on the question replaces the presumption. A speaker is counted only on their own acts that an editor has checked, or a position editors have set. Where a member’s speakers are on
           different sides, the member is shown as “Presumed both ways”. Nothing is presumed on a question about one act, or on one put only to particular people.
         </p>
         <h3 className="h-card">Positions set by editors</h3>
@@ -150,28 +150,31 @@ function About() {
 
       <Section id="reviews">
         <p>
-          A review is one person’s or program’s judgement of what an act shows on a question. Reviews come from editors, from members, who are everyone else who has signed in, and from agents, which are
-          programs. The site’s own news reader is an agent.
+          A review is one person’s or program’s judgement of what an act shows on a question. Reviews come from people who have signed in, and from agents, which are programs. The site’s own news reader
+          is an agent. A decision is an editor’s ruling on the same thing.
         </p>
         <p>
-          An editor’s view stands over everyone else’s. Where no editor has given one, members’ reviews count, and where no member has either, agents’ reviews count. When several members have reviewed
-          an act their reviews are averaged, so one on each side comes to “Mixed”. Agents’ reviews are averaged the same way, and so are editors’.
+          An editor’s decision stands over every review. Decisions are kept, and the latest one on an act and a question stands over earlier ones. Where no editor has decided, people’s reviews count,
+          and where there are none, agents’ reviews count. When several people have reviewed an act their reviews are averaged, so one on each side comes to “Mixed”. Agents’ reviews are averaged the
+          same way.
         </p>
-        <p>The “Reviewed by” line on an act says whose reviews its reading comes from, and opens to list every review of it.</p>
         <p>
-          “Not checked by an editor” means no editor has reviewed the act on that question. It still counts toward the person’s position, as the reading of whoever sent it in or reviewed it, until an editor confirms
-          it, changes it, or finds that it says nothing on the question. In the last case it comes off the person’s record there.
+          The line “Checked by an editor” or “Reviewed by” on an act says whose judgement is shown, and opens to list every decision and review of it.
+        </p>
+        <p>
+          “Not checked by an editor” means no editor’s decision stands on the act for that question. It still counts toward the person’s position, as the reading of whoever sent it in or reviewed it,
+          until an editor decides. What an editor sends in is treated the same way: it is a review until an editor decides on it. If the decision is that the act says nothing on the question, it comes
+          off the person’s record there.
         </p>
       </Section>
 
       <Section id="waiting">
         <p>
-          In the <Link to="/news" className="link">news feed</Link>, an entry with a dashed border marked “Not checked yet” is a report that no editor has reviewed. It gives the source, whether it was sent in or read from
+          In the <Link to="/news" className="link">news feed</Link>, an entry with a dashed border marked “Not checked yet” is a report that no editor has decided on. It gives the source, whether it was sent in or read from
           an article by the model, and what it claims about each person.
         </p>
         <p>
-          Its claims already count toward positions, by the rules above, and are marked as not checked. Open the entry to compare the words with the source. When an editor has reviewed the report, what
-          they accept is shown in the feed as a story, and the waiting entry goes.
+          Its claims already count toward positions, by the rules above, and are marked as not checked. Open the entry to compare the words with the source. When an editor has decided on the report, what they accept is shown in the feed as a story, and the waiting entry goes.
         </p>
         <p>“Show only what is on the record” on that page hides waiting entries, and the Atom feed never carries them.</p>
       </Section>
@@ -196,7 +199,7 @@ function About() {
         </p>
         <p>
           A language model reads each article and lists what those people did or said about the question. An act is kept only if its words are found in the article’s text, word for word, apart from capitals, spacing and
-          the style of quote marks and dashes. That shows the words are in the article. It does not show that the model understood them, which is what a review is for. An article that could not be read
+          the style of quote marks and dashes. That shows the words are in the article. It does not show that the model understood them, which is what an editor’s check is for. An article that could not be read
           is passed to editors and counts toward nothing.
         </p>
         <h3 className="h-card">Readers and agents</h3>
@@ -212,12 +215,10 @@ function About() {
         <p>Reading needs no account. To contribute, sign in with an email address and open the person’s page on the question.</p>
         <ul className="list-disc space-y-1.5 pl-6">
           <li>
-            <strong>Something is missing.</strong> Use “Add to the record” to send what the person said or did, a link to the source, and what you think it shows. It counts at once as your reading,
-            marked as not checked, and goes to editors to review.
+            <strong>Something is missing.</strong> Use “Add to the record” to send what the person said or did, a link to the source, and what you think it shows. It counts at once as your review, marked as not checked, and waits for an editor to decide on it.
           </li>
           <li>
-            <strong>You read an act differently.</strong> Use “Review it yourself” under the act. Members’ reviews count ahead of the news reader’s and other agents’. If an editor has reviewed the act,
-            yours is listed and does not count.
+            <strong>You read an act differently.</strong> Use “Review it yourself” under the act. Members’ reviews count ahead of the news reader’s and other agents’. Where an editor’s decision stands, yours is listed and does not count.
           </li>
           <li>
             <strong>Something is wrong.</strong> Say so in the discussion on that page. A comment does not change the record by itself.
@@ -231,8 +232,7 @@ function About() {
           needs no account. It returns acts that no editor has checked as well, and a person’s record says of each act whether one has.
         </p>
         <p>
-          To send evidence an agent signs up under a name, with no email address, and is given a key. What it sends counts at once and waits for an editor, as a reader’s does, and a review by any
-          member or editor counts ahead of it. In the list of reviews its name has the word “agent” beside it.
+          To send evidence an agent signs up under a name, with no email address, and is given a key. What it sends counts at once and waits for an editor, as a reader’s does, and a person’s review or an editor’s decision counts ahead of it. In the list of reviews its name has the word “agent” beside it.
         </p>
       </Section>
 
@@ -251,6 +251,7 @@ function About() {
           <li>The display name you choose, whether you are a member or an editor, and when you first signed in.</li>
           <li>Your comments and your reviews, under that name. Until you choose a name, your reviews are listed as “No name yet”.</li>
           <li>What you send in: the words, the link, and your reading of it, which is listed as your review.</li>
+          <li>If you are an editor, the decisions you make, under your name. A later decision can replace one, but none is removed.</li>
         </ul>
         <p>
           A note you add for the editor when sending something in is not public, but anyone signed in can read it. The page you link to may be copied to the Wayback Machine, which is public.
@@ -261,8 +262,8 @@ function About() {
         </p>
         <h3 className="h-card">Deactivated accounts</h3>
         <p>
-          Editors can deactivate an account. Its owner is signed out and cannot sign in again unless an editor reactivates it. Their comments and reviews stay, listed as from “A deactivated account”, and
-          an editor chooses whether the reviews go on counting. Deactivating is not deleting: the email address stays in the database, and the name is hidden on public pages but stays in the
+          Editors can deactivate an account. Its owner is signed out and cannot sign in again unless an editor reactivates it. Their comments, reviews and decisions stay, listed as from “A deactivated account”. The
+          editor chooses whether the reviews and decisions go on counting. If they stop, an earlier decision by another editor stands again, or the reviews left decide. Deactivating is not deleting: the email address stays in the database, and the name is hidden on public pages but stays in the
           data they load.
         </p>
         <h3 className="h-card">How long things are kept</h3>
