@@ -102,7 +102,7 @@ function ExampleChart() {
 
         <dl className="order-3 flex flex-col gap-2 border-t-2 border-ink pt-3.5 text-sm font-semibold sm:text-base lg:order-2 lg:border-t-0 lg:pt-0">
           {SPECTRUM.map((s) => (
-            <div key={s} className="grid grid-cols-[18px_9rem_1fr_1.5rem] items-center gap-2.5">
+            <div key={s} className="grid grid-cols-[18px_9.75rem_1fr_1.5rem] items-center gap-2.5">
               <Token standing={s} className="size-[18px]" />
               <dt>{label(s)}</dt>
               <span
