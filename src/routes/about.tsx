@@ -3,12 +3,13 @@ import type { ReactNode } from 'react'
 import type { Weight } from '../../shared/schema.ts'
 import { FOOTING_HINT, type Footing } from '../../shared/standing.ts'
 import { FootingTag, Token } from '../components/bits.tsx'
+import { MethodLink, type MethodSection } from '../components/MethodLink.tsx'
 import { OPERATOR } from '../lib/operator.ts'
 import { SPECTRUM, WEIGHT_LABEL, standingLabel } from '../lib/position.ts'
 
 export const Route = createFileRoute('/about')({ component: About })
 
-const SECTIONS = {
+const SECTIONS: Record<MethodSection, string> = {
   what: 'What this site is',
   positions: 'How a position is worked out',
   footing: 'What the footing tags mean',
@@ -19,8 +20,7 @@ const SECTIONS = {
   contribute: 'Adding or disputing something',
   agents: 'Programs that read or send evidence',
   privacy: 'Privacy',
-} as const
-type SectionId = keyof typeof SECTIONS
+}
 
 const LEGEND_QUESTION = { kind: 'position', act_label: null, verb: 'support' } as const
 
@@ -45,9 +45,9 @@ function About() {
         </p>
         <nav aria-label="On this page">
           <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-            {(Object.keys(SECTIONS) as SectionId[]).map((id) => (
+            {(Object.keys(SECTIONS) as MethodSection[]).map((id) => (
               <li key={id}>
-                <SectionLink to={id}>{SECTIONS[id]}</SectionLink>
+                <MethodLink to={id}>{SECTIONS[id]}</MethodLink>
               </li>
             ))}
           </ul>
@@ -84,7 +84,7 @@ function About() {
         </ul>
         <p>
           A person’s record on a question is a list of dated acts: things they said, commitments they made, and uses of their office such as a vote. For each act, a{' '}
-          <SectionLink to="reviews">review</SectionLink> says which side it is on and how much it counts:
+          <MethodLink to="reviews">review</MethodLink> says which side it is on and how much it counts:
         </p>
         <dl className="space-y-2">
           {WEIGHTS_EXPLAINED.map(([weight, meaning]) => (
@@ -179,7 +179,7 @@ function About() {
         <p>
           A question’s page draws a chart for each chamber, or one for the whole body if it has no chambers. There is one dot for each voting seat that someone holds. Vacant and non-voting seats are not drawn. Seats run from those on the side of the
           question on the left to those against it on the right, with mixed positions and people with no record in between. A dashed empty dot is someone with no record, and a striped dot is a{' '}
-          <SectionLink to="positions">presumed position</SectionLink>.
+          <MethodLink to="positions">presumed position</MethodLink>.
         </p>
         <p>
           The line marks how many seats carry the question, counted from the left. That is more than half of the seats drawn, unless the question sets a number of its own. The large number in the
@@ -238,8 +238,8 @@ function About() {
       <Section id="privacy">
         <h3 className="h-card">When you sign in</h3>
         <p>
-          We keep your email address with your sign-in account, to send you sign-in codes. It is not shown on any page, and is not sent to other readers, members or editors. The people who run the site
-          can see it in the database.
+          We keep your email address with your sign-in account, to send you sign-in codes. It is not shown on any page, and is not sent to other readers. Editors are not shown it either, but when an
+          editor changes an account’s role, deactivates it or reactivates it, the reply their browser gets contains the address. The people who run the site can see it in the database.
         </p>
         <p>
           Each sign-in is kept with the IP address and the browser details it came from, and we count requests from an IP address to limit how often it can post. A cookie keeps you signed in for about a
@@ -273,7 +273,7 @@ function About() {
   )
 }
 
-function Section({ id, children }: { id: SectionId; children: ReactNode }) {
+function Section({ id, children }: { id: MethodSection; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-6 space-y-4">
       <h2 id={`${id}-heading`} className="text-2xl leading-tight font-black sm:text-[28px]">
@@ -283,9 +283,3 @@ function Section({ id, children }: { id: SectionId; children: ReactNode }) {
     </section>
   )
 }
-
-const SectionLink = ({ to, children }: { to: SectionId; children: ReactNode }) => (
-  <Link to="/about" hash={to} className="link">
-    {children}
-  </Link>
-)

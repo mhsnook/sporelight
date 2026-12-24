@@ -1,9 +1,9 @@
-import { Link } from '@tanstack/react-router'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { ReviewerRow } from '../lib/build-tracker.ts'
 import { stanceLabel } from '../lib/position.ts'
 import { ORDER_NOTE, answersLabel, confirmsLine, notCountedLine, readingFromLine, reviewedByLine, reviewerOf, type ReviewerPerson } from '../lib/reviewers.ts'
 import { useTracker } from '../lib/tracker.tsx'
+import { MethodLink } from './MethodLink.tsx'
 
 // Whose reviews the reading of an act on a question comes from: a short line that opens to every review of it.
 export function ReviewedBy({ actId, questionId, className = '' }: { actId: string; questionId: string; className?: string }) {
@@ -23,9 +23,7 @@ export function ReviewedBy({ actId, questionId, className = '' }: { actId: strin
         </ul>
         <p className="text-xs text-muted">
           {ORDER_NOTE}{' '}
-          <Link to="/about" hash="reviews" className="link">
-            How reviews count
-          </Link>
+          <MethodLink to="reviews">How reviews count</MethodLink>
         </p>
       </div>
     </details>

@@ -36,6 +36,11 @@ test('a section opens from the contents, from the footer, and from its address',
   await page.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: 'How the seat charts are drawn' }).click()
   await expectSection(page, 'charts', 'How the seat charts are drawn')
 
+  // Again, from the top: the address does not change, and the page still moves.
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.getByRole('navigation', { name: 'On this page' }).getByRole('link', { name: 'How the seat charts are drawn' }).click()
+  await expectSection(page, 'charts', 'How the seat charts are drawn')
+
   await page.goto('/questions')
   await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
   await expectSection(page, 'privacy', 'Privacy')

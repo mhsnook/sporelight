@@ -1,9 +1,9 @@
-import { Link } from '@tanstack/react-router'
 import { POSITIONS, type Certainty, type Role, type Seat } from '../../shared/schema.ts'
 import { FOOTING_HINT, FOOTING_LABEL, type Footing } from '../../shared/standing.ts'
 import { STANDING_BG, STANDING_COLOR, claimLabel, formatDate, standingLabel, type Labelled, type Standing } from '../lib/position.ts'
 import { placementLabel, presumedLabel, type tally } from '../lib/presumed.ts'
 import type { Presumption } from '../lib/tracker.tsx'
+import { MethodLink } from './MethodLink.tsx'
 
 export function Logo() {
   return (
@@ -95,9 +95,9 @@ const FOOTING_STYLE: Record<Footing, string> = {
 export function FootingTag({ footing, linked = false }: { footing: Footing; linked?: boolean }) {
   const className = `rounded-full border-2 px-2 py-px text-[11px] font-semibold whitespace-nowrap ${FOOTING_STYLE[footing]}`
   return linked ? (
-    <Link to="/about" hash="footing" title={FOOTING_HINT[footing]} className={`${className} hover:underline`}>
+    <MethodLink to="footing" title={FOOTING_HINT[footing]} className={`${className} hover:underline`}>
       {FOOTING_LABEL[footing]}
-    </Link>
+    </MethodLink>
   ) : (
     <span title={FOOTING_HINT[footing]} className={className}>
       {FOOTING_LABEL[footing]}
