@@ -14,6 +14,7 @@ import { AskStatus, CloseQuestion, ClosedNote, KeyPeople } from '../components/A
 import { PageTitle } from '../components/PageTitle.tsx'
 import { nounOf } from '../lib/question-form.ts'
 import { useIsEditor } from '../lib/auth.ts'
+import { useSearchText } from '../lib/search-text.ts'
 
 // How many of a group to list before a reader has to ask for the rest.
 const PREVIEW = 12
@@ -35,6 +36,7 @@ export const Route = createFileRoute('/q/$slug/')({
 function Board() {
   const { slug } = Route.useParams()
   const search = Route.useSearch()
+  const searchText = useSearchText()
   const navigate = Route.useNavigate()
   const filterBar = useRef<HTMLDivElement>(null)
   const { tracker, isReady } = useTracker()
@@ -189,7 +191,7 @@ function Board() {
             className="field min-h-14 pr-12 text-lg"
             placeholder="Search name, seat, party"
             aria-label="Search"
-            value={search.q ?? ''}
+            value={searchText}
             onChange={(e) => set({ q: e.target.value || undefined })}
           />
           <SearchIcon className="pointer-events-none absolute top-1/2 right-4 size-6 -translate-y-1/2" />

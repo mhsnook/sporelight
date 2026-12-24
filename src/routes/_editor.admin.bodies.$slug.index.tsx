@@ -10,6 +10,7 @@ import { byLabel, holderNames } from '../lib/role-form.ts'
 import { SEAT_LIMITS, chamberUse, renameChamber, renameProblems, type ChamberUse } from '../lib/seat-form.ts'
 import { textField } from '../lib/form-input.ts'
 import { useTracker } from '../lib/tracker.tsx'
+import { useSearchText } from '../lib/search-text.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { BodyForm } from '../components/BodyForm.tsx'
 import { Blocs, Parties } from '../components/GroupForm.tsx'
@@ -134,6 +135,7 @@ function Chambers({ body }: { body: Body }) {
 function Seats({ body }: { body: Body }) {
   const { tracker } = useTracker()
   const { q } = Route.useSearch()
+  const searchText = useSearchText()
   const navigate = Route.useNavigate()
   const seats = useMemo(
     () => [...(tracker.seatsByBody.get(body.id) ?? [])].sort((a, b) => (a.chamber ?? '').localeCompare(b.chamber ?? '') || byLabel(a.label, b.label)),
@@ -157,7 +159,7 @@ function Seats({ body }: { body: Body }) {
                 id="seat-search"
                 type="search"
                 className="field"
-                value={q ?? ''}
+                value={searchText}
                 autoComplete="off"
                 onChange={(e) => navigate({ search: (prev) => ({ ...prev, q: e.target.value || undefined }), replace: true, resetScroll: false })}
               />
