@@ -17,6 +17,7 @@ import { Route as QuestionsRouteImport } from './routes/questions'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as PSlugRouteImport } from './routes/p.$slug'
 import { Route as EditorAdminIndexRouteImport } from './routes/_editor.admin.index'
+import { Route as EditorNewsReaderRouteImport } from './routes/_editor.news.reader'
 import { Route as EditorNewsReviewRouteImport } from './routes/_editor.news.review'
 import { Route as EditorNewsRunsRouteImport } from './routes/_editor.news.runs'
 import { Route as EditorQuestionsNewRouteImport } from './routes/_editor.questions.new'
@@ -77,6 +78,11 @@ const PSlugRoute = PSlugRouteImport.update({
 const EditorAdminIndexRoute = EditorAdminIndexRouteImport.update({
   id: '/admin/',
   path: '/admin/',
+  getParentRoute: () => EditorRoute,
+} as any)
+const EditorNewsReaderRoute = EditorNewsReaderRouteImport.update({
+  id: '/news/reader',
+  path: '/news/reader',
   getParentRoute: () => EditorRoute,
 } as any)
 const EditorNewsReviewRoute = EditorNewsReviewRouteImport.update({
@@ -203,6 +209,7 @@ export interface FileRoutesByFullPath {
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/p/$slug': typeof PSlugRoute
+  '/news/reader': typeof EditorNewsReaderRoute
   '/news/review': typeof EditorNewsReviewRoute
   '/news/runs': typeof EditorNewsRunsRoute
   '/questions/new': typeof EditorQuestionsNewRoute
@@ -234,6 +241,7 @@ export interface FileRoutesByTo {
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/p/$slug': typeof PSlugRoute
+  '/news/reader': typeof EditorNewsReaderRoute
   '/news/review': typeof EditorNewsReviewRoute
   '/news/runs': typeof EditorNewsRunsRoute
   '/questions/new': typeof EditorQuestionsNewRoute
@@ -267,6 +275,7 @@ export interface FileRoutesById {
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/p/$slug': typeof PSlugRoute
+  '/_editor/news/reader': typeof EditorNewsReaderRoute
   '/_editor/news/review': typeof EditorNewsReviewRoute
   '/_editor/news/runs': typeof EditorNewsRunsRoute
   '/_editor/questions/new': typeof EditorQuestionsNewRoute
@@ -300,6 +309,7 @@ export interface FileRouteTypes {
     | '/questions'
     | '/setup'
     | '/p/$slug'
+    | '/news/reader'
     | '/news/review'
     | '/news/runs'
     | '/questions/new'
@@ -331,6 +341,7 @@ export interface FileRouteTypes {
     | '/questions'
     | '/setup'
     | '/p/$slug'
+    | '/news/reader'
     | '/news/review'
     | '/news/runs'
     | '/questions/new'
@@ -363,6 +374,7 @@ export interface FileRouteTypes {
     | '/questions'
     | '/setup'
     | '/p/$slug'
+    | '/_editor/news/reader'
     | '/_editor/news/review'
     | '/_editor/news/runs'
     | '/_editor/questions/new'
@@ -456,6 +468,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin/'
       preLoaderRoute: typeof EditorAdminIndexRouteImport
+      parentRoute: typeof EditorRoute
+    }
+    '/_editor/news/reader': {
+      id: '/_editor/news/reader'
+      path: '/news/reader'
+      fullPath: '/news/reader'
+      preLoaderRoute: typeof EditorNewsReaderRouteImport
       parentRoute: typeof EditorRoute
     }
     '/_editor/news/review': {
@@ -616,6 +635,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface EditorRouteChildren {
+  EditorNewsReaderRoute: typeof EditorNewsReaderRoute
   EditorNewsReviewRoute: typeof EditorNewsReviewRoute
   EditorNewsRunsRoute: typeof EditorNewsRunsRoute
   EditorQuestionsNewRoute: typeof EditorQuestionsNewRoute
@@ -640,6 +660,7 @@ interface EditorRouteChildren {
 }
 
 const EditorRouteChildren: EditorRouteChildren = {
+  EditorNewsReaderRoute: EditorNewsReaderRoute,
   EditorNewsReviewRoute: EditorNewsReviewRoute,
   EditorNewsRunsRoute: EditorNewsRunsRoute,
   EditorQuestionsNewRoute: EditorQuestionsNewRoute,
