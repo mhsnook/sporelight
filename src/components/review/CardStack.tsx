@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from '@tanstack/react-db'
 import { isUnreadLead, type Proposal, type ProposalContext, type ProposalMention, type ProposalNote, type Source } from '../../../shared/schema.ts'
@@ -46,12 +46,15 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
   const allContexts = useLiveQuery((q) => q.from({ row: db.proposal_contexts }))
   const allMentions = useLiveQuery((q) => q.from({ row: db.proposal_mentions }))
   const [tab, setTab] = useState<'pending' | 'reviewed'>('pending')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const openCard = useLocation({ select: (l) => l.state.openCard })
+  const [selectedId, setSelectedId] = useState<string | null>(openCard ?? null)
   const [listPage, setListPage] = useState(0)
   // The proposal as it was when it was sent: its own row says it is reviewed from then on.
   const [sent, setSent] = useState<{ proposal: Proposal; how: Finish['how'] } | null>(null)
   const [toast, setToast] = useState<{ text: string; shown: boolean; proposalId?: string }>({ text: '', shown: false })
-  const startedWork = useStartedWork(personId)
+  const allStarted = useStartedWork(personId)
+  // On a card someone has since reviewed, what was published is shown and not what this editor had begun.
+  const startedWork = (p: Proposal) => (p.status === 'pending' ? allStarted(p.id) : undefined)
   const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(
@@ -67,7 +70,8 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
   const unsaved = queue.unsaved.filter((c) => isHere(c.proposalId))
   const unsavedWork = (proposalId: string) => unsaved.find((c) => c.proposalId === proposalId)?.work
   const lastFailure = unsaved.at(-1)?.failure ?? 0
-  const openedFailure = useRef(0)
+  // Arriving from a message about one card opens that card, even when a later one failed too.
+  const openedFailure = useRef(openCard ? lastFailure : 0)
   const leaving = sent && !unsavedWork(sent.proposal.id) ? sent : null
   const leavingHere = tab === 'pending' ? leaving : null
   const selected = leavingHere?.proposal ?? list.find((p) => p.id === selectedId) ?? list[0]
@@ -173,7 +177,7 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
       ) : (
         <Desk
           key={`${tab}:${selected.id}`}
-          restored={startedWork(selected.id) ?? unsavedWork(selected.id)}
+          restored={startedWork(selected) ?? unsavedWork(selected.id)}
           onLeave={(work) => {
             keepStartedWork(personId, selected.id, work)
             if (work) reviewSender.keepWork(selected.id, work)
@@ -211,7 +215,7 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
                         <span className="min-w-0 flex-1">
                           <span className="flex items-baseline justify-between gap-2 font-bold">
                             <span className="line-clamp-2 leading-snug">{source ? sourceLabel(source) : 'A source that no longer exists'}</span>
-                            {p.id === selected.id ? <span className="tag shrink-0">open</span> : (startedWork(p.id) ?? unsavedWork(p.id)) && <span className="tag shrink-0 text-accent">started</span>}
+                            {p.id === selected.id ? <span className="tag shrink-0">open</span> : (startedWork(p) ?? unsavedWork(p.id)) && <span className="tag shrink-0 text-accent">started</span>}
                             {p.status !== 'pending' && (
                               <span className="tag shrink-0">{accepted === 0 ? 'dismissed' : accepted === claims.length ? 'published' : `${accepted} of ${claims.length} published`}</span>
                             )}

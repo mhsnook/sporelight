@@ -34,11 +34,11 @@ export function UnsavedCards({ queue, isHere = () => false, onClose }: { queue: 
 function CardLink({ queue: { tracker, itemsOf }, proposalId }: { queue: Queue; proposalId: string }) {
   const question = topQuestionsOf(tracker, itemsOf(proposalId)).find(tracker.isListed)
   return question ? (
-    <Link to="/q/$slug/review" params={{ slug: question.slug }} className="link">
+    <Link to="/q/$slug/review" params={{ slug: question.slug }} state={{ openCard: proposalId }} className="link">
       Open it
     </Link>
   ) : (
-    <Link to="/news/review/other" className="link">
+    <Link to="/news/review/other" state={{ openCard: proposalId }} className="link">
       Open it
     </Link>
   )

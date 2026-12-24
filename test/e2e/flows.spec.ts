@@ -637,7 +637,19 @@ test('a card that could not be saved comes back named in a message, and the next
   // The first is still waiting, and the page still says so.
   await expect(message).toBeVisible()
   expect(statusOf(first.proposal)).toBe('pending')
+
+  // With a later card not saved either, the message for each leads to its own card.
+  const third = await queued(3)
+  await page.route('**/parties/tracker/**', (route) => (isPartyPost(route.request()) ? route.abort() : route.continue()))
+  await openFromList(page, `Refused ${stamp} no. 3`)
+  await page.getByRole('button', { name: /Publish 1 person/ }).click()
+  await expect(page.getByRole('alert').filter({ hasText: `“Refused ${stamp} no. 3”` })).toBeVisible()
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await message.getByRole('link', { name: 'Open it' }).click()
+  await expect(page.getByRole('heading', { name: `Refused ${stamp} no. 1` })).toBeVisible()
+  await page.unrouteAll()
   await setAside(request, first.proposal)
+  await setAside(request, third.proposal)
 })
 
 test('a write still on its way holds the tab open, and if it fails after the editor has left the queue, the card is there with its work when they return', async ({ page, request, browser }) => {
@@ -694,6 +706,13 @@ test('a write still on its way holds the tab open, and if it fails after the edi
   await expect(overtaken).toBeVisible()
   await overtaken.getByRole('button', { name: 'Close' }).click()
   await expect(overtaken).toHaveCount(0)
+
+  // Its reviewed card shows what the other editor left, and not the work begun here.
+  await page.getByRole('button', { name: /^\d+ reviewed$/ }).click()
+  await page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle }).click()
+  await expect(page.getByRole('heading', { name: sourceTitle })).toBeVisible()
+  await expect(page.getByLabel(/^Article review note/)).toBeDisabled()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('')
 })
 
 test('R asks before it dismisses a card', async ({ page, request }) => {
