@@ -89,7 +89,11 @@ function act(a: {
     created_at,
   })
   insert('reports', { id: a.id, source_id: sourceId(a.source.url), act_id: a.id, excerpt: null, passage: null, created_at })
-  insert('decisions', { id: a.id, act_id: a.id, question_id: a.question_id, position: a.position, weight, decided_by: EDITORS_ID, decided_at: created_at })
+  const decision = { id: a.id, act_id: a.id, question_id: a.question_id, position: a.position, weight, decided_by: EDITORS_ID, decided_at: created_at }
+  // A decision on file keeps its time: a review that migration 0028 copied into it stays left out only while the two times match.
+  lines.push(
+    `INSERT INTO decisions (${Object.keys(decision).join(', ')}) VALUES (${Object.values(decision).map(sql).join(', ')}) ON CONFLICT (id) DO UPDATE SET act_id = excluded.act_id, question_id = excluded.question_id, position = excluded.position, weight = excluded.weight;`,
+  )
 }
 
 const slugs = new Set<string>()

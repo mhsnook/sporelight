@@ -1,0 +1,54 @@
+import { Link } from '@tanstack/react-router'
+import type { Question } from '../../shared/schema.ts'
+import type { Presumption, PresumedFrom } from '../lib/tracker.tsx'
+import { presumedLabel } from '../lib/presumed.ts'
+import { ActDateAndKind, ActWords } from './RecordItem.tsx'
+
+// Who someone is presumed to agree with, each linked to that speaker's act.
+// Presumed both ways, each source says which way it points.
+export function PresumedSources({ presumed, question }: { presumed: Presumption; question: Question }) {
+  return presumed.from.map((from) => (
+    <span key={`${from.group.key} ${from.speaker.id}`} className="block">
+      {presumed.position ? 'Presumed' : presumedLabel(from.position, question)} from <SpeakerLink from={from} question={question} />, {from.group.name}
+    </span>
+  ))
+}
+
+function SpeakerLink({ from, question }: { from: PresumedFrom; question: Question }) {
+  return (
+    <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: from.speaker.slug }} hash={from.entry && `act-${from.entry.act.id}`} className="link text-ink">
+      {from.speaker.name}
+    </Link>
+  )
+}
+
+export const notSaidBy = (name: string) => `${name} has not said so themselves: nothing of theirs is on file on this question.`
+
+// The same, with what each speaker did or said, for the person's own page on the question.
+export function PresumedNote({ presumed, question, name }: { presumed: Presumption; question: Question; name: string }) {
+  return (
+    <section aria-label="Presumed position" className="mt-4 space-y-3 rounded-xl border-2 border-dashed border-line p-4">
+      <p className="text-sm">
+        {notSaidBy(name)}
+        {!presumed.position && ' The people who speak for them disagree.'}
+      </p>
+      {presumed.from.map((from) => (
+        <div key={`${from.group.key} ${from.speaker.id}`} className="space-y-2">
+          <p className="text-sm font-medium">
+            <PresumedSources presumed={{ ...presumed, from: [from] }} question={question} />
+          </p>
+          {from.entry ? (
+            <>
+              <ActWords kind={from.entry.act.kind} words={from.entry.act.body} />
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                <ActDateAndKind act={from.entry.act} />
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-muted">Editors set {from.speaker.name}’s position by hand.</p>
+          )}
+        </div>
+      ))}
+    </section>
+  )
+}

@@ -450,7 +450,7 @@ describe('the seed', () => {
 
   it('replays over a database whose seeded reviews the migration copied into decisions, without a second decision for any act', () => {
     const db = database('0028')
-    db.exec(seed.replaceAll(/^INSERT OR REPLACE INTO decisions .*$/gm, ''))
+    db.exec(seed.replaceAll(/^INSERT INTO decisions .*$/gm, ''))
     db.exec(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at)
       SELECT id, '${EDITORS_ID}', id, (SELECT id FROM questions LIMIT 1), 'support', 'clear', created_at, created_at FROM acts`)
     apply(db, '0028_decisions.sql')
@@ -458,6 +458,15 @@ describe('the seed', () => {
     expect(copied).toBe(count(db, 'acts'))
     db.exec(seed)
     expect(count(db, 'decisions')).toBe(copied)
+  })
+
+  it('keeps the time of a decision on file when it is replayed with another date for its act, and takes the reading from the replay', () => {
+    const db = database()
+    db.exec(seed)
+    const [{ id, decided_at }] = all(db, `SELECT id, decided_at FROM decisions WHERE position = 'support' LIMIT 1`)
+    db.exec(`UPDATE decisions SET position = 'oppose' WHERE id = '${id}'`)
+    db.exec(seed.replaceAll(decided_at, '2031-01-01T00:00:00.000Z'))
+    expect(all(db, `SELECT position, decided_at FROM decisions WHERE id = '${id}'`)).toEqual([{ position: 'support', decided_at }])
   })
 
   it('seeds an open ask of an office in Congress, with a holder now and one from the next term', () => {

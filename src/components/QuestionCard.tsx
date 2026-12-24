@@ -1,7 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import type { Body, Question } from '../../shared/schema.ts'
 import { isHeld, useTracker } from '../lib/tracker.tsx'
-import { TallyBar, tally } from './bits.tsx'
+import { tally } from '../lib/presumed.ts'
+import { TallyBar } from './bits.tsx'
 
 // `via` is the body to show the question through, for one put to several.
 // Left out, it is the body the question is listed under.
@@ -19,7 +20,7 @@ export function QuestionCard({ question, body: via }: { question: Question; body
         <span className="whitespace-nowrap">{rows.length} seats</span>
       </p>
       <h3 className="h-card mt-3 mb-3.5">{question.title}</h3>
-      <TallyBar counts={tally(rows.map((r) => r.incumbent.standing))} question={question} />
+      <TallyBar counts={tally(rows.map((r) => r.incumbent))} question={question} />
     </Link>
   )
 }

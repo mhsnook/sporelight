@@ -1,4 +1,4 @@
-import type { Body, Office, Question, QuestionBody, Seat } from '../../shared/schema.ts'
+import type { Bloc, Body, GroupSpeaker, Office, Question, QuestionBody, Seat } from '../../shared/schema.ts'
 import type { Write } from './review-plan.ts'
 import { changedFields, chooseSlug, isDay, orNull, textField } from './form-input.ts'
 import { countPhrases } from './position.ts'
@@ -80,7 +80,7 @@ export function bodyEdits(body: Body, input: BodyInput): Write[] {
   return changes ? [{ on: 'bodies', type: 'update', id: body.id, changes }] : []
 }
 
-type BodyRows = { seats: readonly Seat[]; questions: readonly Question[]; questionBodies: readonly QuestionBody[]; offices: readonly Office[] }
+type BodyRows = { seats: readonly Seat[]; questions: readonly Question[]; questionBodies: readonly QuestionBody[]; offices: readonly Office[]; blocs: readonly Bloc[]; groupSpeakers: readonly GroupSpeaker[] }
 
 // What hangs from a body. It can be removed only when nothing does.
 export function bodyDependents(body: Pick<Body, 'id'>, rows: BodyRows): string[] {
@@ -89,6 +89,8 @@ export function bodyDependents(body: Pick<Body, 'id'>, rows: BodyRows): string[]
     [rows.questions.filter((q) => q.body_id === body.id).length, 'question listed under it', 'questions listed under it'],
     [rows.questionBodies.filter((l) => l.body_id === body.id).length, 'question put to it from another body', 'questions put to it from other bodies'],
     [rows.offices.filter((o) => o.body_id === body.id).length, 'office', 'offices'],
+    [rows.blocs.filter((b) => b.body_id === body.id).length, 'bloc', 'blocs'],
+    [rows.groupSpeakers.filter((s) => s.body_id === body.id).length, 'person speaking for a party', 'people speaking for a party'],
   ]
   return countPhrases(counts)
 }

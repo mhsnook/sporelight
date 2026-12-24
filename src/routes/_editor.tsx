@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react'
 import { openSignIn } from '../components/SignIn.tsx'
 import { useSession } from '../lib/auth.ts'
 import { useSyncGeneration } from '../lib/db.ts'
+import { useSetupCheck } from '../lib/setup.ts'
 
 // Every route under this layout is for editors only, whatever its address.
 export const Route = createFileRoute('/_editor')({ component: Editor })
@@ -76,9 +77,17 @@ function Editor() {
           </button>
         </>
       )}
-      <p className="text-sm text-faint">
-        Setting up a new site? <Link to="/setup" className="link">Make the first editor</Link>.
-      </p>
+      <FirstEditorLink />
     </div>
+  )
+}
+
+function FirstEditorLink() {
+  const { check } = useSetupCheck()
+  if (check !== 'needed') return null
+  return (
+    <p className="text-sm text-faint">
+      This site has no editor yet. <Link to="/setup" className="link">Make the first editor</Link>.
+    </p>
   )
 }

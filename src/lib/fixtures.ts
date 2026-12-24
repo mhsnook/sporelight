@@ -1,4 +1,4 @@
-import type { Act, Decider, Decision, Office, OfficeHolder, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
+import type { Act, Bloc, BlocMember, Decider, Decision, GroupSpeaker, Office, OfficeHolder, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
 import { EDITORS_ID, NEWS_READER_ID, pairId } from '../../shared/schema.ts'
 import { buildTracker, type Reviewer, type TrackerData } from './build-tracker.ts'
 import { claimOf, type Claim } from './claims.ts'
@@ -59,6 +59,10 @@ export const decision = (actId: string, questionId: string, position: Decision['
   decided_by: decidedBy,
   decided_at: decidedAt,
 })
+export const bloc = (id: string, over: Partial<Bloc> = {}): Bloc => ({ id, body_id: 'body', name: id, ...over })
+export const blocMember = (blocId: string, deciderId: string): BlocMember => ({ id: `${blocId}:${deciderId}`, bloc_id: blocId, decider_id: deciderId })
+export const partySpeaker = (affiliation: string, deciderId: string, bodyId = 'body'): GroupSpeaker => ({ id: `${bodyId}:${affiliation}:${deciderId}`, decider_id: deciderId, bloc_id: null, body_id: bodyId, affiliation })
+export const blocSpeaker = (blocId: string, deciderId: string): GroupSpeaker => ({ id: `${blocId}:${deciderId}`, decider_id: deciderId, bloc_id: blocId, body_id: null, affiliation: null })
 export const proposal = (id: string, sourceId: string, over: Partial<Proposal> = {}): Proposal => ({ id, source_id: sourceId, origin: 'reader', submitted_by: null, status: 'pending', unread: null, created_at: '2026-01-01T00:00:00.000Z', reviewed_at: null, reviewed_by: null, ...over })
 export const item = (id: string, proposalId: string, deciderId: string, questionId: string, over: Partial<ProposalItem> = {}): ProposalItem => ({
   id,
@@ -92,6 +96,9 @@ export const data = (over: Partial<TrackerData>): TrackerData => ({
   reviews: [],
   decisions: [],
   sameActs: [],
+  blocs: [],
+  blocMembers: [],
+  groupSpeakers: [],
   people: [reviewer(EDITORS_ID)],
   ...over,
 })

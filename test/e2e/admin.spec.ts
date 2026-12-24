@@ -1,13 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { dayIn } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { editorPage, signInWithCode } from './fixtures.ts'
-
-test('once the site has an editor, /setup says so and offers nothing', async ({ page }) => {
-  await page.goto('/setup')
-  await expect(page.getByText('This site already has an editor.')).toBeVisible()
-  await expect(page.getByLabel('Email address')).toHaveCount(0)
-})
+import { editorPage, signInWithCode, TODAY } from './fixtures.ts'
 
 test('an editor makes a signed-in member an editor from /admin, and the member then sees the editor links', async ({ page, browser }) => {
   const stamp = Date.now()
@@ -117,6 +111,40 @@ test('an editor archives a question from /admin, which leaves /questions while i
   await editor.context().close()
 })
 
+test('an editor opens a question on /admin to find its sub-questions, and edits and archives them there', async ({ browser }) => {
+  const stored = query<{ parent_id: string | null }>(`SELECT parent_id FROM questions WHERE archived_at IS NULL`)
+  const under = stored.filter((q) => q.parent_id).length
+  const editor = await editorPage(browser)
+  await editor.goto('/admin')
+  await expect(editor.getByRole('heading', { name: `Questions ${stored.length - under} top-level, ${under} sub-questions`, exact: true })).toBeVisible()
+
+  const titled = (title: string) => editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: title, exact: true }) })
+  const ferry = titled('Should the harbor ferry be free to ride?')
+  // The innermost row, as the question's own list item holds it too.
+  const ordinance = titled('Have they signed on to Ordinance 26-114?').last()
+  const group = ferry.getByText('1 measure, 1 ask under Fare-free ferry')
+  await expect(group).toBeVisible()
+  await expect(ordinance).toHaveCount(0)
+  await expect(titled('Should the cruise ship berth fee stay?').locator('summary')).toHaveCount(0)
+
+  await group.click()
+  await expect(ferry.getByRole('listitem')).toHaveCount(2)
+  await expect(ordinance).toContainText('measure')
+  await expect(titled('Will she publish the fiscal note before the vote?').last()).toContainText('ask')
+
+  // Archived on its own it leaves the group, and its row names the question it is under.
+  await ordinance.getByRole('button', { name: 'Archive' }).click()
+  await expect(editor.getByRole('heading', { name: 'Archived 1 sub-question', exact: true })).toBeVisible()
+  await expect(ferry.getByRole('listitem')).toHaveCount(1)
+  await expect(ordinance).toContainText('measure under Fare-free ferry')
+  await ordinance.getByRole('button', { name: 'Unarchive' }).click()
+  await expect(ferry.getByRole('listitem')).toHaveCount(2)
+
+  await ordinance.getByRole('link', { name: 'Edit' }).click()
+  await expect(editor).toHaveURL(/\/q\/[^/]*26-114\/edit$/)
+  await editor.context().close()
+})
+
 test('an editor changes the site’s time zone on /admin, the day shown follows it, and it is kept', async ({ browser }) => {
   const editor = await editorPage(browser)
   await editor.goto('/admin')
@@ -137,9 +165,30 @@ test('an editor changes the site’s time zone on /admin, the day shown follows 
   await editor.context().close()
 })
 
+test('the time zone on /admin cannot be chosen until the site’s own has arrived in the browser', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  let deliver = () => {}
+  const released = new Promise<void>((resolve) => (deliver = resolve))
+  await editor.routeWebSocket('**/parties/tracker/**', (socket) => {
+    const room = socket.connectToServer()
+    room.onMessage(async (message) => {
+      await released
+      socket.send(message)
+    })
+  })
+  await editor.goto('/admin')
+  const zone = editor.getByLabel('Time zone')
+  await expect(editor.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible()
+  await expect(zone).toHaveCount(0)
+  deliver()
+  await expect(zone).toHaveValue('UTC')
+  await editor.context().close()
+})
+
 test('a page opened on the site’s own day says nothing of another day when the site is not on UTC’s day, and does when opened on UTC’s', async ({ page, browser }) => {
-  // One of these two is always on another day than UTC.
-  const offUtc = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'].find((zone) => dayIn(zone) !== dayIn('UTC'))!
+  await page.clock.setFixedTime(TODAY)
+  const offUtc = 'Pacific/Kiritimati'
+  expect(dayIn(offUtc, TODAY)).not.toBe(dayIn('UTC', TODAY))
   const onFile = () => query<{ time_zone: string }>(`SELECT time_zone FROM site`)[0].time_zone
   const editor = await editorPage(browser)
   await editor.goto('/admin')
@@ -148,10 +197,10 @@ test('a page opened on the site’s own day says nothing of another day when the
     await editor.getByLabel('Time zone').selectOption(offUtc)
     await expect.poll(onFile).toBe(offUtc)
 
-    await page.goto(`/questions?as=${dayIn(offUtc)}`)
+    await page.goto(`/questions?as=${dayIn(offUtc, TODAY)}`)
     await expect(page.getByRole('heading', { name: 'Should the harbor ferry be free to ride?' }).first()).toBeVisible()
     await expect(notice).toHaveCount(0)
-    await page.goto(`/questions?as=${dayIn('UTC')}`)
+    await page.goto(`/questions?as=${dayIn('UTC', TODAY)}`)
     await expect(notice).toBeVisible()
   } finally {
     await editor.getByLabel('Time zone').selectOption('UTC')

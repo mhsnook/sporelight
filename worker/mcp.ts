@@ -5,7 +5,7 @@ import { displayNameSchema, proposalInputSchema, type Person, type Question } fr
 import { STANDINGS } from '../src/lib/position.ts'
 import { TIER_LABEL, shownName } from '../src/lib/reviewers.ts'
 import type { ReviewerTier } from '../shared/standing.ts'
-import { isHeld, type Contender, type RecordEntry, type Tracker as TrackerView } from '../src/lib/build-tracker.ts'
+import { isHeld, type Contender, type Presumption, type RecordEntry, type Tracker as TrackerView } from '../src/lib/build-tracker.ts'
 import { auth, KeyRefused, signedInPerson } from './auth.ts'
 import { currentTracker } from './record.ts'
 import type { Tracker } from './tracker.ts'
@@ -45,6 +45,23 @@ function serverFor(env: Env, req: Request) {
   const findQuestion = (t: TrackerView, idOrSlug: string) => t.questionById.get(idOrSlug) ?? t.questionBySlug.get(idOrSlug)
   const questionPage = (t: TrackerView, q: Question) => `${origin}/q/${t.rootOf(q).slug}`
   const recordPage = (t: TrackerView, q: Question, slug: string) => `${origin}/q/${t.rootOf(q).slug}/${slug}`
+
+  // Where someone with nothing on record is presumed to stand, kept apart from `standing`, which it never changes.
+  // It leaves out the speaker's words, which would repeat for everyone presumed from them.
+  const presumption = (t: TrackerView, q: Question, presumed: Presumption | undefined) =>
+    presumed
+      ? {
+          position: presumed.position,
+          from: presumed.from.map((f) => ({
+            speaker_id: f.speaker.id,
+            speaker: f.speaker.name,
+            speaks_for: f.group.name,
+            group_kind: f.group.kind,
+            position: f.position,
+            url: recordPage(t, q, f.speaker.slug),
+          })),
+        }
+      : null
 
   // Who sent this request: a person or an agent with a key in x-api-key, or
   // nobody. A key Better Auth refuses comes back as the reason, for the agent.
@@ -115,7 +132,8 @@ function serverFor(env: Env, req: Request) {
   server.registerTool(
     'get_positions',
     {
-      description: 'Where each person a question is put to stands today, worked out from their record the way the question’s page shows it.',
+      description:
+        'Where each person a question is put to stands today, worked out from their record the way the question’s page shows it. `standing` comes only from what is on their own record. `presumed` is set for someone with nothing on record when a person who speaks for their party or bloc has a position: it is where they are presumed to stand, not something they said, and its `position` is null when their speakers are on different sides. get_record for the speaker gives their act.',
       inputSchema: z.object({
         question: z.string().describe('A question id or slug from list_questions.'),
         body: z.string().optional().describe('Only the people in this body, by its slug from list_questions.'),
@@ -136,6 +154,7 @@ function serverFor(env: Env, req: Request) {
         standing: c.standing,
         // Differs from standing only where editors set the position by hand.
         from_record: c.calculated,
+        presumed: presumption(t, q, c.presumed),
         set_by_editors: c.set ? { position: c.set.position, reason: c.set.reason } : null,
         footing: c.footing,
         acts_on_record: c.record.length,
@@ -155,7 +174,7 @@ function serverFor(env: Env, req: Request) {
     'get_record',
     {
       description:
-        'The acts behind one person’s position on one question, newest first, with the sources that report each. `checked` is true where an editor’s decision stands, and false for a reading that comes from reviews. `reading_from` is `decision` where an editor’s decision stands. An editor’s decision stands over every review, and the latest decision stands over earlier ones. Where no editor has decided, the reviews of signed-in members count (`members`), then those of the news reader and other agents (`agents`). A decision or a review counts the same after its author’s role changes. `decisions` lists every editor’s decision on the act and the question, the one that stands first; `not_standing_because` is `stopped` (an editor stopped the account’s work counting when deactivating it), `replaced` (a later decision replaced it) or `decided_here` (it was made on a sub-question and the question has a decision of its own). `reviews` lists every review of the act on the question, those that count first; `confirms` is the id of the review one was made by confirming. `reviewer` and `decided_by` are display names, null when there is none and for a deactivated account, whose name is not shown; `reviewer_deactivated` and `decided_by_deactivated` are true for a deactivated account; `reviewer_kind` is the group a review counts in, and `reviewer_on_file` is false for a reviewer with no account on file, who counts with the agents; `not_counted_because` is `stopped` (an editor stopped the reviewer’s reviews counting when deactivating them), `decided` (an editor’s decision stands), `outranked` (members have reviewed it) or `said_nothing` (it says the act says nothing there while others in its group gave a reading).',
+        'The acts behind one person’s position on one question, newest first, with the sources that report each. `presumed` is set when they have nothing on record and a person who speaks for their party or bloc has a position: it is where they are presumed to stand, not something they said. `checked` is true where an editor’s decision stands, and false for a reading that comes from reviews. `reading_from` is `decision` where an editor’s decision stands. An editor’s decision stands over every review, and the latest decision stands over earlier ones. Where no editor has decided, the reviews of signed-in members count (`members`), then those of the news reader and other agents (`agents`). A decision or a review counts the same after its author’s role changes. `decisions` lists every editor’s decision on the act and the question, the one that stands first; `not_standing_because` is `stopped` (an editor stopped the account’s work counting when deactivating it), `replaced` (a later decision replaced it) or `decided_here` (it was made on a sub-question and the question has a decision of its own). `reviews` lists every review of the act on the question, those that count first; `confirms` is the id of the review one was made by confirming. `reviewer` and `decided_by` are display names, null when there is none and for a deactivated account, whose name is not shown; `reviewer_deactivated` and `decided_by_deactivated` are true for a deactivated account; `reviewer_kind` is the group a review counts in, and `reviewer_on_file` is false for a reviewer with no account on file, who counts with the agents; `not_counted_because` is `stopped` (an editor stopped the reviewer’s reviews counting when deactivating them), `decided` (an editor’s decision stands), `outranked` (members have reviewed it) or `said_nothing` (it says the act says nothing there while others in its group gave a reading).',
       inputSchema: z.object({
         question: z.string().describe('A question id or slug.'),
         person: z.string().describe('A decider’s id or slug from find_deciders or get_positions.'),
@@ -223,6 +242,7 @@ function serverFor(env: Env, req: Request) {
         question: q.title,
         person: d.name,
         standing: listing.standing,
+        presumed: presumption(t, q, t.presumedFor(q, d.id)),
         record: t.recordFor(q, d.id).map(entry),
         url: recordPage(t, q, d.slug),
       })

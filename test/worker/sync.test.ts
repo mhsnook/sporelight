@@ -2,6 +2,7 @@ import { env, exports } from 'cloudflare:workers'
 import { getServerByName } from 'partyserver'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { EDITORS_ID, type ProposalDraft } from '../../shared/schema.ts'
+import { inSmallBatches } from '../../src/lib/small-batches.ts'
 import type { Tracker } from '../../worker/tracker.ts'
 import { PARTY, editor, type Frame, mailbox, mcpClient, nextIp, partySocket, partyWrite, proposal, reader, rows, seed, setZone, until, noOutsidePages } from './helpers.ts'
 
@@ -142,6 +143,53 @@ describe('writes through the party endpoint', () => {
     }
     expect(await rows(`SELECT id FROM people WHERE id = 'made-up'`)).toEqual([])
     expect(await rows(`SELECT role FROM people WHERE id = ?`, member.personId)).toEqual([{ role: 'member' }])
+  })
+})
+
+describe('a change with more rows than one log statement can bind', () => {
+  const people = Array.from({ length: 120 }, (_, i) => ({ id: `crowd-${i}`, slug: `crowd-${i}`, name: `Crowd ${i}`, sort_name: `Crowd ${i}`, other_names: [], external_id: null, url: null }))
+  const insertAll = (values: typeof people) => inSmallBatches([{ channel: 'deciders', ops: values.map((value) => ({ type: 'insert', value })) }])
+  const crowd = () => rows(`SELECT count(*) AS n FROM deciders WHERE id LIKE 'crowd-%'`)
+
+  it('is refused whole when one row is, and saved whole when none are', async () => {
+    const refused = await partyWrite(insertAll([...people, people[0]]), undefined, editorOne.cookie)
+    expect(refused.ok).toBe(false)
+    expect(await crowd()).toEqual([{ n: 0 }])
+    const saved = await partyWrite(insertAll(people), undefined, editorOne.cookie)
+    expect(saved.status).toBe(200)
+    expect(await crowd()).toEqual([{ n: 120 }])
+  })
+})
+
+describe('blocs and who speaks for a group in the sync room', () => {
+  const insert = (channel: string, value: Record<string, unknown>) => ({ channel, ops: [{ type: 'insert', value }] })
+  const bloc = insert('blocs', { id: 'farm', body_id: 'congress', name: 'Farm bloc' })
+  const members = { channel: 'bloc_members', ops: ['ann', 'bob'].map((id) => ({ type: 'insert', value: { id: `farm:${id}`, bloc_id: 'farm', decider_id: id } })) }
+  const speaker = insert('group_speakers', { id: 'farm:ann', decider_id: 'ann', bloc_id: 'farm', body_id: null, affiliation: null })
+  const partySpeaker = insert('group_speakers', { id: 'unity:ann', decider_id: 'ann', bloc_id: null, body_id: 'congress', affiliation: 'Unity' })
+
+  it('takes a bloc, its members and its speaker from an editor, and refuses them from anyone else', async () => {
+    for (const batch of [bloc, members, speaker, partySpeaker]) {
+      expect((await partyWrite([batch])).status).toBe(401)
+      expect((await partyWrite([batch], undefined, member.cookie)).status).toBe(403)
+    }
+    expect((await partyWrite([bloc, members, speaker, partySpeaker], undefined, editorOne.cookie)).status).toBe(200)
+    expect(await rows(`SELECT decider_id FROM bloc_members WHERE bloc_id = 'farm' ORDER BY decider_id`)).toEqual([{ decider_id: 'ann' }, { decider_id: 'bob' }])
+    expect(await rows(`SELECT bloc_id, affiliation FROM group_speakers ORDER BY id`)).toEqual([
+      { bloc_id: 'farm', affiliation: null },
+      { bloc_id: null, affiliation: 'Unity' },
+    ])
+  })
+
+  it('refuses a speaker for neither a bloc nor a party, or for both', async () => {
+    for (const group of [
+      { bloc_id: null, body_id: null, affiliation: null },
+      { bloc_id: null, body_id: 'congress', affiliation: null },
+      { bloc_id: 'farm', body_id: 'congress', affiliation: 'Unity' },
+    ]) {
+      expect((await partyWrite([insert('group_speakers', { id: 'odd', decider_id: 'bob', ...group })], undefined, editorOne.cookie)).ok).toBe(false)
+    }
+    expect(await rows(`SELECT id FROM group_speakers WHERE id = 'odd'`)).toEqual([])
   })
 })
 
