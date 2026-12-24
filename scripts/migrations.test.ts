@@ -1022,3 +1022,11 @@ describe('0027_source_addresses', () => {
     expect(count(db, 'source_addresses')).toBe(0)
   })
 })
+
+describe('the files in migrations/', () => {
+  // 0027 has two files. Both were applied under those names before this rule, and renaming either would apply it again.
+  it('gives each file after 0027 a number no other file has', () => {
+    const numbers = migrations.map((name) => name.split('_')[0]).filter((number) => number > '0027')
+    expect(numbers).toEqual([...new Set(numbers)])
+  })
+})
