@@ -245,12 +245,12 @@ export async function editorsSay(itemId: string, alignment: 'aligned' | null) {
     .run()
 }
 
-// An MCP client talking to the Worker's /mcp, from its own address, with a key if it has one.
-export async function mcpClient(from = nextIp(), key?: string) {
+// An MCP client talking to the Worker's /mcp, from its own address, with a key or a signed-in person's cookie if it has one.
+export async function mcpClient(from = nextIp(), key?: string, cookie?: string) {
   const client = new Client({ name: 'test-agent', version: '0.0.0' })
   const transport = new StreamableHTTPClientTransport(new URL('https://sporelight.test/mcp'), {
     fetch: (url, init) => exports.default.fetch(new Request(url, init)),
-    requestInit: { headers: { 'cf-connecting-ip': from, ...(key ? { 'x-api-key': key } : {}) } },
+    requestInit: { headers: { 'cf-connecting-ip': from, ...(key ? { 'x-api-key': key } : {}), ...(cookie ? { cookie } : {}) } },
   })
   await client.connect(transport)
   return client

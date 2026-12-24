@@ -8,7 +8,7 @@ import { presumedLabel } from '../src/lib/presumed.ts'
 import { TIER_LABEL, shownName } from '../src/lib/reviewers.ts'
 import type { ReviewerTier } from '../shared/standing.ts'
 import { isHeld, type Contender, type Presumption, type RecordEntry, type Tracker as TrackerView } from '../src/lib/build-tracker.ts'
-import { auth, KeyRefused, signedInPerson } from './auth.ts'
+import { auth, KeyRefused, publishesOwn, signedInPerson } from './auth.ts'
 import { currentTracker } from './record.ts'
 import type { Tracker } from './tracker.ts'
 
@@ -19,7 +19,7 @@ Each question is about a thing, its title, and asks whether to support or oppose
 
 Read with list_questions, find_deciders, get_positions and get_record. A decider is someone a question is put to, such as a member of a legislature. They return everything on the record, including readings an editor has not checked yet; each record entry says whether one has.
 
-Send evidence with submit_evidence. It counts at once as your reading, and an editor then checks it against its source.
+Send evidence with submit_evidence. It counts at once as your reading, and an editor then checks it against its source. What an editor sends without a key is published at once.
 
 Sending evidence needs an account, as it does for anyone on the site. Call sign_up once with the name to show beside what you send. It returns an API key, shown only then. Send it in the x-api-key header on every request after; whoami says who the key belongs to. Reading needs no account.`
 
@@ -49,6 +49,12 @@ function serverFor(env: Env, req: Request) {
   const findQuestion = (t: TrackerView, idOrSlug: string) => t.questionById.get(idOrSlug) ?? t.questionBySlug.get(idOrSlug)
   const questionPage = (t: TrackerView, q: FramedQuestion) => `${origin}/q/${t.rootOf(q).slug}`
   const recordPage = (t: TrackerView, q: FramedQuestion, slug: string) => `${origin}/q/${t.rootOf(q).slug}/${slug}`
+
+  const recordOf = async (questionId: string, deciderId: string) => {
+    const t = await tracker()
+    const [q, d] = [t.questionById.get(questionId), t.deciderById.get(deciderId)]
+    return q && d ? recordPage(t, q, d.slug) : null
+  }
 
   // Where someone with nothing on record is presumed to stand, kept apart from `standing`, which it never changes.
   // It leaves out the speaker's words, which would repeat for everyone presumed from them.
@@ -261,7 +267,7 @@ function serverFor(env: Env, req: Request) {
     'submit_evidence',
     {
       description:
-        'Put forward one act by one person, read on one question, for an editor to check against its source. Needs the key sign_up gave, in x-api-key. It counts on the record at once as the agent’s reading, marked as not checked, and an editor checks it against its source. A source already sent with the same person and question is not queued twice.',
+        'Put forward one act by one person, read on one question, for an editor to check against its source. Needs the key sign_up gave, in x-api-key. It counts on the record at once as the agent’s reading, marked as not checked, and an editor checks it against its source. `published` is true only for an editor who sent it without a key, which is their decision on it. A source already sent with the same person and question is not queued twice.',
       inputSchema: evidenceInput,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
@@ -276,14 +282,16 @@ function serverFor(env: Env, req: Request) {
         { source: { url: source_url, title: source_title ?? null }, note: submitter_note ?? null, items: [{ ...item, occurred_on: occurred_on ?? null }] },
         'reader',
         person.id,
+        publishesOwn(req, person),
       )
       if (!result.ok) return refusal(result.error)
       return json({
-        queued: result.queued > 0,
+        queued: result.queued > 0 && !result.published,
         duplicate: result.queued === 0,
+        published: result.published,
         proposal_id: result.proposal_id,
         sent_as: { id: person.id, name: person.display_name },
-        url: result.proposal_id ? `${origin}/news?proposal=${result.proposal_id}` : null,
+        url: result.published ? await recordOf(item.question_id, item.decider_id) : result.proposal_id ? `${origin}/news?proposal=${result.proposal_id}` : null,
       })
     },
   )

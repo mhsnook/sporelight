@@ -11,6 +11,7 @@ import {
   type Act,
   type Comment,
   type CommentInput,
+  type Decision,
   type FoundPublishedOn,
   type Person,
   type Proposal,
@@ -29,6 +30,7 @@ import { alreadyProposed, isAutomated, type Proposed } from './leads.ts'
 import { currentTracker, type RecordTracker } from './record.ts'
 import { SignedWrites } from './signed-writes.ts'
 import { claimOf } from '../src/lib/claims.ts'
+import { planReview, type EntryVerdict } from '../src/lib/review-plan.ts'
 
 const MAX_PENDING = 500
 const MAX_NOTE_CHARS = 4000
@@ -37,8 +39,8 @@ const MAX_NOTE_CHARS = 4000
 // Sources `readdressSources` moves in one pass. Each move is a commit of its own, so this bounds the pass; the rest move in later passes.
 export const MAX_READDRESSED = 200
 
-// `undated` says the source still has no date as sure as the page's own.
-export type SubmitResult = { ok: true; queued: number; proposal_id: string | null; source_id: string; undated: boolean } | { ok: false; status: number; error: string }
+// `published` says the sender's own decision was stored with it, so nothing waits. `undated` says the source still has no date as sure as the page's own.
+export type SubmitResult = { ok: true; queued: number; published: boolean; proposal_id: string | null; source_id: string; undated: boolean } | { ok: false; status: number; error: string }
 
 type KnownSource = Pick<Source, 'id' | 'published_on_from'> & { url: string }
 
@@ -103,12 +105,14 @@ export class Tracker extends PartyDbServer<Env> {
   // What comes in enters here rather than through CRUD so readers never need
   // write access to the room. Each item with a reading is written as an act,
   // its report in the source and the sender's review of it; a search lead,
-  // which names a person and no act, only as an item.
-  propose(draft: ProposalDraft, origin: Proposal['origin'], submittedBy: string = NEWS_READER_ID): Promise<SubmitResult> {
-    return this.inTurn(() => this.proposeInTurn(draft, origin, submittedBy))
+  // which names a person and no act, only as an item. `publish` is for an editor
+  // sending their own: the acts are published as sent, by their decision, in the
+  // same commit. The caller works it out from the session (see `publishesOwn`).
+  propose(draft: ProposalDraft, origin: Proposal['origin'], submittedBy: string = NEWS_READER_ID, publish = false): Promise<SubmitResult> {
+    return this.inTurn(() => this.proposeInTurn(draft, origin, submittedBy, publish))
   }
 
-  private async proposeInTurn(draft: ProposalDraft, origin: Proposal['origin'], submittedBy: string, isRetry = false): Promise<SubmitResult> {
+  private async proposeInTurn(draft: ProposalDraft, origin: Proposal['origin'], submittedBy: string, publish: boolean, isRetry = false): Promise<SubmitResult> {
     const db = this.env.DB
     const pending = await db.prepare(`SELECT COUNT(*) AS n FROM proposals WHERE status = 'pending'`).first<{ n: number }>()
     if ((pending?.n ?? 0) >= MAX_PENDING) {
@@ -146,7 +150,7 @@ export class Tracker extends PartyDbServer<Env> {
       })
       items = items.filter((i) => !alreadyProposed(seen, i, origin))
     }
-    if (items.length === 0) return { ok: true, queued: 0, proposal_id: null, source_id: await this.catalogueInTurn(draft.source), undated }
+    if (items.length === 0) return { ok: true, queued: 0, published: false, proposal_id: null, source_id: await this.catalogueInTurn(draft.source), undated }
 
     const source: Source = {
       id: known?.id ?? crypto.randomUUID(),
@@ -164,6 +168,7 @@ export class Tracker extends PartyDbServer<Env> {
     const acts: Act[] = []
     const reports: Report[] = []
     const reviews: Review[] = []
+    const entries: EntryVerdict[] = []
     const rows: ProposalItem[] = items.map((item, sort) => {
       const row: ProposalItem = { id: crypto.randomUUID(), proposal_id: proposal.id, sort, decider_id: item.decider_id, question_id: item.question_id, act_id: null, excerpt: null }
       if (item.reading === null) return { ...row, excerpt: item.quote }
@@ -172,8 +177,33 @@ export class Tracker extends PartyDbServer<Env> {
       reports.push({ id: crypto.randomUUID(), source_id: source.id, act_id: act.id, excerpt: null, passage: item.passage ?? null, created_at: now })
       const weight = item.weight ?? usualWeight(item.kind)
       reviews.push({ id: crypto.randomUUID(), reviewer_id: submittedBy, act_id: act.id, question_id: item.question_id, alignment: item.reading, weight, based_on: null, created_at: now, updated_at: now })
-      return { ...row, act_id: act.id }
+      const claimed: ProposalItem = { ...row, act_id: act.id }
+      entries.push({
+        decider_id: item.decider_id,
+        items: [claimed],
+        note: null,
+        publish: true,
+        act_id: act.id,
+        kind: act.kind,
+        occurred_on: act.occurred_on ?? '',
+        quote: act.body,
+        passage: item.passage ?? null,
+        weight,
+        readings: [{ question_id: item.question_id, reading: item.reading, item: claimed }],
+        decision: null,
+      })
+      return claimed
     })
+    // Published by the plan a card is published by. Everything it would change on the acts and reports is already as sent, so what is left is the decisions and the proposal's own row.
+    const decisions: Decision[] = []
+    if (publish) {
+      const onFile = { ...tracker, acts: [...tracker.acts, ...acts], reports: [...tracker.reports, ...reports] }
+      for (const write of planReview(onFile, proposal, source, { review_note: null, entries }, submittedBy, now)) {
+        if (write.on === 'decisions' && write.type === 'insert') decisions.push(write.row)
+        else if (write.on === 'proposals' && write.type === 'update') Object.assign(proposal, write.changes)
+        else throw new Error(`Publishing as sent should not write to ${write.on}.`)
+      }
+    }
     const contexts: ProposalContext[] = items.flatMap((item, i) =>
       item.context ? [{ id: rows[i].id, proposal_id: proposal.id, proposal_item_id: rows[i].id, before: item.context.before, after: item.context.after }] : [],
     )
@@ -201,6 +231,7 @@ export class Tracker extends PartyDbServer<Env> {
               { channel: 'reviews', ops: reviews.map((value) => ({ type: 'insert' as const, value })) },
             ]
           : []),
+        ...(decisions.length ? [{ channel: 'decisions', ops: decisions.map((value) => ({ type: 'insert' as const, value })) }] : []),
         { channel: 'proposals', ops: [{ type: 'insert', value: proposal }] },
         { channel: 'proposal_items', ops: rows.map((value) => ({ type: 'insert' as const, value })) },
         ...(notes.length ? [{ channel: 'proposal_notes', ops: notes.map((value) => ({ type: 'insert' as const, value })) }] : []),
@@ -208,12 +239,12 @@ export class Tracker extends PartyDbServer<Env> {
         ...(mentions.length ? [{ channel: 'proposal_mentions', ops: mentions.map((value) => ({ type: 'insert' as const, value })) }] : []),
       ])
       await this.remember(source.id, url, [given, known?.url])
-      return { ok: true, queued: rows.length, proposal_id: proposal.id, source_id: source.id, undated }
+      return { ok: true, queued: rows.length, published: publish, proposal_id: proposal.id, source_id: source.id, undated }
     } catch (e) {
       const message = String(e)
       // Someone else added this URL between the lookup and the commit. The
       // second pass finds their source.
-      if (message.includes('UNIQUE') && !isRetry) return this.proposeInTurn(draft, origin, submittedBy, true)
+      if (message.includes('UNIQUE') && !isRetry) return this.proposeInTurn(draft, origin, submittedBy, publish, true)
       if (message.includes('FOREIGN KEY')) return { ok: false, status: 400, error: UNKNOWN }
       throw e
     }

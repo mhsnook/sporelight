@@ -37,7 +37,8 @@ Deactivating someone asks whether their work keeps counting (#57). When it stops
 ## What editors write
 
 - Publishing a card in `/news/review` writes one decision per act and question. Dismissing an entry writes a decision that the act says nothing on each of its questions. No decision is written where the one that stands is the same editor's and says the same. An editor who agrees with another editor's decision adds their own, so it stands if the other's work is stopped.
-- An editor's own proposal is their review, like anyone's. It is not checked until an editor decides on it.
+- What an editor adds to the record themselves is published in the same step: the Worker stores their decision with the act, and the proposal as reviewed by them. It is built by `planReview`, which publishes a card, from what they sent. The Worker reads their role from their session.
+- This is only for an editor signed in on the site. An agent's submission waits for an editor, and so does anything sent with an API key, whoever made the key. Better Auth's `set-role` route refuses to make an agent an editor, so an agent account is a member.
 - Editors do not have the member's review form yet. That comes with trust factors, when an editor's review gets its own weight.
 
 ## What the migrations did

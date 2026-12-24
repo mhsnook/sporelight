@@ -54,7 +54,7 @@ describe('one article under several addresses', () => {
     const first = await send('/api/proposals', proposal({ source_url: 'https://news.example/variants-reader?utm_source=newsletter&utm_medium=email' }))
     expect(await first.json()).toMatchObject({ ok: true, duplicate: false })
     for (const variant of ['https://news.example/variants-reader?ref=1', 'https://News.example/variants-reader?fbclid=IwAR0abc#comments', 'https://news.example:443/variants-reader']) {
-      expect(await (await send('/api/proposals', proposal({ source_url: variant }))).json()).toEqual({ ok: true, duplicate: true, proposal_id: null })
+      expect(await (await send('/api/proposals', proposal({ source_url: variant }))).json()).toEqual({ ok: true, duplicate: true, published: false, proposal_id: null })
     }
     expect(await sourcesOn('/variants-reader')).toEqual([{ url: 'https://news.example/variants-reader', others: [] }])
     expect(await proposalsOn('/variants-reader')).toBe(1)
@@ -102,7 +102,7 @@ describe('a page that names its own address', () => {
     await run([hit(found)], { [found]: page(said, canonical('/canonical-repeat')) })
     noPages()
     const res = await send('/api/proposals', proposal({ source_url: `${found}&ref=home`, quote: 'I will vote for this bill when it reaches the floor' }))
-    expect(await res.json()).toEqual({ ok: true, duplicate: true, proposal_id: null })
+    expect(await res.json()).toEqual({ ok: true, duplicate: true, published: false, proposal_id: null })
     expect(await sourcesOn('/canonical-repeat')).toEqual([{ url: 'https://news.example/canonical-repeat', others: [found] }])
   })
 

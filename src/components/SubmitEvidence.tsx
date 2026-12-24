@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { ACT_KINDS, DIRECTIONS, type Decider, type Direction } from '../../shared/schema.ts'
-import { KIND_CHOICE, stanceLabel } from '../lib/position.ts'
+import { KIND_CHOICE, formatDate, stanceLabel, standingSentence } from '../lib/position.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { postAsReader } from '../lib/auth.ts'
 import { SignedInOnly } from './SignIn.tsx'
 import { AcrossNotice } from './Story.tsx'
 
-type State = { status: 'idle' | 'sending' } | { status: 'sent'; duplicate: boolean; proposalId: string | null; reading: Direction } | { status: 'error'; message: string }
+type State = { status: 'idle' | 'sending' } | { status: 'sent'; duplicate: boolean; published: boolean; proposalId: string | null; reading: Direction } | { status: 'error'; message: string }
 
 export function SubmitEvidence({ question, decider, onDone }: { question: FramedQuestion; decider: Decider; onDone: () => void }) {
   const [state, setState] = useState<State>({ status: 'idle' })
@@ -33,26 +33,42 @@ export function SubmitEvidence({ question, decider, onDone }: { question: Framed
         submitter_note: text('submitter_note') || null,
         website: text('website'),
       })
-      const body = (await res.json()) as { error?: string; duplicate?: boolean; proposal_id?: string | null }
+      const body = (await res.json()) as { error?: string; duplicate?: boolean; published?: boolean; proposal_id?: string | null }
       if (!res.ok) return setState({ status: 'error', message: body.error ?? 'Something went wrong.' })
       const reading = f.get('reading') as Direction
       form.reset()
-      setState({ status: 'sent', duplicate: !!body.duplicate, proposalId: body.proposal_id ?? null, reading })
+      setState({ status: 'sent', duplicate: !!body.duplicate, published: !!body.published, proposalId: body.proposal_id ?? null, reading })
     } catch {
       setState({ status: 'error', message: 'Could not reach the server. Try again in a moment.' })
     }
   }
 
   if (state.status === 'sent') {
+    const { duplicate, published } = state
     const across = tracker.acrossFor(question, decider.id, state.reading)
-    const link = state.proposalId ? `${window.location.origin}/news?proposal=${state.proposalId}` : null
+    // Nobody is asked to check what an editor has published.
+    const link = state.proposalId && !published ? `${window.location.origin}/news?proposal=${state.proposalId}` : null
     return (
-      <div className="flex flex-col gap-3.5 rounded-2xl border-2 border-dashed border-ink bg-paper p-4 text-sm">
+      <div className={`flex flex-col gap-3.5 rounded-2xl border-2 border-ink bg-paper p-4 text-sm ${published ? '' : 'border-dashed'}`}>
         <div>
-          <p className="tag text-muted">{state.duplicate ? 'Already in the queue' : 'Sent · not checked yet'}</p>
-          <p className="mt-1 font-display text-[22px] leading-[1.15] font-black">{state.duplicate ? 'We already have that source in the queue.' : 'Thank you. It is on the record as your reading, and an editor will check it.'}</p>
+          <p className="tag text-muted">{duplicate ? 'Already sent' : published ? 'On the record · checked' : 'Sent · not checked yet'}</p>
+          <p className="mt-1 font-display text-[22px] leading-[1.15] font-black">
+            {duplicate
+              ? 'We already have that source for this person and question.'
+              : published
+                ? 'It is on the record, checked by you.'
+                : 'Thank you. It is on the record as your reading, and an editor will check it.'}
+          </p>
         </div>
-        {!state.duplicate && across && <AcrossNotice decider={decider} question={question} set={across} yours />}
+        {!duplicate &&
+          across &&
+          (published ? (
+            <p className="text-[15px] leading-normal">
+              {decider.name}’s page still shows “{standingSentence(across.alignment, question)}”, the position editors set on {formatDate(across.set_at)}. Adding this does not change it.
+            </p>
+          ) : (
+            <AcrossNotice decider={decider} question={question} set={across} yours />
+          ))}
         {link && (
           <div className="flex flex-col gap-2.5">
             <p className="text-[15px] leading-normal">Others can check it too. Send them the link: they can compare the words with the source and say what is wrong in the discussion on {decider.name}’s page.</p>

@@ -428,7 +428,7 @@ describe('when queueing fails', () => {
     const url = 'https://news.example/queue-nothing-new'
     const s = stubbed({ hits: [hit(url)], pages: { [url]: page('Ann Alpha said: “I will vote for this bill when it reaches the floor.”') }, answer: () => ({ acts: [act()] }) })
     const room = await tracker()
-    const nothingNew = { propose: async (draft: ProposalDraft) => ({ ok: true as const, queued: 0, proposal_id: null, source_id: await room.catalogue(draft.source), undated: false }), catalogue: (source: ProposalDraft['source']) => room.catalogue(source) }
+    const nothingNew = { propose: async (draft: ProposalDraft) => ({ ok: true as const, queued: 0, published: false, proposal_id: null, source_id: await room.catalogue(draft.source), undated: false }), catalogue: (source: ProposalDraft['source']) => room.catalogue(source) }
     await searchNews(s.env, nothingNew, NOW)
     expect(await readsOf(url)).toEqual([expect.objectContaining({ outcome: 'no_acts' })])
   })

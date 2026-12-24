@@ -145,6 +145,41 @@ test('a question with its own threshold puts the line there, not at a majority',
   expect(sum(told)).toBe(seen.length)
 })
 
+test('evidence an editor adds is on the record as checked by them, with nothing new in the queue', async ({ page }) => {
+  const stamp = Date.now()
+  const quote = `The ferry belongs to everyone, and I will vote to make it free. (${stamp})`
+  const sourceTitle = `Harbor Ledger: Sato, added by an editor ${stamp}`
+  const pending = () => query<{ n: number }>(`SELECT COUNT(*) AS n FROM proposals WHERE status = 'pending'`)[0].n
+  const before = pending()
+
+  await signInAsEditor(page)
+  await page.goto('/q/free-ferry/bartholomew-sato')
+  await page.getByRole('button', { name: 'Add to the record', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add to the record' })
+  await dialog.getByLabel('What did Bartholomew Sato say or do?').fill(quote)
+  await dialog.getByLabel('Link to the source').fill(`https://example.com/harbor-ledger/sato-editor-${stamp}`)
+  await dialog.getByLabel('Source name').fill(sourceTitle)
+  await dialog.getByLabel('Date it happened').fill('2026-11-12')
+  await dialog.getByLabel('What it shows').selectOption('aligned')
+  await dialog.locator('button[type="submit"]').click()
+  await expect(dialog.getByText('It is on the record, checked by you.')).toBeVisible()
+  await expect(dialog.getByText('an editor will check it')).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Copy link' })).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Done' }).click()
+
+  const onRecord = page.getByRole('listitem').filter({ hasText: quote })
+  await expect(onRecord.getByTestId('reviewed-by').locator('summary')).toHaveText(/^Checked by an editor/)
+  await expect(onRecord.getByText('Not checked by an editor')).toHaveCount(0)
+
+  expect(pending()).toBe(before)
+  await page.goto('/news?question=free-ferry')
+  await expect(page.getByRole('article', { name: sourceTitle, exact: true })).toBeVisible()
+  await expect(page.getByRole('article', { name: `Not checked yet: ${sourceTitle}` })).toHaveCount(0)
+  await page.goto('/news/review')
+  await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible()
+  await expect(page.getByText(sourceTitle)).toHaveCount(0)
+})
+
 test('evidence a reader sends reaches the editor under its question and, once approved, the record', async ({ page, context, browser }) => {
   const quote = `The ferry should be free, and I will vote to make it so. (${Date.now()})`
   const sourceTitle = `Harbor Ledger: Sato on the ferry ${Date.now()}`

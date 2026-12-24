@@ -6,7 +6,7 @@ import { RUN_ID } from '../shared/news-run.ts'
 import { siteDay } from './record.ts'
 import { fetchPageFacts } from './article.ts'
 import { hasMailbox, sendToMaintainers } from './contact.ts'
-import { auth, grantFirstEditor, hasActiveEditor, KeyRefused, signedInAccount, signedInPerson } from './auth.ts'
+import { auth, grantFirstEditor, hasActiveEditor, KeyRefused, publishesOwn, signedInAccount, signedInPerson } from './auth.ts'
 import { handleMcp } from './mcp.ts'
 import { describeInstance } from './instance.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
@@ -153,10 +153,10 @@ async function handleProposal(req: Request, env: Env, ctx: ExecutionContext): Pr
   const parsed = proposalInputSchema.safeParse(posted.body)
   if (!parsed.success) return Response.json({ error: issueText(parsed.error) }, { status: 400 })
   const { source_url, source_title, submitter_note, ...item } = parsed.data
-  const result = await (await tracker(env)).propose({ source: { url: source_url, title: source_title }, note: submitter_note, items: [item] }, 'reader', posted.person.id)
+  const result = await (await tracker(env)).propose({ source: { url: source_url, title: source_title }, note: submitter_note, items: [item] }, 'reader', posted.person.id, publishesOwn(req, posted.person))
   if (result.ok && result.undated) ctx.waitUntil(dateReaderSource(env, source_url))
   return result.ok
-    ? Response.json({ ok: true, duplicate: result.queued === 0, proposal_id: result.proposal_id })
+    ? Response.json({ ok: true, duplicate: result.queued === 0, published: result.published, proposal_id: result.proposal_id })
     : Response.json({ error: result.error }, { status: result.status })
 }
 

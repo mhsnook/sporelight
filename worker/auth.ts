@@ -223,6 +223,11 @@ export async function signedInAccount(req: Request, env: Env): Promise<{ id: str
   return session && { id: session.user.id, role: roleOf(session.user) }
 }
 
+// Whether what `person`, read from this request by signedInPerson, sends in is
+// published as it arrives: an editor signed in on the site. Nothing sent with a
+// key is, whoever the key belongs to, and nothing an agent sends is.
+export const publishesOwn = (req: Request, person: Person): boolean => person.role === 'editor' && person.kind === 'person' && !req.headers.has('x-api-key')
+
 // Who sent this request, if they are signed in, as the public sees them.
 export async function signedInPerson(req: Request, env: Env): Promise<Person | null> {
   const session = await sessionOf(req, env)

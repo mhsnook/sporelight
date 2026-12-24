@@ -1,14 +1,17 @@
 import { env } from 'cloudflare:workers'
 import { getServerByName } from 'partyserver'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { NEWS_READER_ID, type ProposalDraft } from '../../shared/schema.ts'
+import { NEWS_READER_ID, type Proposal, type ProposalDraft, type ProposalItem } from '../../shared/schema.ts'
 import type { Tracker } from '../../worker/tracker.ts'
-import { editor, post, postAs, proposal, reader, rows, seed, noOutsidePages, claims, editorsSay } from './helpers.ts'
+import { buildTracker } from '../../src/lib/build-tracker.ts'
+import { buildStories, buildWaiting } from '../../src/lib/feed.ts'
+import { loadRecord } from '../../worker/record.ts'
+import { editor, mailbox, mcpClient, nextIp, partySocket, post, postAs, proposal, reader, rows, seed, noOutsidePages, claims, editorsSay, until } from './helpers.ts'
 
 const tracker = () => getServerByName<Env, Tracker>(env.Tracker, 'main')
 // What the Worker answers a proposal it queued, and one it already had.
-const QUEUED = { ok: true, duplicate: false, proposal_id: expect.any(String) }
-const DUPLICATE = { ok: true, duplicate: true, proposal_id: null }
+const QUEUED = { ok: true, duplicate: false, published: false, proposal_id: expect.any(String) }
+const DUPLICATE = { ok: true, duplicate: true, published: false, proposal_id: null }
 const count = async (table: string) => (await rows<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`))[0].n
 const totals = async () => ({
   sources: await count('sources'),
@@ -205,13 +208,13 @@ describe('POST /api/proposals: duplicates from the same source', () => {
   it('a rejected item blocks the news search whatever the quote', async () => {
     const newsUrl = 'https://news.example/rejected-lead'
     const draft = (quote: string) => ({ source: { url: newsUrl, title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'ann', kind: 'says' as const, occurred_on: null, quote, reading: null }] })
-    expect(await (await tracker()).propose(draft('Ann Alpha said something.'), 'news_search')).toEqual({ ok: true, queued: 1, proposal_id: expect.any(String), source_id: expect.any(String), undated: true })
+    expect(await (await tracker()).propose(draft('Ann Alpha said something.'), 'news_search')).toEqual({ ok: true, queued: 1, published: false, proposal_id: expect.any(String), source_id: expect.any(String), undated: true })
     // A lead is turned down by reviewing its proposal without publishing it.
     await env.DB.prepare(`UPDATE proposals SET status = 'reviewed' WHERE source_id IN (SELECT id FROM sources WHERE url = ?)`)
       .bind(newsUrl)
       .run()
-    expect(await (await tracker()).propose(draft('Ann Alpha said something else.'), 'news_search')).toEqual({ ok: true, queued: 0, proposal_id: null, source_id: expect.any(String), undated: true })
-    expect(await (await tracker()).propose(draft('Ann Alpha said something.'), 'news_search')).toEqual({ ok: true, queued: 0, proposal_id: null, source_id: expect.any(String), undated: true })
+    expect(await (await tracker()).propose(draft('Ann Alpha said something else.'), 'news_search')).toEqual({ ok: true, queued: 0, published: false, proposal_id: null, source_id: expect.any(String), undated: true })
+    expect(await (await tracker()).propose(draft('Ann Alpha said something.'), 'news_search')).toEqual({ ok: true, queued: 0, published: false, proposal_id: null, source_id: expect.any(String), undated: true })
   })
 })
 
@@ -444,6 +447,134 @@ describe('evidence on a question that is archived or not put to the person', () 
 })
 
 // Last in the file: it fills the queue for every test after it.
+describe('POST /api/proposals: an editor’s own submission', () => {
+  type Answer = { ok: boolean; duplicate: boolean; published: boolean; proposal_id: string }
+  const answerOf = async (res: Promise<Response>) => (await (await res).json()) as Answer
+  const proposalRow = async (id: string) => (await rows(`SELECT origin, submitted_by, status, reviewed_by FROM proposals WHERE id = ?`, id))[0]
+  const decisionsOn = (proposalId: string) =>
+    rows<{ question_id: string; alignment: string; weight: string; decided_by: string; decided_at: string }>(
+      `SELECT d.question_id, d.alignment, d.weight, d.decided_by, d.decided_at FROM decisions d JOIN proposal_items i ON i.act_id = d.act_id WHERE i.proposal_id = ?`,
+      proposalId,
+    )
+  const today = async () => buildTracker(await loadRecord(env.DB), new Date().toISOString().slice(0, 10))
+  const waitingIds = async () => buildWaiting(await today(), await rows<Proposal>(`SELECT * FROM proposals`), await rows<ProposalItem>(`SELECT * FROM proposal_items`)).map((w) => w.proposal.id)
+
+  it('is published as it is stored, by the editor’s own decision at the Worker’s time', async () => {
+    const own = await editor('adds-directly@reader.test')
+    const before = new Date().toISOString()
+    const answer = await answerOf(own.send('/api/proposals', proposal({ decider_id: 'bob', kind: 'commits', source_url: 'https://news.example/own-published', decided_by: 'someone-else' })))
+    const after = new Date().toISOString()
+    expect(answer).toEqual({ ok: true, duplicate: false, published: true, proposal_id: expect.any(String) })
+
+    const made = await decisionsOn(answer.proposal_id)
+    expect(made).toEqual([{ question_id: 'hot', alignment: 'aligned', weight: 'concrete', decided_by: own.personId, decided_at: expect.any(String) }])
+    expect(made[0].decided_at >= before && made[0].decided_at <= after).toBe(true)
+    expect(await proposalRow(answer.proposal_id)).toEqual({ origin: 'reader', submitted_by: own.personId, status: 'reviewed', reviewed_by: own.personId })
+    expect(await rows(`SELECT reviewed_at FROM proposals WHERE id = ?`, answer.proposal_id)).toEqual([{ reviewed_at: made[0].decided_at }])
+
+    // On the record as checked, in the feed at the time of the decision, and nowhere among what waits.
+    const tracker = await today()
+    const [{ act_id }] = await rows<{ act_id: string }>(`SELECT act_id FROM proposal_items WHERE proposal_id = ?`, answer.proposal_id)
+    expect(tracker.recordFor(tracker.questionById.get('hot')!, 'bob').find((e) => e.act.id === act_id)).toMatchObject({ checked: true, reading: { alignment: 'aligned' } })
+    expect(buildStories(tracker).find((s) => s.source.url === 'https://news.example/own-published')).toMatchObject({ at: made[0].decided_at })
+    expect(await waitingIds()).not.toContain(answer.proposal_id)
+  })
+
+  it('reaches an open page already reviewed, never as waiting', async () => {
+    const own = await editor('adds-live@reader.test')
+    const socket = await partySocket()
+    socket.send({ subscribe: 'proposals' })
+    const sent = (channel: string) => socket.frames.filter((f) => f.channel === channel).flatMap((f) => f.ops.map((op) => op.value))
+    await until(() => sent('proposals').length > 0)
+    const { proposal_id } = await answerOf(own.send('/api/proposals', proposal({ decider_id: 'eve', source_url: 'https://news.example/own-live' })))
+    await until(() => sent('proposals').some((p) => p.id === proposal_id))
+    expect(sent('proposals').filter((p) => p.id === proposal_id).map((p) => p.status)).toEqual(['reviewed'])
+    expect(sent('decisions').filter((d) => d.decided_by === own.personId)).toHaveLength(1)
+    socket.close()
+  })
+
+  it('on a sub-question is one decision there, which the counting rules carry up', async () => {
+    const own = await editor('adds-under@reader.test')
+    const { proposal_id } = await answerOf(own.send('/api/proposals', proposal({ question_id: 'ask-bob', decider_id: 'bob', source_url: 'https://news.example/own-under' })))
+    expect((await decisionsOn(proposal_id)).map((d) => d.question_id)).toEqual(['ask-bob'])
+    const [{ act_id }] = await rows<{ act_id: string }>(`SELECT act_id FROM proposal_items WHERE proposal_id = ?`, proposal_id)
+    const tracker = await today()
+    expect(tracker.recordFor(tracker.questionById.get('hot')!, 'bob').find((e) => e.act.id === act_id)).toMatchObject({ checked: true })
+  })
+
+  it('answers a repeat as a repeat and decides nothing more', async () => {
+    const own = await editor('adds-twice@reader.test')
+    const sent = proposal({ decider_id: 'fay', source_url: 'https://news.example/own-twice' })
+    const first = await answerOf(own.send('/api/proposals', sent))
+    expect(first.published).toBe(true)
+    expect(await answerOf(own.send('/api/proposals', sent))).toEqual(DUPLICATE)
+    expect(await rows(`SELECT id FROM decisions WHERE decided_by = ?`, own.personId)).toHaveLength(1)
+  })
+
+  it('leaves a member’s waiting proposal waiting when an editor sends the same one', async () => {
+    const own = await editor('adds-after@reader.test')
+    const sent = proposal({ decider_id: 'bob', source_url: 'https://news.example/member-first' })
+    const { proposal_id } = await answerOf(send('/api/proposals', sent))
+    expect(await answerOf(own.send('/api/proposals', sent))).toEqual(DUPLICATE)
+    expect(await waitingIds()).toContain(proposal_id)
+    expect(await decisionsOn(proposal_id)).toEqual([])
+  })
+
+  it('goes by the role in the session, not the public copy of it', async () => {
+    const member = await reader('says-editor@reader.test')
+    await env.DB.prepare(`UPDATE people SET role = 'editor' WHERE id = ?`).bind(member.personId).run()
+    const waits = await answerOf(member.send('/api/proposals', proposal({ source_url: 'https://news.example/copy-says-editor' })))
+    expect(waits.published).toBe(false)
+    expect(await waitingIds()).toContain(waits.proposal_id)
+
+    const own = await editor('says-member@reader.test')
+    await env.DB.prepare(`UPDATE people SET role = 'member' WHERE id = ?`).bind(own.personId).run()
+    expect((await answerOf(own.send('/api/proposals', proposal({ source_url: 'https://news.example/copy-says-member' })))).published).toBe(true)
+  })
+
+  it('is published from the MCP tool too, when the editor is signed in and sent no key', async () => {
+    const own = await editor('adds-by-mcp@reader.test')
+    const client = await mcpClient(undefined, undefined, own.cookie)
+    const { submitter_note: _, ...evidence } = proposal({ source_url: 'https://news.example/own-mcp' })
+    const { structuredContent } = await client.callTool({ name: 'submit_evidence', arguments: evidence })
+    expect(structuredContent).toMatchObject({ queued: false, duplicate: false, published: true, url: 'https://sporelight.test/q/hot/ann-alpha' })
+    expect(await decisionsOn((structuredContent as Answer).proposal_id)).toHaveLength(1)
+    await client.close()
+  })
+
+  it('waits like anyone’s when it is sent with a key the editor made', async () => {
+    const own = await editor('adds-by-key@reader.test')
+    const made = await mailbox().call('/api/auth/api-key/create', { name: 'script' }, nextIp(), own.cookie)
+    const { key } = (await made.json()) as { key: string }
+    const client = await mcpClient(undefined, key)
+    const { submitter_note: _, ...evidence } = proposal({ source_url: 'https://news.example/own-key' })
+    const { structuredContent } = await client.callTool({ name: 'submit_evidence', arguments: evidence })
+    expect(structuredContent).toMatchObject({ queued: true, published: false, sent_as: { id: own.personId } })
+    expect(await waitingIds()).toContain((structuredContent as Answer).proposal_id)
+    await client.close()
+  })
+
+  it('is never an agent’s: no route makes an agent an editor, and one made so by hand still waits', async () => {
+    const client = await mcpClient()
+    const agent = (await client.callTool({ name: 'sign_up', arguments: { name: 'Eager bot' } })).structuredContent as { id: string; api_key: string }
+    await client.close()
+    const admin = await editor('promotes-agents@reader.test')
+    const promoted = await mailbox().call('/api/auth/admin/set-role', { userId: agent.id, role: 'editor' }, nextIp(), admin.cookie)
+    expect(promoted.status).toBe(400)
+
+    await env.DB.prepare(`UPDATE auth_users SET role = 'editor' WHERE id = ?`).bind(agent.id).run()
+    const asAgent = await mcpClient(undefined, agent.api_key)
+    const { submitter_note: _, ...evidence } = proposal({ source_url: 'https://news.example/agent-editor' })
+    const { structuredContent } = await asAgent.callTool({ name: 'submit_evidence', arguments: evidence })
+    expect(structuredContent).toMatchObject({ queued: true, published: false })
+    const { proposal_id } = structuredContent as Answer
+    expect(await proposalRow(proposal_id)).toEqual({ origin: 'reader', submitted_by: agent.id, status: 'pending', reviewed_by: null })
+    expect(await decisionsOn(proposal_id)).toEqual([])
+    expect(await waitingIds()).toContain(proposal_id)
+    await asAgent.close()
+  })
+})
+
 describe('POST /api/proposals: a full queue', () => {
   it('refuses a new proposal once 500 are pending', async () => {
     const pending = await count(`proposals WHERE status = 'pending'`)
