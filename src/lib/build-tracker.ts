@@ -138,10 +138,10 @@ export type TrackerData<P extends Reviewer = Reviewer> = {
   people: P[]
 }
 
-// The report whose source heads an act's card: the first with a headline that gives the act in the words
-// shown. An `excerpt` holds a source's own words where they are not the act's, and it cannot head words it did not print.
-export const leadReport = <R extends { report: Pick<Report, 'excerpt'>; source: Pick<Source, 'title'> }>(reports: R[], words: string): R | undefined =>
-  reports.find(({ report, source }) => source.title && (report.excerpt === null || report.excerpt === words))
+// The report whose source heads an act's card: the first with a headline. A statement is shown as a quotation, so its
+// source has to have printed those words: an `excerpt` holds what a source printed where that is not the act's words.
+export const leadReport = <R extends { report: Pick<Report, 'excerpt'>; source: Pick<Source, 'title'> }>(kind: Act['kind'], reports: R[], words: string): R | undefined =>
+  reports.find(({ report, source }) => source.title && (kind !== 'says' || report.excerpt === null || report.excerpt === words))
 
 export type Sender = { id: string; tier: ReviewerTier }
 

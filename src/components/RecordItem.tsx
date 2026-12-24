@@ -73,7 +73,7 @@ export function NewsItem({
   const [editing, setEditing] = useState(false)
   const panelId = useId()
   // A source with a headline leads the card. Without one the act does.
-  const lead = onRecord ? leadReport(reports, words) : undefined
+  const lead = onRecord ? leadReport(act.kind, reports, words) : undefined
   const chips = position ?? <ReadingChips readings={readings} />
   const actLine = (
     <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">

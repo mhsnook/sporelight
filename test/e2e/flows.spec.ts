@@ -357,6 +357,8 @@ test('an old article leads with its publish date on the card, in the queue and o
   // The address is enough on its own, as in a new tab.
   await page.reload()
   await expect(page.getByRole('article', { name: other })).toBeVisible()
+  await page.goto('/news/review?proposal=gone')
+  await expect(page.getByRole('status').filter({ hasText: 'The proposal this link is for is no longer waiting for review.' })).toBeVisible()
 })
 
 test('an editor sets the publish date of an undated article on the card, and it is saved when the card is published', async ({ page, request }) => {

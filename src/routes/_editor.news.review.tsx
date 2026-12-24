@@ -169,6 +169,8 @@ function Queue() {
     if (leaving) return
     void reviewSender.send(card, writes)
     setSent({ proposal, how })
+    // The link has done its work, so a reload or Back does not look for this card.
+    if (proposal.id === search.proposal) void navigate({ search: { question: search.question }, replace: true, resetScroll: false })
     setSelectedId(null)
     // If this card was sent before and failed, what was said of it then is over.
     hideToastOf(proposal.id)
@@ -183,6 +185,7 @@ function Queue() {
     }, LEAVE_MS)
   }
 
+  const linkIsOver = search.proposal !== undefined && search.proposal !== sent?.proposal.id && !pending.some((p) => p.id === search.proposal)
   const total = pending.length + reviewed.length
   const tabClass = (t: typeof tab) => (tab === t ? 'font-black' : 'link cursor-pointer font-semibold')
 
@@ -206,6 +209,11 @@ function Queue() {
 
       <ReadArticleTrial />
 
+      {linkIsOver && (
+        <p role="status" className="mt-5 rounded-xl border-2 border-ink bg-surface px-3.5 py-2.5 font-bold">
+          The proposal this link is for is no longer waiting for review.{selected && ' The card below is a different one.'}
+        </p>
+      )}
       <Reveal open={toast.shown && !allUnsaved.some((c) => c.proposalId === toast.proposalId)}>
         <p role="status" className="mt-5 rounded-xl border-2 border-ink bg-mint px-3.5 py-2.5 font-bold">
           {toast.text}

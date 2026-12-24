@@ -114,7 +114,7 @@ function Feed({ feed, before, linked, linkedNote }: { feed: FeedStory[]; before:
   return (
     <>
       {linkedNote && (
-        <p role="status" className="mb-5 rounded-lg border-2 border-dashed border-line bg-paper px-4 py-3 text-sm font-semibold">
+        <p role="status" className="mb-5 rounded-lg border-2 border-line bg-surface px-4 py-3 text-sm font-semibold">
           {linkedNote}
         </p>
       )}

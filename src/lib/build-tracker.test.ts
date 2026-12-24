@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { datesIn } from '../../shared/dates.ts'
 import { claimLabel, claimTag, spanOf } from './position.ts'
-import { EDITORS_ID, type Decision, type Direction, type Question, type Review, type SameAct, type Weight } from '../../shared/schema.ts'
+import { EDITORS_ID, type Act, type Decision, type Direction, type Question, type Review, type SameAct, type Weight } from '../../shared/schema.ts'
 import { asShown, leadReport, readingsFrom, reviewerTiers, stoppedWork, type PutTo, type RecordEntry, type Reviewer } from './build-tracker.ts'
 import { reviewToConfirm } from './own-review.ts'
 import { act, decider, decision, holder, link, office, question, review, reviewer, relation, report, role, seat, setPosition, source, track } from './fixtures.ts'
@@ -1406,12 +1406,12 @@ describe('acts left off a record because their reviews say they say nothing', ()
 })
 
 describe('leadReport', () => {
-  const merged = (sources: { id: string; title?: string | null }[]) => {
+  const merged = (sources: { id: string; title?: string | null }[], kind: Act['kind'] = 'says') => {
     const tracker = track({
       deciders: [decider('ann')],
       questions: [policy],
       sources: sources.map(({ id, title = id }) => source(id, { title })),
-      acts: [act('back', 'ann', { body: 'I back it.' }), act('vote', 'ann', { body: 'I will vote for it.' })],
+      acts: [act('back', 'ann', { kind, body: 'I back it.' }), act('vote', 'ann', { kind, body: 'I will vote for it.' })],
       reports: [report('paper', 'back'), report('radio', 'vote', { created_at: '2026-01-02T00:00:00.000Z' })],
       decisions: [decision('vote', 'policy', 'aligned')],
       sameActs: [{ act_id: 'back', same_as_id: 'vote', marked_by: 'ed', marked_at: '2026-01-03T00:00:00.000Z' }],
@@ -1422,11 +1422,16 @@ describe('leadReport', () => {
   it('passes over an earlier source that printed other words, once two acts are shown as one', () => {
     const { act: shown, reports } = merged([{ id: 'paper' }, { id: 'radio' }])
     expect(reports.map((r) => r.source.id)).toEqual(['paper', 'radio'])
-    expect(leadReport(reports, shown.body)?.source.id).toBe('radio')
+    expect(leadReport(shown.kind, reports, shown.body)?.source.id).toBe('radio')
+  })
+
+  it('is the first source of a vote however it is described, since a description is nobody’s words', () => {
+    const { act: shown, reports } = merged([{ id: 'paper' }, { id: 'radio' }], 'does')
+    expect(leadReport(shown.kind, reports, shown.body)?.source.id).toBe('paper')
   })
 
   it('is none when the source of the words has no headline', () => {
     const { act: shown, reports } = merged([{ id: 'paper' }, { id: 'radio', title: null }])
-    expect(leadReport(reports, shown.body)).toBeUndefined()
+    expect(leadReport(shown.kind, reports, shown.body)).toBeUndefined()
   })
 })
