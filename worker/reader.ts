@@ -13,6 +13,8 @@ const DATE_LINE: Record<FoundPublishedOn['from'], (day: string) => string> = {
 
 // The model that reads articles. Check the Workers AI catalogue for a planned
 // deprecation date before changing it: an id past that date answers 410.
+// worker/instance.ts states Cloudflare's zero data retention for it, which
+// covers only the models Cloudflare hosts (@cf/ ids).
 export const MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1017'
 
 type Asked = { id: string; title: string; verb: Verb; short_title: string; description: string | null; kind: 'position' | 'formal_act' }

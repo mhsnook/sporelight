@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayIn, isTimeZone, latestDayAnywhere, siteSchema } from './schema.ts'
+import { dayIn, isCalendarDay, isTimeZone, latestDayAnywhere, siteSchema } from './schema.ts'
 
 describe('dayIn', () => {
   it('gives the day on the zone’s calendar, which can be the day before or after UTC’s', () => {
@@ -46,5 +46,12 @@ describe('latestDayAnywhere', () => {
     expect(latestDayAnywhere(new Date('2026-03-03T09:59:00.000Z'))).toBe('2026-03-03')
     expect(latestDayAnywhere(new Date('2026-03-03T10:00:00.000Z'))).toBe('2026-03-04')
     expect(latestDayAnywhere(new Date('2026-03-04T01:00:00.000Z'))).toBe('2026-03-04')
+  })
+})
+
+describe('isCalendarDay', () => {
+  it('takes a day that exists, leap days included, and nothing else', () => {
+    for (const day of ['2027-01-03', '2028-02-29']) expect(isCalendarDay(day)).toBe(true)
+    for (const day of ['2026-13-45', '2026-02-31', '2027-02-29', '2026-1-3', '2026-01-03T00:00:00Z', '']) expect(isCalendarDay(day)).toBe(false)
   })
 })

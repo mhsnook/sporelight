@@ -121,6 +121,25 @@ export function addedEntry(first: EntryDraft, copiedFrom: string | null, newId: 
 export const reportingAct = (entry: EntryDraft, act: Act | null): EntryDraft =>
   act ? { ...entry, act_id: act.id, kind: act.kind, occurred_on: act.occurred_on ?? '' } : { ...entry, act_id: entry.newActId }
 
+// The entry as one about someone else. The act it reports, its related readings
+// and any position to set were chosen for the person before, so they go, and so
+// do the kind and date of an act on file. The first person chosen for an added
+// entry keeps the related readings it started from.
+export function aboutPerson(entry: EntryDraft, deciderId: string): EntryDraft {
+  if (deciderId === entry.decider_id) return entry
+  if (entry.decider_id === null) return { ...entry, decider_id: deciderId }
+  const wasOnFile = entry.act_id !== entry.newActId
+  return {
+    ...entry,
+    decider_id: deciderId,
+    act_id: entry.newActId,
+    ...(wasOnFile ? { kind: entry.weight === 'concrete' ? 'does' : 'says', occurred_on: '' } : {}),
+    related: {},
+    setPosition: null,
+    decision: newDecision(),
+  }
+}
+
 // An entry for someone the source only describes: what it says of them, to be
 // counted as presumed, with no answer filled in.
 export function presumedEntry(first: EntryDraft, deciderId: string, words: string, newId: () => string = () => crypto.randomUUID()): EntryDraft {

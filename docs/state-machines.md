@@ -331,16 +331,16 @@ Governs which day every dated row and closing date is evaluated on in the browse
 
 **Transitions.** Any reader presses "Now" or the next-term button, follows a link that carries `as`, or types one. `as` is kept on every link by `retainSearchParams` (`src/routes/__root.tsx:22`), including links into editor pages. "Back to today" on the banner clears it.
 
-**What follows the viewed day.** Sections 1, 2, 3 and 5; a commitment's lapse (section 8); footing's clock (section 14, `src/lib/build-tracker.ts:781-784`). The editor pages too: a seat's or office's "Held by" and "Vacant", and the words beside each claim, are worked out on the viewed day.
+**What follows the viewed day.** Sections 1, 2, 3 and 5; a commitment's lapse (section 8); footing's clock (section 14, `src/lib/build-tracker.ts:781-784`). The editor pages too, apart from the review queue: a seat's or office's "Held by" and "Vacant", and the words beside each claim, are worked out on the viewed day.
 
 **What does not.** Acts are not filtered by the viewed day, so a past day still counts acts dated after it. The banner says only seats, key roles and closing dates follow the day (`src/routes/__root.tsx:93`). The Worker never sees `as`: the MCP tools, the feed and the news search always use today (section 4a).
 
 **Invariants.**
-- `as` is a real date. Only the pattern `\d{4}-\d{2}-\d{2}` is checked (`src/routes/__root.tsx:19`). `?as=2026-13-45` passes. The tracker compares it as text and builds; `footingOf` is given an invalid `Date`, so no record is ever fresh or stale (`shared/standing.ts:35-40`); and the banner calls `formatDate`, which throws a `RangeError` (`src/lib/position.ts:110`). Confirmed by evaluating `new Date(...)` and the formatter in Node 22; the app was not run, `src/` defines no error component, and what the router shows in its place was not read. `?as=2026-02-31` is read by V8 as 3 March; other engines were not checked.
+- `as` is a day that exists. `isCalendarDay` (`shared/schema.ts`) checks it as the address is read (`src/routes/__root.tsx`), and any other value is dropped, so the page shows today. Tested in `shared/site-day.test.ts` and `test/e2e/viewed-day.spec.ts`.
+- The review queue is always worked through as of today. The root ignores `as` while `/news/review` is open: the tracker is built for today and the banner is not shown. `as` stays in the address, so links out of the queue return to the viewed day. Tested in `test/e2e/viewed-day.spec.ts`.
 
 **Gaps.**
 - The provider reads `today()` when it renders. A tab left open across the site's midnight keeps yesterday until something re-renders the provider. Suspected.
-- An editor who opens the review queue with `as` set reviews against the viewed day: which related questions are offered as open (`src/lib/review-form.ts:170-174`), which seat a person resolves to (`src/components/review/ReviewEntry.tsx:159`), and the "then listed as" preview (`outlook`, `src/lib/review-form.ts:156-166`). The banner is shown. A search of `src/lib/review-plan.ts` finds no use of the viewed day in what is written; that file was not read end to end for this part (section 31).
 - Some places use today beside values computed on the viewed day: the question form's list of an office's holders (`src/components/QuestionForm.tsx:52`), the label of the reopen button (`src/components/Asks.tsx:91`, beside `src/components/Asks.tsx:149`), and whether the next-term view is offered (`src/components/QuestionHeader.tsx:65-66`).
 
 **Interactions.** A time-shifted view of sections 1, 2, 3, 5, 8, 13 and 14. It is not a second set of machines. "Today" is section 4a.
@@ -1498,13 +1498,13 @@ A key becomes a session inside Better Auth's request hook: the key is validated,
 
 Governs how often one address, one person or one key may ask for something. Four separate counters.
 
-**Where.** `POST_LIMITER` and `TOOL_LIMITER` (`wrangler.jsonc:35-38`, and the `previews` block at `:54-57`), `overLimit` (`worker/index.ts:123`), `toolUser` (`worker/index.ts:77-84`), the MCP tools' check (`worker/mcp.ts:83`). Better Auth's limiter, kept in `auth_rate_limits` (`worker/auth.ts:42`, `migrations/0014_reader_identity.sql:15`). The key limit (`worker/auth.ts:66`), kept on the key's row (`requestCount`, `lastRequest`, `migrations/0020_agents.sql:7`).
+**Where.** `POST_LIMITER` and `TOOL_LIMITER` (`wrangler.jsonc:35-38`, and the `previews` block at `:54-57`), `overLimit` (`worker/index.ts:126`), `toolUser` (`worker/index.ts:80-87`), the MCP tools' check (`worker/mcp.ts:83`). Better Auth's limiter, kept in `auth_rate_limits` (`worker/auth.ts:42`, `migrations/0014_reader_identity.sql:15`). The key limit (`worker/auth.ts:66`), kept on the key's row (`requestCount`, `lastRequest`, `migrations/0020_agents.sql:7`).
 
 **States.** Each counter, per key and window: under the limit; at it, when the request is answered 429 until the window passes.
 
 | Counter | Counts by | Limit | What it guards |
 | --- | --- | --- | --- |
-| `POST_LIMITER` | the `cf-connecting-ip` header, or one shared bucket named `unknown` without it | 6 a minute, shared by all of these | a proposal and a comment (`worker/index.ts:127`), asking for a sign-in code (`worker/index.ts:180`), `submit_evidence` and `sign_up` (`worker/mcp.ts:269`, `:301`) |
+| `POST_LIMITER` | the `cf-connecting-ip` header, or one shared bucket named `unknown` without it | 6 a minute, shared by all of these | a proposal and a comment (`worker/index.ts:130`), a message to the maintainers (`handleContact`, `worker/index.ts:167`), asking for a sign-in code (`worker/index.ts:198`), `submit_evidence` and `sign_up` (`worker/mcp.ts:269`, `:301`) |
 | `TOOL_LIMITER` | the signed-in person; editors are not counted | 5 a minute | reading an article and archiving (section 22) |
 | Better Auth | IP address and route (`better-auth/dist/api/rate-limiter/index.mjs:248`) | 3 a minute for asking for a code and for trying one (`plugins/email-otp/index.mjs:75-103`); 100 in 10 seconds for other routes (`better-auth/dist/context/create-context.mjs:173-174`); none for reading the session | requests to `/api/auth/` |
 | API key | the key | 120 a minute | every request that carries the key |
@@ -1512,7 +1512,8 @@ Governs how often one address, one person or one key may ask for something. Four
 **Invariants.** A code request passes two counters, the Worker's first. The limit on tries is per IP address and route, so it is 3 tries a minute across every email address tried from one address; each code separately allows three wrong tries (section 25).
 
 **Gaps.**
-- `POST /api/me/name` is not counted (`worker/index.ts:164-172`). Each rename is a write that every connected browser is sent and that makes the Worker rebuild its record (section 30). Confirmed by reading.
+- A message to the maintainers needs no account, so the count per address is the only limit on it. Someone sending from many addresses can fill the mailbox.
+- `POST /api/me/name` is not counted (`worker/index.ts:182-190`). Each rename is a write that every connected browser is sent and that makes the Worker rebuild its record (section 30). Confirmed by reading.
 - Writes through the sync room are not counted: reviews by any signed-in person, and everything an editor writes. One POST is capped at 1 MiB and 1,000 writes (`party-db/src/server/core.ts:118-119`, `:383-419`).
 - The MCP read tools and `whoami` are not counted, beyond the key's own limit when a key is sent.
 - Whether Better Auth's limiter runs for calls the Worker makes through `auth(env).api` (every session read, and the steps of `sign_up`) was not read; the tests show that reading the session through the Worker's routes is not limited.
@@ -1723,14 +1724,14 @@ Order: waiting proposals across from a set position first, then oldest first; re
 
 Governs one act by one person while an editor works on it.
 
-**Where.** `EntryDraft` (`src/lib/review-form.ts:9-44`), `draftEntries` (`src/lib/review-form.ts:51-92`), `addedEntry` (`src/lib/review-form.ts:99-117`), `reportingAct` (`src/lib/review-form.ts:121-122`), `presumedEntry` (`src/lib/review-form.ts:126-128`), `withWeight` (`src/lib/review-form.ts:131`), `missingFrom` (`src/lib/review-form.ts:134-140`), `outlook` (`src/lib/review-form.ts:156-167`), `relatedChoices` (`src/lib/review-form.ts:170-174`), `verdictOf` (`src/lib/review-form.ts:179-212`), `decisionOf` (`src/lib/review-form.ts:232-237`), `ReviewEntry` (`src/components/review/ReviewEntry.tsx:109-753`), `AddQuestion` (`src/components/review/ReviewEntry.tsx:757-810`).
+**Where.** `EntryDraft` (`src/lib/review-form.ts:9-44`), `draftEntries` (`src/lib/review-form.ts:51-92`), `addedEntry` (`src/lib/review-form.ts:99-117`), `reportingAct` (`src/lib/review-form.ts:121-122`), `aboutPerson` (`src/lib/review-form.ts:128-141`), `presumedEntry` (`src/lib/review-form.ts:145-147`), `withWeight` (`src/lib/review-form.ts:150`), `missingFrom` (`src/lib/review-form.ts:153-159`), `outlook` (`src/lib/review-form.ts:175-186`), `relatedChoices` (`src/lib/review-form.ts:189-193`), `verdictOf` (`src/lib/review-form.ts:198-231`), `decisionOf` (`src/lib/review-form.ts:251-256`), `ReviewEntry` (`src/components/review/ReviewEntry.tsx:112-759`), `AddQuestion` (`src/components/review/ReviewEntry.tsx:763-816`).
 
 **Modes.** Independent fields that together make the entry's state. All but the last two rows are in the draft, which the desk keeps (section 31). The last two are state of the `ReviewEntry` component and are lost when the editor turns to another card.
 
 | Field | Values |
 | --- | --- |
 | where it came from | from the proposal (has items); added by the editor (no items, and a person to choose); a presumed entry from a mention (no items, the person set, weight presumed) |
-| `dismissed` | no, yes (an added entry is removed instead, `src/components/review/ReviewCard.tsx:234`) |
+| `dismissed` | no, yes (an added entry is removed instead, `src/components/review/ReviewCard.tsx:235`) |
 | which act | the act as it came in, or a new one; or another act on file ("Which statement is this?") |
 | words | marked in a passage; typed; none yet |
 | main question | read, or left out (`mainSkipped`) |
@@ -1738,30 +1739,32 @@ Governs one act by one person while an editor works on it.
 | weight | none, or one of four |
 | set position | none, or a position and a reason |
 | decision, when across | keep, lift, set (with a position and a reason) |
-| open panels | related, note, set position, passage, facts, person, words, record, add question (`src/components/review/ReviewEntry.tsx:134`) |
-| mark error | none, or why the selected words could not be marked (`src/components/review/ReviewEntry.tsx:142`, `src/components/review/ReviewEntry.tsx:193-200`) |
+| open panels | related, note, set position, passage, facts, person, words, record, add question (`src/components/review/ReviewEntry.tsx:137`) |
+| mark error | none, or why the selected words could not be marked (`src/components/review/ReviewEntry.tsx:146`, `src/components/review/ReviewEntry.tsx:197-204`) |
 
 **Rules.**
-- Publishable when it has a person, words, a weight, and a reading on the main question or, if that is left out, on some related question (`src/lib/review-form.ts:134-140`).
-- Choosing an act on file locks kind and date to that act's (`src/lib/review-form.ts:121-122`, `src/components/review/ReviewEntry.tsx:407`, `src/components/review/ReviewEntry.tsx:419`).
-- Choosing concrete turns `says` into `does` (`src/lib/review-form.ts:131`).
-- The across panel replaces the "then listed as" lines and hides "Set our position" (`src/components/review/ReviewEntry.tsx:506`, `src/components/review/ReviewEntry.tsx:624`).
+- Publishable when it has a person, words, a weight, and a reading on the main question or, if that is left out, on some related question (`src/lib/review-form.ts:153-159`).
+- Choosing an act on file locks kind and date to that act's (`src/lib/review-form.ts:121-122`, `src/components/review/ReviewEntry.tsx:413`, `src/components/review/ReviewEntry.tsx:425`).
+- Changing the person on an added entry to someone else sets its act back to a new one, and clears its related readings, its set position and its decision. If it had an act on file, the date is cleared and the kind goes back to `says`, or `does` where the weight is concrete. Choosing the same person again changes nothing (`aboutPerson`, `src/lib/review-form.ts:128-141`, `src/components/review/ReviewEntry.tsx:310-322`).
+- The person picker offers the people the card's main question is put to. Typing narrows it by name, other names, seat and party (`src/lib/person-search.ts`), and the entry changes only when someone is chosen.
+- Choosing concrete turns `says` into `does` (`src/lib/review-form.ts:150`).
+- The across panel replaces the "then listed as" lines and hides "Set our position" (`src/components/review/ReviewEntry.tsx:512`, `src/components/review/ReviewEntry.tsx:630`).
 - A claim that was turned down starts dismissed and sorts after the others (`src/lib/review-form.ts:55`, `src/lib/review-form.ts:83`).
 - An entry whose act has since been marked the same as another starts as a report of that one (`src/routes/_editor.news.review.tsx:368-370`).
-- "Add a related question" writes the question at once, apart from the card, and records the entry's reading on it (`src/components/review/ReviewEntry.tsx:498`, `src/components/review/ReviewEntry.tsx:774-778`).
+- "Add a related question" writes the question at once, apart from the card, and records the entry's reading on it (`src/components/review/ReviewEntry.tsx:504`, `src/components/review/ReviewEntry.tsx:780-784`).
 
-**Invariants.** A set position needs a reason; it is checked when the card is published, not by the Publish button (`src/lib/review-form.ts:192`). A published entry has at least one reading (`src/lib/review-plan.ts:182`).
+**Invariants.** A published entry's act, if on file, belongs to the entry's person; the plan throws otherwise (`src/lib/review-plan.ts:186`). A set position needs a reason; it is checked when the card is published, not by the Publish button (`src/lib/review-form.ts:211`). A published entry has at least one reading (`src/lib/review-plan.ts:182`).
 
 **Gaps.**
-- A date is not required. An undated act is published and counts toward nothing; the card says so (`src/components/review/ReviewEntry.tsx:93`).
-- The decision always names the entry's main question (`src/lib/review-form.ts:232-237`), which is the source of section 15's across gap.
-- A "set position" left on an entry is discarded when the entry also sits across (`decide(d) ?? …`, `src/lib/review-form.ts:190-191`). The two cannot be shown at once, so this is consistent.
-- Two entries by one person that sit across on one question each carry a decision. The plan applies them in order and the last one stands (`src/lib/review-plan.ts:232-247`). Confirmed by reading.
-- Related readings on an added entry are copied from the first entry that came with the proposal (`src/lib/review-form.ts:110`, `src/components/review/ReviewCard.tsx:274`), including readings on questions that may not apply to the new person. They stay through a change of person.
-- Changing the person on an added entry does not clear the act chosen for it. The person select patches `decider_id` only (`src/components/review/ReviewEntry.tsx:305-308`), so an entry set to report person A's act on file and then moved to person B still names A's act. Kind and date stay locked, and "Which statement is this?" lists B's acts, or is hidden if B has none (`src/components/review/ReviewEntry.tsx:152`, `src/components/review/ReviewEntry.tsx:383`). Publishing writes the editor's decision on A's act and a proposal item that names B with A's act (`src/lib/review-plan.ts:205-226`). Confirmed by reading.
+- A date is not required. An undated act is published and counts toward nothing; the card says so (`src/components/review/ReviewEntry.tsx:96`).
+- The decision always names the entry's main question (`src/lib/review-form.ts:251-256`), which is the source of section 15's across gap.
+- A "set position" left on an entry is discarded when the entry also sits across (`decide(d) ?? …`, `src/lib/review-form.ts:209-210`). The two cannot be shown at once, so this is consistent.
+- Two entries by one person that sit across on one question each carry a decision. The plan applies them in order and the last one stands (`src/lib/review-plan.ts:233-248`). Confirmed by reading.
+- Related readings on an added entry are copied from the first entry that came with the proposal, and stay when its first person is chosen (`src/lib/review-form.ts:128-141`), including readings on questions that may not apply to that person. The entry shows each of them.
+- Changing the person keeps the entry's words, answers and note.
 - Going back from an act on file to "as it came in" or "a new one" keeps that act's kind and date on the entry (`src/lib/review-form.ts:122`).
-- "Add a related question" records the new question on the entry before the write is confirmed (`src/components/review/ReviewEntry.tsx:774-778`). If the room refuses it, the question is rolled back and the entry keeps a reading on an id that no longer exists. The entry does not show it (`src/components/review/ReviewEntry.tsx:176-179`), the "Not added" message is inside the panel that adding closed (`src/components/review/ReviewEntry.tsx:498`), and Publish fails with "Unknown question" and the id (`src/lib/review-plan.ts:216`) until the entry is dismissed or the page reloaded. When the entry had no reading yet, the recorded value is "none" and nothing follows. Confirmed by reading.
-- Open panels are not kept with the draft. After coming back to a card, "Our position: … (remove)" opens the panel on the first click and removes the position on the second (`src/components/review/ReviewEntry.tsx:628-631`).
+- "Add a related question" records the new question on the entry before the write is confirmed (`src/components/review/ReviewEntry.tsx:780-784`). If the room refuses it, the question is rolled back and the entry keeps a reading on an id that no longer exists. The entry does not show it (`src/components/review/ReviewEntry.tsx:180-183`), the "Not added" message is inside the panel that adding closed (`src/components/review/ReviewEntry.tsx:504`), and Publish fails with "Unknown question" and the id (`src/lib/review-plan.ts:217`) until the entry is dismissed or the page reloaded. When the entry had no reading yet, the recorded value is "none" and nothing follows. Confirmed by reading.
+- Open panels are not kept with the draft. After coming back to a card, "Our position: … (remove)" opens the panel on the first click and removes the position on the second (`src/components/review/ReviewEntry.tsx:634-637`).
 
 **Interactions.** Turned into a verdict for section 31. Previews sections 13 and 15. "Add a related question" makes a question (section 7).
 
@@ -2008,7 +2011,7 @@ Stake is what a reader or an editor would be misled about if the machine were wr
 | 3, 3a | Office holding, and office | who an ask is put to | medium | no one-holder rule; a holder with no seat is not shown; a holding cannot be deleted |
 | 31, 32 | Review queue and entry draft | an editor's unsaved work; which act a published entry names | medium | work is in memory only; the write waits on a timer; an entry moved to another person keeps the first person's act |
 | 13 | Standing | the headline of every page | low in itself | a pure function with tests; its risk is its inputs |
-| 4, 4a | The viewed day, and the site's day | everything dated | medium | pattern-only check on `as`; the zone is not checked on write; several clocks |
+| 4, 4a | The viewed day, and the site's day | everything dated | medium | the zone is not checked on write; several clocks |
 | 7, 7a | Question kind, and relations | how a question is counted; which questions are offered beside it | medium | a kind change recounts a whole question; relations are insert-only and read by two rules that differ |
 | 9 | Same-act marks | which reviews count | medium | same person by picker only; loops handled on read |
 | 20, 20a, 21 | News run, past-coverage search and article read | what is queued | low | nothing is published without review, but it counts at once; no lock across three starters; `not_read` is final |
@@ -2068,7 +2071,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
 
 7. **A closing date and two clocks.** Suspected.
    1. A measure closes on a date ahead. The browser treats it as open until the site's day passes that day; so does the Worker.
-   2. An editor with `as` set to the next term opens the review queue. `relatedChoices` filters by the viewed day (`src/lib/review-form.ts:173`), so the measure is not offered though it is open today. A reading it came in with shows as a stray (`src/components/review/ReviewEntry.tsx:176-179`).
+   2. The review queue is not affected: it ignores `as` and works as of today (section 4).
 
 8. **A failed read is final, and a failed model call ends the run's reading.** Confirmed.
    1. A model call fails. `modelDown` is set and that one article is queued as a lead, with an `article_reads` row whose outcome is `not_read`.

@@ -449,6 +449,80 @@ test('a review card offers a closed question beside the open ones, marked as clo
   }
 })
 
+test('an editor adds a person by typing part of their name or seat and choosing with the keyboard, and what they publish is about that person', async ({ page, request }) => {
+  const sourceTitle = `Sato and a colleague ${Date.now()}`
+  const words = `She said the same at the dock ${Date.now()}.`
+  await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: 'I am for a free ferry.', passage: 'At the dock he said: I am for a free ferry.', reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
+  await openCard(page, sourceTitle)
+  await page.getByRole('button', { name: 'Add another person' }).click()
+
+  const picker = page.getByRole('region', { name: 'Another person' }).getByRole('combobox', { name: 'Person' })
+  const options = page.getByRole('listbox').getByRole('option')
+  await picker.click()
+  await expect(picker).toHaveAttribute('aria-expanded', 'true')
+  const everyone = await options.count()
+  expect(everyone).toBeGreaterThan(3)
+
+  await picker.pressSequentially('no such person')
+  await expect(page.getByText('No one here matches that.')).toBeVisible()
+  await picker.fill('ward 2')
+  await expect(options).toHaveText(['Ikenna VasquezWard 2 · Harbor Forward'])
+  await picker.fill('')
+  await expect(options).toHaveCount(everyone)
+  await picker.pressSequentially('OYEL')
+  await expect(options).toHaveText([/^Marguerite Oyelaran/])
+  await expect(picker).toHaveAttribute('aria-activedescendant', (await options.first().getAttribute('id'))!)
+  await picker.press('Enter')
+
+  const added = page.getByRole('region', { name: 'Marguerite Oyelaran' })
+  await expect(added.getByRole('heading', { name: 'Marguerite Oyelaran' })).toBeVisible()
+  const change = added.getByRole('button', { name: 'Change the person' })
+  await expect(change).toBeFocused()
+
+  // Escape leaves the person as they were, however much was typed.
+  await change.press('Enter')
+  const again = added.getByRole('combobox', { name: 'Person' })
+  await again.click()
+  await expect(options).toHaveCount(everyone)
+  await again.fill('')
+  await again.pressSequentially('ikenna')
+  await expect(options).toHaveCount(1)
+  await again.press('Escape')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(again).toHaveValue('Marguerite Oyelaran')
+  await again.press('Escape')
+  await expect(again).toHaveValue('Marguerite Oyelaran')
+  await change.click()
+
+  await added.getByRole('button', { name: /type them instead/ }).click()
+  await added.getByLabel('The words, from the source').fill(words)
+  await page.getByRole('button', { name: /Publish 2 people/ }).click()
+  await expect(page.getByRole('status')).toContainText('Published 2 people')
+  await expect.poll(() => query(`SELECT decider_id FROM acts WHERE body = '${words}'`)).toEqual([{ decider_id: 'demo-marguerite-oyelaran' }])
+})
+
+test('letters typed to find a person are not taken as the review queue’s shortcuts', async ({ page, request }) => {
+  const sourceTitle = `Sato and someone else ${Date.now()}`
+  const { proposal } = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote: 'I am for a free ferry.', passage: 'I am for a free ferry.', reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
+  await openCard(page, sourceTitle)
+  await page.getByRole('button', { name: 'Add another person' }).click()
+  const picker = page.getByRole('region', { name: 'Another person' }).getByRole('combobox', { name: 'Person' })
+  await picker.click()
+  await page.keyboard.type('r')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.type('ojka')
+  await expect(picker).toHaveValue('rojka')
+  // The rest of the page is hidden from screen readers, and so from getByRole, while the list is open.
+  await picker.press('Escape')
+  await expect(page.getByRole('heading', { name: sourceTitle })).toBeVisible()
+  expect(page.context().pages()).toHaveLength(1)
+  expect(query(`SELECT status FROM proposals WHERE id = '${proposal}'`)).toEqual([{ status: 'pending' }])
+  // The same key outside the box does dismiss the card.
+  await picker.blur()
+  await page.keyboard.press('r')
+  await expect(page.getByRole('heading', { name: sourceTitle })).toHaveCount(0)
+})
+
 test('a card whose publish fails comes back as the editor left it', async ({ page, request }) => {
   const sourceTitle = `Sato once more ${Date.now()}`
   const quote = 'I have not changed my mind about the ferry.'
