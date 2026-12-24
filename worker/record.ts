@@ -33,6 +33,7 @@ export async function loadRecord(db: D1Database, tables: ReadonlySet<string> = A
     sameActs: of('same_acts'),
     blocs: of('blocs'),
     blocMembers: of('bloc_members'),
+    blocQuestions: of('bloc_questions'),
     groupSpeakers: of('group_speakers'),
     people: of<Person>('people'),
   }

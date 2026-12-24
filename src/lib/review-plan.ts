@@ -7,6 +7,7 @@ import {
   type ActKind,
   type Bloc,
   type BlocMember,
+  type BlocQuestion,
   type Body,
   type Decider,
   type Decision,
@@ -38,6 +39,7 @@ type Rows = {
   bodies: Body
   blocs: Bloc
   bloc_members: BlocMember
+  bloc_questions: BlocQuestion
   group_speakers: GroupSpeaker
   seats: Seat
   offices: Office

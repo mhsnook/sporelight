@@ -1,4 +1,4 @@
-import type { Act, Bloc, BlocMember, Body, Decider, Decision, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
+import type { Act, Bloc, BlocMember, BlocQuestion, Body, Decider, Decision, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
 import { WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, type Certainty } from '../../shared/schema.ts'
 import { REVIEWER_TIERS, average, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
 import type { Standing } from './position.ts'
@@ -131,6 +131,7 @@ export type TrackerData<P extends Reviewer = Reviewer> = {
   sameActs: SameAct[]
   blocs: Bloc[]
   blocMembers: BlocMember[]
+  blocQuestions: BlocQuestion[]
   groupSpeakers: GroupSpeaker[]
   // Who wrote each review, for the tier it counts in.
   people: P[]
@@ -382,6 +383,9 @@ export type DecisionRow = {
 // reviewers it was worked out in, with every decision and review of the act on
 // the question, those that count first.
 export type Reviewers = { from: 'decision' | ReviewerTier; decisions: DecisionRow[]; rows: ReviewerRow[] }
+
+// A question a group is listed as speaking on covers the ones under it.
+export const isUnderListed = (question: Pick<Question, 'parent_id'>, isListed: (questionId: string) => boolean) => question.parent_id !== null && isListed(question.parent_id)
 
 // `asOf` is the day the bodies are viewed on. Seats and offices are filled by
 // whoever holds them that day, so a day after a body's next term starts shows
@@ -661,6 +665,14 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   const blocById = indexBy(c.blocs, (b) => b.id)
   const blocsByMember = groupBy(c.blocMembers, (m) => m.decider_id)
   const speakersByGroup = groupBy(c.groupSpeakers, (s) => (s.bloc_id !== null ? `bloc ${s.bloc_id}` : partyKey(s.body_id, s.affiliation)))
+  const questionsByGroup = groupBy(c.blocQuestions, (l) => `bloc ${l.bloc_id}`)
+  // A group with no questions listed, as a party never has, speaks on every one.
+  const speaksOn = (group: SpokenFor, question: Question) => {
+    const listed = questionsByGroup.get(group.key)
+    if (!listed) return true
+    const isListed = (id: string) => listed.some((l) => l.question_id === id)
+    return isListed(question.id) || isUnderListed(question, isListed)
+  }
 
   // The parties and blocs someone is in through the seats they hold that a question is put to.
   function groupsOf(question: Question, deciderId: string): SpokenFor[] {
@@ -699,14 +711,17 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     return found
   }
 
+  // Whether anyone can be presumed to stand somewhere on a question. Not on one
+  // about a thing each person has or has not done, nor on an ask, which is put
+  // to one person about what they will do.
+  const takesPresumption = (question: Question) => question.kind === 'position' && !isAsk(question)
+
   // Where someone is presumed to stand on a question. Anything of their own on
-  // it, dated or not, rules a presumption out. So does a question about a thing
-  // each person has or has not done, and an ask, which is put to one person
-  // about what they will do. As with any reading, a speaker's position on a
-  // question says nothing about the questions under it.
+  // it, dated or not, rules a presumption out. As with any reading, a speaker's
+  // position on a question says nothing about the questions under it.
   function presumedFor(question: Question, deciderId: string): Presumption | undefined {
-    if (c.groupSpeakers.length === 0 || question.kind !== 'position' || isAsk(question) || recordFor(question, deciderId).length > 0 || setPositionById.has(pairId(question.id, deciderId))) return undefined
-    const from = groupsOf(question, deciderId).flatMap((group) =>
+    if (c.groupSpeakers.length === 0 || !takesPresumption(question) || recordFor(question, deciderId).length > 0 || setPositionById.has(pairId(question.id, deciderId))) return undefined
+    const from = groupsOf(question, deciderId).filter((group) => speaksOn(group, question)).flatMap((group) =>
       (speakersByGroup.get(group.key) ?? []).flatMap((s): PresumedFrom[] => {
         const speaker = deciderById.get(s.decider_id)
         const found = speaker && speakerPosition(question, speaker.id)
@@ -974,6 +989,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     measuresOf,
     asksOf,
     isAsk,
+    takesPresumption,
     appliesTo,
     isPutTo,
     tenuresOn,

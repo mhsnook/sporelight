@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { act, bloc, blocMember, blocSpeaker, decider, decision, link, partySpeaker, question, report, review, role, seat, setPosition, source, track } from './fixtures.ts'
+import { act, bloc, blocMember, blocQuestion, blocSpeaker, decider, decision, link, partySpeaker, question, report, review, role, seat, setPosition, source, track } from './fixtures.ts'
 import { byPlacement, placementLabel, placementOf, tally, type Placement } from './presumed.ts'
 import { isHeld, type TrackerData } from './build-tracker.ts'
 
@@ -118,6 +118,35 @@ describe('presumedFor', () => {
     const elsewhere = { blocs: [bloc('farm', { body_id: 'other' })], blocMembers: [blocMember('farm', 'ivo')], groupSpeakers: [blocSpeaker('farm', 'lena'), partySpeaker('Harbor Forward', 'lena', 'other')] }
     expect(presumedOf(elsewhere, 'ivo')).toBeUndefined()
     expect(presumedOf(elsewhere, 'nils')).toBeUndefined()
+  })
+})
+
+describe('presumedFor and the questions a bloc speaks on', () => {
+  // Mia's party speaker and bloc speaker are on different sides of both questions.
+  const wells = question('wells')
+  const permits = question('permits', { parent_id: 'wells' })
+  const sayings = [ferry, wells, permits].flatMap((q) => [decision('lena-says', q.id, 'support'), decision('bo-says', q.id, 'oppose')])
+  const split = (blocQuestions: TrackerData['blocQuestions']) => ({ questions: [ferry, wells, permits], acts: [act('lena-says', 'lena'), act('bo-says', 'bo')], decisions: sayings, blocQuestions })
+
+  it('hears a bloc with none listed on every question', () => {
+    for (const q of [ferry, wells, permits]) expect(presumedOf(split([]), 'mia', q)!.position).toBeNull()
+  })
+
+  it('hears a bloc only on the questions listed and those under them, and the party on all', () => {
+    const over = split([blocQuestion('farm', 'wells')])
+    expect(presumedOf(over, 'mia', wells)!.position).toBeNull()
+    expect(presumedOf(over, 'mia', permits)!.position).toBeNull()
+    expect(presumedOf(over, 'mia', ferry)).toMatchObject({ position: 'support', from: [{ group: { kind: 'party' } }] })
+  })
+
+  it('does not take a bloc listed on a sub-question to speak on the question above', () => {
+    const over = split([blocQuestion('farm', 'permits')])
+    expect(presumedOf(over, 'mia', permits)!.position).toBeNull()
+    expect(presumedOf(over, 'mia', wells)!.position).toBe('support')
+  })
+
+  it('leaves other blocs as they were', () => {
+    expect(presumedOf(split([blocQuestion('another', 'wells')]), 'mia', ferry)!.position).toBeNull()
   })
 })
 

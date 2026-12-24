@@ -118,6 +118,14 @@ export const blocMemberSchema = z.object({
 })
 export type BlocMember = z.infer<typeof blocMemberSchema>
 
+// A question a bloc speaks on, and the ones under it. A bloc with none listed speaks on all of them.
+export const blocQuestionSchema = z.object({
+  id: z.string(),
+  bloc_id: z.string(),
+  question_id: z.string(),
+})
+export type BlocQuestion = z.infer<typeof blocQuestionSchema>
+
 // Someone who speaks for a group: a bloc (`bloc_id`), or a party in a body
 // (`body_id` and `affiliation`, spelled as `roles.affiliation` has it).
 export const groupSpeakerSchema = z.object({
@@ -696,6 +704,7 @@ export const publicCollections = [
   definePartyCollection({ name: 'same_acts', key: 'act_id', schema: sameActSchema, access: editorWrites }),
   definePartyCollection({ name: 'blocs', key: 'id', schema: blocSchema, access: editorWrites }),
   definePartyCollection({ name: 'bloc_members', key: 'id', schema: blocMemberSchema, access: editorWrites }),
+  definePartyCollection({ name: 'bloc_questions', key: 'id', schema: blocQuestionSchema, access: editorWrites }),
   definePartyCollection({ name: 'group_speakers', key: 'id', schema: groupSpeakerSchema, access: editorWrites }),
 ] as const
 

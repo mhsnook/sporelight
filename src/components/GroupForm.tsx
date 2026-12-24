@@ -1,9 +1,11 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { Bloc, Body, GroupSpeaker } from '../../shared/schema.ts'
+import { isUnderListed } from '../lib/build-tracker.ts'
 import { textField } from '../lib/form-input.ts'
-import { BLOC_LIMITS, blocEdits, blocProblems, blocRowsOf, findSitting, memberWrites, newBloc, newSpeaker, partiesIn, seatsText, sittingIn, speakerProblems, type Sitting, type SpokenGroup, type Ticks } from '../lib/group-form.ts'
+import { BLOC_LIMITS, blocEdits, blocProblems, blocQuestionChoices, blocRowsOf, findSitting, memberWrites, newBloc, newSpeaker, partiesIn, questionWrites, seatsText, sittingIn, speakerProblems, type Sitting, type SpokenGroup, type Ticks } from '../lib/group-form.ts'
 import { plural } from '../lib/position.ts'
+import type { Write } from '../lib/review-plan.ts'
 import { commit } from '../lib/review.ts'
 import { personChoices } from '../lib/role-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
@@ -138,8 +140,8 @@ export function Blocs({ body }: { body: Body }) {
   }
 
   const listed = blocs.map((bloc) => {
-    const { members, speakers } = blocRowsOf(bloc, tracker)
-    return { bloc, memberCount: members.length, speakerNames: speakers.flatMap((s) => tracker.deciderById.get(s.decider_id)?.name ?? []).join(', ') }
+    const { members, speakers, questions } = blocRowsOf(bloc, tracker)
+    return { bloc, memberCount: members.length, questionCount: questions.length, speakerNames: speakers.flatMap((s) => tracker.deciderById.get(s.decider_id)?.name ?? []).join(', ') }
   })
 
   return (
@@ -148,11 +150,15 @@ export function Blocs({ body }: { body: Body }) {
         <p className="text-sm">None yet.</p>
       ) : (
         <ul className="divide-y divide-line border-y border-line">
-          {listed.map(({ bloc, memberCount, speakerNames }) => (
+          {listed.map(({ bloc, memberCount, questionCount, speakerNames }) => (
             <li key={bloc.id} className="flex items-start justify-between gap-3 py-2 text-sm">
               <span>
                 <span className="font-medium">{bloc.name}</span>
-                <span className="text-muted"> · {plural(memberCount, 'member', 'members')}</span>
+                <span className="text-muted">
+                  {' '}
+                  · {plural(memberCount, 'member', 'members')}
+                  {questionCount > 0 && `, on ${plural(questionCount, 'question', 'questions')}`}
+                </span>
                 <span className="block text-xs text-muted">{speakerNames ? `Spoken for by ${speakerNames}` : 'Nobody speaks for them yet.'}</span>
               </span>
               <Link to="/admin/blocs/$blocId" params={{ blocId: bloc.id }} className="link shrink-0">
@@ -215,15 +221,93 @@ export function BlocSpeakers({ bloc }: { bloc: Bloc }) {
   )
 }
 
+function TickBox({ label, note, checked, disabled, onTick }: { label: string; note?: string; checked: boolean; disabled?: boolean; onTick: (wanted: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2 py-2 text-sm has-disabled:cursor-default">
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onTick(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-ink" />
+      <span>
+        <span className="font-medium">{label}</span>
+        {note && <span className="block text-xs text-muted">{note}</span>}
+      </span>
+    </label>
+  )
+}
+
+// A list of tick boxes that is saved in one go. `savedIds` are the ones ticked in the database.
+function useTicks(savedIds: ReadonlySet<string>) {
+  const save = useSave()
+  const [ticks, setTicks] = useState<Ticks>(new Map())
+  return {
+    save,
+    ticks,
+    isTicked: (id: string) => ticks.get(id) ?? savedIds.has(id),
+    tick(ids: readonly string[], wanted: boolean) {
+      save.edited()
+      setTicks((was) => new Map([...was, ...ids.map((id) => [id, wanted] as const)]))
+    },
+    saveTicks(writes: Write[]) {
+      if (save.check([])) save.save(writes, () => setTicks(new Map()))
+    },
+  }
+}
+
+export function BlocQuestions({ bloc, body }: { bloc: Bloc; body: Body }) {
+  const { tracker } = useTracker()
+  const { questions: saved } = blocRowsOf(bloc, tracker)
+  const savedIds = new Set(saved.map((l) => l.question_id))
+  const { save, ticks, isTicked, tick, saveTicks } = useTicks(savedIds)
+
+  const choices = blocQuestionChoices(body.id, tracker)
+  const choiceIds = new Set(choices.map((q) => q.id))
+  const noLongerListed = [...savedIds].flatMap((id) => (choiceIds.has(id) ? [] : (tracker.questionById.get(id) ?? [])))
+  const shown = [...noLongerListed, ...choices]
+  // One covered by the question above it keeps its tick, in case that one is unticked again, but is not saved as well.
+  const coveredIds = new Set(choices.filter((q) => isUnderListed(q, isTicked)).map((q) => q.id))
+  const tickedCount = shown.filter((q) => isTicked(q.id) && !coveredIds.has(q.id)).length
+  const writes = questionWrites(bloc, saved, new Map([...ticks, ...[...coveredIds].map((id) => [id, false] as const)]))
+
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    saveTicks(writes)
+  }
+
+  return (
+    <Section id="bloc-questions" title="What it speaks on" hint="Tick questions to limit the bloc to them. On any other question, nothing is presumed from who speaks for it.">
+      <form onSubmit={onSubmit} noValidate aria-label="What the bloc speaks on" className="space-y-3">
+        <Problems save={save} />
+        <fieldset disabled={save.saving} className="space-y-3">
+          <legend className="sr-only">Questions {bloc.name} speaks on</legend>
+          <p className="text-sm text-muted">{tickedCount === 0 ? `None ticked, so it speaks on every question put to ${body.name}.` : `Limited to ${plural(tickedCount, 'question', 'questions')}.`}</p>
+          {shown.length > 0 && (
+            <ul className="max-h-112 divide-y divide-line overflow-y-auto border-y border-line">
+              {shown.map((q) => {
+                const isChoice = choiceIds.has(q.id)
+                const isCovered = coveredIds.has(q.id)
+                const note = isCovered ? 'Covered by the question above.' : isChoice ? undefined : `No longer listed for ${body.name}.`
+                return (
+                  <li key={q.id} className={isChoice && q.parent_id ? 'pl-6' : undefined}>
+                    <TickBox label={q.title} note={note} checked={isCovered || isTicked(q.id)} disabled={isCovered} onTick={(wanted) => tick([q.id], wanted)} />
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </fieldset>
+        {writes.length > 0 && !save.saving && <p className="text-sm text-muted">{plural(writes.length, 'change', 'changes')} not saved yet.</p>}
+        <SaveBar save={save} label="Save what it speaks on" isEdit />
+      </form>
+    </Section>
+  )
+}
+
 export function BlocMembers({ bloc }: { bloc: Bloc }) {
   const { tracker } = useTracker()
-  const save = useSave()
   const sitting = useSitting(bloc.body_id)
   const [typed, setTyped] = useState('')
-  const [ticks, setTicks] = useState<Ticks>(new Map())
 
   const { members } = blocRowsOf(bloc, tracker)
   const inBloc = new Set(members.map((m) => m.decider_id))
+  const { save, ticks, isTicked, tick, saveTicks } = useTicks(inBloc)
   const sittingIds = new Set(sitting.map((s) => s.person.id))
   const noLongerSitting = [...inBloc].flatMap((id): Sitting[] => {
     const person = sittingIds.has(id) ? undefined : tracker.deciderById.get(id)
@@ -231,17 +315,12 @@ export function BlocMembers({ bloc }: { bloc: Bloc }) {
   })
   const everyone = [...noLongerSitting, ...sitting]
   const shown = findSitting(everyone, typed)
-  const isTicked = (id: string) => ticks.get(id) ?? inBloc.has(id)
   const writes = memberWrites(bloc, members, ticks)
-
-  function tick(people: readonly Sitting[], wanted: boolean) {
-    save.edited()
-    setTicks((was) => new Map([...was, ...people.map((s) => [s.person.id, wanted] as const)]))
-  }
+  const tickAllShown = (wanted: boolean) => tick(shown.map((s) => s.person.id), wanted)
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (save.check([])) save.save(writes, () => setTicks(new Map()))
+    saveTicks(writes)
   }
 
   return (
@@ -257,10 +336,10 @@ export function BlocMembers({ bloc }: { bloc: Bloc }) {
             <p className="text-muted tabular-nums">
               {everyone.filter((s) => isTicked(s.person.id)).length} ticked, {shown.length} of {everyone.length} shown
             </p>
-            <button type="button" className="btn btn-sm" onClick={() => tick(shown, true)}>
+            <button type="button" className="btn btn-sm" onClick={() => tickAllShown(true)}>
               Tick all shown
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => tick(shown, false)}>
+            <button type="button" className="btn btn-sm" onClick={() => tickAllShown(false)}>
               Untick all shown
             </button>
           </div>
@@ -270,13 +349,12 @@ export function BlocMembers({ bloc }: { bloc: Bloc }) {
             <ul className="max-h-112 divide-y divide-line overflow-y-auto border-y border-line">
               {shown.map((s) => (
                 <li key={s.person.id}>
-                  <label className="flex cursor-pointer items-start gap-2 py-2 text-sm">
-                    <input type="checkbox" checked={isTicked(s.person.id)} onChange={(e) => tick([s], e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-ink" />
-                    <span>
-                      <span className="font-medium">{s.person.name}</span>
-                      <span className="block text-xs text-muted">{seatsText(s) || 'Holds no seat here now, so nothing is presumed of them.'}</span>
-                    </span>
-                  </label>
+                  <TickBox
+                    label={s.person.name}
+                    note={seatsText(s) || 'Holds no seat here now, so nothing is presumed of them.'}
+                    checked={isTicked(s.person.id)}
+                    onTick={(wanted) => tick([s.person.id], wanted)}
+                  />
                 </li>
               ))}
             </ul>
