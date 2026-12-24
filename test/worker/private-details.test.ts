@@ -31,7 +31,7 @@ describe('the scheduled pass on old sign-in details', () => {
     await worker.scheduled(createScheduledController({ scheduledTime: NOW, cron: ARCHIVE_CRON }), env)
   }
   const session = async (of: Signed) =>
-    (await rows<{ ipAddress: string | null; userAgent: string | null }>(`SELECT "ipAddress", "userAgent" FROM auth_sessions WHERE "userId" = ?`, of.personId))[0]
+    (await rows<{ ipAddress: string | null; userAgent: string | null; updatedAt: string }>(`SELECT "ipAddress", "userAgent", "updatedAt" FROM auth_sessions WHERE "userId" = ?`, of.personId))[0]
   // Signs someone in and moves that sign-in to `days` before the pass, used since, so it has not ended.
   const signedInAgo = async (email: string, days: number) => {
     const person = await reader(email)
@@ -41,12 +41,13 @@ describe('the scheduled pass on old sign-in details', () => {
     return person
   }
 
-  it('clears the IP address and browser of a sign-in past the limit, keeps those of a newer one, and signs nobody out', async () => {
+  it('clears the IP address and browser of a sign-in past the limit and nothing else, keeps those of a newer one, and signs nobody out', async () => {
     const older = await signedInAgo('older@reader.test', SIGN_IN_DETAILS_DAYS + 1)
     const newer = await signedInAgo('newer@reader.test', SIGN_IN_DETAILS_DAYS - 1)
-    const kept = await session(newer)
+    const [before, kept] = [await session(older), await session(newer)]
     await run()
-    expect(await session(older)).toEqual({ ipAddress: null, userAgent: null })
+    // updatedAt is what /admin shows as when they were last seen.
+    expect(await session(older)).toEqual({ ipAddress: null, userAgent: null, updatedAt: before.updatedAt })
     expect(await session(newer)).toEqual(kept)
     expect(kept.userAgent).toBe('A Browser')
     for (const person of [older, newer]) {

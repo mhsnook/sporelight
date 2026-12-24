@@ -256,7 +256,7 @@ export default {
   // two passes, and both first clear old sign-in details, which takes a moment.
   async scheduled(controller, env) {
     const now = new Date(controller.scheduledTime)
-    console.log('sign-in details', await clearSignInDetails(env, now).catch((e: unknown) => ({ error: String(e).slice(0, 200) })))
+    console.log('sign-in details', await clearSignInDetails(env.DB, now).catch((e: unknown) => ({ error: String(e).slice(0, 200) })))
     if (controller.cron === ARCHIVE_CRON) return console.log('archiving', await archiveSources(env, roomForLongRun(env), now))
     if (controller.cron !== NEWS_CRON) return console.error(`no pass runs on the cron "${controller.cron}"`)
     // Before the search, so its duplicate checks meet stored addresses in the form they look up.
