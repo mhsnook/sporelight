@@ -2,9 +2,10 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useTracker } from '../lib/tracker.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { QuestionCard } from '../components/QuestionCard.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 import { useIsEditor } from '../lib/auth.ts'
 
-export const Route = createFileRoute('/questions')({ component: Questions })
+export const Route = createFileRoute('/questions')({ component: Questions, head: () => headTitle('Questions') })
 
 function Questions() {
   const { tracker, isReady } = useTracker()

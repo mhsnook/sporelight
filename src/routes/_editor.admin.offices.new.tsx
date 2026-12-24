@@ -2,11 +2,13 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { OfficeForm } from '../components/OfficeForm.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
 // `in` is the slug of the body the office belongs to. Without it, the office is held at large.
 // It is not `body`, which the root route carries along every link as the body a question is viewed through.
 export const Route = createFileRoute('/_editor/admin/offices/new')({
   component: NewOffice,
+  head: () => headTitle('New office'),
   validateSearch: (s: Record<string, unknown>): { in?: string } => ({ in: typeof s.in === 'string' && s.in ? s.in : undefined }),
 })
 

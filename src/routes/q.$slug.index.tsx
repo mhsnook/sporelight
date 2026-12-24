@@ -11,6 +11,7 @@ import { PresumedSources } from '../components/Presumed.tsx'
 import { Hemicycle } from '../components/Hemicycle.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { AskStatus, CloseQuestion, ClosedNote, KeyPeople } from '../components/Asks.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 import { nounOf } from '../lib/question-form.ts'
 import { useIsEditor } from '../lib/auth.ts'
 
@@ -135,6 +136,7 @@ function Board() {
 
   return (
     <div className="space-y-6">
+      <PageTitle>{question.short_title}</PageTitle>
       <QuestionHeader question={question} />
       <ClosedNote question={question} />
       <EditorTools question={question} body={body} />
@@ -310,6 +312,7 @@ function Ask({ question, bodyId }: { question: FramedQuestion; bodyId: string })
   const people = tracker.peopleOf(question, bodyId)
   return (
     <div className="space-y-6">
+      <PageTitle>{question.short_title}</PageTitle>
       <QuestionHeader question={question} />
       <ClosedNote question={question} />
       {people.length === 0 && <p className="text-muted">Nobody holds the role this is asked of on {formatDate(tracker.asOf)}.</p>}

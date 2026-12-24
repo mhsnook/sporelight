@@ -1,11 +1,12 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { CodeSignIn } from '../components/SignIn.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 import { postAsReader, setDisplayName, signOut, useSession, useSignedIn } from '../lib/auth.ts'
 import { useSetupCheck } from '../lib/setup.ts'
 
 // A new deployment has no editor. The first person to sign in here becomes one.
-export const Route = createFileRoute('/setup')({ component: Setup })
+export const Route = createFileRoute('/setup')({ component: Setup, head: () => headTitle('Set up this site') })
 
 function Step({ n, title, children }: { n?: number; title: string; children?: ReactNode }) {
   return (

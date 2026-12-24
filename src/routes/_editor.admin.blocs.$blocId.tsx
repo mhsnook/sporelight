@@ -8,6 +8,7 @@ import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { Columns, Section, notSaved } from '../components/form.tsx'
 import { BlocMembers, BlocName, BlocQuestions, BlocSpeakers } from '../components/GroupForm.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 export const Route = createFileRoute('/_editor/admin/blocs/$blocId')({ component: EditBloc })
 
@@ -21,6 +22,7 @@ function EditBloc() {
 
   return (
     <div className="space-y-6">
+      <PageTitle>{bloc.name}</PageTitle>
       <div className="space-y-2">
         <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="blocs" className="link text-sm">
           ← {body.name}

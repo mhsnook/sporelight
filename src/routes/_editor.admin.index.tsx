@@ -13,8 +13,9 @@ import { AccountControls } from '../components/AccountControls.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/admin/')({ component: Admin })
+export const Route = createFileRoute('/_editor/admin/')({ component: Admin, head: () => headTitle('Admin') })
 
 function Admin() {
   const { isReady } = useTracker()
