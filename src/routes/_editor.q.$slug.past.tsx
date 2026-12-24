@@ -69,7 +69,7 @@ function PastSearchPage({ question, bodyName, refusal }: { question: FramedQuest
         </p>
         <p className="max-w-3xl text-muted">
           The scheduled search covers open questions in the month it runs. This one searches an earlier stretch of time for this question, open or closed. What it finds is read the same way and goes to the{' '}
-          <Link to="/news/review" className="link">
+          <Link to="/q/$slug/review" params={{ slug: question.slug }} className="link">
             review queue
           </Link>
           , each article with its publish date.

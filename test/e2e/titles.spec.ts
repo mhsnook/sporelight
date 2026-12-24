@@ -37,6 +37,8 @@ test('a page that does not exist is titled with the site’s name', async ({ pag
 test('an editor’s pages say what is being edited', async ({ page }) => {
   await signInAsEditor(page)
   await expect(page).toHaveTitle('Review queue · Sporelight')
+  await page.getByRole('link', { name: /^Fare-free ferry/ }).click()
+  await expect(page).toHaveTitle('Review Fare-free ferry · Sporelight')
   await page.goto('/admin/people/odalys-brennan')
   await expect(page).toHaveTitle('Edit Odalys Brennan · Sporelight')
 })

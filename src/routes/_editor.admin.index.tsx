@@ -135,7 +135,7 @@ function People() {
 
 // A table's heading row and its rows share one column template, so they line up.
 const accountCols = 'md:grid-cols-[minmax(0,1fr)_10rem_8rem_8rem_8.5rem]'
-const questionCols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_6rem_7rem_10rem]'
+const questionCols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_6rem_7rem_13rem]'
 
 function seenText(at: string | null | undefined, timeZone: string) {
   if (!at) return 'Not recorded'
@@ -418,6 +418,11 @@ function QuestionRow({ question, grouped }: { question: FramedQuestion; grouped:
         </span>
       </span>
       <span className="flex items-center gap-3 md:justify-end">
+        {!question.parent_id && (
+          <Link to="/q/$slug/review" params={{ slug: question.slug }} className="link text-sm font-semibold">
+            Review
+          </Link>
+        )}
         <Link to="/q/$slug/edit" params={{ slug: question.slug }} className="link text-sm font-semibold">
           Edit
         </Link>
