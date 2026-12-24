@@ -72,7 +72,7 @@ export function PersonNameField({ id, name, label, choices }: { id: string; name
 
 // Who a new role or office holding is for: someone on file, picked by name, or someone added with it.
 // `readRoleHolder` reads its fields from the FormData on submit.
-export function PersonPicker({ choices }: { choices: PersonChoices }) {
+export function HolderSection({ choices }: { choices: PersonChoices }) {
   const [holder, setHolder] = useState<'existing' | 'new'>('existing')
   return (
     <Section title="Who">

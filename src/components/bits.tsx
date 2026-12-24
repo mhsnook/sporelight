@@ -176,3 +176,12 @@ export function FilterIcon({ className }: { className: string }) {
     </svg>
   )
 }
+
+// Marks a box as a list to choose from.
+export function UpDownIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+      <path d="m7 9 5-5 5 5M7 15l5 5 5-5" />
+    </svg>
+  )
+}

@@ -1,11 +1,13 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { framedText, verbUnder, type FramedQuestion, type Verb } from '../../shared/framing.ts'
 import { inEffect, type Question } from '../../shared/schema.ts'
 import { DIRECTION_HINT, LIMITS, TITLE_HINT, bodyOf, inputOf, midSentence, nounOf, newQuestionRows, questionEdits, questionInserts, questionProblems, readQuestionForm, type Placement, type QuestionInput, type QuestionLinks } from '../lib/question-form.ts'
+import { rosterOptions } from '../lib/person-search.ts'
 import { DID_IT, countPhrases } from '../lib/position.ts'
 import { chambersIn } from '../lib/role-form.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
 import { Choice, Field, Problems, SaveBar, Section, useSave } from './form.tsx'
+import { PersonPicker } from './PersonPicker.tsx'
 
 export type QuestionFormProps =
   | { place: Placement; editing?: undefined; onSaved: (saved: Question) => void }
@@ -40,9 +42,11 @@ export function QuestionForm(props: QuestionFormProps) {
   const chambers = chambersIn(tracker.seats, bodyId)
   const otherBodies = tracker.bodiesInOrder.filter((b) => b.id !== bodyId)
   const root = parent ?? question ?? undefined
-  const seated = root ? tracker.rosterOf(root) : []
   // Someone already named on the ask stays a choice even without a seat here, or saving would drop them.
-  const roster = [...seated, ...start.deciders.flatMap((d) => (seated.some((x) => x.id === d.decider_id) ? [] : (tracker.deciderById.get(d.decider_id) ?? [])))]
+  const roster = useMemo(
+    () => (root ? rosterOptions(tracker, root, (editing?.links.deciders ?? []).flatMap((d) => tracker.deciderById.get(d.decider_id) ?? [])) : []),
+    [tracker, root, editing?.links],
+  )
   const readingsHere = question ? tracker.readings.filter((r) => r.question_id === question.id).length : 0
   const setHere = question ? [...tracker.setPositionById.values()].filter((s) => s.question_id === question.id).length : 0
   const offices = tracker.offices
@@ -182,14 +186,16 @@ export function QuestionForm(props: QuestionFormProps) {
                     <label className="mb-1 block text-xs font-bold" htmlFor={`q-person-${p.key}`}>
                       Person {i + 1}
                     </label>
-                    <select id={`q-person-${p.key}`} name="decider_id" defaultValue={p.decider_id} className="field">
-                      <option value="">Choose someone</option>
-                      {roster.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
+                    <PersonPicker
+                      id={`q-person-${p.key}`}
+                      name="decider_id"
+                      people={roster}
+                      value={p.decider_id || null}
+                      onChange={(decider_id) => {
+                        setPeople(people.map((x) => (x.key === p.key ? { ...x, decider_id } : x)))
+                        save.edited()
+                      }}
+                    />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-bold" htmlFor={`q-role-${p.key}`}>

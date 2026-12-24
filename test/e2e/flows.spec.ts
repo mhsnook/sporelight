@@ -865,7 +865,12 @@ test('an editor adds a question with a measure and an ask, sees it listed and on
   await page.getByLabel('Short name').fill('Pier vote')
   await page.getByRole('button', { name: 'Add the ask' }).click()
   await expect(page.getByRole('alert')).toContainText('An ask needs at least one person or office')
-  await page.getByLabel('Person 1', { exact: true }).selectOption({ label: 'Bartholomew Sato' })
+  // Enter in the box chooses, and never submits the form.
+  await page.getByLabel('Person 1', { exact: true }).fill('nobody here')
+  await page.getByLabel('Person 1', { exact: true }).press('Enter')
+  await page.getByLabel('Person 1', { exact: true }).fill('sato')
+  await page.getByLabel('Person 1', { exact: true }).press('Enter')
+  await expect(page.getByLabel('Person 1', { exact: true })).toHaveValue('Bartholomew Sato')
   await page.getByLabel('Their role here').fill('Council president')
   await page.getByRole('button', { name: 'Add the ask' }).click()
   const subs = page.getByRole('region', { name: 'Measures and asks' })
@@ -1064,7 +1069,8 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
   await expect(page.getByText(`Also known as Nessa Okonkwo ${stamp}, I. Okonkwo ${stamp}`)).toBeVisible()
   await page.goto('/admin')
   await page.getByLabel('Find someone').fill(`nessa okonkwo ${stamp}`)
-  await expect(page.getByRole('list', { name: 'People found' }).getByRole('link', { name: `Ines A. Okonkwo ${stamp}`, exact: true })).toBeVisible()
+  // The row says which of their other names it was found by.
+  await expect(page.getByRole('option')).toHaveText([new RegExp(`^Ines A\\. Okonkwo ${stamp}Nessa Okonkwo ${stamp} · `)])
   await expect(page.getByText('1 person', { exact: true })).toBeVisible()
 })
 

@@ -57,7 +57,7 @@ const ASKS_ALREADY = /\?$|^(whether|do|does|did|should|will|would|has|have|is|ar
 export const midSentence = (title: string) => title.replace(/^(The|An|A)(?= )/, (article) => article.toLowerCase())
 
 // Reads the form's named fields. People an ask is put to are rows of a
-// `decider_id` select and a `role_label` field, paired by their order.
+// `decider_id` picker and a `role_label` field, paired by their order.
 export function readQuestionForm(f: FormData): QuestionInput {
   const roleLabels = allFields(f, 'role_label')
   const threshold = textField(f, 'threshold')
