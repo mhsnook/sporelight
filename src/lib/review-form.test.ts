@@ -106,7 +106,9 @@ describe('aboutPerson', () => {
   it('clears the act and the related readings chosen for one person when the entry moves to another', () => {
     const onBobsAct = reportingAct(aboutPerson(added, 'bob'), act('bobs', 'bob', { kind: 'does', occurred_on: '2026-06-09' }))
     expect(aboutPerson(onBobsAct, 'cy')).toMatchObject({ decider_id: 'cy', act_id: added.newActId, kind: 'says', occurred_on: '', related: {} })
-    expect(aboutPerson({ ...onBobsAct, weight: 'concrete' }, 'cy').kind).toBe('does')
+    const concrete = aboutPerson({ ...onBobsAct, weight: 'concrete' }, 'cy')
+    expect(concrete.kind).toBe('does')
+    expect(withWeight(concrete, 'clear').kind).toBe('says')
   })
 
   it('keeps the kind and date of a new act, which come from the source', () => {

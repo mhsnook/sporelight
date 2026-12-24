@@ -139,7 +139,7 @@ export function aboutPerson(entry: EntryDraft, deciderId: string): EntryDraft {
     ...entry,
     decider_id: deciderId,
     act_id: entry.newActId,
-    ...(wasOnFile ? { kind: entry.weight === 'concrete' ? 'does' : 'says', occurred_on: '' } : {}),
+    ...(wasOnFile ? { kind: entry.weight === 'concrete' ? 'does' : 'says', wasWords: entry.weight === 'concrete', occurred_on: '' } : {}),
     related: {},
     setPosition: null,
     decision: newDecision(),

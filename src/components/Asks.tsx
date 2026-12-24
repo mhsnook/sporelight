@@ -39,7 +39,7 @@ export function KeyPeople({ people }: { people: KeyPerson[] }) {
               params={{ slug: ask.slug, decider: contender.decider.slug }}
               className={`block h-full rounded-xl border-2 border-ink bg-surface p-3 transition-transform hover:-translate-y-0.5 ${tracker.isOpen(ask) && tracker.isListed(ask) ? '' : 'opacity-70'}`}
             >
-              <span className="flex items-start justify-between gap-2">
+              <span className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
                 <span className="leading-snug font-medium">{contender.decider.name}</span>
                 <StandingPill standing={contender.standing} question={ask} />
               </span>
