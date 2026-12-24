@@ -1,17 +1,19 @@
 import { Link, createFileRoute, useLocation } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { useLiveQuery } from '@tanstack/react-db'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { isUnreadLead, type Direction, type Proposal, type ProposalContext, type ProposalItem, type ProposalMention, type ProposalNote, type Source } from '../../shared/schema.ts'
 import { postAsReader, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
-import { commit } from '../lib/review.ts'
+import { errorText } from '../lib/errors.ts'
+import { reviewSender } from '../lib/review.ts'
 import { planReview, type Write } from '../lib/review-plan.ts'
 import { groupBy } from '../lib/build-tracker.ts'
 import { claimOf, type Claim } from '../lib/claims.ts'
+import type { SentCard, Unsaved, Work } from '../lib/review-sender.ts'
 import { decisionOf, draftEntries, outlook, proposalIsAcross, reportingAct, verdictOf, type EntryDraft } from '../lib/review-form.ts'
 import { narrowQueue, tallyQueue, type QuestionTally } from '../lib/queue-filter.ts'
-import { useTracker } from '../lib/tracker.tsx'
+import { HeldTracker, useTracker } from '../lib/tracker.tsx'
 import { formatDate, KIND_LABEL, sourceLabel, stanceLabel, WEIGHT_LABEL } from '../lib/position.ts'
 import { Published } from '../components/Story.tsx'
 import { trialView, type TrialResponse, type TrialView } from '../lib/reader-trial.ts'
@@ -19,7 +21,7 @@ import { Marked, splitPassage } from '../components/RecordItem.tsx'
 import { NotFound, ProgressBar, Syncing, Token } from '../components/bits.tsx'
 import { NewsSearch } from '../components/NewsSearch.tsx'
 import { Reveal } from '../components/review/Reveal.tsx'
-import { ReviewCard, people } from '../components/review/ReviewCard.tsx'
+import { ReviewCard, isShortcut, people } from '../components/review/ReviewCard.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 
 type QueueSearch = { question?: string }
@@ -39,10 +41,7 @@ const UP_NEXT = 12
 const LEAVE_MS = 470
 const TOAST_MS = 4200
 
-// What the editor had on a card. It is kept while they look at another card, and put back if publishing it fails.
-// `publishedOn` is the source's publish date as the editor set it, when they did.
-type Work = { drafts: EntryDraft[]; reviewNote: string; publishedOn?: string | null }
-type Finish = { writes: Write[]; how: 'publishing' | 'dismissing'; message: string; work: Work }
+type Finish = { card: SentCard; writes: Write[]; how: 'publishing' | 'dismissing'; message: string }
 
 function Queue() {
   const search = Route.useSearch()
@@ -59,13 +58,21 @@ function Queue() {
   const [tab, setTab] = useState<'pending' | 'reviewed'>('pending')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [listPage, setListPage] = useState(0)
-  const [leaving, setLeaving] = useState<{ id: string; how: Finish['how'] } | null>(null)
-  const [toast, setToast] = useState<{ text: string; shown: boolean }>({ text: '', shown: false })
-  const [error, setError] = useState<string | null>(null)
+  // The proposal as it was when it was sent: its own row says it is reviewed from then on.
+  const [sent, setSent] = useState<{ proposal: Proposal; how: Finish['how'] } | null>(null)
+  const [toast, setToast] = useState<{ text: string; shown: boolean; proposalId?: string }>({ text: '', shown: false })
+  // What the editor had on each card they turned away from.
   const [started, setStarted] = useState<Record<string, Work>>({})
-  const [attempts, setAttempts] = useState(0)
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([])
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const allUnsaved = useSyncExternalStore(reviewSender.subscribe, reviewSender.unsaved)
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(
+    () => () => {
+      clearTimeout(leaveTimer.current)
+      clearTimeout(toastTimer.current)
+    },
+    [],
+  )
 
   const itemsByProposal = useMemo(() => {
     const grouped = groupBy(allItems.data, (i) => i.proposal_id)
@@ -89,7 +96,19 @@ function Queue() {
   const narrowed = useMemo(() => (question ? narrowQueue(tracker, pending, itemsOf, question.id) : pending), [tracker, pending, itemsByProposal, question])
   const list = tab === 'pending' ? narrowed : reviewed
   const chooseQuestion = (slug: string | undefined) => navigate({ search: { question: slug }, replace: true, resetScroll: false })
-  const selected = list.find((p) => p.id === selectedId) ?? list[0]
+  // A failed write is rolled back, which returns its proposal to the queue, unless another editor has reviewed it.
+  const { unsaved, reviewedFirst } = useMemo(() => {
+    const mine = allUnsaved.filter((c) => c.sentBy === personId)
+    const isIn = (rows: Proposal[]) => (c: Unsaved) => rows.some((p) => p.id === c.proposalId)
+    return { unsaved: mine.filter(isIn(pending)), reviewedFirst: mine.filter(isIn(reviewed.filter((p) => p.reviewed_by !== personId))) }
+  }, [allUnsaved, personId, pending, reviewed])
+  const unsavedWork = (proposalId: string) => unsaved.find((c) => c.proposalId === proposalId)?.work
+  const lastFailure = unsaved.at(-1)?.failure ?? 0
+  const openedFailure = useRef(0)
+  const leaving = sent && !unsavedWork(sent.proposal.id) ? sent : null
+  const leavingHere = tab === 'pending' ? leaving : null
+  const selected = leavingHere?.proposal ?? list.find((p) => p.id === selectedId) ?? list[0]
+  const behind = list.filter((p) => p.id !== selected?.id).length
   const selectedAt = list.findIndex((p) => p.id === selected?.id)
   const selectedSource = selected && tracker.sourceById.get(selected.source_id)
   // The list shrinks as cards are finished, so the page asked for may be past its end.
@@ -98,13 +117,13 @@ function Queue() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select')) return
+      if (!isShortcut(e)) return
       const i = selectedAt
       if (e.key === 'j' && list[i + 1]) setSelectedId(list[i + 1].id)
       else if (e.key === 'k' && list[i - 1]) setSelectedId(list[i - 1].id)
       else if (e.key === 'o' && selectedSource?.url) window.open(selectedSource.url, '_blank', 'noreferrer')
-      else if (e.key === 'a' && tab === 'pending') document.getElementById('approve')?.click()
-      else if (e.key === 'r' && tab === 'pending') document.getElementById('reject')?.click()
+      // A key held down repeats, and would publish the next card as it arrives.
+      else if (e.key === 'a' && !e.repeat && tab === 'pending') document.getElementById('approve')?.click()
       else return
       e.preventDefault()
     }
@@ -116,6 +135,15 @@ function Queue() {
   useEffect(() => {
     if (selectedAt !== -1) setListPage(Math.floor(selectedAt / UP_NEXT))
   }, [selected?.id, tab, question?.id])
+
+  // A card whose write failed is opened again, under the message at the top of the page.
+  useEffect(() => {
+    // An earlier failure becomes the last one when a later card is saved. It was opened already.
+    if (lastFailure <= openedFailure.current) return
+    openedFailure.current = lastFailure
+    setSelectedId(unsaved.at(-1)!.proposalId)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [lastFailure])
 
   if (!isReady || !proposals.isReady || !allItems.isReady || !allNotes.isReady || !allContexts.isReady || !allMentions.isReady) return <Syncing />
   if (search.question && !question) {
@@ -129,26 +157,24 @@ function Queue() {
     )
   }
 
-  // The card leaves first. The writes go in once it is gone, which brings the next card up from the stack.
-  function finish(proposalId: string, { writes, how, message, work }: Finish) {
+  const hideToastOf = (proposalId: string) => setToast((t) => (t.proposalId === proposalId ? { ...t, shown: false } : t))
+
+  // The writes are sent at once. The card then takes its time to leave, and the next one comes up from the stack.
+  function finish(proposal: Proposal, { card, writes, how, message }: Finish) {
     if (leaving) return
-    setError(null)
-    setLeaving({ id: proposalId, how })
-    const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms))
-    later(() => {
-      // A failed write is rolled back, which returns the proposal to the queue. It comes back as the editor left it.
-      commit(writes).catch((err: unknown) => {
-        setToast((t) => ({ ...t, shown: false }))
-        setError(err instanceof Error ? err.message : String(err))
-        setStarted((all) => ({ ...all, [proposalId]: work }))
-        setAttempts((n) => n + 1)
-        setSelectedId(proposalId)
-      })
-      setLeaving(null)
-      setSelectedId(null)
-      setToast({ text: message, shown: true })
+    void reviewSender.send(card, writes)
+    setSent({ proposal, how })
+    setSelectedId(null)
+    // If this card was sent before and failed, what was said of it then is over.
+    hideToastOf(proposal.id)
+    clearTimeout(leaveTimer.current)
+    leaveTimer.current = setTimeout(() => {
+      setSent(null)
       window.scrollTo({ top: 0, behavior: 'smooth' })
-      later(() => setToast((t) => ({ ...t, shown: false })), TOAST_MS)
+      if (reviewSender.unsaved().some((c) => c.proposalId === proposal.id)) return
+      setToast({ text: message, shown: true, proposalId: proposal.id })
+      clearTimeout(toastTimer.current)
+      toastTimer.current = setTimeout(() => setToast((t) => ({ ...t, shown: false })), TOAST_MS)
     }, LEAVE_MS)
   }
 
@@ -175,12 +201,26 @@ function Queue() {
 
       <ReadArticleTrial />
 
-      <Reveal open={toast.shown}>
+      <Reveal open={toast.shown && !allUnsaved.some((c) => c.proposalId === toast.proposalId)}>
         <p role="status" className="mt-5 rounded-xl border-2 border-ink bg-mint px-3.5 py-2.5 font-bold">
           {toast.text}
         </p>
       </Reveal>
-      {error && <p className="mt-5 rounded-xl border-2 border-ink bg-oppose/15 px-3.5 py-2.5 font-bold">Not saved: {error}</p>}
+      {[...unsaved, ...reviewedFirst].map((c) => (
+        <p key={c.proposalId} role="alert" className="mt-5 rounded-xl border-2 border-ink bg-oppose/15 px-3.5 py-2.5 font-bold">
+          Not saved: {c.title}
+          {unsaved.includes(c) ? (
+            ` (${c.reason})`
+          ) : (
+            <>
+              . Another editor reviewed it first.{' '}
+              <button type="button" className="link cursor-pointer" onClick={() => (hideToastOf(c.proposalId), reviewSender.forget(c.proposalId))}>
+                Close
+              </button>
+            </>
+          )}
+        </p>
+      ))}
 
       {tab === 'pending' && <QuestionFilter tallies={tallies} chosen={question} onChoose={chooseQuestion} />}
 
@@ -198,20 +238,23 @@ function Queue() {
         </div>
       ) : (
         <Desk
-          key={`${selected.id}:${attempts}`}
-          restored={started[selected.id]}
-          onLeave={(work) => setStarted(({ [selected.id]: _, ...rest }) => (work ? { ...rest, [selected.id]: work } : rest))}
+          key={`${tab}:${selected.id}`}
+          restored={started[selected.id] ?? unsavedWork(selected.id)}
+          onLeave={(work) => {
+            setStarted(({ [selected.id]: _, ...rest }) => (work ? { ...rest, [selected.id]: work } : rest))
+            if (work) reviewSender.keepWork(selected.id, work)
+          }}
           proposal={selected}
           source={selectedSource}
           claims={claimsOf(selected)}
           notes={allNotes.data.filter((n) => n.proposal_id === selected.id)}
           contexts={allContexts.data.filter((c) => c.proposal_id === selected.id)}
           mentions={allMentions.data.filter((m) => m.proposal_id === selected.id)}
-          behind={list.length - 1}
-          leaving={leaving?.id === selected.id ? leaving.how : null}
-          onFinish={(done) => finish(selected.id, done)}
+          behind={behind}
+          leaving={leavingHere?.how ?? null}
+          onFinish={(done) => finish(selected, done)}
         >
-          {list.length > 1 && (
+          {behind > 0 && (
             <>
               <h2 className="text-base font-black sm:text-lg">{tab === 'pending' ? 'Waiting' : 'Reviewed'}</h2>
               <ul className="flex flex-col gap-2 sm:gap-2.5">
@@ -234,7 +277,7 @@ function Queue() {
                         <span className="min-w-0 flex-1">
                           <span className="flex items-baseline justify-between gap-2 font-bold">
                             <span className="line-clamp-2 leading-snug">{source ? sourceLabel(source) : 'A source that no longer exists'}</span>
-                            {p.id === selected.id ? <span className="tag shrink-0">open</span> : started[p.id] && <span className="tag shrink-0 text-accent">started</span>}
+                            {p.id === selected.id ? <span className="tag shrink-0">open</span> : (started[p.id] ?? unsavedWork(p.id)) && <span className="tag shrink-0 text-accent">started</span>}
                             {p.status !== 'pending' && (
                               <span className="tag shrink-0">{accepted === 0 ? 'dismissed' : accepted === claims.length ? 'published' : `${accepted} of ${claims.length} published`}</span>
                             )}
@@ -267,7 +310,7 @@ function Queue() {
           )}
           <p className="tag mt-1.5 hidden text-[13px] leading-[1.8] font-medium text-faint lg:block">
             J / K move · O open source
-            <br />A publish · R dismiss all
+            <br />A publish · R dismiss (asks first)
           </p>
         </Desk>
       )}
@@ -375,11 +418,10 @@ function Desk({
   const [reviewNote, setReviewNote] = useState(restored?.reviewNote ?? notes.find((n) => n.kind === 'review' && !n.proposal_item_id)?.body ?? '')
   const [publishedOn, setPublishedOn] = useState(restored?.publishedOn)
   const [error, setError] = useState<string | null>(null)
-  // What to hand back on leaving. A finished card hands back nothing: the queue keeps its work only if the write fails.
+  // What to hand back on leaving. A card that was sent hands back nothing: its work is kept only if the write fails.
   const leaveWith = useRef<Work | undefined>(restored)
   const touched = useRef(restored !== undefined)
-  const finished = useRef(false)
-  leaveWith.current = touched.current && !finished.current ? { drafts, reviewNote, publishedOn } : undefined
+  leaveWith.current = touched.current && !leaving ? { drafts, reviewNote, publishedOn } : undefined
   useEffect(() => () => onLeave(leaveWith.current), [])
   const changeDrafts = (update: (drafts: EntryDraft[]) => EntryDraft[]) => {
     touched.current = true
@@ -405,38 +447,39 @@ function Desk({
       const published = new Set(verdict.entries.filter((e) => e.publish).map((e) => e.decider_id)).size
       const title = `“${sourceLabel(source)}”`
       setError(null)
-      finished.current = true
       onFinish({
+        card: { proposalId: proposal.id, title, sentBy: reviewerId, work: { drafts, reviewNote, publishedOn } },
         writes,
-        work: { drafts, reviewNote, publishedOn },
         how: published ? 'publishing' : 'dismissing',
         message: `${published ? `Published ${people(published)} from ${title}.` : `Dismissed ${title}.`}${behind ? ' Here is the next card.' : ''}`,
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorText(err))
     }
   }
 
   return (
     <div className="mt-7 grid grid-cols-[minmax(0,1fr)] items-start gap-9 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <ReviewCard
-        proposal={proposal}
-        source={source}
-        notes={notes}
-        mentions={mentions}
-        drafts={drafts}
-        setDrafts={changeDrafts}
-        reviewNote={reviewNote}
-        setReviewNote={changeReviewNote}
-        publishedOn={publishedOn}
-        setPublishedOn={changePublishedOn}
-        behind={behind}
-        readOnly={readOnly}
-        leaving={leaving}
-        error={error}
-        onPublish={() => finish(false)}
-        onDismissAll={() => finish(true)}
-      />
+      <HeldTracker held={leaving !== null}>
+        <ReviewCard
+          proposal={proposal}
+          source={source}
+          notes={notes}
+          mentions={mentions}
+          drafts={drafts}
+          setDrafts={changeDrafts}
+          reviewNote={reviewNote}
+          setReviewNote={changeReviewNote}
+          publishedOn={publishedOn}
+          setPublishedOn={changePublishedOn}
+          behind={behind}
+          readOnly={readOnly}
+          leaving={leaving}
+          error={error}
+          onPublish={() => finish(false)}
+          onDismissAll={() => finish(true)}
+        />
+      </HeldTracker>
       <aside className="flex flex-col gap-2.5 lg:sticky lg:top-18">{children}</aside>
     </div>
   )

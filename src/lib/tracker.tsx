@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react'
 import { useSearch } from '@tanstack/react-router'
 import { DEFAULT_TIME_ZONE, dayIn, type Body, type Question } from '../../shared/schema.ts'
 import { useLiveQuery } from '@tanstack/react-db'
@@ -97,6 +97,14 @@ export function useTracker() {
   const ctx = useContext(TrackerContext)
   if (!ctx) throw new Error('useTracker must be used inside TrackerProvider')
   return ctx
+}
+
+// While `held`, what is inside goes on reading the tracker as it was before.
+export function HeldTracker({ held, children }: { held: boolean; children: ReactNode }) {
+  const live = useTracker()
+  const shown = useRef(live)
+  if (!held) shown.current = live
+  return <TrackerContext value={shown.current}>{children}</TrackerContext>
 }
 
 // The body a question is being looked at through: the one named in the URL if
