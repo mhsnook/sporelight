@@ -3,9 +3,10 @@
 -- are added and never changed: the newest on a pair stands. position and weight
 -- are both null when the editor decided the act says nothing on the question.
 --
--- The Preview database has this table already, from this file's earlier name
--- (0028_decisions.sql). Every statement here leaves what is there as it is, so
--- the file applies there a second time and changes nothing it wrote before.
+-- A database may have this table already, from this file's earlier name
+-- (0028_decisions.sql), as the Preview database did for a time. Every statement
+-- here leaves what is there as it is, so the file applies either way and
+-- changes nothing it wrote before.
 CREATE TABLE IF NOT EXISTS decisions (
   id TEXT PRIMARY KEY,
   act_id TEXT NOT NULL REFERENCES acts(id),
