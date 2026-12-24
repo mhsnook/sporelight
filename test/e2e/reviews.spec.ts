@@ -93,3 +93,45 @@ test('a member says an act says nothing on the question, which moves it off the 
   await expect(page.getByText('Reviewed as saying nothing on this question')).toHaveCount(0)
   await expect(page.getByRole('listitem').filter({ hasText: words }).getByText('Mixed', { exact: true })).toBeVisible()
 })
+
+test('someone who decided an act as an editor before decisions were kept, and is a member now, reviews it without being refused', async ({ page, request }) => {
+  const stamp = Date.now()
+  const actId = `act-once-decided-${stamp}`
+  const words = `The ferry fare should be halved. (${stamp})`
+  const before = '2026-11-01T09:00:00.000Z'
+  const write = await partyWrite(request, [
+    { channel: 'acts', ops: [{ type: 'insert', value: { id: actId, decider_id: 'demo-bartholomew-sato', kind: 'says', occurred_on: '2026-11-10', body: words, primary_source_id: null, withdrawn_on: null, created_at: before } }] },
+  ])
+  expect(write.ok()).toBe(true)
+  cleanup = () => {
+    query(`DELETE FROM decisions WHERE act_id = '${actId}'`)
+    query(`DELETE FROM reviews WHERE act_id = '${actId}'`)
+    return partyWrite(request, [{ channel: 'acts', ops: [{ type: 'delete', value: { id: actId } }] }])
+  }
+
+  // The third sign-in of this file inside a minute would be refused, so the count of codes asked for starts again.
+  query(`DELETE FROM auth_rate_limits`)
+  await page.goto(person)
+  await page.locator('#discussion').getByRole('button', { name: 'Sign in' }).click()
+  const email = `once-editor-${stamp}@example.org`
+  await signInWithCode(page, email)
+  const [{ id: memberId }] = query<{ id: string }>(`SELECT id FROM auth_users WHERE email = '${email}'`)
+  // What migration 0027 leaves for a review they wrote as an editor: the review's row, and a decision with its id and time.
+  query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, based_on, created_at, updated_at) VALUES ('copied-${stamp}', '${memberId}', '${actId}', 'free-ferry', 'support', 'clear', NULL, '${before}', '${before}')`)
+  query(`INSERT INTO decisions (id, act_id, question_id, position, weight, decided_by, decided_at) VALUES ('copied-${stamp}', '${actId}', 'free-ferry', 'support', 'clear', '${memberId}', '${before}')`)
+
+  await page.reload()
+  const onRecord = page.getByRole('listitem').filter({ hasText: words })
+  await expect(onRecord.getByTestId('reviewed-by').locator('summary')).toHaveText('Checked by an editor')
+  await expect(onRecord.getByText(/^Your review on/)).toHaveCount(0)
+
+  await onRecord.getByRole('button', { name: 'Review it yourself on Fare-free ferry' }).click()
+  await onRecord.getByRole('radio', { name: 'Against' }).check()
+  await onRecord.getByRole('button', { name: 'Save your review' }).click()
+  await expect(onRecord.getByText('Your review on Fare-free ferry: Against · Clear')).toBeVisible()
+  await expect(onRecord.getByText(/Not saved/)).toHaveCount(0)
+  await expect.poll(() => query(`SELECT id, position FROM reviews WHERE reviewer_id = '${memberId}' AND act_id = '${actId}'`)).toEqual([{ id: `copied-${stamp}`, position: 'oppose' }])
+  // Their decision as an editor still stands, and their review as a member is listed under it.
+  await expect(onRecord.getByTestId('reviewed-by').locator('summary')).toHaveText('Checked by an editor · 1 review not counted')
+  expect(query(`SELECT position FROM decisions WHERE id = 'copied-${stamp}'`)).toEqual([{ position: 'support' }])
+})

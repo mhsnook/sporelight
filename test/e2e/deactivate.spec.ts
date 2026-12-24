@@ -71,7 +71,7 @@ test('an editor reads what a member posted, deactivates them with their reviews 
   await page.reload()
   await expect(reviewedBy.locator('summary')).toHaveText('Reviewed by the news reader · 1 more not counted')
   await reviewedBy.locator('summary').click()
-  await expect(reviewedBy).toContainText('No editor’s or member’s review counts here, so the reading shown comes from the news reader’s review.')
+  await expect(reviewedBy).toContainText('No editor’s decision or member’s review counts here, so the reading shown comes from the news reader’s review.')
   const stoppedRow = reviewedBy.getByRole('listitem').filter({ hasText: 'A deactivated account' })
   await expect(stoppedRow).toContainText('Stopped counting when an editor deactivated this account.')
   await expect(stoppedRow.getByText('Against · Clear')).toHaveCSS('text-decoration-line', 'line-through')

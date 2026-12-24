@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { claimLabel, claimTag, spanOf } from './position.ts'
-import { EDITORS_ID, type Direction, type Question, type Review, type SameAct, type Weight } from '../../shared/schema.ts'
-import { asShown, readingsFrom, reviewerTiers, stoppedReviews, type PutTo, type RecordEntry, type Reviewer } from './build-tracker.ts'
+import { EDITORS_ID, type Decision, type Direction, type Question, type Review, type SameAct, type Weight } from '../../shared/schema.ts'
+import { asShown, readingsFrom, reviewerTiers, stoppedWork, type PutTo, type RecordEntry, type Reviewer } from './build-tracker.ts'
 import { reviewToConfirm } from './own-review.ts'
-import { act, decider, holder, link, office, question, review, reviewer, relation, report, role, seat, setPosition, source, track } from './fixtures.ts'
+import { act, decider, decision, holder, link, office, question, review, reviewer, relation, report, role, seat, setPosition, source, track } from './fixtures.ts'
 
 const policy = question('policy')
 const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support', sort: 1 })
@@ -562,24 +562,15 @@ describe('readingsFrom', () => {
   const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
   const letter = question('letter', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'oppose' })
   const questions = new Map([policy, bill, letter].map((q) => [q.id, q]))
-  const tierOf = reviewerTiers([
-    reviewer(EDITORS_ID, 'editor', 'person'),
-    ...['a-reader', 'one', 'two', 'former-editor'].map((id) => reviewer(id, 'member', 'person')),
-    ...['news-reader', 'model'].map((id) => reviewer(id, 'member', 'agent')),
-  ])
+  const tierOf = reviewerTiers([...[EDITORS_ID, 'a-reader', 'one', 'two', 'ed'].map((id) => reviewer(id)), ...['news-reader', 'model'].map((id) => reviewer(id, 'agent'))])
   const counting = () => false
-  const shown = (reviews: Parameters<typeof readingsFrom>[0]) => readingsFrom(reviews, questions, tierOf, counting).map((r) => [r.act_id, r.question_id, r.position, r.weight, r.via_question_id])
+  const shown = (reviews: Review[], decisions: Decision[] = []) => readingsFrom(reviews, decisions, questions, tierOf, counting).map((r) => [r.act_id, r.question_id, r.position, r.weight, r.via_question_id])
+  const later = '2026-02-01T00:00:00.000Z'
 
-  it("counts a review in its author's tier now: an editor's role, then a person over an agent, and a reviewer with no row with the agents", () => {
+  it("counts a review in its author's tier: a person over an agent, and a reviewer with no row with the agents", () => {
     expect(shown([review('a', 'policy', 'support', 'clear', 'news-reader'), review('a', 'policy', 'oppose', 'clear', 'one')])).toEqual([['a', 'policy', 'oppose', 'clear', null]])
     expect(shown([review('a', 'policy', 'support', 'clear', 'nobody-on-file'), review('a', 'policy', 'oppose', 'clear', 'one')])).toEqual([['a', 'policy', 'oppose', 'clear', null]])
     expect(shown([review('a', 'policy', 'support', 'clear', 'nobody-on-file'), review('a', 'policy', 'oppose', 'clear', 'news-reader')])).toEqual([['a', 'policy', 'mixed', 'clear', null]])
-    // A former editor is a member now, so their review counts as a person's.
-    expect(shown([review('a', 'policy', 'support', 'clear', 'former-editor'), review('a', 'policy', 'oppose', 'clear', 'one')])).toEqual([['a', 'policy', 'mixed', 'clear', null]])
-  })
-
-  it("takes the editors' review over a reader's", () => {
-    expect(shown([review('a', 'policy', 'support', 'clear', 'a-reader'), review('a', 'policy', 'oppose', 'passing')])).toEqual([['a', 'policy', 'oppose', 'passing', null]])
   })
 
   it("takes a person's review over an agent's, and an agent's when it is all there is", () => {
@@ -587,12 +578,35 @@ describe('readingsFrom', () => {
     expect(shown([review('a', 'policy', 'oppose', 'concrete', 'model')])).toEqual([['a', 'policy', 'oppose', 'concrete', null]])
   })
 
-  it("drops the act from the question when the editors' review says it says nothing there", () => {
-    expect(shown([review('a', 'policy', 'support', 'concrete', 'model'), { ...review('a', 'policy', 'support'), position: null, weight: null }])).toEqual([])
+  it('averages the reviews of people when no editor has decided', () => {
+    expect(shown([review('a', 'policy', 'mixed', 'clear', 'one'), review('a', 'policy', 'oppose', 'clear', 'two')])).toEqual([['a', 'policy', 'lean_oppose', 'clear', null]])
   })
 
-  it('averages the reviews of people when no editor has reviewed the act', () => {
-    expect(shown([review('a', 'policy', 'mixed', 'clear', 'one'), review('a', 'policy', 'oppose', 'clear', 'two')])).toEqual([['a', 'policy', 'lean_oppose', 'clear', null]])
+  it("takes an editor's decision over any number of reviews", () => {
+    const reviews = [review('a', 'policy', 'support', 'clear', 'one'), review('a', 'policy', 'support', 'clear', 'two'), review('a', 'policy', 'support', 'concrete', 'model')]
+    expect(shown(reviews, [decision('a', 'policy', 'oppose', 'passing')])).toEqual([['a', 'policy', 'oppose', 'passing', null]])
+  })
+
+  it('drops the act from the question when an editor decided it says nothing there, whatever the reviews say', () => {
+    expect(shown([review('a', 'policy', 'support', 'concrete', 'model'), review('a', 'policy', 'support', 'clear', 'one')], [decision('a', 'policy', null)])).toEqual([])
+  })
+
+  it('takes the latest decision, without averaging it with an earlier one, in whatever order they come', () => {
+    const first = decision('a', 'policy', 'support', 'concrete', 'ed')
+    const second = decision('a', 'policy', 'oppose', 'clear', EDITORS_ID, later)
+    for (const decisions of [[first, second], [second, first]]) expect(shown([], decisions)).toEqual([['a', 'policy', 'oppose', 'clear', null]])
+    expect(shown([], [first, decision('a', 'policy', null, null, EDITORS_ID, later)])).toEqual([])
+    expect(shown([], [decision('a', 'policy', null, null, 'ed'), decision('a', 'policy', 'support', 'clear', EDITORS_ID, later)])).toEqual([['a', 'policy', 'support', 'clear', null]])
+  })
+
+  it('takes the decision with the later id when two carry the same time', () => {
+    const one = { ...decision('a', 'policy', 'support'), id: 'd1' }
+    const two = { ...decision('a', 'policy', 'oppose'), id: 'd2' }
+    for (const decisions of [[one, two], [two, one]]) expect(shown([], decisions)).toEqual([['a', 'policy', 'oppose', 'clear', null]])
+  })
+
+  it('counts a review by someone who has also decided as a review like any other', () => {
+    expect(shown([review('a', 'policy', 'support', 'clear', 'ed'), review('a', 'policy', 'oppose', 'clear', 'one')])).toEqual([['a', 'policy', 'mixed', 'clear', null]])
   })
 
   it('implies on the parent what support on the sub-question means there, at the same weight', () => {
@@ -601,11 +615,19 @@ describe('readingsFrom', () => {
       ['a', 'policy', 'support', 'concrete', 'bill'],
     ])
     expect(shown([review('a', 'letter', 'support', 'concrete')])).toContainEqual(['a', 'policy', 'oppose', 'concrete', 'letter'])
+    expect(shown([], [decision('a', 'bill', 'support', 'concrete')])).toEqual([
+      ['a', 'bill', 'support', 'concrete', null],
+      ['a', 'policy', 'support', 'concrete', 'bill'],
+    ])
+    expect(shown([], [decision('a', 'letter', 'support', 'concrete')])).toContainEqual(['a', 'policy', 'oppose', 'concrete', 'letter'])
   })
 
-  it('implies nothing for a passing review, or for anything but support', () => {
+  it('implies nothing for a passing review or decision, or for anything but support', () => {
     expect(shown([review('a', 'bill', 'support', 'passing')])).toEqual([['a', 'bill', 'support', 'passing', null]])
     expect(shown([review('a', 'bill', 'mixed', 'concrete')])).toEqual([['a', 'bill', 'mixed', 'concrete', null]])
+    expect(shown([], [decision('a', 'bill', 'support', 'passing')])).toEqual([['a', 'bill', 'support', 'passing', null]])
+    expect(shown([], [decision('a', 'bill', 'mixed', 'concrete')])).toEqual([['a', 'bill', 'mixed', 'concrete', null]])
+    expect(shown([], [decision('a', 'bill', null)])).toEqual([])
   })
 
   it('keeps a review made on the parent directly over what the sub-question implies, whichever comes first', () => {
@@ -617,11 +639,22 @@ describe('readingsFrom', () => {
     }
   })
 
-  it('leaves the parent mixed when two sub-questions imply opposite things there, in whatever order the reviews come', () => {
+  it('keeps a decision made on the parent over one a sub-question implies there, whichever is later', () => {
+    const onBill = decision('a', 'bill', 'support', 'concrete', EDITORS_ID, later)
+    const onPolicy = decision('a', 'policy', 'mixed', 'clear')
+    expect(shown([], [onBill, onPolicy])).toContainEqual(['a', 'policy', 'mixed', 'clear', null])
+    expect(shown([], [onBill, decision('a', 'policy', null)]).filter((r) => r[1] === 'policy')).toEqual([])
+  })
+
+  it('leaves the parent mixed when two sub-questions imply opposite things there, in whatever order the rows come', () => {
     const onBill = review('a', 'bill', 'support', 'concrete')
     const onLetter = review('a', 'letter', 'support', 'concrete')
     for (const reviews of [[onBill, onLetter], [onLetter, onBill]]) {
-      expect(readingsFrom(reviews, questions, tierOf, counting).find((r) => r.question_id === 'policy')).toMatchObject({ position: 'mixed', via_question_id: 'bill' })
+      expect(readingsFrom(reviews, [], questions, tierOf, counting).find((r) => r.question_id === 'policy')).toMatchObject({ position: 'mixed', via_question_id: 'bill' })
+    }
+    const decided = [decision('a', 'bill', 'support', 'concrete'), decision('a', 'letter', 'support', 'concrete')]
+    for (const decisions of [decided, [...decided].reverse()]) {
+      expect(readingsFrom([], decisions, questions, tierOf, counting).find((r) => r.question_id === 'policy')).toMatchObject({ position: 'mixed', via_question_id: 'bill' })
     }
   })
 
@@ -633,8 +666,14 @@ describe('readingsFrom', () => {
     ])
   })
 
-  it("puts the editors' implied reading on the parent ahead of a person's review there", () => {
-    expect(shown([review('a', 'bill', 'support', 'concrete'), review('a', 'policy', 'oppose', 'clear', 'a-reader')])).toContainEqual(['a', 'policy', 'support', 'concrete', 'bill'])
+  it("puts a decision's implied reading on the parent ahead of a person's review there", () => {
+    expect(shown([review('a', 'policy', 'oppose', 'clear', 'a-reader')], [decision('a', 'bill', 'support', 'concrete')])).toContainEqual(['a', 'policy', 'support', 'concrete', 'bill'])
+  })
+
+  it('carries no review up from a sub-question an editor has decided', () => {
+    const supports = review('a', 'bill', 'support', 'concrete', 'one')
+    expect(shown([supports], [decision('a', 'bill', 'mixed', 'clear')])).toEqual([['a', 'bill', 'mixed', 'clear', null]])
+    expect(shown([supports], [decision('a', 'bill', null)])).toEqual([])
   })
 })
 
@@ -728,24 +767,134 @@ describe('an act with no date yet', () => {
 describe('editorsVerdict', () => {
   const policy = question('policy')
   const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
-  const rows = { deciders: [decider('ann')], questions: [policy, bill], acts: [act('a', 'ann'), act('b', 'ann')], people: [reviewer(EDITORS_ID, 'editor', 'person'), reviewer('model', 'member', 'agent')] }
-  const saysNothing = (actId: string, questionId: string) => ({ ...review(actId, questionId, 'support'), position: null, weight: null })
+  const rows = { deciders: [decider('ann')], questions: [policy, bill], acts: [act('a', 'ann'), act('b', 'ann')], people: [reviewer(EDITORS_ID), reviewer('ed'), reviewer('model', 'agent')] }
+  const same = (actId: string, sameAsId: string): SameAct => ({ act_id: actId, same_as_id: sameAsId, marked_by: EDITORS_ID, marked_at: 't' })
+  const later = '2026-02-01T00:00:00.000Z'
 
-  it('is waiting with only the sender’s review, published with an editors’ reading, and turned down when the editors say it says nothing', () => {
-    expect(track({ ...rows, reviews: [review('a', 'policy', 'support', 'clear', 'model')] }).editorsVerdict('a', 'policy')).toBe('waiting')
-    expect(track({ ...rows, reviews: [review('a', 'policy', 'support')] }).editorsVerdict('a', 'policy')).toBe('published')
-    expect(track({ ...rows, reviews: [saysNothing('a', 'policy')] }).editorsVerdict('a', 'policy')).toBe('turned_down')
+  it('is waiting with only reviews, published with a decision that gives a reading, and turned down when the decision is that it says nothing', () => {
+    expect(track({ ...rows, reviews: [review('a', 'policy', 'support', 'clear', 'model'), review('a', 'policy', 'support', 'clear', 'ed')] }).editorsVerdict('a', 'policy')).toBe('waiting')
+    expect(track({ ...rows, decisions: [decision('a', 'policy', 'support')] }).editorsVerdict('a', 'policy')).toBe('published')
+    expect(track({ ...rows, decisions: [decision('a', 'policy', null)] }).editorsVerdict('a', 'policy')).toBe('turned_down')
   })
 
-  it('follows a same-act mark to the editors’ review of the act it is shown as', () => {
-    const marked = track({ ...rows, reviews: [review('b', 'policy', 'oppose')], sameActs: [{ act_id: 'a', same_as_id: 'b', marked_by: EDITORS_ID, marked_at: 't' }] })
+  it('goes by the latest decision, so a turn-down can be published later and the other way round', () => {
+    expect(track({ ...rows, decisions: [decision('a', 'policy', null), decision('a', 'policy', 'support', 'clear', 'ed', later)] }).editorsVerdict('a', 'policy')).toBe('published')
+    expect(track({ ...rows, decisions: [decision('a', 'policy', 'support'), decision('a', 'policy', null, null, 'ed', later)] }).editorsVerdict('a', 'policy')).toBe('turned_down')
+  })
+
+  it('is the same whatever the decision’s author is now, since nothing about their role is read', () => {
+    const decided = { ...rows, decisions: [decision('a', 'policy', 'support', 'clear', 'ed')] }
+    expect(track(decided).editorsVerdict('a', 'policy')).toBe('published')
+    expect(track({ ...decided, people: [reviewer('ed', 'agent')] }).editorsVerdict('a', 'policy')).toBe('published')
+    expect(track({ ...decided, people: [] }).editorsVerdict('a', 'policy')).toBe('published')
+  })
+
+  it('follows a same-act mark to the decision on the act it is shown as', () => {
+    const marked = track({ ...rows, decisions: [decision('b', 'policy', 'oppose')], sameActs: [same('a', 'b')] })
     expect(marked.editorsVerdict('a', 'policy')).toBe('published')
   })
 
-  it('marks a record entry checked by the editors’ review of the sub-question it was read through', () => {
-    const t = track({ ...rows, reviews: [review('a', 'bill', 'support', 'concrete')] })
+  it('takes a decision made on the shown act over a later one made on an act shown as it', () => {
+    const marked = track({ ...rows, decisions: [decision('b', 'policy', 'oppose'), decision('a', 'policy', null, null, EDITORS_ID, later)], sameActs: [same('a', 'b')] })
+    expect(marked.editorsVerdict('a', 'policy')).toBe('published')
+    expect(marked.readings).toMatchObject([{ act_id: 'b', position: 'oppose' }])
+  })
+
+  it('takes a decision made on an act shown as another where the shown act has none', () => {
+    const marked = track({ ...rows, decisions: [decision('a', 'policy', 'support')], sameActs: [same('a', 'b')] })
+    expect(marked.editorsVerdict('b', 'policy')).toBe('published')
+    expect(marked.readings).toMatchObject([{ act_id: 'b', position: 'support' }])
+  })
+
+  it('does not take a decision a sub-question implies for a decision on the question itself', () => {
+    const t = track({ ...rows, decisions: [decision('a', 'bill', 'support', 'concrete')] })
+    expect(t.editorsVerdict('a', 'bill')).toBe('published')
+    expect(t.editorsVerdict('a', 'policy')).toBe('waiting')
+  })
+
+  it('marks a record entry checked by the decision on the sub-question it was read through', () => {
+    const t = track({ ...rows, decisions: [decision('a', 'bill', 'support', 'concrete')] })
     expect(t.recordFor(policy, 'ann').map((e) => [e.act.id, e.via?.id, e.checked])).toEqual([['a', 'bill', true]])
     expect(track({ ...rows, reviews: [review('a', 'bill', 'support', 'concrete', 'model')] }).recordFor(policy, 'ann')[0].checked).toBe(false)
+  })
+
+  it('marks an entry not checked where only reviews give it a reading, an editor’s own review included', () => {
+    const t = track({ ...rows, reviews: [review('a', 'policy', 'support', 'clear', 'ed')] })
+    expect(t.recordFor(policy, 'ann').map((e) => e.checked)).toEqual([false])
+  })
+})
+
+describe('a copied review its author changed after the migration', () => {
+  const policy = question('policy')
+  const rows = { deciders: [decider('ann')], questions: [policy], acts: [act('a', 'ann')], people: [reviewer('ed')] }
+  const copied = decision('a', 'policy', 'support', 'clear', 'ed', '2026-01-01T00:00:00.000Z')
+  const asCopied = { ...review('a', 'policy', 'support', 'clear', 'ed'), id: copied.id, updated_at: copied.decided_at }
+
+  it('is left out while it is as it was copied, and its row is still found for its author', () => {
+    const t = track({ ...rows, decisions: [copied], reviews: [asCopied] })
+    expect(t.reviewsOn('a', 'policy')).toEqual([])
+    expect(t.reviewBy('ed', 'a', 'policy')).toBe(asCopied)
+  })
+
+  it('is its author’s review again once changed, and does not count while the decision stands', () => {
+    const changed = { ...asCopied, position: 'oppose' as const, updated_at: '2026-06-01T00:00:00.000Z' }
+    const t = track({ ...rows, decisions: [copied], reviews: [changed] })
+    expect(t.reviewsOn('a', 'policy').map((r) => r.review.id)).toEqual([copied.id])
+    expect(t.readings).toMatchObject([{ position: 'support' }])
+    expect(t.reviewersOf('a', 'policy')!.rows.map((r) => r.notCounted)).toEqual([{ why: 'decided' }])
+  })
+})
+
+describe('what the decisions on an act come to, for a member to confirm', () => {
+  const policy = question('policy')
+  const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
+  const letter = question('letter', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'oppose' })
+  const rows = { deciders: [decider('ann')], questions: [policy, bill, letter], acts: [act('a', 'ann'), act('b', 'ann')], people: [reviewer(EDITORS_ID), reviewer('ed'), reviewer('mia')] }
+
+  it('is nothing where no decision stands, whatever the reviews say', () => {
+    expect(track({ ...rows, reviews: [review('a', 'policy', 'support', 'clear', 'mia')] }).decidedAs('a', 'policy')).toBeUndefined()
+    expect(track({ ...rows, people: [reviewer('ed', 'person', { deactivated_at: '2026-03-01T00:00:00.000Z', reviews_stopped_at: '2026-03-01T00:00:00.000Z' })], decisions: [decision('a', 'policy', 'support', 'clear', 'ed')] }).decidedAs('a', 'policy')).toBeUndefined()
+  })
+
+  it('is the standing decision made on the question, a decision that the act says nothing included', () => {
+    expect(track({ ...rows, decisions: [decision('a', 'policy', 'oppose', 'concrete')] }).decidedAs('a', 'policy')).toMatchObject({ position: 'oppose', weight: 'concrete' })
+    expect(track({ ...rows, decisions: [decision('a', 'policy', null)] }).decidedAs('a', 'policy')).toMatchObject({ position: null, weight: null })
+  })
+
+  it('is what a decision on a sub-question implies on the question, not a review given there', () => {
+    const t = track({ ...rows, decisions: [decision('a', 'letter', 'support', 'concrete')], reviews: [review('a', 'policy', 'support', 'clear', 'mia')] })
+    expect(t.decidedAs('a', 'policy')).toMatchObject({ position: 'oppose', weight: 'concrete' })
+    expect(t.readings.find((r) => r.question_id === 'policy')).toMatchObject({ position: 'oppose' })
+  })
+
+  it('follows a same-act mark', () => {
+    const marked = track({ ...rows, decisions: [decision('b', 'policy', 'mixed', 'passing')], sameActs: [{ act_id: 'a', same_as_id: 'b', marked_by: EDITORS_ID, marked_at: 't' }] })
+    expect(marked.decidedAs('a', 'policy')).toMatchObject({ position: 'mixed', weight: 'passing' })
+  })
+})
+
+describe('a review the migration to decisions copied', () => {
+  const policy = question('policy')
+  const copied = review('a', 'policy', 'support', 'concrete', 'ed')
+  const rows = { deciders: [decider('ann')], questions: [policy], acts: [act('a', 'ann')], people: [reviewer('ed'), reviewer('mia')], reviews: [copied, review('a', 'policy', 'oppose', 'clear', 'mia')] }
+  const asDecision: Decision = { id: copied.id, act_id: 'a', question_id: 'policy', position: 'support', weight: 'concrete', decided_by: 'ed', decided_at: copied.updated_at }
+
+  it('is left out of the reviews, so it is listed once, as the decision', () => {
+    const t = track({ ...rows, decisions: [asDecision] })
+    const of = t.reviewersOf('a', 'policy')!
+    expect(of.decisions.map((d) => d.decision.id)).toEqual([copied.id])
+    expect(of.rows.map((r) => r.review.reviewer_id)).toEqual(['mia'])
+    expect(t.reviewsOn('a', 'policy').map((r) => r.review.reviewer_id)).toEqual(['mia'])
+    expect(t.reviews.map((r) => r.reviewer_id)).toEqual(['mia'])
+  })
+
+  it('does not come back as a review when a later decision replaces the one it was copied into', () => {
+    const t = track({ ...rows, decisions: [asDecision, decision('a', 'policy', null, null, EDITORS_ID, '2026-02-01T00:00:00.000Z')] })
+    expect(t.readings).toEqual([])
+  })
+
+  it('is still found as the row a proposal put forward', () => {
+    expect(track({ ...rows, decisions: [asDecision] }).reviewBy('ed', 'a', 'policy')).toEqual(copied)
   })
 })
 
@@ -790,17 +939,14 @@ describe('the questions put to one person', () => {
       act('cy-says', 'cy', { occurred_on: '2026-06-01' }),
     ],
     reports: [report('paper', 'ann-speech'), report('paper', 'ann-signs')],
-    reviews: [
-      review('ann-speech', 'fares', 'support'),
-      review('ann-signs', 'ordinance', 'support', 'concrete'),
-      review('ann-pledges', 'pledge', 'support', 'concrete', 'a-reader'),
-      review('ann-undated', 'fares', 'mixed'),
-      review('cy-says', 'harbour', 'oppose'),
+    reviews: [review('ann-pledges', 'pledge', 'support', 'concrete', 'a-reader')],
+    decisions: [
+      decision('ann-speech', 'fares', 'support'),
+      decision('ann-signs', 'ordinance', 'support', 'concrete'),
+      decision('ann-undated', 'fares', 'mixed'),
+      decision('cy-says', 'harbour', 'oppose'),
     ],
-    people: [
-      reviewer(EDITORS_ID, 'editor', 'person'),
-      reviewer('a-reader', 'member', 'person'),
-    ],
+    people: [reviewer(EDITORS_ID), reviewer('a-reader')],
   }
   const now = track(rows)
   const next = track(rows, TERM)
@@ -970,17 +1116,14 @@ describe('the latest acts of one person', () => {
       act('bob-speech', 'bob', { occurred_on: '2026-06-01' }),
       act('unread', 'ann', { occurred_on: '2026-07-01' }),
     ],
-    reviews: [
-      review('signs', 'bill', 'support', 'concrete'),
-      review('speech', 'other', 'oppose'),
-      review('speech', 'policy', 'support', 'clear', 'a-reader'),
-      review('undated', 'policy', 'mixed'),
-      review('bob-speech', 'policy', 'oppose'),
+    reviews: [review('speech', 'policy', 'support', 'clear', 'a-reader')],
+    decisions: [
+      decision('signs', 'bill', 'support', 'concrete'),
+      decision('speech', 'other', 'oppose'),
+      decision('undated', 'policy', 'mixed'),
+      decision('bob-speech', 'policy', 'oppose'),
     ],
-    people: [
-      reviewer(EDITORS_ID, 'editor', 'person'),
-      reviewer('a-reader', 'member', 'person'),
-    ],
+    people: [reviewer(EDITORS_ID), reviewer('a-reader')],
   })
   const latest = tracker.latestActsOf('ann')
 
@@ -1011,16 +1154,16 @@ describe('the latest acts of one person', () => {
   })
 })
 
-describe('reviews an editor stopped when deactivating their author', () => {
+describe('reviews and decisions an editor stopped when deactivating their author', () => {
   const policy = question('policy')
   const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
   const DEACTIVATED = '2026-11-20T12:00:00.000Z'
   const before = '2026-11-19T09:00:00.000Z'
   const after = '2026-11-25T09:00:00.000Z'
   const at = (r: Review, time: string): Review => ({ ...r, created_at: time, updated_at: time })
-  const member = (over: Partial<Reviewer> = {}) => reviewer('mia', 'member', 'person', over)
+  const member = (over: Partial<Reviewer> = {}) => reviewer('mia', 'person', over)
   const stoppedMember = member({ deactivated_at: DEACTIVATED, reviews_stopped_at: DEACTIVATED })
-  const people = (mia: Reviewer) => [reviewer(EDITORS_ID, 'editor', 'person'), reviewer('news-reader', 'member', 'agent'), reviewer('ben', 'member', 'person'), mia]
+  const people = (mia: Reviewer) => [reviewer(EDITORS_ID), reviewer('news-reader', 'agent'), reviewer('ben'), mia]
   const readerSays = at(review('a', 'policy', 'oppose', 'clear', 'news-reader'), before)
   const miaSays = at(review('a', 'policy', 'support', 'concrete', 'mia'), before)
   const readingOf = (mia: Reviewer, reviews: Review[], questionId = 'policy') =>
@@ -1064,17 +1207,53 @@ describe('reviews an editor stopped when deactivating their author', () => {
     expect(readingOf(again, [readerSays, at(miaSays, after)])).toMatchObject({ position: 'support' })
   })
 
-  it('does not count a stopped editor’s review as the editors’ check, so the members’ reviews decide', () => {
-    const formerEditor = reviewer('ed', 'editor', 'person', { deactivated_at: DEACTIVATED, reviews_stopped_at: DEACTIVATED })
-    const t = track({
-      deciders: [decider('ann')],
-      questions: [policy],
-      acts: [act('a', 'ann')],
-      reviews: [at(review('a', 'policy', 'support', 'concrete', 'ed'), before), at(review('a', 'policy', 'oppose', 'clear', 'ben'), before)],
-      people: [...people(member()), formerEditor],
+  describe('a decision', () => {
+    const benSays = at(review('a', 'policy', 'oppose', 'clear', 'ben'), before)
+    const decided = (people: Reviewer[], decisions: Decision[], reviews: Review[] = [benSays]) => track({ deciders: [decider('ann')], questions: [policy, bill], acts: [act('a', 'ann')], reviews, decisions, people })
+    const ed = (over: Partial<Reviewer> = {}) => [...people(member()), reviewer('ed', 'person', over)]
+    const stopped = { deactivated_at: DEACTIVATED, reviews_stopped_at: DEACTIVATED }
+    const edDecided = decision('a', 'policy', 'support', 'concrete', 'ed', before)
+
+    it('stays when its author is deactivated and their work keeps counting', () => {
+      const t = decided(ed({ deactivated_at: DEACTIVATED }), [edDecided])
+      expect(t.editorsVerdict('a', 'policy')).toBe('published')
+      expect(t.readings).toMatchObject([{ position: 'support', weight: 'concrete' }])
     })
-    expect(t.editorsVerdict('a', 'policy')).toBe('waiting')
-    expect(t.readings).toMatchObject([{ position: 'oppose', weight: 'clear' }])
+
+    it('is as if it had not been made once its author’s work is stopped, so the reviews decide', () => {
+      const t = decided(ed(stopped), [edDecided])
+      expect(t.editorsVerdict('a', 'policy')).toBe('waiting')
+      expect(t.readings).toMatchObject([{ position: 'oppose', weight: 'clear' }])
+      expect(t.recordFor(policy, 'ann')[0].checked).toBe(false)
+    })
+
+    it('gives way to an earlier decision by someone else when it is stopped', () => {
+      const earlier = decision('a', 'policy', 'mixed', 'clear', EDITORS_ID, '2026-11-01T00:00:00.000Z')
+      const t = decided(ed(stopped), [earlier, edDecided])
+      expect(t.readings).toMatchObject([{ position: 'mixed' }])
+      expect(t.reviewersOf('a', 'policy')!.decisions.map((d) => [d.decision.decided_by, d.notStanding])).toEqual([
+        [EDITORS_ID, null],
+        ['ed', 'stopped'],
+      ])
+    })
+
+    it('lets a stopped turn-down go, so the act is read from its reviews again', () => {
+      const t = decided(ed(stopped), [decision('a', 'policy', null, null, 'ed', before)])
+      expect(t.editorsVerdict('a', 'policy')).toBe('waiting')
+      expect(t.readings).toMatchObject([{ position: 'oppose' }])
+    })
+
+    it('counts again when they are reactivated with their work restored, and stays stopped when it is not', () => {
+      expect(decided(ed(), [edDecided]).editorsVerdict('a', 'policy')).toBe('published')
+      expect(decided(ed({ reviews_stopped_at: DEACTIVATED }), [edDecided]).editorsVerdict('a', 'policy')).toBe('waiting')
+      expect(decided(ed({ reviews_stopped_at: DEACTIVATED }), [{ ...edDecided, decided_at: after }]).editorsVerdict('a', 'policy')).toBe('published')
+    })
+
+    it('carries nothing up to the parent from a stopped decision on a sub-question', () => {
+      const onBill = decision('a', 'bill', 'support', 'concrete', 'ed', before)
+      expect(decided(ed(), [onBill], []).readings.find((r) => r.question_id === 'policy')).toMatchObject({ position: 'support', via_question_id: 'bill' })
+      expect(decided(ed(stopped), [onBill], []).readings).toEqual([])
+    })
   })
 
   it('carries nothing up to the parent from stopped support on a sub-question', () => {
@@ -1097,6 +1276,71 @@ describe('reviews an editor stopped when deactivating their author', () => {
   it('works out the same readings when given the stop directly', () => {
     const questions = new Map([policy, bill].map((q) => [q.id, q]))
     const everyone = people(stoppedMember)
-    expect(readingsFrom([readerSays, miaSays], questions, reviewerTiers(everyone), stoppedReviews(everyone))).toMatchObject([{ position: 'oppose' }])
+    expect(readingsFrom([readerSays, miaSays], [], questions, reviewerTiers(everyone), stoppedWork(everyone))).toMatchObject([{ position: 'oppose' }])
+  })
+})
+
+describe('who the reading of an act comes from', () => {
+  const policy = question('policy')
+  const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
+  const rows = { deciders: [decider('ann')], questions: [policy, bill], acts: [act('a', 'ann')], people: [reviewer(EDITORS_ID), reviewer('ed'), reviewer('mia'), reviewer('model', 'agent')] }
+  const later = '2026-02-01T00:00:00.000Z'
+  const reviews = [review('a', 'policy', 'oppose', 'clear', 'mia'), review('a', 'policy', 'support', 'concrete', 'model')]
+
+  it('is the decision that stands, with every review listed as not counting while it does', () => {
+    const of = track({ ...rows, reviews, decisions: [decision('a', 'policy', 'mixed', 'clear', 'ed')] }).reviewersOf('a', 'policy')!
+    expect(of.from).toBe('decision')
+    expect(of.decisions.map((d) => [d.decision.decided_by, d.position, d.notStanding])).toEqual([['ed', 'mixed', null]])
+    expect(of.rows.map((r) => [r.review.reviewer_id, r.notCounted])).toEqual([
+      ['mia', { why: 'decided' }],
+      ['model', { why: 'decided' }],
+    ])
+  })
+
+  it('lists a replaced decision after the one that stands', () => {
+    const of = track({ ...rows, decisions: [decision('a', 'policy', 'support', 'clear', 'ed'), decision('a', 'policy', 'oppose', 'clear', EDITORS_ID, later)] }).reviewersOf('a', 'policy')!
+    expect(of.decisions.map((d) => [d.decision.decided_by, d.position, d.notStanding])).toEqual([
+      [EDITORS_ID, 'oppose', null],
+      ['ed', 'support', 'replaced'],
+    ])
+  })
+
+  it('lists a decision a sub-question implies with what it counts as here, and as set aside where the question has its own', () => {
+    const implied = track({ ...rows, decisions: [decision('a', 'bill', 'support', 'concrete', 'ed')] }).reviewersOf('a', 'policy')!
+    expect(implied.decisions.map((d) => [d.via?.id, d.position, d.notStanding])).toEqual([['bill', 'support', null]])
+    const both = track({ ...rows, decisions: [decision('a', 'bill', 'support', 'concrete', 'ed', later), decision('a', 'policy', 'oppose')] }).reviewersOf('a', 'policy')!
+    expect(both.decisions.map((d) => [d.via?.id, d.position, d.notStanding])).toEqual([
+      [undefined, 'oppose', null],
+      ['bill', 'support', 'decided_here'],
+    ])
+  })
+
+  it('is the members, with an agent’s review outranked, where no editor has decided', () => {
+    const of = track({ ...rows, reviews }).reviewersOf('a', 'policy')!
+    expect(of.from).toBe('person')
+    expect(of.decisions).toEqual([])
+    expect(of.rows.map((r) => [r.review.reviewer_id, r.notCounted])).toEqual([
+      ['mia', null],
+      ['model', { why: 'outranked' }],
+    ])
+  })
+
+  it('is nobody when an editor decided the act says nothing there', () => {
+    expect(track({ ...rows, reviews, decisions: [decision('a', 'policy', null)] }).reviewersOf('a', 'policy')).toBeUndefined()
+  })
+})
+
+describe('acts left off a record because their reviews say they say nothing', () => {
+  const policy = question('policy')
+  const rows = { deciders: [decider('ann')], questions: [policy], acts: [act('a', 'ann')], people: [reviewer(EDITORS_ID), reviewer('mia')] }
+  const saysNothing = { ...review('a', 'policy', 'support', 'clear', 'mia'), position: null, weight: null }
+
+  it('lists an act a member said says nothing, until an editor decides', () => {
+    expect(track({ ...rows, reviews: [saysNothing] }).saidNothingOn(policy, 'ann').map((s) => s.act.id)).toEqual(['a'])
+  })
+
+  it('does not list one an editor turned down, since that is settled', () => {
+    expect(track({ ...rows, reviews: [saysNothing], decisions: [decision('a', 'policy', null)] }).saidNothingOn(policy, 'ann')).toEqual([])
+    expect(track({ ...rows, reviews: [review('a', 'policy', 'support', 'clear', 'mia')], decisions: [decision('a', 'policy', null)] }).saidNothingOn(policy, 'ann')).toEqual([])
   })
 })

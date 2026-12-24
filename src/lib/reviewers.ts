@@ -1,7 +1,7 @@
 import { EDITORS_ID, NEWS_READER_ID, nameHidden, type Person, type Review } from '../../shared/schema.ts'
-import { REVIEWER_TIERS, type ReviewerTier } from '../../shared/standing.ts'
-import type { NotCounted, ReviewerRow, Reviewers } from './build-tracker.ts'
-import { DIRECTION_LABEL, WEIGHT_LABEL } from './position.ts'
+import type { ReviewerTier } from '../../shared/standing.ts'
+import type { DecisionRow, NotCounted, NotStanding, ReviewerRow, Reviewers } from './build-tracker.ts'
+import { DIRECTION_LABEL, WEIGHT_LABEL, plural } from './position.ts'
 
 export type ReviewerPerson = Pick<Person, 'id' | 'display_name' | 'deactivated_at'>
 
@@ -10,66 +10,92 @@ export const answersLabel = (r: Pick<Review, 'position' | 'weight'>) => (r.posit
 
 // One reviewer, then several, in each tier.
 const NOUN: Record<ReviewerTier, [string, string]> = {
-  editor: ['an editor', 'editors'],
   person: ['a member', 'members'],
   agent: ['an agent', 'agents'],
 }
 
 // What a reviewer is, beside their name. Agents include anyone with no row on file, who counts in the lowest tier.
-export const TIER_LABEL: Record<ReviewerTier, string> = { editor: 'editor', person: 'member', agent: 'agent' }
+export const TIER_LABEL: Record<ReviewerTier, string> = { person: 'member', agent: 'agent' }
 
 const counting = (reviewers: Reviewers) => reviewers.rows.filter((r) => r.notCounted === null)
+const standing = (reviewers: Reviewers) => reviewers.decisions.filter((d) => d.notStanding === null)
 // One reviewer's support on two sub-questions can both count on the parent, so rows are not reviewers.
 const reviewerIds = (rows: ReviewerRow[]) => [...new Set(rows.map((r) => r.review.reviewer_id))]
+const deciderIds = (reviewers: Reviewers) => [...new Set(standing(reviewers).map((d) => d.decision.decided_by))]
 const onlyReviewer = (reviewers: Reviewers) => {
   const ids = reviewerIds(counting(reviewers))
   return ids.length === 1 ? ids[0] : null
 }
 
-// The group the reading comes from, as a reader would name it: "the editors", "2 members", "the news reader".
-function groupName(reviewers: Reviewers): string {
-  const only = onlyReviewer(reviewers)
-  if (only === EDITORS_ID) return 'the editors'
-  if (only === NEWS_READER_ID) return 'the news reader'
-  const [one, many] = NOUN[reviewers.from]
-  return only ? one : `${reviewerIds(counting(reviewers)).length} ${many}`
-}
-
-// The short line on an act: whose reviews its reading comes from, and how many more reviews there are that do not count.
+// The short line on an act: whose word its reading is, and how many reviews of it do not count.
 export function reviewedByLine(reviewers: Reviewers): string {
   const others = reviewers.rows.length - counting(reviewers).length
-  return `Reviewed by ${groupName(reviewers)}${others > 0 ? ` · ${others} more not counted` : ''}`
+  const notCounted = others > 0 ? ` · ${reviewers.from === 'decision' ? plural(others, 'review', 'reviews') : `${others} more`} not counted` : ''
+  if (reviewers.from === 'decision') {
+    const deciders = deciderIds(reviewers)
+    return `Checked by ${deciders.length > 1 ? `${deciders.length} editors` : deciders[0] === EDITORS_ID ? 'the editors' : 'an editor'}${notCounted}`
+  }
+  const only = onlyReviewer(reviewers)
+  const [one, many] = NOUN[reviewers.from]
+  return `Reviewed by ${only === NEWS_READER_ID ? 'the news reader' : only ? one : `${reviewerIds(counting(reviewers)).length} ${many}`}${notCounted}`
 }
 
 // Whose reviews, for one reviewer and for several.
-const OWNER: Record<ReviewerTier, [string, string]> = { editor: ['an editor’s', 'the editors’'], person: ['a member’s', 'the members’'], agent: ['an agent’s', 'the agents’'] }
+const OWNER: Record<ReviewerTier, [string, string]> = { person: ['a member’s', 'the members’'], agent: ['an agent’s', 'the agents’'] }
 
-// Opens the list: which group the reading comes from, and why that one.
+// Opens the list: whose word the reading is, and why theirs.
 export function readingFromLine(reviewers: Reviewers): string {
+  if (reviewers.from === 'decision') {
+    const made = standing(reviewers)
+    if (made.length > 1) return `The reading shown comes from editors’ decisions on ${made.length} sub-questions, averaged.`
+    return `The reading shown is ${made[0].decision.decided_by === EDITORS_ID ? 'the editors’' : 'an editor’s'} decision${made[0].via ? ` on ${made[0].via.short_title}` : ''}. It stands over every review.`
+  }
   const only = onlyReviewer(reviewers)
-  const whose = only === NEWS_READER_ID ? 'the news reader’s' : only === EDITORS_ID ? 'the editors’' : OWNER[reviewers.from][only ? 0 : 1]
+  const whose = only === NEWS_READER_ID ? 'the news reader’s' : OWNER[reviewers.from][only ? 0 : 1]
   const what = counting(reviewers).length === 1 ? `${whose} review` : `${whose} reviews, averaged`
-  if (reviewers.from === 'editor') return `The reading shown comes from ${what}.`
-  // A review in a tier above the one the reading comes from can only be there because it was stopped.
-  const stoppedAbove = reviewers.rows.some((r) => REVIEWER_TIERS.indexOf(r.tier) < REVIEWER_TIERS.indexOf(reviewers.from))
-  if (reviewers.from === 'person') return `${stoppedAbove ? 'No editor’s review counts here' : 'No editor has reviewed this yet'}, so the reading shown comes from ${what}.`
-  return `${stoppedAbove ? 'No editor’s or member’s review counts here' : 'No editor or member has reviewed this yet'}, so the reading shown comes from ${what}.`
+  // A decision listed under a reading that comes from reviews can only be there because it was stopped.
+  const stoppedDecision = reviewers.decisions.length > 0
+  if (reviewers.from === 'person') return `${stoppedDecision ? 'No editor’s decision counts here' : 'No editor has decided this yet'}, so the reading shown comes from ${what}.`
+  const stoppedAbove = stoppedDecision || reviewers.rows.some((r) => r.tier === 'person')
+  return `${stoppedAbove ? 'No editor’s decision or member’s review counts here' : 'No editor has decided this and no member has reviewed it yet'}, so the reading shown comes from ${what}.`
 }
 
-export const ORDER_NOTE = 'Editors’ reviews count first, then those of signed-in members, then those of the news reader and other agents. Within the group that counts, each reviewer counts once.'
+export const ORDER_NOTE =
+  'An editor’s decision stands over every review, and the latest decision stands over earlier ones. Where no editor has decided, the reviews of signed-in members count, then those of the news reader and other agents. Within the group that counts, each reviewer counts once. A decision or a review counts the same after its author’s role changes.'
+
+const STOPPED_LINE = 'Stopped counting when an editor deactivated this account.'
 
 export function notCountedLine(notCounted: NotCounted): string {
-  if (notCounted.why === 'stopped') return 'Stopped counting when an editor deactivated this account.'
+  if (notCounted.why === 'stopped') return STOPPED_LINE
   if (notCounted.why === 'said_nothing') return 'Says the act says nothing on this question. Others in the same group gave a reading, so this review is left out of their average.'
-  return `Does not count while ${notCounted.by === 'editor' ? 'editors' : 'members'} have reviewed it.`
+  if (notCounted.why === 'decided') return 'Does not count while an editor’s decision stands.'
+  return 'Does not count while members have reviewed it.'
+}
+
+export function notStandingLine(notStanding: NotStanding): string {
+  if (notStanding === 'stopped') return STOPPED_LINE
+  if (notStanding === 'replaced') return 'Replaced by a later decision.'
+  return 'Made on a sub-question. A decision made on this question stands over it.'
+}
+
+// A person's name as a list shows it: null for someone who has not chosen one, for a deactivated account, whose name is not shown, and for an id with no row on file.
+export function shownName(personId: string, people: ReadonlyMap<string, ReviewerPerson>): { onFile: boolean; name: string | null; deactivated: boolean } {
+  const person = people.get(personId)
+  const deactivated = person !== undefined && nameHidden(person)
+  return { onFile: person !== undefined, name: deactivated ? null : (person?.display_name ?? null), deactivated }
+}
+
+// Who made a decision, as the list shows them. They were an editor when they made it, whatever they are now.
+export function deciderOf(row: Pick<DecisionRow, 'decision'>, people: ReadonlyMap<string, ReviewerPerson>): { name: string | null; deactivated: boolean; is: string } {
+  const { onFile, name, deactivated } = shownName(row.decision.decided_by, people)
+  const shared = row.decision.decided_by === EDITORS_ID
+  return { name: onFile ? name : 'Unknown editor', deactivated, is: shared ? 'the editors’ shared account, from before each signed in by name' : 'decided as an editor' }
 }
 
 // A reviewer as the list shows them. `name` is null for someone who has not chosen one, and for a deactivated account, whose name is not shown; `is` is null for a reviewer with no row on file.
 export function reviewerOf(row: Pick<ReviewerRow, 'review' | 'tier'>, people: ReadonlyMap<string, ReviewerPerson>): { name: string | null; deactivated: boolean; is: string | null } {
-  const person = people.get(row.review.reviewer_id)
-  if (!person) return { name: 'Unknown reviewer', deactivated: false, is: null }
-  const deactivated = nameHidden(person)
-  return { name: deactivated ? null : person.display_name, deactivated, is: row.review.reviewer_id === EDITORS_ID ? 'the editors’ shared account, from before each signed in by name' : TIER_LABEL[row.tier] }
+  const { onFile, name, deactivated } = shownName(row.review.reviewer_id, people)
+  return onFile ? { name, deactivated, is: TIER_LABEL[row.tier] } : { name: 'Unknown reviewer', deactivated, is: null }
 }
 
 // Points a review made by confirming another at the review it confirmed.

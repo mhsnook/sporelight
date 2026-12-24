@@ -237,12 +237,10 @@ export async function claims(): Promise<ClaimRow[]> {
   })
 }
 
-// The editors' review of an item's act on its question, as publishing or dismissing it writes.
+// An editor's decision on an item's act on its question, as publishing or dismissing it writes.
 export async function editorsSay(itemId: string, position: 'support' | null) {
   const [i] = await rows<{ act_id: string; question_id: string }>(`SELECT act_id, question_id FROM proposal_items WHERE id = ?`, itemId)
-  await env.DB.prepare(
-    `INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at) VALUES (?, '${EDITORS_ID}', ?, ?, ?, ?, '2026-11-26T00:00:00Z', '2026-11-26T00:00:00Z')`,
-  )
+  await env.DB.prepare(`INSERT INTO decisions (id, act_id, question_id, position, weight, decided_by, decided_at) VALUES (?, ?, ?, ?, ?, '${EDITORS_ID}', '2026-11-26T00:00:00Z')`)
     .bind(crypto.randomUUID(), i.act_id, i.question_id, position, position && 'clear')
     .run()
 }

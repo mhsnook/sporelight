@@ -1,4 +1,4 @@
-import type { Act, Decider, Office, OfficeHolder, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
+import type { Act, Decider, Decision, Office, OfficeHolder, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
 import { EDITORS_ID, NEWS_READER_ID, pairId } from '../../shared/schema.ts'
 import { buildTracker, type Reviewer, type TrackerData } from './build-tracker.ts'
 import { claimOf, type Claim } from './claims.ts'
@@ -49,6 +49,16 @@ export const source = (id: string, over: Partial<Source> = {}): Source => ({ id,
 export const act = (id: string, deciderId: string, over: Partial<Act> = {}): Act => ({ id, decider_id: deciderId, kind: 'says', occurred_on: '2026-01-01', body: id, primary_source_id: null, withdrawn_on: null, created_at: '2026-01-01T00:00:00.000Z', ...over })
 export const report = (sourceId: string, actId: string, over: Partial<Report> = {}): Report => ({ id: `${sourceId}>${actId}`, source_id: sourceId, act_id: actId, excerpt: null, passage: null, created_at: '2026-01-01T00:00:00.000Z', ...over })
 export const review = (actId: string, questionId: string, position: Review['position'], weight: Review['weight'] = 'clear', reviewerId = EDITORS_ID): Review => ({ id: `${reviewerId}:${actId}@${questionId}`, reviewer_id: reviewerId, act_id: actId, question_id: questionId, position, weight, based_on: null, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' })
+// An editor's decision on an act and a question. A null position decides the act says nothing there.
+export const decision = (actId: string, questionId: string, position: Decision['position'], weight: Decision['weight'] = 'clear', decidedBy = EDITORS_ID, decidedAt = '2026-01-01T00:00:00.000Z'): Decision => ({
+  id: `${decidedBy}:${actId}@${questionId}@${decidedAt}`,
+  act_id: actId,
+  question_id: questionId,
+  position,
+  weight: position === null ? null : weight,
+  decided_by: decidedBy,
+  decided_at: decidedAt,
+})
 export const proposal = (id: string, sourceId: string, over: Partial<Proposal> = {}): Proposal => ({ id, source_id: sourceId, origin: 'reader', submitted_by: null, status: 'pending', unread: null, created_at: '2026-01-01T00:00:00.000Z', reviewed_at: null, reviewed_by: null, ...over })
 export const item = (id: string, proposalId: string, deciderId: string, questionId: string, over: Partial<ProposalItem> = {}): ProposalItem => ({
   id,
@@ -61,7 +71,7 @@ export const item = (id: string, proposalId: string, deciderId: string, question
   ...over,
 })
 
-export const reviewer = (id: string, role: Reviewer['role'] = 'member', kind: Reviewer['kind'] = 'person', over: Partial<Reviewer> = {}): Reviewer => ({ id, role, kind, deactivated_at: null, reviews_stopped_at: null, ...over })
+export const reviewer = (id: string, kind: Reviewer['kind'] = 'person', over: Partial<Reviewer> = {}): Reviewer => ({ id, kind, deactivated_at: null, reviews_stopped_at: null, ...over })
 
 export const data = (over: Partial<TrackerData>): TrackerData => ({
   bodies: [{ id: 'body', slug: 'body', name: 'Body', jurisdiction: null, description: null, is_demo: false, sort: 0, next_term_on: null, next_term_label: null }],
@@ -80,8 +90,9 @@ export const data = (over: Partial<TrackerData>): TrackerData => ({
   acts: [],
   reports: [],
   reviews: [],
+  decisions: [],
   sameActs: [],
-  people: [reviewer(EDITORS_ID, 'editor', 'person')],
+  people: [reviewer(EDITORS_ID)],
   ...over,
 })
 
@@ -90,24 +101,24 @@ export const track = (over: Partial<TrackerData>, asOf = TODAY) => buildTracker(
 
 // What one proposal item brings in, as rows on file: its act, its report in
 // the proposal's source and the sender's review (when `reading` is given).
-// `verdict` adds the editors' review: their reading, or saying nothing.
-export type Incoming = Pick<TrackerData, 'acts' | 'reports' | 'reviews'>
+// `verdict` adds an editor's decision: their reading, or that it says nothing.
+export type Incoming = Pick<TrackerData, 'acts' | 'reports' | 'reviews' | 'decisions'>
 type Sent = Partial<Omit<Claim, 'item'>>
 export const incoming = (row: ProposalItem, from: Pick<Proposal, 'source_id' | 'submitted_by' | 'created_at'>, { kind = 'says', occurred_on = null, quote, passage = null, reading = null, weight = null, verdict = 'waiting' }: Sent = {}): Incoming => {
-  if (!row.act_id) return { acts: [], reports: [], reviews: [] }
+  if (!row.act_id) return { acts: [], reports: [], reviews: [], decisions: [] }
   const actId = row.act_id
-  const editors = verdict === 'published' ? [review(actId, row.question_id, reading ?? 'support', weight ?? 'clear')] : verdict === 'turned_down' ? [{ ...review(actId, row.question_id, 'support'), position: null, weight: null }] : []
   return {
     acts: [act(actId, row.decider_id, { kind, occurred_on, body: quote ?? `words of ${row.id}`, created_at: from.created_at })],
     reports: [report(from.source_id, actId, { passage, created_at: from.created_at })],
-    reviews: [...(reading && from.submitted_by ? [review(actId, row.question_id, reading, weight ?? 'clear', from.submitted_by)] : []), ...editors],
+    reviews: reading && from.submitted_by ? [review(actId, row.question_id, reading, weight ?? 'clear', from.submitted_by)] : [],
+    decisions: verdict === 'published' ? [decision(actId, row.question_id, reading ?? 'support', weight ?? 'clear')] : verdict === 'turned_down' ? [decision(actId, row.question_id, null)] : [],
   }
 }
 
 // Several items' rows together. Items that share an act share its first act and report row.
 export const onFile = (...brought: Incoming[]): Incoming => {
   const once = <T extends { id: string }>(rows: T[]) => rows.filter((r, i) => rows.findIndex((x) => x.id === r.id) === i)
-  return { acts: once(brought.flatMap((b) => b.acts)), reports: once(brought.flatMap((b) => b.reports)), reviews: once(brought.flatMap((b) => b.reviews)) }
+  return { acts: once(brought.flatMap((b) => b.acts)), reports: once(brought.flatMap((b) => b.reports)), reviews: once(brought.flatMap((b) => b.reviews)), decisions: once(brought.flatMap((b) => b.decisions)) }
 }
 
 // A claim as the review form gets it, from the rows `incoming` writes for the
@@ -121,5 +132,5 @@ export const claimed = (
 ): Claim => {
   const row = item(id, proposalId, deciderId, questionId, { ...(act_id !== undefined && { act_id }), ...(sort !== undefined && { sort }), ...(excerpt !== undefined && { excerpt }) })
   const from = proposal(proposalId, 'article', { submitted_by: NEWS_READER_ID, status: sent.verdict && sent.verdict !== 'waiting' ? 'reviewed' : 'pending' })
-  return claimOf(track({ ...incoming(row, from, sent), people: [reviewer(EDITORS_ID, 'editor', 'person'), reviewer(NEWS_READER_ID, 'member', 'agent')] }), from, row)
+  return claimOf(track({ ...incoming(row, from, sent), people: [reviewer(EDITORS_ID), reviewer(NEWS_READER_ID, 'agent')] }), from, row)
 }

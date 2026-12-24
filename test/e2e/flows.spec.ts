@@ -96,8 +96,9 @@ test("a member's seat is lit in the colour of where their record leaves them whe
     WHERE s.body_id = 'harbor-city-council' AND s.is_voting = 1 AND r.certainty = 'certain'
       AND (r.starts_on IS NULL OR r.starts_on <= '${DAY}') AND (r.ends_on IS NULL OR r.ends_on > '${DAY}')
       AND NOT EXISTS (SELECT 1 FROM set_positions sp WHERE sp.question_id = 'free-ferry' AND sp.decider_id = d.id)
-      AND EXISTS (SELECT 1 FROM reviews rd JOIN acts a ON a.id = rd.act_id WHERE rd.question_id = 'free-ferry' AND a.decider_id = d.id)
-      AND NOT EXISTS (SELECT 1 FROM reviews rd JOIN acts a ON a.id = rd.act_id WHERE rd.question_id = 'free-ferry' AND a.decider_id = d.id AND rd.position <> 'oppose')
+      AND EXISTS (SELECT 1 FROM decisions rd JOIN acts a ON a.id = rd.act_id WHERE rd.question_id = 'free-ferry' AND a.decider_id = d.id)
+      AND NOT EXISTS (SELECT 1 FROM decisions rd JOIN acts a ON a.id = rd.act_id WHERE rd.question_id = 'free-ferry' AND a.decider_id = d.id AND rd.position <> 'oppose')
+      AND NOT EXISTS (SELECT 1 FROM reviews rd JOIN acts a ON a.id = rd.act_id WHERE rd.question_id = 'free-ferry' AND a.decider_id = d.id)
     ORDER BY d.sort_name LIMIT 1`)
   expect(member, 'the seed has a council member whose record is all against').toBeDefined()
 
@@ -416,10 +417,10 @@ test('an entry can be published as a report of an act already on the record, rea
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
   await expect.poll(acts).toBe(before)
-  // The act that came in is marked as the one on the record, which the editors read on the measure; they say it says nothing on the question left out.
+  // The act that came in is marked as the one on the record, which the editor decides on the measure; they decide it says nothing on the question left out.
   const [cameIn] = query<{ act_id: string }>(`SELECT r.act_id FROM reports r JOIN sources s ON s.id = r.source_id WHERE s.title = '${sourceTitle}'`)
   expect(query(`SELECT same_as_id FROM same_acts WHERE act_id = '${cameIn.act_id}'`)).toEqual([{ same_as_id: chosen }])
-  expect(query(`SELECT act_id, question_id, position FROM reviews WHERE reviewer_id = '${editorId()}' AND act_id IN ('${chosen}', '${cameIn.act_id}') AND created_at > '2026-11-18' ORDER BY question_id`)).toEqual([
+  expect(query(`SELECT act_id, question_id, position FROM decisions WHERE decided_by = '${editorId()}' AND act_id IN ('${chosen}', '${cameIn.act_id}') ORDER BY question_id`)).toEqual([
     { act_id: cameIn.act_id, question_id: 'free-ferry', position: null },
     { act_id: chosen, question_id: 'free-ferry-ord-26-114', position: 'oppose' },
   ])
@@ -449,7 +450,7 @@ test('a card whose publish fails comes back as the editor left it', async ({ pag
   await page.unroute('**/parties/tracker/**')
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
-  await expect.poll(() => query(`SELECT rd.position FROM reports r JOIN sources s ON s.id = r.source_id JOIN reviews rd ON rd.act_id = r.act_id AND rd.reviewer_id = '${editorId()}' WHERE s.title = '${sourceTitle}'`)).toEqual([{ position: 'mixed' }])
+  await expect.poll(() => query(`SELECT rd.position FROM reports r JOIN sources s ON s.id = r.source_id JOIN decisions rd ON rd.act_id = r.act_id AND rd.decided_by = '${editorId()}' WHERE s.title = '${sourceTitle}'`)).toEqual([{ position: 'mixed' }])
 })
 
 test('the list beside the open card pages through every waiting proposal', async ({ page, request }) => {
@@ -582,7 +583,7 @@ test('work on a card is kept while another card is open, and a question added fr
 
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
-  await expect.poll(() => query(`SELECT rd.position FROM reviews rd JOIN questions q ON q.id = rd.question_id WHERE q.short_title = '${shortName}'`)).toEqual([{ position: 'support' }])
+  await expect.poll(() => query(`SELECT rd.position FROM decisions rd JOIN questions q ON q.id = rd.question_id WHERE q.short_title = '${shortName}'`)).toEqual([{ position: 'support' }])
   expect(query(`SELECT r.kind FROM question_relations r JOIN questions q ON q.id = r.related_id WHERE q.short_title = '${shortName}' AND r.question_id = 'free-ferry'`)).toEqual([{ kind: 'smaller_step' }])
 })
 
@@ -607,7 +608,7 @@ test('someone the article only describes can be recorded as presumed, and their 
   await page.goto('/q/free-ferry/desmond-kowalczyk')
   await expect(page.getByText(words, { exact: false }).first()).toBeVisible()
   await expect(page.getByText('Presumed, no quote of their own yet')).toBeVisible()
-  expect(query(`SELECT rd.weight FROM reviews rd JOIN acts a ON a.id = rd.act_id WHERE a.body = '${words}'`)).toEqual([{ weight: 'presumed' }])
+  expect(query(`SELECT rd.weight FROM decisions rd JOIN acts a ON a.id = rd.act_id WHERE a.body = '${words}'`)).toEqual([{ weight: 'presumed' }])
 })
 
 test('a news search shows each search and article as a step, with what became of each, and carries on past one that could not be queued', async ({ page }) => {
@@ -971,8 +972,8 @@ test('an editor shows one act as the same as another, sees one entry with both s
     { channel: 'acts', ops: acts.map((a) => ({ type: 'insert', value: { id: a.id, decider_id: 'demo-tomas-whitlock', kind: 'says', occurred_on: '2026-11-10', body: a.body, primary_source_id: null, withdrawn_on: null, created_at: at } })) },
     { channel: 'reports', ops: acts.map((a) => ({ type: 'insert', value: { id: `rep-${a.id}`, source_id: a.source, act_id: a.id, excerpt: null, passage: null, created_at: at } })) },
     {
-      channel: 'reviews',
-      ops: acts.map((a) => ({ type: 'insert', value: { id: `rv-${a.id}`, act_id: a.id, question_id: 'free-ferry', position: 'support', weight: 'clear', based_on: null, created_at: at, updated_at: at } })),
+      channel: 'decisions',
+      ops: acts.map((a) => ({ type: 'insert', value: { id: `dc-${a.id}`, act_id: a.id, question_id: 'free-ferry', position: 'support', weight: 'clear', decided_by: editorId(), decided_at: at } })),
     },
   ])
   expect(write.ok()).toBe(true)

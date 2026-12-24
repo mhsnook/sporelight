@@ -79,11 +79,16 @@ const SeeAll = ({ person }: { person: Person }) => (
   </Link>
 )
 
+const eachOf = (decided: boolean) => (decided ? 'Each review and decision' : 'Each review')
+
 function DeactivateForm({ person, ...form }: FormProps<ReviewsOnDeactivate>) {
   const { posted, ready } = usePosted(person.id)
+  const decided = posted.decisions.length > 0
+  const each = eachOf(decided)
   return (
     <ReviewsForm
       action="Deactivate"
+      decided={decided}
       {...form}
       intro={
         <>
@@ -93,18 +98,18 @@ function DeactivateForm({ person, ...form }: FormProps<ReviewsOnDeactivate>) {
           </p>
           <p data-testid="posted-summary">
             {ready
-              ? `They have written ${plural(posted.reviews.length, 'review', 'reviews')} and ${plural(posted.comments.length, 'comment', 'comments')}, and sent in ${plural(posted.proposals.length, 'proposal', 'proposals')}.`
+              ? `They have written ${plural(posted.reviews.length, 'review', 'reviews')} and ${plural(posted.comments.length, 'comment', 'comments')},${decided ? ` made ${plural(posted.decisions.length, 'decision', 'decisions')} as an editor,` : ''} and sent in ${plural(posted.proposals.length, 'proposal', 'proposals')}.`
               : 'Counting what they have posted…'}{' '}
             <SeeAll person={person} />
           </p>
         </>
       }
       choices={[
-        ['keep', 'Keep counting', 'Each review still counts toward what its act reads as.'],
+        ['keep', 'Keep counting', `${each} still counts toward what its act reads as.`],
         [
           'stop',
           'Stop counting',
-          `Each review stays on file, struck through, and counts toward nothing.${ready && posted.counting > 0 ? ` ${plural(posted.counting, 'of them decides', 'of them decide')} what an act reads as now. Those acts are read from the other reviews, or show no reading if there are none.` : ''}`,
+          `${each} stays on file, struck through, and counts toward nothing.${ready && posted.counting > 0 ? ` ${plural(posted.counting, 'of them decides', 'of them decide')} what an act reads as now. Those acts are read from ${decided ? 'what else is on file' : 'the other reviews'}, or show no reading if there is nothing else.` : ''}`,
         ],
       ]}
     />
@@ -114,22 +119,26 @@ function DeactivateForm({ person, ...form }: FormProps<ReviewsOnDeactivate>) {
 function ReactivateForm({ person, ...form }: FormProps<ReviewsOnReactivate>) {
   const { tracker } = useTracker()
   const reviewCount = tracker.reviews.filter((r) => r.reviewer_id === person.id).length
+  const decisionCount = tracker.decisions.filter((d) => d.decided_by === person.id).length
+  const each = eachOf(decisionCount > 0)
   const stoppedOn = formatDay(person.reviews_stopped_at!)
   return (
     <ReviewsForm
       action="Reactivate"
+      decided={decisionCount > 0}
       {...form}
       intro={
         <>
           <p>They can sign in again, and their name shows beside their comments and reviews again.</p>
           <p>
-            Their reviews stopped counting when they were deactivated on {stoppedOn}. {plural(reviewCount, 'review of theirs is', 'reviews of theirs are')} on file. <SeeAll person={person} />
+            Their reviews{decisionCount ? ' and decisions' : ''} stopped counting when they were deactivated on {stoppedOn}. {plural(reviewCount, 'review of theirs is', 'reviews of theirs are')} on file
+            {decisionCount ? `, and ${plural(decisionCount, 'decision', 'decisions')}` : ''}. <SeeAll person={person} />
           </p>
         </>
       }
       choices={[
-        ['restore', 'Count them again', 'Each review counts toward what its act reads as, as it did before.'],
-        ['leave', 'Leave them stopped', `Reviews written before ${stoppedOn} stay struck through. Reviews they write from now on count.`],
+        ['restore', 'Count them again', `${each} counts toward what its act reads as, as it did before.`],
+        ['leave', 'Leave them stopped', `${decisionCount ? 'Reviews and decisions' : 'Reviews'} written before ${stoppedOn} stay struck through. What they write from now on counts.`],
       ]}
     />
   )
@@ -137,13 +146,14 @@ function ReactivateForm({ person, ...form }: FormProps<ReviewsOnReactivate>) {
 
 function ReviewsForm<T extends string>({
   action,
+  decided,
   intro,
   choices,
   busy,
   error,
   onChoose,
   onCancel,
-}: Omit<FormProps<T>, 'person'> & { action: string; intro: ReactNode; choices: [T, string, string][] }) {
+}: Omit<FormProps<T>, 'person'> & { action: string; decided: boolean; intro: ReactNode; choices: [T, string, string][] }) {
   const [choice, setChoice] = useState<T | null>(null)
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -153,7 +163,7 @@ function ReviewsForm<T extends string>({
     <form onSubmit={submit} className="space-y-4 text-sm">
       {intro}
       <fieldset className="space-y-2">
-        <legend className="label">Their reviews</legend>
+        <legend className="label">{decided ? 'Their reviews and decisions' : 'Their reviews'}</legend>
         {choices.map(([value, title, detail]) => (
           <Choice key={value} name="reviews" value={value} checked={choice === value} onChange={() => setChoice(value)}>
             <span>

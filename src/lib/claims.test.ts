@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EDITORS_ID, NEWS_READER_ID } from '../../shared/schema.ts'
 import { claimOf } from './claims.ts'
-import { act, decider, item, proposal, question, report, review, track } from './fixtures.ts'
+import { act, decider, decision, item, proposal, question, report, review, track } from './fixtures.ts'
 
 describe('claimOf', () => {
   const policy = question('policy')
@@ -15,15 +15,21 @@ describe('claimOf', () => {
     reviews: [review('came-in', 'policy', 'support', 'clear', NEWS_READER_ID)],
   }
 
-  it("gives the act's facts, its passage in the source and the sender's reading, waiting until the editors review it", () => {
+  it("gives the act's facts, its passage in the source and the sender's reading, waiting until an editor decides", () => {
     expect(claimOf(track(rows), sent, cameIn)).toMatchObject({ kind: 'says', occurred_on: null, quote: 'I am for it.', passage: 'Ann said: I am for it.', reading: 'support', weight: 'clear', verdict: 'waiting' })
   })
 
-  it("reads the editors' review on the act it was found to be the same as, and one that says nothing on the act itself", () => {
+  it("reads an editor's decision on the act it was found to be the same as, and one that it says nothing on the act itself", () => {
     const marked = { act_id: 'came-in', same_as_id: 'on-record', marked_by: EDITORS_ID, marked_at: 't' }
-    expect(claimOf(track({ ...rows, sameActs: [marked], reviews: [...rows.reviews, review('on-record', 'policy', 'oppose')] }), { ...sent, status: 'reviewed' }, cameIn).verdict).toBe('published')
-    const nothing = { ...review('came-in', 'policy', 'support'), position: null, weight: null }
-    expect(claimOf(track({ ...rows, reviews: [...rows.reviews, nothing] }), { ...sent, status: 'reviewed' }, cameIn).verdict).toBe('turned_down')
+    expect(claimOf(track({ ...rows, sameActs: [marked], decisions: [decision('on-record', 'policy', 'oppose')] }), { ...sent, status: 'reviewed' }, cameIn).verdict).toBe('published')
+    expect(claimOf(track({ ...rows, decisions: [decision('came-in', 'policy', null)] }), { ...sent, status: 'reviewed' }, cameIn).verdict).toBe('turned_down')
+  })
+
+  it('keeps the sender’s reading when the sender’s review was copied into a decision', () => {
+    const fromEditor = { ...sent, submitted_by: EDITORS_ID }
+    const sentReview = review('came-in', 'policy', 'support', 'concrete', EDITORS_ID)
+    const copied = { ...decision('came-in', 'policy', 'support', 'concrete'), id: sentReview.id }
+    expect(claimOf(track({ ...rows, reviews: [sentReview], decisions: [copied] }), fromEditor, cameIn)).toMatchObject({ reading: 'support', weight: 'concrete', verdict: 'published' })
   })
 
   it('gives a lead no words and no reading, since its excerpt is nobody’s, turned down once its proposal is reviewed', () => {

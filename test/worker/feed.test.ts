@@ -34,10 +34,10 @@ beforeAll(async () => {
       `INSERT INTO reports (id, source_id, act_id, created_at) VALUES
         ('rep-1', 'src-1', 'act-hot', '2026-11-10T09:00:00.000Z'), ('rep-2', 'src-2', 'act-cold', '2026-11-11T09:00:00.000Z'),
         ('rep-3', 'src-1', 'act-bob', '2026-11-10T09:00:00.000Z')`,
-      `INSERT INTO reviews (id, reviewer_id, act_id, question_id, position, weight, created_at, updated_at) VALUES
-        ('rd-1', '${EDITORS_ID}', 'act-hot', 'hot-bill', 'support', 'clear', '2026-11-10T09:00:00.000Z', '2026-11-10T09:00:00.000Z'),
-        ('rd-3', '${EDITORS_ID}', 'act-cold', 'cold', 'oppose', 'passing', '2026-11-11T09:00:00.000Z', '2026-11-11T09:00:00.000Z'),
-        ('rd-4', '${EDITORS_ID}', 'act-bob', 'hot', 'oppose', 'clear', '2026-11-10T09:00:00.000Z', '2026-11-10T09:00:00.000Z')`,
+      `INSERT INTO decisions (id, act_id, question_id, position, weight, decided_by, decided_at) VALUES
+        ('rd-1', 'act-hot', 'hot-bill', 'support', 'clear', '${EDITORS_ID}', '2026-11-10T09:00:00.000Z'),
+        ('rd-3', 'act-cold', 'cold', 'oppose', 'passing', '${EDITORS_ID}', '2026-11-11T09:00:00.000Z'),
+        ('rd-4', 'act-bob', 'hot', 'oppose', 'clear', '${EDITORS_ID}', '2026-11-10T09:00:00.000Z')`,
     ].map((sql) => (sql.includes('?1') ? env.DB.prepare(sql).bind(PUBLISHED) : env.DB.prepare(sql))),
   )
   for (const [quote, url] of [

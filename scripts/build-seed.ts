@@ -88,7 +88,7 @@ function act(a: {
     created_at,
   })
   insert('reports', { id: a.id, source_id: sourceId(a.source.url), act_id: a.id, excerpt: null, passage: null, created_at })
-  insert('reviews', { id: a.id, reviewer_id: EDITORS_ID, act_id: a.id, question_id: a.question_id, position: a.position, weight, based_on: null, created_at, updated_at: created_at })
+  insert('decisions', { id: a.id, act_id: a.id, question_id: a.question_id, position: a.position, weight, decided_by: EDITORS_ID, decided_at: created_at })
 }
 
 const slugs = new Set<string>()

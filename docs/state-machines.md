@@ -2,6 +2,8 @@
 
 An inventory of every state machine, explicit or implicit, found by reading `main` at commit `bf651e6` on 19 December 2026. Line numbers are for that commit and will drift. Nothing in the repository was changed and nothing was run.
 
+Sections 10, 11 and 24 describe editors' reviews as they were at that commit. Since `migrations/0027_decisions.sql`, what an editor publishes or turns down is a row in `decisions`, and no reading depends on anyone's role. Each of those sections carries a note saying what changed. The design is in [trust.md](trust.md).
+
 ## How to read this
 
 - A reference such as `worker/tracker.ts:71` is a path and line in that checkout. Every reference was checked against the file after this was written.
@@ -309,6 +311,8 @@ Governs which acts are shown as one.
 
 Governs what one identity says an act shows on one question.
 
+**Changed since this was written.** Publishing or dismissing a card no longer writes the editor's review. It adds a row to `decisions` (`migrations/0027_decisions.sql`; schema and access in `shared/schema.ts`): an act, a question, a position and weight or neither, `decided_by` and `decided_at`. The sync room takes an insert from an editor only and refuses every update and delete, so deciding again adds a row and the latest stands. The room does not check which person an editor names in `decided_by`. The last row of the table below describes the code before that migration.
+
 **Where.** `reviews` (`migrations/0021_reviews.sql:12-24`; nullable answers at `migrations/0022_reviews_come_in.sql:60-66`; `based_on` at `migrations/0024_review_based_on.sql:4`). Schema `shared/schema.ts:290-302`. Access `shared/schema.ts:530`. Writes: `propose` (`worker/tracker.ts:124`), `planReview` (`src/lib/review-plan.ts:134-144`), `OwnReview` (`src/components/OwnReview.tsx:44-58`).
 
 **States.** Stored, per reviewer, act and question: no row; a row giving a direction and a weight; a row with both null ("says nothing on this question"). `based_on` points at the review it was confirmed from, or null.
@@ -340,6 +344,8 @@ Governs what one identity says an act shows on one question.
 ## 11. Reading: what the reviews come to, by tier, and the editors' verdict
 
 Governs what an act shows on a question, and whether the editors have checked it.
+
+**Changed since this was written.** There is no editor tier. An editor's decision is a stored row (`decisions`, section 10), and the latest one on an act and a question stands over every review. Where none stands, rules 0 to 4 below apply to the `person` and `agent` tiers. The editors' verdict is read from the standing decision: `waiting` with none, `published` when it gives a position, `turned_down` when it says nothing. Of the gaps listed below, the first three are closed: a role change alters no reading, and two decisions are not averaged. Stopping an editor's work when deactivating them still sets what they decided back to an earlier decision by someone else, or to `waiting`. The rules as they are now are in [trust.md](trust.md).
 
 **Where.** Not stored (the `readings` table was dropped at `migrations/0021_reviews.sql:49`). `stoppedReviews` and `readingGroups` (`src/lib/build-tracker.ts`), `reviewerTiers` (`src/lib/build-tracker.ts:161-164`), `readingsFrom` (`src/lib/build-tracker.ts:171-198`), `summarize` (`shared/standing.ts:116-127`), `REVIEWER_TIERS` (`shared/standing.ts:102`), `editorsVerdict` (`src/lib/build-tracker.ts:223-226`), `saidNothingOn` (`src/lib/build-tracker.ts:332-342`), `reviewToConfirm` (`src/lib/own-review.ts:13-22`).
 
@@ -748,6 +754,8 @@ Governs what appears in `/news` and the Atom feed, as a published story or a wai
 ## 24. Account role and deactivation
 
 Governs who is a member, who is an editor, who can sign in, and how the first editor is made.
+
+**Changed since this was written.** A role decides what someone may write from now on and nothing about what they wrote before. Changing it alters no reading (section 11). Stopping someone's work on deactivation stops their decisions with their reviews.
 
 **Where.** Better Auth: `auth_users.role`, `banned`, `banReason`, `banExpires` (`migrations/0023_editor_roles.sql:6-12`). Public copy: `people.role`, `people.deactivated_at` (`migrations/0023_editor_roles.sql:25-26`), `people.reviews_stopped_at` (`migrations/0025_reviews_stopped.sql`), `people.kind` (`migrations/0020_agents.sql:17`). View `active_editors` (`migrations/0023_editor_roles.sql:39`), triggers (`migrations/0023_editor_roles.sql:44-57`). `roleOf` (`shared/account-roles.ts:5`), `ROLE_RIGHTS` (`shared/account-roles.ts:10-13`). The admin plugin and its hook (`worker/auth.ts:43`, `worker/auth.ts:70-82`), database hooks (`worker/auth.ts:84-97`), `grantFirstEditor` (`worker/auth.ts:144-151`), `hasActiveEditor` (`worker/auth.ts:135-137`), `handleSetup` (`worker/index.ts:40-51`), `addPerson` and `syncAccount` (`worker/tracker.ts:226-244`), `signedInAccount` and `signedInPerson` (`worker/auth.ts:191-211`). The request hooks that read the choice for the person's reviews (`hooks.before` and `hooks.after` in `worker/auth.ts`). The pages: `src/routes/_editor.admin.tsx`, `src/routes/_editor.admin_.people.$personId.tsx`, `src/components/AccountControls.tsx`.
 

@@ -138,9 +138,9 @@ describe('summarize', () => {
     expect(summarize([])).toBeNull()
   })
 
-  it('takes an editor review over any number of people who disagree', () => {
-    const reviews = [review('person', 'support'), review('person', 'support'), review('editor', 'oppose', 'passing')]
-    expect(summarize(reviews)).toEqual({ position: 'oppose', weight: 'passing', tier: 'editor' })
+  it('takes one person over any number of agents who disagree', () => {
+    const reviews = [review('agent', 'support'), review('agent', 'support'), review('person', 'oppose', 'passing')]
+    expect(summarize(reviews)).toEqual({ position: 'oppose', weight: 'passing', tier: 'person' })
   })
 
   it('takes people over an agent, and an agent when it is all there is', () => {
@@ -163,7 +163,7 @@ describe('summarize', () => {
   })
 
   it("says nothing when every review in the tier that counts says the act says nothing, whatever a lower tier says", () => {
-    expect(summarize([review('editor', null), review('person', 'support'), review('agent', 'support', 'concrete')])).toBeNull()
+    expect(summarize([review('person', null), review('agent', 'support'), review('agent', 'support', 'concrete')])).toBeNull()
   })
 
   it('averages only the reviews that give a position when some in the tier say nothing', () => {
@@ -174,8 +174,6 @@ describe('summarize', () => {
     expect(summarize([review('person', 'support', 'concrete'), review('person', 'support', 'clear')])?.weight).toBe('clear')
     expect(summarize([review('person', 'support', 'clear'), review('person', 'support', 'presumed')])?.weight).toBe('passing')
   })
-
-
 })
 
 describe('calculatePosition over summaries', () => {

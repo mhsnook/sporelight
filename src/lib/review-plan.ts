@@ -7,6 +7,7 @@ import {
   type ActKind,
   type Body,
   type Decider,
+  type Decision,
   type Direction,
   type Office,
   type OfficeHolder,
@@ -20,7 +21,6 @@ import {
   type QuestionOffice,
   type QuestionRelation,
   type Report,
-  type Review,
   type Role,
   type SameAct,
   type Seat,
@@ -28,7 +28,7 @@ import {
   type Source,
   type Weight,
 } from '../../shared/schema.ts'
-import { indexBy } from './build-tracker.ts'
+import { groupBy, indexBy, laterDecision, standingAmong, stoppedWork, type Reviewer } from './build-tracker.ts'
 import { cameInOf } from './claims.ts'
 
 type Rows = {
@@ -46,7 +46,7 @@ type Rows = {
   sources: Source
   acts: Act
   reports: Report
-  reviews: Review
+  decisions: Decision
   same_acts: SameAct
   set_positions: SetPosition
   proposals: Proposal
@@ -66,9 +66,11 @@ export type Published = {
   questions: Question[]
   acts: Act[]
   reports: Report[]
-  reviews: Review[]
+  decisions: Decision[]
   sameActs: SameAct[]
   setPositions: SetPosition[]
+  // Whose decisions an editor stopped counting, so one of theirs is decided again and not taken as standing.
+  people: Reviewer[]
 }
 
 // What an editor decided about the position set by hand for one person on one
@@ -110,17 +112,19 @@ export type Verdict = {
 // The store sends a transaction as one batch per table, in the order each table
 // first appears, and every batch may only point at rows an earlier one wrote.
 // Plans list their writes in an order that respects that.
-const APPROVAL_ORDER: (keyof Rows)[] = ['sources', 'acts', 'same_acts', 'reports', 'reviews', 'set_positions', 'proposal_items', 'proposal_notes', 'proposals']
+const APPROVAL_ORDER: (keyof Rows)[] = ['sources', 'acts', 'same_acts', 'reports', 'decisions', 'set_positions', 'proposal_items', 'proposal_notes', 'proposals']
 
 // Everything publishing one reviewed proposal changes, as a list of writes for
 // a single transaction. What the proposal put forward is already on file: an
 // act, its report in the source and the sender's review. Publishing is the
-// editors' review of each act on each question it is read on, with any
+// editor's decision on each act on each question it is read on, with any
 // correction to the act's facts or its passage. A question the editor took
-// off an act, and every question of a dismissed entry, gets the editors'
-// review that the act says nothing there. An entry the editor says is an act
-// already on the record marks the act that came in as the same as that one.
-// A lead, or an entry the editor added, writes its act and report here.
+// off an act, and every question of a dismissed entry, gets the editor's
+// decision that the act says nothing there. A decision is a new row each time:
+// none is written where the one standing is this editor's and says the same. An entry the
+// editor says is an act already on the record marks the act that came in as
+// the same as that one. A lead, or an entry the editor added, writes its act
+// and report here.
 export function planReview(
   published: Published,
   proposal: Proposal,
@@ -134,22 +138,28 @@ export function planReview(
   const questionById = new Map(published.questions.map((q) => [q.id, q]))
   const actById = indexBy(published.acts, (a) => a.id)
   const reportIn = indexBy(published.reports, (r) => `${r.source_id} ${r.act_id}`)
-  const ownReview = new Map(published.reviews.filter((r) => r.reviewer_id === reviewerId).map((r) => [`${r.act_id} ${r.question_id}`, r]))
+  const isStopped = stoppedWork(published.people)
+  const decisionsOn = groupBy(published.decisions, (d) => `${d.act_id} ${d.question_id}`)
   const setPositionIds = new Set(published.setPositions.map((s) => s.id))
   const markedAs = new Map(published.sameActs.map((s) => [s.act_id, s.same_as_id]))
   let nextSort = Math.max(-1, ...verdict.entries.flatMap((e) => e.items.map((i) => i.sort))) + 1
 
-  // Publishing is the reviewer's own review of the act on each question it is read on.
-  const review = (actId: string, questionId: string, position: Direction | null, weight: Weight | null) => {
+  // Publishing is the editor's decision on the act on each question it is read on.
+  const decide = (actId: string, questionId: string, position: Direction | null, weight: Weight | null) => {
     const key = `${actId} ${questionId}`
-    const existing = ownReview.get(key)
-    if (existing && existing.position === position && existing.weight === weight) return
-    const row: Review = existing ? { ...existing, position, weight, updated_at: now } : { id: newId(), reviewer_id: reviewerId, act_id: actId, question_id: questionId, position, weight, based_on: null, created_at: now, updated_at: now }
-    ownReview.set(key, row)
-    writes.push(existing ? { on: 'reviews', type: 'update', id: row.id, changes: { position, weight, updated_at: now } } : { on: 'reviews', type: 'insert', row })
+    const made = decisionsOn.get(key) ?? []
+    const stands = standingAmong(made, isStopped)
+    // Another editor's decision that says the same is not enough: theirs can be stopped, and this editor's would be gone with it.
+    if (stands && stands.decided_by === reviewerId && stands.position === position && stands.weight === weight) return
+    // After every decision on file for the pair, whatever this browser's clock says, so this one stands.
+    const latest = [...made].sort(laterDecision)[0]
+    const justAfter = latest && new Date(Date.parse(latest.decided_at) + 1).toISOString()
+    const row: Decision = { id: newId(), act_id: actId, question_id: questionId, position, weight, decided_by: reviewerId, decided_at: justAfter && justAfter > now ? justAfter : now }
+    decisionsOn.set(key, [...made, row])
+    writes.push({ on: 'decisions', type: 'insert', row })
   }
   const saysNothing = (items: ProposalItem[]) => {
-    for (const item of items) if (item.act_id) review(item.act_id, item.question_id, null, null)
+    for (const item of items) if (item.act_id) decide(item.act_id, item.question_id, null, null)
   }
 
   const note = (body: string, itemId: string | null) =>
@@ -197,7 +207,7 @@ export function planReview(
       const question = questionById.get(r.question_id)
       if (!question) throw new Error(`Unknown question ${r.question_id}`)
       readOn.add(question.id)
-      review(entry.act_id, question.id, r.reading, entry.weight)
+      decide(entry.act_id, question.id, r.reading, entry.weight)
       if (r.item) {
         firstItemId ??= r.item.id
         if (r.item.act_id === null) writes.push({ on: 'proposal_items', type: 'update', id: r.item.id, changes: { act_id: entry.act_id, excerpt: null } })

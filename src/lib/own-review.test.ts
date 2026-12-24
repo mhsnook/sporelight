@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EDITORS_ID, NEWS_READER_ID, type Review } from '../../shared/schema.ts'
 import type { TieredReview } from './build-tracker.ts'
-import { act, decider, question, review, reviewer, track } from './fixtures.ts'
+import { act, decider, decision, question, review, reviewer, track } from './fixtures.ts'
 import { newReview, reviewToConfirm } from './own-review.ts'
 
 const at = (r: Review, updated_at: string): Review => ({ ...r, updated_at })
@@ -23,7 +23,7 @@ describe('reviewToConfirm', () => {
 
   it('offers nothing when the reviewer’s own review is the only one, or the tier says the act says nothing', () => {
     expect(reviewToConfirm([tiered('person', review('a', 'q', 'support', 'clear', 'me'))], 'me')).toBeNull()
-    const nothing = tiered('editor', { ...review('a', 'q', 'support'), position: null, weight: null })
+    const nothing = tiered('person', { ...review('a', 'q', 'support', 'clear', 'cy'), position: null, weight: null })
     expect(reviewToConfirm([nothing, tiered('agent', review('a', 'q', 'support', 'clear', NEWS_READER_ID))], 'me')).toBeNull()
   })
 })
@@ -42,7 +42,7 @@ describe('reviewsOn', () => {
       deciders: [decider('ann')],
       questions: [question('q')],
       acts: [act('a', 'ann'), act('b', 'ann')],
-      people: [reviewer(NEWS_READER_ID, 'member', 'agent'), reviewer('cy', 'member', 'person')],
+      people: [reviewer(NEWS_READER_ID, 'agent'), reviewer('cy')],
       reviews: [review('a', 'q', 'support', 'clear', NEWS_READER_ID), review('b', 'q', 'mixed', 'clear', 'cy')],
       sameActs: [{ act_id: 'a', same_as_id: 'b', marked_by: 'cy', marked_at: 't' }],
     })
@@ -57,7 +57,7 @@ describe('reviewsOn', () => {
 describe('saidNothingOn', () => {
   const policy = question('policy')
   const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
-  const people = [reviewer(NEWS_READER_ID, 'member', 'agent'), reviewer('cy', 'member', 'person'), reviewer(EDITORS_ID, 'editor', 'person')]
+  const people = [reviewer(NEWS_READER_ID, 'agent'), reviewer('cy'), reviewer(EDITORS_ID)]
   const nothing = (actId: string, questionId: string, reviewerId: string) => ({ ...review(actId, questionId, 'support', 'clear', reviewerId), position: null, weight: null })
   const t = track({
     deciders: [decider('ann')],
@@ -68,14 +68,14 @@ describe('saidNothingOn', () => {
       review('off', 'policy', 'support', 'clear', NEWS_READER_ID),
       nothing('off', 'policy', 'cy'),
       nothing('settled', 'policy', 'cy'),
-      nothing('settled', 'policy', EDITORS_ID),
       review('on-bill', 'bill', 'mixed', 'clear', NEWS_READER_ID),
       nothing('on-bill', 'bill', 'cy'),
       review('read', 'bill', 'mixed', 'clear', NEWS_READER_ID),
     ],
+    decisions: [decision('settled', 'policy', null)],
   })
 
-  it('lists an act a member said says nothing, on the question or a step under it, and not one the editors said so of, or one still read there', () => {
+  it('lists an act a member said says nothing, on the question or a step under it, and not one an editor decided so of, or one still read there', () => {
     expect(t.saidNothingOn(policy, 'ann').map((s) => [s.act.id, s.question.id])).toEqual([
       ['off', 'policy'],
       ['on-bill', 'bill'],
@@ -87,7 +87,7 @@ describe('a member saying an act says nothing on the question its reading was im
   it('takes it off the record there, below their own tier, and lists it as said to say nothing', () => {
     const policy = question('policy')
     const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
-    const people = [reviewer(NEWS_READER_ID, 'member', 'agent'), reviewer('cy', 'member', 'person')]
+    const people = [reviewer(NEWS_READER_ID, 'agent'), reviewer('cy')]
     const rows = { deciders: [decider('ann')], questions: [policy, bill], acts: [act('x', 'ann')], people }
     const implied = review('x', 'bill', 'support', 'concrete', NEWS_READER_ID)
     expect(track({ ...rows, reviews: [implied] }).recordFor(policy, 'ann').map((e) => e.via?.id)).toEqual(['bill'])
@@ -101,7 +101,7 @@ describe('a member saying an act says nothing on the sub-question it was implied
   it('takes it off the parent too, since the agent’s review it was implied from no longer counts there', () => {
     const policy = question('policy')
     const bill = question('bill', { parent_id: 'policy', kind: 'formal_act', implies_on_parent: 'support' })
-    const people = [reviewer(NEWS_READER_ID, 'member', 'agent'), reviewer('cy', 'member', 'person')]
+    const people = [reviewer(NEWS_READER_ID, 'agent'), reviewer('cy')]
     const t = track({
       deciders: [decider('ann')],
       questions: [policy, bill],

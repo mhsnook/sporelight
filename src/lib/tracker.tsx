@@ -38,16 +38,17 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
   const acts = useLiveQuery((q) => q.from({ row: db.acts }))
   const reports = useLiveQuery((q) => q.from({ row: db.reports }))
   const reviews = useLiveQuery((q) => q.from({ row: db.reviews }))
+  const decisions = useLiveQuery((q) => q.from({ row: db.decisions }))
   const sameActs = useLiveQuery((q) => q.from({ row: db.same_acts }))
   const people = useLiveQuery((q) =>
-    q.from({ row: db.people }).select(({ row }) => ({ id: row.id, role: row.role, kind: row.kind, display_name: row.display_name, deactivated_at: row.deactivated_at, reviews_stopped_at: row.reviews_stopped_at })),
+    q.from({ row: db.people }).select(({ row }) => ({ id: row.id, kind: row.kind, display_name: row.display_name, deactivated_at: row.deactivated_at, reviews_stopped_at: row.reviews_stopped_at })),
   )
   const site = useLiveQuery((q) => q.from({ row: db.site }))
   siteTimeZone = site.data[0]?.time_zone ?? DEFAULT_TIME_ZONE
-  // Keyed on what decides how each person's reviews count, so a new display name does not rebuild the tracker.
-  const countingKey = people.data.map((p) => `${p.id}:${p.role}:${p.kind}:${p.deactivated_at}:${p.reviews_stopped_at}`).sort().join(' ')
+  // Keyed on what decides how each person's reviews count, so a new display name or role does not rebuild the tracker.
+  const countingKey = people.data.map((p) => `${p.id}:${p.kind}:${p.deactivated_at}:${p.reviews_stopped_at}`).sort().join(' ')
   const reviewers = useMemo(
-    () => people.data.map(({ id, role, kind, deactivated_at, reviews_stopped_at }) => ({ id, role, kind, deactivated_at, reviews_stopped_at })),
+    () => people.data.map(({ id, kind, deactivated_at, reviews_stopped_at }) => ({ id, kind, deactivated_at, reviews_stopped_at })),
     [countingKey],
   )
   // Names are kept beside the tracker, for the list of who reviewed an act.
@@ -73,12 +74,13 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
         acts: acts.data,
         reports: reports.data,
         reviews: reviews.data,
+        decisions: decisions.data,
         sameActs: sameActs.data,
         people: reviewers,
       }, day),
-    [bodies.data, deciders.data, seats.data, roles.data, questions.data, questionBodies.data, questionDeciders.data, offices.data, officeHolders.data, questionOffices.data, questionRelations.data, setPositions.data, sources.data, acts.data, reports.data, reviews.data, sameActs.data, reviewers, day],
+    [bodies.data, deciders.data, seats.data, roles.data, questions.data, questionBodies.data, questionDeciders.data, offices.data, officeHolders.data, questionOffices.data, questionRelations.data, setPositions.data, sources.data, acts.data, reports.data, reviews.data, decisions.data, sameActs.data, reviewers, day],
   )
-  const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, sameActs, people, site].every((q) => q.isReady)
+  const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, decisions, sameActs, people, site].every((q) => q.isReady)
 
   return <TrackerContext value={{ tracker, isReady, people: peopleById, timeZone: siteTimeZone }}>{children}</TrackerContext>
 }

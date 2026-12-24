@@ -3,7 +3,7 @@ import { EDITORS_ID, NEWS_READER_ID, type Direction } from '../../shared/schema.
 import type { TrackerData } from './build-tracker.ts'
 import type { Claim } from './claims.ts'
 import { buildStories, buildWaiting, feedPage, mergeFeed, pageHolding, questionFamily } from './feed.ts'
-import { act, data, decider, incoming, item, onFile, proposal, question, review, reviewer, report, role, seat, setPosition, source, track } from './fixtures.ts'
+import { act, data, decider, decision, incoming, item, onFile, proposal, question, review, reviewer, report, role, seat, setPosition, source, track } from './fixtures.ts'
 
 const at = (day: string, time = '12:00') => `${day}T${time}:00.000Z`
 
@@ -43,13 +43,13 @@ const trackerData = data({
   sources: ['paper', 'record', 'minutes', 'blog', 'wire', 'unread'].map((id) => source(id)),
   acts: [...article.map((p) => p.act), cosponsor.act, councilVote.act, aside.act, act('unread', 'ann', { created_at: at('2026-11-17') })],
   reports: [...article.map((p) => p.report), cosponsor.report, councilVote.report, aside.report, followUp, report('unread', 'unread', { created_at: at('2026-11-17') })],
-  reviews: [
-    review('ann-says', 'policy', 'support'),
-    review('bob-says', 'policy', 'oppose'),
-    review('bob-says', 'markup', 'oppose'),
-    review('cosponsor', 'bill', 'support', 'concrete'),
-    review('aside', 'other', 'mixed'),
-    review('council-vote', 'elsewhere', 'support'),
+  decisions: [
+    decision('ann-says', 'policy', 'support'),
+    decision('bob-says', 'policy', 'oppose'),
+    decision('bob-says', 'markup', 'oppose'),
+    decision('cosponsor', 'bill', 'support', 'concrete'),
+    decision('aside', 'other', 'mixed'),
+    decision('council-vote', 'elsewhere', 'support'),
   ],
 })
 const tracker = track(trackerData)
@@ -178,7 +178,7 @@ describe('what is waiting for review', () => {
   const items = [...brought.map((b) => b.item), item('bare-lead', 'lead', 'cy', 'elsewhere', { act_id: null, excerpt: 'Cy was named.' }), item('unknown-person', 'from-reader', 'nobody', 'policy')]
   const withWaiting = (base: TrackerData) => {
     const rows = onFile(...brought.map((b) => b.rows))
-    return track({ ...base, acts: [...base.acts, ...rows.acts], reports: [...base.reports, ...rows.reports], reviews: [...base.reviews, ...rows.reviews], people: [reviewer(EDITORS_ID, 'editor', 'person'), reviewer(NEWS_READER_ID, 'member', 'agent')] })
+    return track({ ...base, acts: [...base.acts, ...rows.acts], reports: [...base.reports, ...rows.reports], reviews: [...base.reviews, ...rows.reviews], decisions: [...base.decisions, ...rows.decisions], people: [reviewer(EDITORS_ID), reviewer(NEWS_READER_ID, 'agent')] })
   }
   const waitingTracker = withWaiting(trackerData)
   const waiting = buildWaiting(waitingTracker, proposals, items)
