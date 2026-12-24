@@ -111,6 +111,40 @@ test('an editor archives a question from /admin, which leaves /questions while i
   await editor.context().close()
 })
 
+test('an editor opens a question on /admin to find its sub-questions, and edits and archives them there', async ({ browser }) => {
+  const stored = query<{ parent_id: string | null }>(`SELECT parent_id FROM questions WHERE archived_at IS NULL`)
+  const under = stored.filter((q) => q.parent_id).length
+  const editor = await editorPage(browser)
+  await editor.goto('/admin')
+  await expect(editor.getByRole('heading', { name: `Questions ${stored.length - under} top-level, ${under} sub-questions`, exact: true })).toBeVisible()
+
+  const titled = (title: string) => editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: title, exact: true }) })
+  const ferry = titled('Should the harbor ferry be free to ride?')
+  // The innermost row, as the question's own list item holds it too.
+  const ordinance = titled('Have they signed on to Ordinance 26-114?').last()
+  const group = ferry.getByText('1 measure, 1 ask under Fare-free ferry')
+  await expect(group).toBeVisible()
+  await expect(ordinance).toHaveCount(0)
+  await expect(titled('Should the cruise ship berth fee stay?').locator('summary')).toHaveCount(0)
+
+  await group.click()
+  await expect(ferry.getByRole('listitem')).toHaveCount(2)
+  await expect(ordinance).toContainText('measure')
+  await expect(titled('Will she publish the fiscal note before the vote?').last()).toContainText('ask')
+
+  // Archived on its own it leaves the group, and its row names the question it is under.
+  await ordinance.getByRole('button', { name: 'Archive' }).click()
+  await expect(editor.getByRole('heading', { name: 'Archived 1 sub-question', exact: true })).toBeVisible()
+  await expect(ferry.getByRole('listitem')).toHaveCount(1)
+  await expect(ordinance).toContainText('measure under Fare-free ferry')
+  await ordinance.getByRole('button', { name: 'Unarchive' }).click()
+  await expect(ferry.getByRole('listitem')).toHaveCount(2)
+
+  await ordinance.getByRole('link', { name: 'Edit' }).click()
+  await expect(editor).toHaveURL(/\/q\/[^/]*26-114\/edit$/)
+  await editor.context().close()
+})
+
 test('an editor changes the site’s time zone on /admin, the day shown follows it, and it is kept', async ({ browser }) => {
   const editor = await editorPage(browser)
   await editor.goto('/admin')
