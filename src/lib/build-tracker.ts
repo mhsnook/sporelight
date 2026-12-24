@@ -589,7 +589,8 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   // An act with no date yet is shown on the record and counts toward nothing until it is dated.
   const dated = (record: RecordEntry[]) => record.filter((e): e is RecordEntry & { act: Act & { occurred_on: string } } => e.act.occurred_on !== null)
 
-  // What a record works out to on a position question.
+  // What a record works out to on a position question. A commitment on a measure that has closed still counts:
+  // it is dated history of where they stood. Only a withdrawn one does not.
   const calculate = (record: RecordEntry[]): Standing =>
     calculatePosition(dated(record).map((e) => ({ alignment: e.reading.alignment, weight: e.reading.weight, occurred_on: e.act.occurred_on, inForce: e.lapse !== 'withdrawn' }))) ?? 'unknown'
 
@@ -621,8 +622,9 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
 
   // The question a sub-question sits under, or the question itself.
   const rootOf = (question: FramedQuestion): FramedQuestion => (question.parent_id && questionById.get(question.parent_id)) || question
-  // Whether lists of questions show it, closed or not. Archiving takes a question off them, and what is under it too.
-  const isListed = (question: FramedQuestion) => takesEvidenceOn(question, rootOf(question))
+  // Whether lists of questions show it, and whether it takes evidence. A closed question does both. An archived one does
+  // neither, and nor does one under a question that is closed or archived.
+  const isListed = (question: FramedQuestion) => takesEvidenceOn(question, rootOf(question), asOf)
 
   // Whether a seat is one a question is put to: in one of its bodies, and in its chamber if it names one.
   const seatsPutTo = (question: Question) => {
@@ -891,7 +893,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
 
   const nearbyStandings = (question: FramedQuestion, deciderId: string, bodyId?: string): NearbyStanding[] =>
     nearbyFor(question, deciderId, bodyId)
-      .filter((c) => c.question.archived_at === null)
+      .filter((c) => isListed(c.question))
       .map((c) => ({ question: c.question, standing: standingFor(c.question, deciderId) }))
       .filter((n) => n.standing !== 'unknown')
 
@@ -916,12 +918,13 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
       if (!(inEffect(role, asOf) || stillAhead(role, asOf)) || !isOpen(question)) {
         former.push(putTo)
         // An open ask still put to them, by name or through an office they still hold, stays listed with its question.
-        if (isOpen(question)) for (const k of asked) former.push({ ...askedOf(k), parent: question })
+        if (isOpen(question)) for (const k of asked) if (isListed(k.ask)) former.push({ ...askedOf(k), parent: question })
         continue
       }
 
       const under: PutTo[] = []
       const place = (sub: PutTo) => {
+        if (!isListed(sub.question)) return
         if (isOpen(sub.question)) under.push(sub)
         else if (!closedBeforeThem(sub.question)) former.push({ ...sub, parent: question })
       }
@@ -930,7 +933,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
       // An ask of an office they will hold later, or held before.
       const askedNow = new Set(asked.map((k) => k.ask.id))
       for (const ask of asksOf.get(question.id) ?? []) {
-        if (askedNow.has(ask.id) || !appliesIn(ask, body.id)) continue
+        if (askedNow.has(ask.id) || !appliesIn(ask, body.id) || !isListed(ask)) continue
         const held = tenuresOn(ask, deciderId).sort((a, b) => byClaim(a.holder, b.holder))
         const ahead = held.find((t) => stillAhead(t.holder, asOf))
         const last = held.find((t) => t.holder.ends_on !== null && t.holder.ends_on <= asOf)

@@ -29,6 +29,7 @@ beforeAll(async () => {
       `INSERT INTO reports (id, source_id, act_id, created_at) VALUES ('rep-ann', 'src-ann', 'act-ann', '2026-10-01T00:00:00Z')`,
       `INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES ('read-ann', 'act-ann', 'hot', 'aligned', 'clear', '${EDITORS_ID}', '2026-10-01T00:00:00Z')`,
       `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, against_parent) VALUES ('weakening', 'weakening', 'congress', 'hot', 'position', 'the weakening amendment', 'Weakening', 1)`,
+      `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, archived_at) VALUES ('shelved-step', 'shelved-step', 'congress', 'hot', 'position', 'the shelved step', 'Shelved step', '2026-06-01T00:00:00.000Z')`,
       `INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-weakening', 'ann', 'says', '2026-10-02', 'Not a fan of the amendment.', '2026-10-02T00:00:00Z')`,
       // Passing, so nothing is carried up to the question the other tests read.
       `INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES ('read-weakening', 'act-weakening', 'weakening', 'aligned', 'passing', '${EDITORS_ID}', '2026-10-02T00:00:00Z')`,
@@ -48,12 +49,13 @@ describe('/mcp: reading the record', () => {
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name)).not.toContain('submit_evidence')
   })
 
-  it('lists open questions and leaves out closed ones', async () => {
-    const { questions } = (await call('list_questions', {})).structuredContent as { questions: { id: string; bodies: { slug: string }[] }[] }
+  it('lists open questions and leaves out closed ones, and an archived one under an open one', async () => {
+    const { questions } = (await call('list_questions', {})).structuredContent as { questions: { id: string; bodies: { slug: string }[]; sub_questions: { id: string }[] }[] }
     const ids = questions.map((q) => q.id)
     expect(ids).toEqual(expect.arrayContaining(['hot', 'cold', 'demo-hot', 'closing']))
     expect(ids).not.toContain('closed')
     expect(questions.find((q) => q.id === 'hot')).toMatchObject({ title: 'the hot plan', asks: 'Whether to support the hot plan' })
+    expect(questions.find((q) => q.id === 'hot')!.sub_questions.map((q) => q.id)).toEqual(['weakening'])
     expect(questions.find((q) => q.id === 'hot')!.bodies.map((b) => b.slug)).toEqual(['congress', 'senate'])
   })
 
