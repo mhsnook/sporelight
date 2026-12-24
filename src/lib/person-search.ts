@@ -66,28 +66,38 @@ const inWord = (text: Indexed, joined: string) => text.words.some((w) => w.inclu
 // Finds people by the words typed: names that start with them first, then
 // people for whom each word starts a word of a name, seat or party, then those
 // with the typed text inside a word. Within each, people keep the order given.
-// `otherNames` holds, by person id, the other name the text was found in.
+// `otherNames` holds, by person id, the other name that has the words their
+// name, seat and party do not.
 export function personSearch(people: PersonOption[]): (typed: string) => { found: PersonOption[]; otherNames: Map<string, string> } {
-  const indexed = people.map((person) => {
-    const name = indexText(person.name)
+  const indexed = people.map((person) => ({
+    person,
+    main: [person.name, person.sort_name, person.detail].map(indexText),
     // The database checks that other_names is a list, not that it holds text.
-    const others = person.other_names.filter((n) => typeof n === 'string').map((text) => ({ text, ...indexText(text) }))
-    return { person, name, others, texts: [name, indexText(person.sort_name), ...others, indexText(person.detail)] }
-  })
+    others: person.other_names.filter((n) => typeof n === 'string').map((text) => ({ text, ...indexText(text) })),
+  }))
   return (typed) => {
     const words = wordsOf(typed)
     const joined = words.join('')
     const otherNames = new Map<string, string>()
     if (!joined) return { found: people, otherNames }
     const ranks: PersonOption[][] = [[], [], []]
-    for (const { person, name, others, texts } of indexed) {
-      const byWord = words.every((word) => texts.some((t) => startsWord(t, word)))
-      if (name.joined.startsWith(joined)) ranks[0].push(person)
-      else if (byWord) ranks[1].push(person)
-      else if (texts.some((t) => inWord(t, joined))) ranks[2].push(person)
-      else continue
-      const other = others.find((o) => (byWord ? words.some((word) => startsWord(o, word)) : inWord(o, joined)))
-      if (other) otherNames.set(person.id, other.text)
+    for (const { person, main, others } of indexed) {
+      if (main[0].joined.startsWith(joined)) {
+        ranks[0].push(person)
+        continue
+      }
+      const missing = words.filter((word) => !main.some((t) => startsWord(t, word)))
+      if (missing.every((word) => others.some((o) => startsWord(o, word)))) {
+        ranks[1].push(person)
+        const has = (o: Indexed) => missing.filter((word) => startsWord(o, word)).length
+        if (missing.length) otherNames.set(person.id, others.reduce((best, o) => (has(o) > has(best) ? o : best)).text)
+      } else if (main.some((t) => inWord(t, joined))) ranks[2].push(person)
+      else {
+        const other = others.find((o) => inWord(o, joined))
+        if (!other) continue
+        ranks[2].push(person)
+        otherNames.set(person.id, other.text)
+      }
     }
     return { found: ranks.flat(), otherNames }
   }

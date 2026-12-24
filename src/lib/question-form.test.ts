@@ -32,7 +32,7 @@ describe('readQuestionForm', () => {
         ['decider_id', 'ann'],
         ['role_label', ' Chair '],
         ['decider_id', ''],
-        ['role_label', 'ignored'],
+        ['role_label', 'Clerk'],
         ['decider_id', 'bob'],
         ['role_label', ''],
         ['office_id', 'speaker'],
@@ -50,6 +50,7 @@ describe('readQuestionForm', () => {
       also_body_ids: ['board'],
       deciders: [
         { decider_id: 'ann', role_label: 'Chair' },
+        { decider_id: '', role_label: 'Clerk' },
         { decider_id: 'bob', role_label: null },
       ],
       office_ids: ['speaker'],
@@ -82,6 +83,11 @@ describe('questionProblems', () => {
   it('refuses a threshold that is not a whole number of seats, and a link that is not a web address', () => {
     expect(questionProblems(filled({ threshold: 2.5, reference_url: 'javascript:alert(1)' }), false)).toHaveLength(2)
     expect(questionProblems(filled({ threshold: 0 }), false)).toHaveLength(1)
+  })
+
+  it('names each row with nobody chosen, and does not call two of them the same person', () => {
+    const rows = [{ decider_id: 'ann', role_label: null }, { decider_id: '', role_label: 'Chair' }, { decider_id: '', role_label: null }]
+    expect(questionProblems(filled({ deciders: rows }), true)).toEqual([expect.stringContaining('person 2'), expect.stringContaining('person 3')])
   })
 
   it('needs an ask to be put to someone, and to name each person once', () => {

@@ -20,6 +20,7 @@ type BoxProps = {
 
 function PersonBox({ id, people, value, onChange, name, limit, linkFor }: BoxProps) {
   const [typed, setTyped] = useState('')
+  const [open, setOpen] = useState(false)
   const items = useMemo(() => Combobox.createItems(people, { getValue: (p) => p.id, getLabel: (p) => p.name }), [people])
   const search = useMemo(() => personSearch(people), [people])
   const { found, otherNames } = useMemo(() => search(typed), [search, typed])
@@ -31,11 +32,15 @@ function PersonBox({ id, people, value, onChange, name, limit, linkFor }: BoxPro
       filteredItems={shown}
       autoHighlight
       name={name}
+      open={open}
+      onOpenChange={setOpen}
       value={value}
       onValueChange={(personId, details) => {
-        // An emptied box starts a new search. The choice stands until another is made.
-        if (personId === null) details.cancel()
-        else onChange?.(personId)
+        // An emptied box starts a new search. The choice stands until another is made, and closing the list puts its name back.
+        if (personId === null) {
+          details.cancel()
+          if (details.reason !== 'escape-key') setOpen(true)
+        } else onChange?.(personId)
       }}
       onInputValueChange={(text, details) => {
         // Escape with the list closed would empty the box while the choice stood.

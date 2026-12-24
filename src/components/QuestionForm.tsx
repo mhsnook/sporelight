@@ -27,7 +27,6 @@ export function QuestionForm(props: QuestionFormProps) {
         kind: place.kind === 'measure' ? 'formal_act' : 'position',
         chamber: place.kind === 'step' ? place.to.chamber : null,
         also_body_ids: place.kind === 'question' ? [] : tracker.questionBodies.filter((l) => l.question_id === (place.kind === 'step' ? place.to.id : place.parent.id)).map((l) => l.body_id),
-        deciders: place.kind === 'ask' ? [{ decider_id: '', role_label: null }] : [],
       }
     : inputOf(question, editing!.links)
 

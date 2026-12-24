@@ -80,12 +80,14 @@ describe('personSearch', () => {
     expect(found([{ ...person('Bernie Hale'), sort_name: 'Hale, Bernard' }], 'hale, bernard')).toEqual(['Bernie Hale'])
   })
 
-  it('gives the other name the text was found in, so a row can say why it is there', () => {
+  it('gives the other name that has what the name and seat do not, so a row can say why it is there', () => {
     const people = [person('Bartholomew Sato', 'Ward 4', ['B. Sato', 'Barry Sato'])]
     const otherName = (typed: string) => personSearch(people)(typed).otherNames.get(people[0].id)
     expect(otherName('barry')).toBe('Barry Sato')
     expect(otherName('arry')).toBe('Barry Sato')
     expect(otherName('barry ward')).toBe('Barry Sato')
+    expect(otherName('barry sato')).toBe('Barry Sato')
+    expect(otherName('sato')).toBeUndefined()
     expect(otherName('ward 4')).toBeUndefined()
     expect(otherName('')).toBeUndefined()
   })
