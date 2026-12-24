@@ -1712,14 +1712,14 @@ Order: waiting proposals across from a set position first, then oldest first; re
 
 Governs one act by one person while an editor works on it.
 
-**Where.** `EntryDraft` (`src/lib/review-form.ts:9-44`), `draftEntries` (`src/lib/review-form.ts:51-92`), `addedEntry` (`src/lib/review-form.ts:99-117`), `reportingAct` (`src/lib/review-form.ts:121-122`), `presumedEntry` (`src/lib/review-form.ts:126-128`), `withWeight` (`src/lib/review-form.ts:131`), `missingFrom` (`src/lib/review-form.ts:134-140`), `outlook` (`src/lib/review-form.ts:156-167`), `relatedChoices` (`src/lib/review-form.ts:170-174`), `verdictOf` (`src/lib/review-form.ts:179-212`), `decisionOf` (`src/lib/review-form.ts:232-237`), `ReviewEntry` (`src/components/review/ReviewEntry.tsx:109-753`), `AddQuestion` (`src/components/review/ReviewEntry.tsx:757-810`).
+**Where.** `EntryDraft` (`src/lib/review-form.ts:9-44`), `draftEntries` (`src/lib/review-form.ts:51-92`), `addedEntry` (`src/lib/review-form.ts:99-117`), `reportingAct` (`src/lib/review-form.ts:121-122`), `aboutPerson` (`src/lib/review-form.ts:128-140`), `presumedEntry` (`src/lib/review-form.ts:144-146`), `withWeight` (`src/lib/review-form.ts:149`), `missingFrom` (`src/lib/review-form.ts:152-158`), `outlook` (`src/lib/review-form.ts:174-185`), `relatedChoices` (`src/lib/review-form.ts:188-192`), `verdictOf` (`src/lib/review-form.ts:197-230`), `decisionOf` (`src/lib/review-form.ts:250-255`), `ReviewEntry` (`src/components/review/ReviewEntry.tsx:112-759`), `AddQuestion` (`src/components/review/ReviewEntry.tsx:763-816`).
 
 **Modes.** Independent fields that together make the entry's state. All but the last two rows are in the draft, which the desk keeps (section 31). The last two are state of the `ReviewEntry` component and are lost when the editor turns to another card.
 
 | Field | Values |
 | --- | --- |
 | where it came from | from the proposal (has items); added by the editor (no items, and a person to choose); a presumed entry from a mention (no items, the person set, weight presumed) |
-| `dismissed` | no, yes (an added entry is removed instead, `src/components/review/ReviewCard.tsx:234`) |
+| `dismissed` | no, yes (an added entry is removed instead, `src/components/review/ReviewCard.tsx:243`) |
 | which act | the act as it came in, or a new one; or another act on file ("Which statement is this?") |
 | words | marked in a passage; typed; none yet |
 | main question | read, or left out (`mainSkipped`) |
@@ -1727,30 +1727,32 @@ Governs one act by one person while an editor works on it.
 | weight | none, or one of four |
 | set position | none, or a position and a reason |
 | decision, when across | keep, lift, set (with a position and a reason) |
-| open panels | related, note, set position, passage, facts, person, words, record, add question (`src/components/review/ReviewEntry.tsx:134`) |
-| mark error | none, or why the selected words could not be marked (`src/components/review/ReviewEntry.tsx:142`, `src/components/review/ReviewEntry.tsx:193-200`) |
+| open panels | related, note, set position, passage, facts, person, words, record, add question (`src/components/review/ReviewEntry.tsx:137`) |
+| mark error | none, or why the selected words could not be marked (`src/components/review/ReviewEntry.tsx:146`, `src/components/review/ReviewEntry.tsx:197-204`) |
 
 **Rules.**
-- Publishable when it has a person, words, a weight, and a reading on the main question or, if that is left out, on some related question (`src/lib/review-form.ts:134-140`).
-- Choosing an act on file locks kind and date to that act's (`src/lib/review-form.ts:121-122`, `src/components/review/ReviewEntry.tsx:407`, `src/components/review/ReviewEntry.tsx:419`).
-- Choosing concrete turns `says` into `does` (`src/lib/review-form.ts:131`).
-- The across panel replaces the "then listed as" lines and hides "Set our position" (`src/components/review/ReviewEntry.tsx:506`, `src/components/review/ReviewEntry.tsx:624`).
+- Publishable when it has a person, words, a weight, and a reading on the main question or, if that is left out, on some related question (`src/lib/review-form.ts:152-158`).
+- Choosing an act on file locks kind and date to that act's (`src/lib/review-form.ts:121-122`, `src/components/review/ReviewEntry.tsx:413`, `src/components/review/ReviewEntry.tsx:425`).
+- Changing the person on an added entry to someone else sets its act back to a new one, and clears its related readings, its set position and its decision. The date is cleared too if it was that of an act on file. Choosing the same person again changes nothing (`aboutPerson`, `src/lib/review-form.ts:128-140`, `src/components/review/ReviewEntry.tsx:310-322`).
+- The person picker offers the people the card's main question is put to. Typing narrows it by name, other names, seat and party (`src/lib/person-search.ts`), and the entry changes only when someone is chosen.
+- Choosing concrete turns `says` into `does` (`src/lib/review-form.ts:149`).
+- The across panel replaces the "then listed as" lines and hides "Set our position" (`src/components/review/ReviewEntry.tsx:512`, `src/components/review/ReviewEntry.tsx:630`).
 - A claim that was turned down starts dismissed and sorts after the others (`src/lib/review-form.ts:55`, `src/lib/review-form.ts:83`).
 - An entry whose act has since been marked the same as another starts as a report of that one (`src/routes/_editor.news.review.tsx:368-370`).
-- "Add a related question" writes the question at once, apart from the card, and records the entry's reading on it (`src/components/review/ReviewEntry.tsx:498`, `src/components/review/ReviewEntry.tsx:774-778`).
+- "Add a related question" writes the question at once, apart from the card, and records the entry's reading on it (`src/components/review/ReviewEntry.tsx:504`, `src/components/review/ReviewEntry.tsx:780-784`).
 
-**Invariants.** A set position needs a reason; it is checked when the card is published, not by the Publish button (`src/lib/review-form.ts:192`). A published entry has at least one reading (`src/lib/review-plan.ts:182`).
+**Invariants.** A published entry's act, if on file, belongs to the entry's person; the plan throws otherwise (`src/lib/review-plan.ts:186`). A set position needs a reason; it is checked when the card is published, not by the Publish button (`src/lib/review-form.ts:210`). A published entry has at least one reading (`src/lib/review-plan.ts:182`).
 
 **Gaps.**
-- A date is not required. An undated act is published and counts toward nothing; the card says so (`src/components/review/ReviewEntry.tsx:93`).
-- The decision always names the entry's main question (`src/lib/review-form.ts:232-237`), which is the source of section 15's across gap.
-- A "set position" left on an entry is discarded when the entry also sits across (`decide(d) ?? …`, `src/lib/review-form.ts:190-191`). The two cannot be shown at once, so this is consistent.
-- Two entries by one person that sit across on one question each carry a decision. The plan applies them in order and the last one stands (`src/lib/review-plan.ts:232-247`). Confirmed by reading.
-- Related readings on an added entry are copied from the first entry that came with the proposal (`src/lib/review-form.ts:110`, `src/components/review/ReviewCard.tsx:274`), including readings on questions that may not apply to the new person. They stay through a change of person.
-- Changing the person on an added entry does not clear the act chosen for it. The person select patches `decider_id` only (`src/components/review/ReviewEntry.tsx:305-308`), so an entry set to report person A's act on file and then moved to person B still names A's act. Kind and date stay locked, and "Which statement is this?" lists B's acts, or is hidden if B has none (`src/components/review/ReviewEntry.tsx:152`, `src/components/review/ReviewEntry.tsx:383`). Publishing writes the editor's decision on A's act and a proposal item that names B with A's act (`src/lib/review-plan.ts:205-226`). Confirmed by reading.
+- A date is not required. An undated act is published and counts toward nothing; the card says so (`src/components/review/ReviewEntry.tsx:96`).
+- The decision always names the entry's main question (`src/lib/review-form.ts:250-255`), which is the source of section 15's across gap.
+- A "set position" left on an entry is discarded when the entry also sits across (`decide(d) ?? …`, `src/lib/review-form.ts:208-209`). The two cannot be shown at once, so this is consistent.
+- Two entries by one person that sit across on one question each carry a decision. The plan applies them in order and the last one stands (`src/lib/review-plan.ts:233-248`). Confirmed by reading.
+- Related readings on an added entry are copied from the first entry that came with the proposal, and stay when its first person is chosen (`src/lib/review-form.ts:128-140`), including readings on questions that may not apply to that person. The entry shows each of them.
+- Changing the person keeps the entry's words, answers, kind and note. After an act on file, the kind is still that act's.
 - Going back from an act on file to "as it came in" or "a new one" keeps that act's kind and date on the entry (`src/lib/review-form.ts:122`).
-- "Add a related question" records the new question on the entry before the write is confirmed (`src/components/review/ReviewEntry.tsx:774-778`). If the room refuses it, the question is rolled back and the entry keeps a reading on an id that no longer exists. The entry does not show it (`src/components/review/ReviewEntry.tsx:176-179`), the "Not added" message is inside the panel that adding closed (`src/components/review/ReviewEntry.tsx:498`), and Publish fails with "Unknown question" and the id (`src/lib/review-plan.ts:216`) until the entry is dismissed or the page reloaded. When the entry had no reading yet, the recorded value is "none" and nothing follows. Confirmed by reading.
-- Open panels are not kept with the draft. After coming back to a card, "Our position: … (remove)" opens the panel on the first click and removes the position on the second (`src/components/review/ReviewEntry.tsx:628-631`).
+- "Add a related question" records the new question on the entry before the write is confirmed (`src/components/review/ReviewEntry.tsx:780-784`). If the room refuses it, the question is rolled back and the entry keeps a reading on an id that no longer exists. The entry does not show it (`src/components/review/ReviewEntry.tsx:180-183`), the "Not added" message is inside the panel that adding closed (`src/components/review/ReviewEntry.tsx:504`), and Publish fails with "Unknown question" and the id (`src/lib/review-plan.ts:217`) until the entry is dismissed or the page reloaded. When the entry had no reading yet, the recorded value is "none" and nothing follows. Confirmed by reading.
+- Open panels are not kept with the draft. After coming back to a card, "Our position: … (remove)" opens the panel on the first click and removes the position on the second (`src/components/review/ReviewEntry.tsx:634-637`).
 
 **Interactions.** Turned into a verdict for section 31. Previews sections 13 and 15. "Add a related question" makes a question (section 7).
 

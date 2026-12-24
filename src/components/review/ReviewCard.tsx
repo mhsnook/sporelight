@@ -99,7 +99,16 @@ export function ReviewCard({
     const q = tracker.questionById.get(d.question_id)
     return q && tracker.rootOf(q).id === root?.id
   })
-  const roster = useMemo(() => (root ? tracker.rosterOf(root) : []), [tracker, root?.id])
+  const roster = useMemo(
+    () =>
+      root
+        ? tracker.rosterOf(root).map((d) => {
+            const role = tracker.roleIn(root, d.id)
+            return { id: d.id, name: d.name, other_names: d.other_names, detail: [role && tracker.seatById.get(role.seat_id)?.label, role?.affiliation].filter(Boolean).join(' · ') }
+          })
+        : [],
+    [tracker, root?.id],
+  )
 
   const open = drafts.filter((d) => !d.dismissed)
   // A person's entries sit together, where their first one is.
