@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Decider, Position, Proposal, SetPosition } from '../../shared/schema.ts'
 import type { Story, WaitingStory } from '../lib/feed.ts'
-import { SPECTRUM, STANDING_COLOR, formatDate, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
+import { SPECTRUM, STANDING_COLOR, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
+import { useDates } from '../lib/tracker.tsx'
 import { Token } from './bits.tsx'
 import { ArchivedCopy, NewsItem, Note, SMALL_TAG, SourceHead } from './RecordItem.tsx'
 
@@ -59,6 +60,7 @@ function Folded<T>({ items, render }: { items: T[]; render: (item: T) => ReactNo
 }
 
 export function StoryCard({ story }: { story: Story }) {
+  const { formatDate } = useDates()
   const people = story.items.length
   return (
     <article className="card overflow-hidden" aria-label={sourceLabel(story.source)}>
@@ -105,6 +107,7 @@ export function StoryCard({ story }: { story: Story }) {
 // Says that a report waiting for review sits across from a position editors
 // set. `yours` is for the reader who just sent it.
 export function AcrossNotice({ decider, question, set, yours = false }: { decider: Pick<Decider, 'name'>; question: FramedQuestion; set: SetPosition; yours?: boolean }) {
+  const { formatDate } = useDates()
   return (
     <div className="flex flex-col gap-1.5 rounded-[14px] border-2 border-ink bg-surface px-4 py-3.5 shadow-hard-md">
       <p className="text-[17px] font-extrabold">This report would change the position we recorded for {decider.name}.</p>
@@ -118,6 +121,7 @@ export function AcrossNotice({ decider, question, set, yours = false }: { decide
 // Unchecked, so it keeps to its source and claims until a reader opens it, and then asks them to check it.
 // `linked` is for the proposal a link asked for: it starts open and is scrolled to.
 export function WaitingStoryCard({ story, linked = false }: { story: WaitingStory; linked?: boolean }) {
+  const { formatDate } = useDates()
   const [open, setOpen] = useState(linked)
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -197,7 +201,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
           <div className="space-y-2 border-t-2 border-dashed border-ink rounded-b-[14px] bg-mint px-4 py-4 sm:px-6">
             <p className="font-bold">Can you review this?</p>
             <p>
-              {story.source && `${publishedLine(story.source)}. `}
+              {story.source && `${publishedLine(story.source, formatDate)}. `}
               {ORIGIN[story.proposal.origin]} on {formatDate(story.proposal.created_at)}. No editor has checked it yet. It counts toward positions now, as the reading
               of whoever sent it, marked as not checked. Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.
             </p>

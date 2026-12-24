@@ -15,8 +15,7 @@ The README describes what the app is and how to run it. This file is how changes
 - Start the description with anything the owner has to do before merging: dashboard steps, secrets. Migrations apply themselves when a branch builds, so they are not on that list; name a new migration and what it changes.
 - Say what was run and what passed, and name what has never run for real (anything that needs Cloudflare credentials, a real model, or a real news site).
 - An agent's GitHub token cannot push changes to `.github/workflows/`. Leave those to the owner and say so.
-- Merge your own pull request. Before merging: run the five commands above on the head commit, run `/code-review` at high effort from inside the checkout and fix what you confirm, and wait for CI to pass on the head commit. Then squash-merge it, and say in your report what merged and what was not verified. Do not wait for another session or for the owner, unless the change needs something only the owner can do or decide (a secret, a dashboard step, a write to a live database, a choice the pull request itself flags as theirs); then ask once, plainly.
-- `main` moving is not a reason to merge it in and run CI again. If GitHub reports no conflict and CI passed on the head commit, merge; CI runs on `main` after every merge, and a break there is fixed in a follow-up pull request. Bring the branch up to date first only when it adds a migration, or when something merged since touches the same code and could change what yours does.
+- Merge your own pull request. Before merging: run the five commands above on the head commit, run `/code-review` at high effort from inside the checkout and fix what you confirm, bring the branch up to date with `main`, and wait for CI to pass on that commit. Then squash-merge it, and say in your report what merged and what was not verified. Do not wait for another session or for the owner, unless the change needs something only the owner can do or decide (a secret, a dashboard step, a write to a live database, a choice the pull request itself flags as theirs); then ask once, plainly.
 - If `main` has moved and the branch conflicts, resolve it yourself and run the checks again. If a branch disappears after a merge, GitHub deleted it; do not open a second pull request.
 
 ## Issues, epics and milestones
@@ -34,6 +33,7 @@ The README describes what the app is and how to run it. This file is how changes
   Why a change was made goes in the commit message or PR, not in a comment.
 - Prefer a two-word name that makes a comment unnecessary over a generic one-word name that needs one: `articleText` over `text` with a note saying which text.
 - When a library or a Cloudflare feature covers a job, use it fully. One snag is not a reason to drop it and write its job by hand. If you do drop one, say so and why.
+- Documents name code by function and file, never by line number: `queueState` in `worker/news.ts`. Line numbers go stale with every edit, and two pull requests that correct them conflict.
 - Anything written as the project (README, UI copy, PR text, test names, prompts) is plain and factual, with no emphasis for effect.
 - Unreviewed proposals are public. Text the public should not see goes in a table whose reads need a signed-in person, never in a column of a synced public table.
 - Email addresses live only in Better Auth's `auth_` tables, which no collection serves. The public sees a person through `people`.

@@ -1,21 +1,44 @@
-import type { Question } from '../../shared/schema.ts'
+import type { Decider, Question, Role } from '../../shared/schema.ts'
 import type { Tracker } from './build-tracker.ts'
+import { personChoices } from './role-form.ts'
 
 // Someone a person picker offers.
 export type PersonOption = {
   id: string
+  slug: string
   name: string
+  sort_name: string
   other_names: string[]
-  // Their seat and party, where there is a body to give them.
+  // Their seat and party.
   detail: string
 }
 
-// Everyone a question is put to, with the seat and party they are asked it through.
-export const rosterOptions = (tracker: Pick<Tracker, 'rosterOf' | 'roleIn' | 'seatById'>, question: Question): PersonOption[] =>
-  tracker.rosterOf(question).map(({ id, name, other_names }) => {
+const seatsAndParties = (tracker: Pick<Tracker, 'seatById'>, roles: Role[]) => {
+  const list = (texts: (string | null | undefined)[]) => [...new Set(texts.filter(Boolean))].join(', ')
+  return [list(roles.map((r) => tracker.seatById.get(r.seat_id)?.label)), list(roles.map((r) => r.affiliation))].filter(Boolean).join(' · ')
+}
+
+// Everyone a question is put to, with the seat and party they are asked it
+// through, then anyone in `also` who is not among them.
+export function rosterOptions(tracker: Pick<Tracker, 'rosterOf' | 'roleIn' | 'seatById'>, question: Question, also: Decider[] = []): PersonOption[] {
+  const roster = tracker.rosterOf(question)
+  const seated = new Set(roster.map((d) => d.id))
+  return [...roster, ...also.filter((d) => !seated.has(d.id))].map(({ id, slug, name, sort_name, other_names }) => {
     const role = tracker.roleIn(question, id)
-    return { id, name, other_names, detail: [role && tracker.seatById.get(role.seat_id)?.label, role?.affiliation].filter(Boolean).join(' · ') }
+    return { id, slug, name, sort_name, other_names, detail: role ? seatsAndParties(tracker, [role]) : '' }
   })
+}
+
+// Everyone on file, with every seat they have a role on.
+export const everyoneOptions = (tracker: Pick<Tracker, 'deciders' | 'everyRoleByDecider' | 'seatById'>): PersonOption[] =>
+  personChoices(tracker.deciders).map(({ text, decider: { id, slug, sort_name, other_names } }) => ({
+    id,
+    slug,
+    name: text,
+    sort_name,
+    other_names,
+    detail: seatsAndParties(tracker, tracker.everyRoleByDecider.get(id) ?? []) || 'No seat',
+  }))
 
 const wordsOf = (text: string) =>
   text
@@ -36,25 +59,46 @@ function indexText(text: string) {
   return { words, joined, starts }
 }
 
+type Indexed = ReturnType<typeof indexText>
+const startsWord = (text: Indexed, word: string) => text.starts.some((at) => text.joined.startsWith(word, at))
+const inWord = (text: Indexed, joined: string) => text.words.some((w) => w.includes(joined))
+
 // Finds people by the words typed: names that start with them first, then
 // people for whom each word starts a word of a name, seat or party, then those
 // with the typed text inside a word. Within each, people keep the order given.
-export function personSearch(people: PersonOption[]): (typed: string) => PersonOption[] {
+// `otherNames` holds, by person id, the other name that has the words their
+// name, seat and party do not.
+export function personSearch(people: PersonOption[]): (typed: string) => { found: PersonOption[]; otherNames: Map<string, string> } {
   const indexed = people.map((person) => ({
     person,
+    main: [person.name, person.sort_name, person.detail].map(indexText),
     // The database checks that other_names is a list, not that it holds text.
-    texts: [person.name, ...person.other_names.filter((n) => typeof n === 'string'), person.detail].map(indexText),
+    others: person.other_names.filter((n) => typeof n === 'string').map((text) => ({ text, ...indexText(text) })),
   }))
   return (typed) => {
     const words = wordsOf(typed)
     const joined = words.join('')
-    if (!joined) return people
+    const otherNames = new Map<string, string>()
+    if (!joined) return { found: people, otherNames }
     const ranks: PersonOption[][] = [[], [], []]
-    for (const { person, texts } of indexed) {
-      if (texts[0].joined.startsWith(joined)) ranks[0].push(person)
-      else if (words.every((word) => texts.some((t) => t.starts.some((at) => t.joined.startsWith(word, at))))) ranks[1].push(person)
-      else if (texts.some((t) => t.words.some((w) => w.includes(joined)))) ranks[2].push(person)
+    for (const { person, main, others } of indexed) {
+      if (main[0].joined.startsWith(joined)) {
+        ranks[0].push(person)
+        continue
+      }
+      const missing = words.filter((word) => !main.some((t) => startsWord(t, word)))
+      if (missing.every((word) => others.some((o) => startsWord(o, word)))) {
+        ranks[1].push(person)
+        const has = (o: Indexed) => missing.filter((word) => startsWord(o, word)).length
+        if (missing.length) otherNames.set(person.id, others.reduce((best, o) => (has(o) > has(best) ? o : best)).text)
+      } else if (main.some((t) => inWord(t, joined))) ranks[2].push(person)
+      else {
+        const other = others.find((o) => inWord(o, joined))
+        if (!other) continue
+        ranks[2].push(person)
+        otherNames.set(person.id, other.text)
+      }
     }
-    return ranks.flat()
+    return { found: ranks.flat(), otherNames }
   }
 }

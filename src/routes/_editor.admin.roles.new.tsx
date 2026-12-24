@@ -1,9 +1,9 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { framedText } from '../../shared/framing.ts'
+import type { Dates } from '../../shared/dates.ts'
 import type { Body, Seat } from '../../shared/schema.ts'
 import { nextTermStart, roleInputOf, runningFor } from '../lib/role-form.ts'
-import { formatDate } from '../lib/position.ts'
-import { today, useTracker } from '../lib/tracker.tsx'
+import { today, useDates, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { RoleForm } from '../components/RoleForm.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
@@ -25,7 +25,7 @@ export const Route = createFileRoute('/_editor/admin/roles/new')({
 })
 
 // Where a challenger's start date came from, or why there is none.
-function runningHint(seat: Seat, body: Body | undefined): string {
+function runningHint(seat: Seat, body: Body | undefined, formatDate: Dates['formatDate']): string {
   const day = nextTermStart(seat, body, today())
   if (day && day === seat.next_election_on) return `The seat’s next election, ${formatDate(day)}.`
   if (day) return `${body?.next_term_label ?? 'The next term'} starts on ${formatDate(day)}.`
@@ -33,6 +33,7 @@ function runningHint(seat: Seat, body: Body | undefined): string {
 }
 
 function NewRole() {
+  const { formatDate } = useDates()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const { tracker, isReady } = useTracker()
@@ -65,7 +66,7 @@ function NewRole() {
         seat={seat}
         person={person}
         start={running ? runningFor(seat, body, today()) : roleInputOf(null)}
-        startHint={running ? runningHint(seat, body) : undefined}
+        startHint={running ? runningHint(seat, body, formatDate) : undefined}
         onSaved={(role, holder) => {
           const at = tracker.seatById.get(role.seat_id)
           if (from && at) navigate({ to: '/q/$slug', params: { slug: from.slug }, search: { q: at.label } })

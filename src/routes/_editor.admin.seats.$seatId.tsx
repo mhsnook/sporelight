@@ -4,7 +4,7 @@ import type { Role, Seat } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { claimLabel, plural } from '../lib/position.ts'
 import { seatClaims } from '../lib/seat-form.ts'
-import { useTracker } from '../lib/tracker.tsx'
+import { useDates, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { Columns, Section, notSaved } from '../components/form.tsx'
 import { SeatForm } from '../components/SeatForm.tsx'
@@ -49,6 +49,7 @@ function EditSeat() {
 }
 
 function Claims({ seat, claims }: { seat: Seat; claims: Role[] }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   return (
     <Section id="claims" title="Who holds it" hint="Each claim on the seat, past, present or to come: its holder, a member-elect, someone running for it.">
@@ -62,7 +63,7 @@ function Claims({ seat, claims }: { seat: Seat; claims: Role[] }) {
                 <span>
                   <span className="font-medium">{decider?.name ?? 'Someone no longer on file'}</span>
                   <span className="block text-xs text-muted first-letter:uppercase">
-                    {claimLabel(r, tracker.asOf)}
+                    {claimLabel(r, tracker.asOf, formatDate)}
                     {r.affiliation && ` · ${r.affiliation}`}
                   </span>
                 </span>

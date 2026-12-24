@@ -2,7 +2,8 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { EDITORS_ID, type Act, type Decider, type Question } from '../../shared/schema.ts'
 import { isLastEditor, usePeople, useSession } from '../lib/auth.ts'
-import { formatDay as day, sourceLabel } from '../lib/position.ts'
+import { sourceLabel } from '../lib/position.ts'
+import { useDates } from '../lib/tracker.tsx'
 import type { ReviewStanding } from '../lib/posted.ts'
 import { answersLabel, notCountedLine, notStandingLine } from '../lib/reviewers.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
@@ -20,6 +21,7 @@ function standingText(standing: ReviewStanding) {
 
 // Everything one person or agent has posted in public, each linking to where it shows.
 function AccountPosts() {
+  const { formatDate } = useDates()
   const { personId } = Route.useParams()
   const { byId, isReady: peopleReady } = usePeople()
   const me = useSession().id
@@ -41,10 +43,10 @@ function AccountPosts() {
           {person.kind === 'agent' && <span className="tag ml-3 align-middle text-base text-muted">Agent</span>}
         </h1>
         <p className="text-muted">
-          {person.role === 'editor' ? 'Editor' : 'Member'}{joined && ` · joined ${day(joined)}`}
-          {person.deactivated_at && ` · deactivated ${day(person.deactivated_at)}`}
+          {person.role === 'editor' ? 'Editor' : 'Member'}{joined && ` · joined ${formatDate(joined)}`}
+          {person.deactivated_at && ` · deactivated ${formatDate(person.deactivated_at)}`}
         </p>
-        {person.reviews_stopped_at && <p className="font-semibold">Their reviews and decisions written by {day(person.reviews_stopped_at)} do not count{person.deactivated_at && person.deactivated_at <= person.reviews_stopped_at ? ', nor any of theirs while they stay deactivated' : ''}.</p>}
+        {person.reviews_stopped_at && <p className="font-semibold">Their reviews and decisions written by {formatDate(person.reviews_stopped_at)} do not count{person.deactivated_at && person.deactivated_at <= person.reviews_stopped_at ? ', nor any of theirs while they stay deactivated' : ''}.</p>}
         {person.id !== EDITORS_ID && person.id !== me && <AccountControls person={person} disabled={isLastEditor(byId.values(), person.id)} />}
       </div>
 
@@ -61,7 +63,7 @@ function AccountPosts() {
                       <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: decider.slug }} hash="discussion" className="link font-semibold">
                         {decider.name} on {question.short_title}
                       </Link>{' '}
-                      · {day(comment.created_at)}
+                      · {formatDate(comment.created_at)}
                     </p>
                     <p className="whitespace-pre-wrap">{comment.body}</p>
                   </li>
@@ -74,7 +76,7 @@ function AccountPosts() {
                     {source && <p className="font-semibold">{source.url ? <a href={source.url} target="_blank" rel="noreferrer" className="link">{sourceLabel(source)} ↗</a> : sourceLabel(source)}</p>}
                     <p className="text-sm text-muted">
                       <Link to="/news" search={{ proposal: proposal.id }} className="link font-semibold">
-                        {proposal.status === 'pending' ? 'Waiting for review' : 'Reviewed'}, sent {day(proposal.created_at)}
+                        {proposal.status === 'pending' ? 'Waiting for review' : 'Reviewed'}, sent {formatDate(proposal.created_at)}
                       </Link>
                     </p>
                     <ul className="space-y-1 text-sm">
@@ -120,13 +122,14 @@ function AccountPosts() {
 
 // A review or decision in the list: whose act and on which question, when, the act's words, and what it says.
 function PostedOnAct({ testId, act, decider, question, at, children }: { testId: string; act: Act; decider: Decider; question: Question; at: string; children: ReactNode }) {
+  const { formatDate } = useDates()
   return (
     <li className="space-y-1 p-4" data-testid={testId}>
       <p className="text-sm text-muted">
         <Link to="/q/$slug/$decider" params={{ slug: question.slug, decider: decider.slug }} className="link font-semibold">
           {decider.name} on {question.short_title}
         </Link>{' '}
-        · {day(at)}
+        · {formatDate(at)}
       </p>
       <p className="line-clamp-3">“{act.body}”</p>
       <p className="text-sm">{children}</p>

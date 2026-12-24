@@ -22,6 +22,8 @@ export type EntryDraft = {
   kind: ActKind
   // Empty until a date is known.
   occurred_on: string
+  // The date box holds text that is not a day. `occurred_on` is empty meanwhile, and publishing waits until it is corrected or cleared.
+  dateMisread: boolean
   quote: string
   passage: string | null
   // The passage the entry came with and the paragraphs either side of it, in
@@ -73,6 +75,7 @@ export function draftEntries(claims: Claim[], contexts: ProposalContext[] = []):
       question_id: item.question_id,
       kind: claim.kind,
       occurred_on: claim.occurred_on ?? '',
+      dateMisread: false,
       quote: claim.quote,
       passage: claim.passage,
       wider: wider(claim.passage, contextOf.get(item.id)),
@@ -106,6 +109,7 @@ export function addedEntry(first: EntryDraft, copiedFrom: string | null, newId: 
     newActId: actId,
     items: [],
     quote: '',
+    dateMisread: false,
     mainSkipped: false,
     related: { ...first.related },
     dismissed: false,
@@ -119,7 +123,7 @@ export function addedEntry(first: EntryDraft, copiedFrom: string | null, newId: 
 // The entry as a report of an act already on file, which keeps its own kind
 // and date, or of a new act when `act` is null.
 export const reportingAct = (entry: EntryDraft, act: Act | null): EntryDraft =>
-  act ? { ...entry, act_id: act.id, kind: act.kind, occurred_on: act.occurred_on ?? '' } : { ...entry, act_id: entry.newActId }
+  act ? { ...entry, act_id: act.id, kind: act.kind, occurred_on: act.occurred_on ?? '', dateMisread: false } : { ...entry, act_id: entry.newActId }
 
 // The entry as one about someone else. The act it reports, its related readings
 // and any position to set were chosen for the person before, so they go, and so
@@ -155,6 +159,7 @@ export function missingFrom(entry: EntryDraft): string | null {
   if (!entry.quote.trim()) return 'the words'
   const isRead = entry.mainSkipped ? Object.values(entry.related).some((r) => r !== null) : entry.reading !== null
   if (!isRead || !entry.weight) return 'both answers'
+  if (entry.dateMisread) return 'a valid date'
   return null
 }
 

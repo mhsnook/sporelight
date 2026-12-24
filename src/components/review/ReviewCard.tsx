@@ -1,9 +1,10 @@
+import { DayInput } from '../DayInput.tsx'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { SOURCE_KINDS, isUnreadLead, latestDayAnywhere, type Proposal, type ProposalMention, type ProposalNote, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
-import { today, useTracker } from '../../lib/tracker.tsx'
+import { today, useDates, useTracker } from '../../lib/tracker.tsx'
 import { addedEntry, decisionStandings, missingFrom, outlook, presumedEntry, type EntryDraft } from '../../lib/review-form.ts'
 import { rosterOptions } from '../../lib/person-search.ts'
-import { KIND_NOUN, UNREAD_TEXT, timeAgo, formatDate, hostOf, publishedLine, sourceLabel, standingLabel } from '../../lib/position.ts'
+import { KIND_NOUN, UNREAD_TEXT, timeAgo, hostOf, publishedLine, sourceLabel, standingLabel } from '../../lib/position.ts'
 import { Token } from '../bits.tsx'
 import { ArchivedCopy } from '../RecordItem.tsx'
 import { ArchiveControls } from '../ArchiveControls.tsx'
@@ -41,8 +42,12 @@ const PHASE: Record<CardPhase, string> = {
   arriving: 'translate-x-2.5 translate-y-3.5 opacity-0',
 }
 
+// Whether a key press is one of the page's shortcuts, and not typing or a browser shortcut.
+export const isShortcut = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select'))
+
 export const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const TAG = 'tag text-faint'
+const FOOTER = 'sticky bottom-0 z-[3] flex gap-2.5 rounded-b-[20px] border-t-2 border-ink bg-surface px-5 pt-3.5 pb-[18px]'
 const SHEET = 'absolute inset-0 rounded-[22px] border-2 border-ink bg-surface'
 
 export function ReviewCard({
@@ -82,12 +87,29 @@ export function ReviewCard({
   onPublish: () => void
   onDismissAll: () => void
 }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const [arrived, setArrived] = useState(false)
   useEffect(() => {
     const frame = requestAnimationFrame(() => setArrived(true))
     return () => cancelAnimationFrame(frame)
   }, [])
+  // Whether the card is asking the editor to confirm dismissing all of it.
+  const [asking, setAsking] = useState(false)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!isShortcut(e) || e.key !== 'r' || readOnly || leaving) return
+      setAsking(true)
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [readOnly, leaving])
+
+  const dismissAll = () => {
+    setAsking(false)
+    onDismissAll()
+  }
   const phase: CardPhase = leaving ?? (arrived ? 'in' : 'arriving')
   const shown: Source = publishedOn === undefined ? source : { ...source, published_on: publishedOn, published_on_from: 'editor' }
   const age = timeAgo(shown.published_on, today())
@@ -139,6 +161,7 @@ export function ReviewCard({
       <article
         aria-label={sourceLabel(source)}
         data-phase={phase}
+        inert={leaving !== null}
         className={`relative rounded-[22px] border-ink bg-surface motion-reduce:transition-none ${across ? 'border-[3px] shadow-hard-lg' : 'border-2'} ${PHASE[phase]}`}
       >
         {across && (
@@ -161,7 +184,7 @@ export function ReviewCard({
           </div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <p className="text-[17px] font-extrabold" data-testid="published">
-              {publishedLine(shown)}
+              {publishedLine(shown, formatDate)}
             </p>
             {age && (
               <span className="rounded-full border-2 border-ink bg-mixed/40 px-2.5 py-[2px] text-sm font-bold">
@@ -288,9 +311,33 @@ export function ReviewCard({
           </div>
         </div>
 
-        {!readOnly && (
-          <div className="sticky bottom-0 z-[3] flex gap-2.5 rounded-b-[20px] border-t-2 border-ink bg-surface px-5 pt-3.5 pb-[18px]">
-            <button id="reject" type="button" onClick={onDismissAll} className="btn btn-lg flex-1">
+        {!readOnly && asking && (
+          <div
+            role="group"
+            aria-label="Dismiss this card"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setAsking(false)
+              // Enter held down on the button that asked would answer too.
+              if (e.repeat) e.preventDefault()
+            }}
+            className={`${FOOTER} flex-wrap items-center justify-between`}
+          >
+            <p>
+              <b>{drafts.length > 1 ? `Dismiss all ${drafts.length} entries?` : 'Dismiss this card?'}</b> <span className="text-muted">Nothing on it is published, and it leaves the queue.</span>
+            </p>
+            <span className="flex gap-2.5">
+              <button type="button" onClick={() => setAsking(false)} className="btn btn-lg">
+                Cancel
+              </button>
+              <button type="button" autoFocus onClick={dismissAll} className="btn btn-lg btn-primary">
+                {drafts.length > 1 ? 'Dismiss all' : 'Dismiss'}
+              </button>
+            </span>
+          </div>
+        )}
+        {!readOnly && !asking && (
+          <div className={FOOTER}>
+            <button type="button" onClick={() => (drafts.length > 1 ? setAsking(true) : dismissAll())} className="btn btn-lg flex-1">
               {drafts.length > 1 ? 'Dismiss all' : 'Dismiss'} <span className="hidden font-semibold text-faint sm:inline">[R]</span>
             </button>
             <button id="approve" type="button" onClick={onPublish} disabled={!!missing} className={`btn btn-lg flex-[2] ${across ? 'btn-primary' : 'btn-go'}`}>
@@ -307,21 +354,23 @@ export function ReviewCard({
 // written with it, like the rest of the editor's changes.
 function PublishedOnControl({ value, edited, onChange }: { value: string | null; edited: boolean; onChange: (day: string | null) => void }) {
   const id = useId()
+  // Counted to drop any text left in the box that was not a day.
+  const [cleared, setCleared] = useState(0)
   return (
     <details className="text-[13px] text-muted">
       <summary className="cursor-pointer underline underline-offset-2">{value ? 'Change the date' : 'Set the date'}</summary>
       <span className="mt-1 flex flex-wrap items-center gap-2">
         <label htmlFor={id}>Publish date</label>
-        <input
+        <DayInput
+          key={cleared}
           id={id}
-          type="date"
           value={value ?? ''}
           max={latestDayAnywhere()}
-          // A date input reads empty while a date is half typed; only "Not known" says the date is not known.
-          onChange={(e) => e.target.value && onChange(e.target.value)}
-          className="field w-auto py-1 text-[13px]"
+          // Only "Not known" says the date is not known, so an emptied box shows the date it had.
+          onChange={(day) => day && onChange(day)}
+          compact
         />
-        <button type="button" className="underline underline-offset-2" onClick={() => onChange(null)}>
+        <button type="button" className="underline underline-offset-2" onClick={() => (onChange(null), setCleared(cleared + 1))}>
           Not known
         </button>
         <span>{edited ? 'Saved when this card is published or dismissed.' : ''}</span>

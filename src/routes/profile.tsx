@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { openSignIn } from '../components/SignIn.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 import { setDisplayName, signOut, useSignedIn } from '../lib/auth.ts'
-import { formatDay } from '../lib/position.ts'
+import { useDates } from '../lib/tracker.tsx'
 
 export const Route = createFileRoute('/profile')({ component: Profile, head: () => headTitle('Your profile') })
 
@@ -13,6 +13,7 @@ const ROLE_NOTE = {
 } as const
 
 function Profile() {
+  const { formatDate } = useDates()
   const { signedIn, role, person, joined, isPending } = useSignedIn()
   if (isPending) return null
   if (!signedIn) {
@@ -40,7 +41,7 @@ function Profile() {
           {joined && (
             <div>
               <p className="label">Joined</p>
-              <p>{formatDay(joined)}</p>
+              <p>{formatDate(joined)}</p>
             </div>
           )}
           <button type="button" className="btn" onClick={() => void signOut()}>

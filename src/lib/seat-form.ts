@@ -1,6 +1,6 @@
-import type { Office, Question, QuestionBody, Role, Seat } from '../../shared/schema.ts'
+import { isCalendarDay, type Office, type Question, type QuestionBody, type Role, type Seat } from '../../shared/schema.ts'
 import type { Write } from './review-plan.ts'
-import { changedFields, isDay, orNull, textField } from './form-input.ts'
+import { changedFields, orNull, textField } from './form-input.ts'
 
 // What the seat form holds once read. Text is trimmed, and an empty optional field is null.
 export type SeatInput = {
@@ -48,7 +48,7 @@ export function readSeatsForm(f: FormData): SeatsInput {
 function sharedProblems(input: Pick<SeatInput, 'chamber' | 'next_election_on'>): string[] {
   const problems: string[] = []
   if (input.chamber && input.chamber.length > SEAT_LIMITS.chamber) problems.push(`The chamber is longer than ${SEAT_LIMITS.chamber} characters.`)
-  if (input.next_election_on !== null && !isDay(input.next_election_on)) problems.push('The day of the next election is not a date.')
+  if (input.next_election_on !== null && !isCalendarDay(input.next_election_on)) problems.push('The day of the next election is not a date.')
   return problems
 }
 

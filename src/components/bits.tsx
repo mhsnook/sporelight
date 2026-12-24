@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { POSITIONS, type Certainty, type Role, type Seat } from '../../shared/schema.ts'
 import { FOOTING_HINT, FOOTING_LABEL, type Footing } from '../../shared/standing.ts'
-import { STANDING_BG, STANDING_COLOR, claimLabel, formatDate, standingLabel, type Labelled, type Standing } from '../lib/position.ts'
+import { STANDING_BG, STANDING_COLOR, claimLabel, standingLabel, type Labelled, type Standing } from '../lib/position.ts'
 import { placementLabel, presumedLabel, type tally } from '../lib/presumed.ts'
 import type { Presumption } from '../lib/tracker.tsx'
+import { useDates } from '../lib/tracker.tsx'
 
 export function Logo() {
   return (
@@ -158,7 +159,8 @@ export function CertaintyTag({ certainty }: { certainty: Certainty }) {
 
 // A seat and someone's claim on it on a day, leaving out the plain "holds the seat".
 export function SeatLine({ role, seat, day }: { role: Role; seat: Seat; day: string }) {
-  const claim = claimLabel(role, day)
+  const { formatDate } = useDates()
+  const claim = claimLabel(role, day, formatDate)
   return (
     <>
       {seat.label}
@@ -183,6 +185,15 @@ export function FilterIcon({ className }: { className: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
       <path d="M3 5h18l-7 8.5V20l-4-2v-4.5Z" />
+    </svg>
+  )
+}
+
+// Marks a box as a list to choose from.
+export function UpDownIcon({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+      <path d="m7 9 5-5 5 5M7 15l5 5 5-5" />
     </svg>
   )
 }

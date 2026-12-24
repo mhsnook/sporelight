@@ -3,7 +3,7 @@ import { framedText } from '../../shared/framing.ts'
 import { useState } from 'react'
 import { takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
 import { FOOTING_HINT } from '../../shared/standing.ts'
-import { today, useTracker, useViewedBody, type Tenure } from '../lib/tracker.tsx'
+import { today, useDates, useTracker, useViewedBody, type Tenure } from '../lib/tracker.tsx'
 import { FootingTag, NotFound, SeatLine, StandingPill, Syncing } from '../components/bits.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { NewsItem, RecordItem } from '../components/RecordItem.tsx'
@@ -14,7 +14,7 @@ import { Discussion } from '../components/Discussion.tsx'
 import { Modal } from '../components/Modal.tsx'
 import { AskStatus, CloseQuestion, ClosedNote } from '../components/Asks.tsx'
 import { MergeAct, WithdrawAct } from '../components/MergeAct.tsx'
-import { claimLabel, formatDate, spanOf, standingLabel } from '../lib/position.ts'
+import { claimLabel, spanOf, standingLabel } from '../lib/position.ts'
 import { useIsEditor, useSession } from '../lib/auth.ts'
 import { openSignIn } from '../components/SignIn.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
@@ -22,6 +22,7 @@ import { PageTitle } from '../components/PageTitle.tsx'
 export const Route = createFileRoute('/q/$slug/$decider')({ component: DeciderOnQuestion })
 
 function DeciderOnQuestion() {
+  const { formatDate } = useDates()
   const { slug, decider: deciderSlug } = Route.useParams()
   const { tracker, isReady } = useTracker()
   const editor = useIsEditor()
@@ -47,7 +48,7 @@ function DeciderOnQuestion() {
   const unsure = (c: Certainty) => (c === 'certain' ? '' : c === 'likely' ? ' (likely)' : ' (possible)')
   const sourceOf = (t: Tenure) => (t.holder.source_id ? tracker.sourceById.get(t.holder.source_id) : undefined)
   const span = (t: { starts_on: string | null; ends_on: string | null }) => {
-    const when = spanOf(t, tracker.asOf)
+    const when = spanOf(t, tracker.asOf, formatDate)
     return when ? ` ${when}` : ''
   }
   const roleLabels = [
@@ -232,7 +233,7 @@ function DeciderOnQuestion() {
                         <StandingPill standing={r.standing} presumed={r.presumed} question={question} />
                       </span>
                       <span className="block text-xs text-muted first-letter:uppercase">
-                        {claimLabel(r.role, tracker.asOf)}
+                        {claimLabel(r.role, tracker.asOf, formatDate)}
                         {r.role.affiliation && ` · ${r.role.affiliation}`}
                       </span>
                     </Link>

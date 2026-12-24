@@ -1,17 +1,20 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState, type ReactNode } from 'react'
+import { useLiveQuery } from '@tanstack/react-db'
+import { datesIn, type Dates } from '../../shared/dates.ts'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
-import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, takesEvidenceOn, type AccountDates, type AccountRole, type Person } from '../../shared/schema.ts'
+import { DATE_STYLES, DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dateStyleOf, dayIn, takesEvidenceOn, type AccountDates, type AccountRole, type DateStyle, type Person } from '../../shared/schema.ts'
 import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
-import { personChoices } from '../lib/role-form.ts'
-import { today, useTracker } from '../lib/tracker.tsx'
-import { countPhrases, formatDate, formatDay, plural } from '../lib/position.ts'
+import { everyoneOptions } from '../lib/person-search.ts'
+import { today, useDates, useTracker } from '../lib/tracker.tsx'
+import { countPhrases, plural } from '../lib/position.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { AccountControls, useAccountDates } from '../components/AccountControls.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
+import { PersonFinder } from '../components/PersonPicker.tsx'
 import { StopsUnder, takingUnder } from '../components/Asks.tsx'
 import { Modal } from '../components/Modal.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
@@ -34,7 +37,10 @@ function Admin() {
       )}
       <Accounts />
       <Questions />
-      {isReady && <SiteTimeZone />}
+      <div className="grid grid-cols-1 items-start gap-x-6 gap-y-12 lg:grid-cols-2">
+        {isReady && <SiteTimeZone />}
+        <SiteDateStyle />
+      </div>
     </div>
   )
 }
@@ -85,16 +91,9 @@ function Bodies() {
   )
 }
 
-const PEOPLE_SHOWN = 8
-
 function People() {
   const { tracker } = useTracker()
-  const [typed, setTyped] = useState('')
-  const needle = typed.trim().toLowerCase()
-  const everyone = useMemo(() => personChoices(tracker.deciders), [tracker.deciders])
-  const matching = needle ? everyone.filter(({ decider }) => [decider.name, decider.sort_name, ...decider.other_names].some((n) => n.toLowerCase().includes(needle))) : []
-  const seatsOf = (deciderId: string) =>
-    [...new Set((tracker.everyRoleByDecider.get(deciderId) ?? []).flatMap((r) => tracker.seatById.get(r.seat_id)?.label ?? []))].join(', ')
+  const everyone = useMemo(() => everyoneOptions(tracker), [tracker])
 
   return (
     <section id="people">
@@ -106,28 +105,8 @@ function People() {
       <div className="card space-y-3 p-4">
         <p className="text-sm text-muted">Everyone who holds, held or is running for a seat. Someone new is added here, or from a seat on a question’s page.</p>
         <Field label="Find someone" id="people-search">
-          <input id="people-search" type="search" className="field" value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
+          <PersonFinder id="people-search" people={everyone} />
         </Field>
-        {needle && (
-          <>
-            <p role="status" className="text-sm text-muted tabular-nums">
-              {matching.length > PEOPLE_SHOWN ? `The first ${PEOPLE_SHOWN} of ${matching.length}` : plural(matching.length, 'person', 'people')}
-            </p>
-            <ul aria-label="People found">
-              {matching.slice(0, PEOPLE_SHOWN).map(({ text, decider }) => (
-                <li key={decider.id} className="py-1">
-                  <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="link font-semibold">
-                    {text}
-                  </Link>{' '}
-                  <span className="text-sm text-muted">
-                    {decider.other_names.length > 0 && `${decider.other_names.join(', ')} · `}
-                    {seatsOf(decider.id) || 'No seat'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
       </div>
     </section>
   )
@@ -137,7 +116,7 @@ function People() {
 const accountCols = 'md:grid-cols-[minmax(0,1fr)_10rem_8rem_8rem_8.5rem]'
 const questionCols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_6rem_7rem_10rem]'
 
-function seenText(at: string | null | undefined, timeZone: string) {
+function seenText(at: string | null | undefined, timeZone: string, formatDate: Dates['formatDate']) {
   if (!at) return 'Not recorded'
   const day = dayIn(timeZone, new Date(at))
   return day === dayIn(timeZone) ? 'Today' : formatDate(day)
@@ -181,11 +160,12 @@ function Accounts() {
 }
 
 function AccountRow({ person, isMe, lastEditor, dates }: { person: Person; isMe: boolean; lastEditor: boolean; dates: AccountDates | undefined }) {
+  const { formatDate } = useDates()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const name = person.display_name ?? 'No name yet'
-  const seen = seenText(dates?.last_seen, useTracker().timeZone)
-  const joined = dates ? formatDay(dates.joined) : 'Not recorded'
+  const seen = seenText(dates?.last_seen, useTracker().timeZone, formatDate)
+  const joined = dates ? formatDate(dates.joined) : 'Not recorded'
   const deactivated = person.deactivated_at !== null
 
   async function act(call: () => Promise<{ error: { message?: string } | null }>) {
@@ -207,8 +187,8 @@ function AccountRow({ person, isMe, lastEditor, dates }: { person: Person; isMe:
           {isMe && <span className="font-normal text-muted">(you)</span>}
           {person.kind === 'agent' && <span className="tag ml-2 text-muted">Agent</span>}
         </p>
-        {deactivated && <p className="text-sm">Deactivated {formatDay(person.deactivated_at!)}</p>}
-        {person.reviews_stopped_at && <p className="text-sm">Reviews stopped counting {formatDay(person.reviews_stopped_at)}</p>}
+        {deactivated && <p className="text-sm">Deactivated {formatDate(person.deactivated_at!)}</p>}
+        {person.reviews_stopped_at && <p className="text-sm">Reviews stopped counting {formatDate(person.reviews_stopped_at)}</p>}
         <p className="text-sm text-muted md:hidden">
           Joined {joined} · seen {seen.toLowerCase()}
         </p>
@@ -340,6 +320,7 @@ const TIME_ZONES = [...new Set([DEFAULT_TIME_ZONE, ...Intl.supportedValuesOf('ti
 
 // Rendered once synced: before the site's row has arrived the zone is only the default, and an update throws.
 function SiteTimeZone() {
+  const { formatDate } = useDates()
   const { timeZone } = useTracker()
   const [error, setError] = useState<string | null>(null)
   function save(zone: string) {
@@ -358,6 +339,49 @@ function SiteTimeZone() {
             {(TIME_ZONES.includes(timeZone) ? TIME_ZONES : [timeZone, ...TIME_ZONES]).map((zone) => (
               <option key={zone}>{zone}</option>
             ))}
+          </select>
+        </Field>
+        {error && (
+          <p role="status" className="text-sm text-oppose">
+            {error}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
+// The choice is off until the site's row has arrived: an update to a row that is not there throws.
+function SiteDateStyle() {
+  const { timeZone } = useTracker()
+  const { data } = useLiveQuery((q) => q.from({ row: db.site }))
+  const siteRow = data[0]
+  const [error, setError] = useState<string | null>(null)
+  const today = dayIn(timeZone)
+  const failed = (err: unknown) => setError(`Not saved: ${errorText(err)}`)
+  function save(style: DateStyle) {
+    setError(null)
+    try {
+      db.site.update(SITE_ID, (s) => void (s.date_style = style)).isPersisted.promise.catch(failed)
+    } catch (err) {
+      failed(err)
+    }
+  }
+  return (
+    <section>
+      <h2 className="mb-3 text-2xl font-extrabold">Dates</h2>
+      <div className="card space-y-3 p-4">
+        <p className="text-sm text-muted">How dates are written on every page and in the news feed, and how a date is typed into a form. Dates already on file do not change.</p>
+        <Field label="Date style" id="site-date-style">
+          <select id="site-date-style" className="field" disabled={!siteRow} value={dateStyleOf(siteRow?.date_style)} onChange={(e) => save(dateStyleOf(e.target.value))}>
+            {DATE_STYLES.map((style) => {
+              const { label, formatDigits, formatDate } = datesIn(style)
+              return (
+                <option key={style} value={style}>
+                  {label}: {formatDigits(today)}, {formatDate(today)}
+                </option>
+              )
+            })}
           </select>
         </Field>
         {error && (

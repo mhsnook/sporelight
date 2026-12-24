@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { dayIn } from '../../shared/schema.ts'
-import { formatDay } from '../../src/lib/position.ts'
+import { datesIn } from '../../shared/dates.ts'
+import { DEFAULT_DATE_STYLE, dayIn } from '../../shared/schema.ts'
 import { query } from './db.ts'
 import { editorPage, insert, partyWrite, signInWithCode, TODAY } from './fixtures.ts'
 
@@ -15,7 +15,7 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   await expect(profile.getByText(name, { exact: true })).toBeVisible()
   await expect(profile.getByText('Member', { exact: true })).toBeVisible()
   const [{ createdAt }] = query<{ createdAt: string }>(`SELECT createdAt FROM auth_users WHERE email = 'promoted-${stamp}@example.org'`)
-  const joined = formatDay(createdAt)
+  const joined = datesIn(DEFAULT_DATE_STYLE).formatDate(createdAt)
   await expect(profile.getByText(joined, { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
   await page.goto('/admin')
@@ -65,9 +65,40 @@ test('an editor reaches a body’s page, a seat’s page and a person’s page f
   await search.fill('nobody by this name')
   await expect(editor.getByText('0 people', { exact: true })).toBeVisible()
   await search.fill('whitlock')
-  await editor.getByRole('list', { name: 'People found' }).getByRole('link', { name: 'Tomas Whitlock' }).click()
+  const found = editor.getByRole('listbox').getByRole('option')
+  await expect(found).toHaveText([/^Tomas Whitlock/])
+  await expect(found).toHaveAttribute('href', '/admin/people/tomas-whitlock')
+  await found.click()
   await expect(editor).toHaveURL(/\/admin\/people\/tomas-whitlock$/)
   await expect(editor.getByRole('heading', { level: 1, name: 'Tomas Whitlock' })).toBeVisible()
+  await editor.context().close()
+})
+
+test('an editor finds a person from the keyboard: arrows move, Escape clears, and Enter opens the person’s page', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  await editor.goto('/admin')
+  const search = editor.getByRole('combobox', { name: 'Find someone' })
+  const found = editor.getByRole('listbox').getByRole('option')
+  await search.focus()
+  await editor.keyboard.type('sato')
+  await expect(found.first()).toContainText('Bartholomew Sato')
+  await expect(found.first()).toContainText('Ward 6')
+  await search.press('Escape')
+  await expect(search).toHaveValue('')
+  await expect(found).toHaveCount(0)
+
+  // More people match than are listed, and the count says so.
+  await editor.keyboard.type('harbor forward')
+  await expect(found).toHaveCount(5)
+  await search.fill('ward')
+  await expect(editor.getByText(/^The first 8 of \d+$/)).toBeVisible()
+  await expect(found).toHaveCount(8)
+
+  await search.press('ArrowDown')
+  await expect(search).toHaveAttribute('aria-activedescendant', (await found.nth(1).getAttribute('id'))!)
+  const address = (await found.nth(1).getAttribute('href'))!
+  await search.press('Enter')
+  await expect(editor).toHaveURL(new RegExp(`${address}$`))
   await editor.context().close()
 })
 

@@ -2,8 +2,8 @@ import { Link, createFileRoute, stripSearchParams } from '@tanstack/react-router
 import { useState, type ReactNode } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import type { Decider } from '../../shared/schema.ts'
-import { today, useTracker, type PutTo, type Tenure } from '../lib/tracker.tsx'
-import { formatDate, spanOf } from '../lib/position.ts'
+import { today, useDates, useTracker, type PutTo, type Tenure } from '../lib/tracker.tsx'
+import { spanOf } from '../lib/position.ts'
 import { useIsEditor } from '../lib/auth.ts'
 import { CertaintyTag, FootingTag, NotFound, SeatLine, StandingPill, Syncing } from '../components/bits.tsx'
 import { AskStatus } from '../components/Asks.tsx'
@@ -22,6 +22,7 @@ export const Route = createFileRoute('/p/$slug')({
 })
 
 function Person() {
+  const { formatDate } = useDates()
   const { slug } = Route.useParams()
   const { tracker, isReady } = useTracker()
   const editor = useIsEditor()
@@ -144,6 +145,7 @@ function Person() {
 }
 
 function LatestActs({ decider }: { decider: Decider }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const [everyAct, setEveryAct] = useState(false)
   const latest = tracker.latestActsOf(decider.id)
@@ -236,8 +238,9 @@ function PresumedLine({ putTo, decider, className }: { putTo: PutTo; decider: De
 }
 
 function PutToNote({ putTo }: { putTo: PutTo }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
-  const when = spanOf(putTo.claim, tracker.asOf)
+  const when = spanOf(putTo.claim, tracker.asOf, formatDate)
   if (!putTo.roleLabel && !when && putTo.claim.certainty === 'certain') return null
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
@@ -249,8 +252,9 @@ function PutToNote({ putTo }: { putTo: PutTo }) {
 }
 
 function OfficeLine({ tenure: t }: { tenure: Tenure }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
-  const when = spanOf(t.holder, tracker.asOf)
+  const when = spanOf(t.holder, tracker.asOf, formatDate)
   const url = t.holder.source_id ? tracker.sourceById.get(t.holder.source_id)?.url : undefined
   const label = (
     <>

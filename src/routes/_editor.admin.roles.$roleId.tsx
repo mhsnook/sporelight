@@ -5,9 +5,10 @@ import type { Role } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { endRole, roleDependents, roleInputOf, threadsFor } from '../lib/role-form.ts'
 import { commit } from '../lib/review.ts'
-import { claimLabel, formatDate } from '../lib/position.ts'
-import { today, useTracker } from '../lib/tracker.tsx'
+import { claimLabel } from '../lib/position.ts'
+import { today, useDates, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
+import { DayInput } from '../components/DayInput.tsx'
 import { Columns, Section, notSaved } from '../components/form.tsx'
 import { RoleForm } from '../components/RoleForm.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
@@ -15,6 +16,7 @@ import { PageTitle } from '../components/PageTitle.tsx'
 export const Route = createFileRoute('/_editor/admin/roles/$roleId')({ component: EditRole })
 
 function EditRole() {
+  const { formatDate } = useDates()
   const { roleId } = Route.useParams()
   const { tracker, isReady } = useTracker()
   const [ends, setEnds] = useState(0)
@@ -37,7 +39,7 @@ function EditRole() {
           {decider.name} on {seat.label}
         </h1>
         <p className="text-muted first-letter:uppercase">
-          {claimLabel(role, tracker.asOf)} · {body?.name}
+          {claimLabel(role, tracker.asOf, formatDate)} · {body?.name}
         </p>
         {question && body && (
           <p>
@@ -64,6 +66,7 @@ function EditRole() {
 
 // `onEnded` resets the role form above, whose end date field would otherwise still show it empty.
 function EndRole({ role, onEnded }: { role: Role; onEnded: () => void }) {
+  const { formatDate } = useDates()
   const [error, setError] = useState<string | null>(null)
   const save = (ends_on: string) => {
     setError(null)
@@ -86,7 +89,7 @@ function EndRole({ role, onEnded }: { role: Role; onEnded: () => void }) {
             <label className="label" htmlFor="end-on">
               Ends on
             </label>
-            <input id="end-on" name="ends_on" type="date" required defaultValue={today()} className="field" />
+            <DayInput id="end-on" name="ends_on" required defaultValue={today()} />
           </div>
           <button className="btn">End the role</button>
         </form>

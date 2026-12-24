@@ -1,4 +1,5 @@
 import {
+  isCalendarDay,
   isWebAddress,
   slugOf,
   type Question,
@@ -9,7 +10,7 @@ import {
 } from '../../shared/schema.ts'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Write } from './review-plan.ts'
-import { allFields, changedFields, chooseSlug, isDay, orNull, textField } from './form-input.ts'
+import { allFields, changedFields, chooseSlug, orNull, textField } from './form-input.ts'
 
 // What the question form holds once read. Text is trimmed, and an empty
 // optional field is null.
@@ -57,7 +58,8 @@ const ASKS_ALREADY = /\?$|^(whether|do|does|did|should|will|would|has|have|is|ar
 export const midSentence = (title: string) => title.replace(/^(The|An|A)(?= )/, (article) => article.toLowerCase())
 
 // Reads the form's named fields. People an ask is put to are rows of a
-// `decider_id` select and a `role_label` field, paired by their order.
+// `decider_id` picker and a `role_label` field, paired by their order. A row
+// with nobody chosen is kept, for `questionProblems` to report.
 export function readQuestionForm(f: FormData): QuestionInput {
   const roleLabels = allFields(f, 'role_label')
   const threshold = textField(f, 'threshold')
@@ -74,7 +76,7 @@ export function readQuestionForm(f: FormData): QuestionInput {
     chamber: orNull(textField(f, 'chamber')),
     against_parent: f.get('against_parent') !== null,
     also_body_ids: [...new Set(allFields(f, 'also_body_id').filter(Boolean))],
-    deciders: allFields(f, 'decider_id').flatMap((decider_id, i) => (decider_id ? [{ decider_id, role_label: orNull(roleLabels[i] ?? '') }] : [])),
+    deciders: allFields(f, 'decider_id').map((decider_id, i) => ({ decider_id, role_label: orNull(roleLabels[i] ?? '') })),
     office_ids: [...new Set(allFields(f, 'office_id').filter(Boolean))],
     closes_on: orNull(textField(f, 'closes_on')),
   }
@@ -91,10 +93,14 @@ export function questionProblems(input: QuestionInput, isAsk: boolean): string[]
   if (input.act_label && input.act_label.length > LIMITS.act_label) problems.push(`The name for having done it is longer than ${LIMITS.act_label} characters.`)
   if (input.threshold !== null && !(Number.isInteger(input.threshold) && input.threshold > 0)) problems.push('The seats needed must be a whole number above zero, or left empty for a simple majority.')
   if (input.reference_url !== null && !isWebAddress(input.reference_url)) problems.push('The reference link must be a web address starting with http:// or https://.')
-  if (input.decides_on !== null && !isDay(input.decides_on)) problems.push('The decision date is not a date.')
-  if (input.closes_on !== null && !isDay(input.closes_on)) problems.push('The closing date is not a date.')
+  if (input.decides_on !== null && !isCalendarDay(input.decides_on)) problems.push('The decision date is not a date.')
+  if (input.closes_on !== null && !isCalendarDay(input.closes_on)) problems.push('The closing date is not a date.')
   if (isAsk && input.deciders.length === 0 && input.office_ids.length === 0) problems.push('An ask needs at least one person or office to be put to.')
-  if (new Set(input.deciders.map((d) => d.decider_id)).size !== input.deciders.length) problems.push('The same person is listed twice.')
+  input.deciders.forEach((d, i) => {
+    if (!d.decider_id) problems.push(`Nobody is chosen for person ${i + 1}. Choose someone from the list, or remove the row.`)
+  })
+  const named = input.deciders.flatMap((d) => d.decider_id || [])
+  if (new Set(named).size !== named.length) problems.push('The same person is listed twice.')
   if (input.deciders.some((d) => d.role_label && d.role_label.length > LIMITS.role_label)) problems.push(`A role is longer than ${LIMITS.role_label} characters.`)
   return problems
 }

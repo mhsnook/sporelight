@@ -1,9 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { NewsRun, NewsStep, ReadOutcome } from '../../shared/news-run.ts'
-import { pastLine, runStatus, runSummary, startedAt, traceOf, traceTotals, type TraceRow } from '../lib/news-trace.ts'
+import { pastLine, runStatus, runSummary, traceOf, traceTotals, type TraceRow } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
 import { ProgressBar } from './bits.tsx'
+import { useDates } from '../lib/tracker.tsx'
 
 const POLL_MS = 1500
 
@@ -65,10 +66,11 @@ export const useRunList = (pastOfQuestion: string | null = null, reloadKey: stri
 
 // One run in a list of runs: when it started, who started it and what it added up to.
 export function RunLine({ run }: { run: NewsRun }) {
+  const { formatTime } = useDates()
   return (
     <>
       <span className="flex items-baseline justify-between gap-2 font-bold">
-        {startedAt(run)}
+        {formatTime(run.started_at)}
         <span className="tag shrink-0 text-faint">{run.started_by === 'cron' ? 'scheduled' : run.past ? 'editor · past coverage' : 'editor'}</span>
       </span>
       <span className="block text-sm text-muted">{runSummary(run, new Date())}</span>
@@ -180,6 +182,7 @@ function rowText(row: TraceRow) {
 
 // One run: a bar for how many of its searches are done, its totals, and its steps, newest last.
 export function NewsRunView({ run, steps, failure, actions }: { run: NewsRun | null; steps: NewsStep[]; failure?: string | null; actions?: ReactNode }) {
+  const { formatDate } = useDates()
   const list = useRef<HTMLOListElement>(null)
   const trace = traceOf(steps)
   const totals = traceTotals(trace)
@@ -196,7 +199,7 @@ export function NewsRunView({ run, steps, failure, actions }: { run: NewsRun | n
         <h2 className="text-lg font-black">{status.heading}</h2>
         {actions && <span className="flex gap-4 text-sm font-semibold">{actions}</span>}
       </div>
-      {run?.past && <p className="mt-1 text-sm text-muted">Past coverage: {pastLine(run.past)}</p>}
+      {run?.past && <p className="mt-1 text-sm text-muted">Past coverage: {pastLine(run.past, formatDate)}</p>}
       <ProgressBar
         label="Searches done"
         done={totals.searchesDone}

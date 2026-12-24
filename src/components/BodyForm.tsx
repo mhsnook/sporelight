@@ -2,6 +2,7 @@ import type { FormEvent } from 'react'
 import type { Body } from '../../shared/schema.ts'
 import { BODY_LIMITS, bodyEdits, bodyInputOf, bodyProblems, newBody, nextBodySort, readBodyForm } from '../lib/body-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
+import { DayInput } from './DayInput.tsx'
 import { Field, Problems, SaveBar, Section, useSave } from './form.tsx'
 
 // Fields keep stable `name`s: `readBodyForm` reads them from the FormData on submit.
@@ -41,7 +42,7 @@ export function BodyForm({ editing, onSaved }: { editing?: Body; onSaved?: (save
       <Section title="The next term" hint="The day the body next changes over. A question's page can then show the body as it is expected to stand from that day, and someone running for a seat with no election day of its own starts then.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Starts on" id="b-next-term-on" optional>
-            <input id="b-next-term-on" name="next_term_on" type="date" defaultValue={start.next_term_on ?? ''} className="field" />
+            <DayInput id="b-next-term-on" name="next_term_on" defaultValue={start.next_term_on ?? ''} />
           </Field>
           <Field label="Called" id="b-next-term-label" optional hint="Such as “120th Congress”. Left empty, it is “Next term”.">
             <input id="b-next-term-label" name="next_term_label" maxLength={BODY_LIMITS.next_term_label} defaultValue={start.next_term_label ?? ''} autoComplete="off" className="field" />

@@ -8,15 +8,15 @@ import { PositionChip, Token } from './bits.tsx'
 import { useIsEditor, useSession } from '../lib/auth.ts'
 import type { Sender } from '../lib/build-tracker.ts'
 import { foundByLine } from '../lib/reviewers.ts'
-import { today, useTracker, type RecordEntry } from '../lib/tracker.tsx'
-import { KIND_LABEL, actDate, beforeTitle, formatDate, publicationOf, publishedLine, sourceLabel, stanceLabel, standingLabel, timeAgo } from '../lib/position.ts'
+import { today, useDates, useTracker, type RecordEntry } from '../lib/tracker.tsx'
+import { DATE_NOT_FOUND, KIND_LABEL, beforeTitle, publicationOf, publishedLine, sourceLabel, stanceLabel, standingLabel, timeAgo } from '../lib/position.ts'
 
 type NewsVariant = 'record' | 'feed' | 'waiting'
 
 // The reading whose reviewers are listed.
 type ReviewedReading = { actId: string; questionId: string }
 
-export const NOT_COUNTED = `${actDate(null)} · not counted until dated`
+export const NOT_COUNTED = `${DATE_NOT_FOUND} · not counted until dated`
 
 // What the act shows on one question. `checked` is false where an unchecked one has to say so on its own line.
 export type NewsReading = {
@@ -69,7 +69,7 @@ export function NewsItem({
   const { tracker } = useTracker()
   const onRecord = variant === 'record'
   const showsSomething = !!position || readings.length > 0
-  const undated = variant === 'waiting' ? null : onRecord && showsSomething ? NOT_COUNTED : actDate(null)
+  const undated = variant === 'waiting' ? null : onRecord && showsSomething ? NOT_COUNTED : DATE_NOT_FOUND
   const [editing, setEditing] = useState(false)
   const panelId = useId()
   // A source with a headline leads the card. Without one the act does.
@@ -182,6 +182,7 @@ function EditorPanel({ id, open, reports, children }: { id: string; open: boolea
 }
 
 export function RecordItem({ entry, question, editorControls, children }: { entry: RecordEntry; question: FramedQuestion; editorControls?: ReactNode; children?: ReactNode }) {
+  const { formatDate } = useDates()
   const { act, reading, via, reports, lapse, checked } = entry
   return (
     <NewsItem
@@ -215,6 +216,7 @@ export function Note({ children }: { children: ReactNode }) {
 
 // Says which date this is, since a source's publish date is often beside it. `undated` stands where the date would, and null leaves it out.
 export function ActDateAndKind({ act, undated }: { act: Pick<Act, 'kind' | 'occurred_on'>; undated: string | null }) {
+  const { formatDate } = useDates()
   return (
     <span>
       {KIND_LABEL[act.kind]}
@@ -226,10 +228,11 @@ export function ActDateAndKind({ act, undated }: { act: Pick<Act, 'kind' | 'occu
 
 // The source's publish date, the first date on a story, and how long ago that was.
 export function Published({ source, className = '' }: { source: Pick<Source, 'published_on' | 'published_on_from'>; className?: string }) {
+  const { formatDate } = useDates()
   const age = timeAgo(source.published_on, today())
   return (
     <span className={className} data-testid="published">
-      <span className="font-bold text-ink">{publishedLine(source)}</span>
+      <span className="font-bold text-ink">{publishedLine(source, formatDate)}</span>
       {age && (
         <>
           {' · '}

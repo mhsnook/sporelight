@@ -5,8 +5,9 @@ import { OFFICE_LIMITS, holdingEdits, holdingInputOf, holdingInserts, holdingPro
 import { newPerson } from '../lib/person-form.ts'
 import { chambersIn, holderProblems, personChoices, readRoleHolder } from '../lib/role-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
+import { DayInput } from './DayInput.tsx'
 import { Choice, Field, Problems, SaveBar, Section, useSave } from './form.tsx'
-import { PersonPicker } from './PersonForm.tsx'
+import { HolderSection } from './PersonForm.tsx'
 
 // Fields keep stable `name`s: `readOfficeForm` reads them from the FormData on submit.
 // `body` is undefined for an office held at large.
@@ -88,7 +89,7 @@ export function HoldingForm({ office, editing, onSaved }: { office: Office; edit
   return (
     <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label={editing ? 'Edit the holding' : 'The new holding'}>
       <Problems save={save} />
-      {!editing && <PersonPicker choices={choices} />}
+      {!editing && <HolderSection choices={choices} />}
       <Section title="The holding" hint="One stretch of time someone holds the office. One holder can end on the day the next starts.">
         <fieldset>
           <legend className="label">How sure</legend>
@@ -102,10 +103,10 @@ export function HoldingForm({ office, editing, onSaved }: { office: Office; edit
         </fieldset>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Starts on" id="h-starts-on" optional hint="Leave empty if it started before we kept track.">
-            <input id="h-starts-on" name="starts_on" type="date" defaultValue={start.starts_on ?? ''} className="field" />
+            <DayInput id="h-starts-on" name="starts_on" defaultValue={start.starts_on ?? ''} />
           </Field>
           <Field label="Ends on" id="h-ends-on" optional hint="Leave empty if no end is known. They no longer hold it from this day.">
-            <input id="h-ends-on" name="ends_on" type="date" defaultValue={start.ends_on ?? ''} className="field" />
+            <DayInput id="h-ends-on" name="ends_on" defaultValue={start.ends_on ?? ''} />
           </Field>
         </div>
         <Field

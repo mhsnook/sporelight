@@ -1,8 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import type { Body } from '../../shared/schema.ts'
-import { today, useTracker, useViewedBody } from '../lib/tracker.tsx'
-import { formatDate } from '../lib/position.ts'
+import { today, useDates, useTracker, useViewedBody } from '../lib/tracker.tsx'
 
 // The broad question and its specific measures are one family; the tabs move
 // between them without leaving the page you're on.
@@ -60,6 +59,7 @@ export function QuestionHeader({ question, deciderSlug }: { question: FramedQues
 // Switches between the body as it stands and as it will stand once its next
 // term starts. Seats, key roles and the asks put to them all follow the day.
 export function TermToggle({ body }: { body: Body }) {
+  const { formatDate } = useDates()
   const { tracker } = useTracker()
   const navigate = useNavigate()
   const now = today()
