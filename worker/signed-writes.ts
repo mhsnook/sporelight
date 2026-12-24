@@ -1,5 +1,6 @@
 import type { WriteBatch, WriteEvent } from 'party-db'
-import { D1Adapter, type D1AdapterOptions, type PartyCollection, type WriteIdentity } from 'party-db/server'
+import type { D1AdapterOptions, PartyCollection, WriteIdentity } from 'party-db/server'
+import { PublicRows } from './public-rows.ts'
 
 type Row = Record<string, unknown>
 
@@ -18,7 +19,7 @@ const SIGNED: Record<string, { column: string; signs: (row: Row) => boolean }> =
 // read here is still the latest when the new one is stored.
 //
 // A write with no session comes from the Worker itself and is kept as it is.
-export class SignedWrites extends D1Adapter {
+export class SignedWrites extends PublicRows {
   constructor(
     private db: D1Database,
     collections: PartyCollection<any>[],

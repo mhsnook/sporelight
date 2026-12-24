@@ -6,7 +6,7 @@ import { formatDay as day, sourceLabel } from '../lib/position.ts'
 import type { ReviewStanding } from '../lib/posted.ts'
 import { answersLabel, notCountedLine, notStandingLine } from '../lib/reviewers.ts'
 import { NotFound, Syncing } from '../components/bits.tsx'
-import { AccountControls, usePosted } from '../components/AccountControls.tsx'
+import { AccountControls, useAccountDates, usePosted } from '../components/AccountControls.tsx'
 import { Columns } from '../components/form.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 
@@ -24,6 +24,7 @@ function AccountPosts() {
   const { byId, isReady: peopleReady } = usePeople()
   const me = useSession().id
   const { posted, ready } = usePosted(personId)
+  const joined = useAccountDates()[personId]?.joined
   const person = byId.get(personId)
   if (!peopleReady) return <Syncing />
   if (!person) return <NotFound what="person" />
@@ -40,7 +41,7 @@ function AccountPosts() {
           {person.kind === 'agent' && <span className="tag ml-3 align-middle text-base text-muted">Agent</span>}
         </h1>
         <p className="text-muted">
-          {person.role === 'editor' ? 'Editor' : 'Member'} · joined {day(person.created_at)}
+          {person.role === 'editor' ? 'Editor' : 'Member'}{joined && ` · joined ${day(joined)}`}
           {person.deactivated_at && ` · deactivated ${day(person.deactivated_at)}`}
         </p>
         {person.reviews_stopped_at && <p className="font-semibold">Their reviews and decisions written by {day(person.reviews_stopped_at)} do not count{person.deactivated_at && person.deactivated_at <= person.reviews_stopped_at ? ', nor any of theirs while they stay deactivated' : ''}.</p>}

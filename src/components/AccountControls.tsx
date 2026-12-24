@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { eq, inArray, useLiveQuery } from '@tanstack/react-db'
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { ReviewsOnDeactivate, ReviewsOnReactivate } from '../../shared/account-roles.ts'
-import type { Person } from '../../shared/schema.ts'
+import type { AccountDates, Person } from '../../shared/schema.ts'
 import { authClient } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
@@ -11,6 +11,15 @@ import { postedBy } from '../lib/posted.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { Choice } from './form.tsx'
 import { Modal } from './Modal.tsx'
+import { useEditorJson } from './NewsSearch.tsx'
+
+const NO_DATES: Record<string, AccountDates> = {}
+
+// When each account was made and last used, by person id. Asked for again when the number of accounts changes, since they are not synced.
+export function useAccountDates(accounts = 0) {
+  const { data } = useEditorJson<{ accounts: Record<string, AccountDates> }>('/api/editor/account-dates', 0, () => false, String(accounts))
+  return data?.accounts ?? NO_DATES
+}
 
 // Everything someone has posted in public, kept live. Comments and proposals are sliced by thread and by source, so these load every row of both.
 export function usePosted(personId: string) {

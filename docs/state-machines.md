@@ -1448,6 +1448,8 @@ Governs how a reader becomes signed in, and stays so.
 
 On any change of the signed-in id the browser resets its sync (`src/lib/auth.ts:24`). A 401 on a post made with `postAsReader` makes the browser re-read the session (`src/lib/auth.ts:66`). When the room closes the person's sockets after a role change or a deactivation, the browser re-reads the session (`src/lib/auth.ts:14-16`).
 
+The IP address and browser string on a session row are cleared once the sign-in is more than 14 days old (`SIGN_IN_DETAILS_DAYS`, `shared/instance.ts`), by `clearSignInDetails` (`worker/sign-in-details.ts`) at the start of each scheduled pass. The session goes on. Tested (`test/worker/private-details.test.ts`). No cron runs on a Preview, so nothing is cleared there.
+
 **Invariants.**
 - A code works once.
 - The email address is never sent to a browser other than its owner's: `people` has no such column (`shared/schema.ts:633-650`), and an editor's rights include no route that returns one (tested at `test/worker/roles.test.ts:91`, `test/worker/identity.test.ts:92`).
@@ -1508,6 +1510,8 @@ Governs how often one address, one person or one key may ask for something. Four
 | `TOOL_LIMITER` | the signed-in person; editors are not counted | 5 a minute | reading an article and archiving (section 22) |
 | Better Auth | IP address and route (`better-auth/dist/api/rate-limiter/index.mjs:248`) | 3 a minute for asking for a code and for trying one (`plugins/email-otp/index.mjs:75-103`); 100 in 10 seconds for other routes (`better-auth/dist/context/create-context.mjs:173-174`); none for reading the session | requests to `/api/auth/` |
 | API key | the key | 120 a minute | every request that carries the key |
+
+A row in `auth_rate_limits` holds an IP address in its key. Better Auth deletes rows idle for longer than its longest window, but only when an address that already has a row comes back after its own window (`better-auth/dist/api/rate-limiter/index.mjs`, `deleteExpiredRows`), so the scheduled passes delete any last touched more than 14 days ago (section 25).
 
 **Invariants.** A code request passes two counters, the Worker's first. The limit on tries is per IP address and route, so it is 3 tries a minute across every email address tried from one address; each code separately allows three wrong tries (section 25).
 
@@ -1590,6 +1594,8 @@ The browser's collections are given the same zod schemas and validate what a pag
 - A slice column never changes on a row (`shared/schema.ts:716-719`). The room refuses such an update from a browser.
 - An editor's transaction lists its writes so each table's batch points only at rows an earlier batch wrote (`src/lib/review-plan.ts:120-122`, `worker/tracker.ts:194`). The batch runs its statements in that order.
 - Nobody adds or changes a person through the room (`test/worker/sync.test.ts:136`), posts or edits a comment through it (`test/worker/sync.test.ts:117`), or adds or removes a `site` row (`test/worker/sync.test.ts:218`). Nobody changes or removes a decision through it (`test/worker/sync.test.ts:472`).
+
+- When a person first signed in is stored in `people.created_at` and sent to nobody. party-db reads a table with `SELECT *`, so leaving a column out of the schema does not withhold it; `PublicRows` (`worker/public-rows.ts`) takes it out of the snapshot, each broadcast and the replayed log. Editors are sent the date from `auth_users` by `/api/editor/account-dates`. Tested (`test/worker/private-details.test.ts`).
 
 **Gaps.**
 - The room checks who may write, not what. Everything in sections 2, 5, 7, 8, 9, 15 and 16 marked "browser only" is open to any editor's direct write, as is any text for the site's time zone (section 4a). Confirmed for 0.2.0 by reading the write path.
@@ -1842,7 +1848,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 | --- | --- | --- | --- | --- | --- |
 | Change an account's role | `AccountRow`, `src/routes/_editor.admin.index.tsx:185-248` | idle; busy; error | the select calls `setRole`; it shows the public row's role, so it shows the old one until the room sends the new | nothing | a refusal is shown under the row. Disabled for the last editor, an agent and a deactivated account. Section 24 |
 | Deactivate or reactivate, with what happens to their reviews | `AccountControls`, `src/components/AccountControls.tsx:30-72`; forms at `src/components/AccountControls.tsx:84-186`; also on `src/routes/_editor.admin.accounts.$personId.tsx:45` | dialog closed; open with no choice; open with a choice; busy; error | Deactivate opens the dialog: keep counting or stop. Reactivate opens it only when their reviews were stopped: count again or leave stopped; otherwise it reactivates at once (`src/components/AccountControls.tsx:58`). The submit button is disabled until a choice is made | the choice | the dialog's form is chosen by the row's `deactivated_at`, which arrives through the room, not by the answer (`src/components/AccountControls.tsx:68`). Section 24 |
-| When each account was last seen | `Accounts`, `src/routes/_editor.admin.index.tsx:146-151` | not loaded; loaded | fetched once when /admin opens | refetched | a failed fetch shows "Not recorded" for everyone |
+| When each account joined and was last seen | `useAccountDates`, `src/components/AccountControls.tsx` | not loaded; loaded | fetched once when /admin opens | refetched | a failed fetch shows "Not recorded" for everyone |
 | Following a run the page started | `useStartedRun`, `src/components/NewsSearch.tsx:70-91`; `useEditorJson`, `src/components/NewsSearch.tsx:12-46`; `NewsSearch`, `src/components/NewsSearch.tsx:118-137` | no run; starting (an id chosen, no row yet); running, read every 1.5 s; finished; could not start | the button picks a run id and posts it; the request stays open for the whole run; "Close" puts a finished run away. Finished comes from the run's row (`runStatus`, `src/lib/news-trace.ts:54-71`), which includes "an hour old and still running" | which run the page was following; the run is still listed on /news/runs | each fetch belongs to one effect and is dropped once the path changes (`src/components/NewsSearch.tsx:23-43`). Section 20 |
 | Search past coverage | `PastSearchPage`, `src/routes/_editor.q.$slug.past.tsx:33-120`; `EarlierSearches`, `src/routes/_editor.q.$slug.past.tsx:122-160` | the form's four fields; problems; the run being followed, as above; the list of earlier searches, read every 5 s while one is unfinished and again when a run starts or ends (`src/routes/_editor.q.$slug.past.tsx:44`) | submit checks the fields against the shared schema, then starts a run; the Worker checks again and a refusal shows as "could not be started"; "Fill in the form with this search" copies an earlier search into the fields | the fields and the run being followed | the page is keyed by the question (`src/routes/_editor.q.$slug.past.tsx:23`). An archived question shows a note in place of the form. Section 20 |
 | The page of runs | `NewsRuns`, `src/routes/_editor.news.runs.tsx:13-62` | in the address: `?run=`, else the newest | the list is read every 5 s while a run is unfinished, the chosen run every 1.5 s | nothing | as for a started run |
@@ -1944,7 +1950,7 @@ Governs which database, scheduled work and sign-in hosts a deployed build has.
 | | Production | A Preview |
 | --- | --- | --- |
 | Database | `sporelight` (`wrangler.jsonc:18`) | `sporelight-preview`, one for all Previews (`wrangler.jsonc:48`) |
-| Scheduled passes | the news search daily and the archiving pass every six hours (`wrangler.jsonc:40`) | none declared: the `previews` block has no `triggers` |
+| Scheduled passes | the news search daily and the archiving pass every six hours (`wrangler.jsonc:40`), each after clearing old sign-in details (section 25) | none declared: the `previews` block has no `triggers` |
 | Sign-in hosts | `sporelight.emju.in` (`wrangler.jsonc:32`) | `*.sporelight.emju.in` (`wrangler.jsonc:56`) |
 | Rate-limit counters | namespaces 1001 and 1003 | namespaces 1002 and 1004, shared by all Previews |
 | AI Gateway | `sporelight` | the same gateway, so the same spending limits |
