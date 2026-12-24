@@ -6,7 +6,7 @@ import { ArchiveControls } from './ArchiveControls.tsx'
 import { ReviewedBy } from './ReviewedBy.tsx'
 import { PositionChip, Token } from './bits.tsx'
 import { useIsEditor, useSession } from '../lib/auth.ts'
-import type { Sender } from '../lib/build-tracker.ts'
+import { leadReport, type Sender } from '../lib/build-tracker.ts'
 import { foundByLine } from '../lib/reviewers.ts'
 import { today, useDates, useTracker, type RecordEntry } from '../lib/tracker.tsx'
 import { DATE_NOT_FOUND, KIND_LABEL, beforeTitle, publicationOf, publishedLine, sourceLabel, stanceLabel, standingLabel, timeAgo } from '../lib/position.ts'
@@ -73,7 +73,7 @@ export function NewsItem({
   const [editing, setEditing] = useState(false)
   const panelId = useId()
   // A source with a headline leads the card. Without one the act does.
-  const lead = onRecord && reports[0]?.source.title ? reports[0] : undefined
+  const lead = onRecord ? leadReport(reports, words) : undefined
   const chips = position ?? <ReadingChips readings={readings} />
   const actLine = (
     <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
@@ -110,7 +110,7 @@ export function NewsItem({
         </ul>
       )}
       {member && lead && <ArchiveControls source={lead.source} />}
-      <SourceList reports={lead ? reports.slice(1) : reports} also={!!lead} />
+      <SourceList reports={reports.filter((r) => r !== lead)} also={!!lead} />
       {(reviewedBy || hasEditorPanel) && (
         <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-line pt-2.5">
           {reviewedBy && <ReviewedBy {...reviewedBy} className="min-w-0 flex-1 py-0.5 open:basis-full" />}

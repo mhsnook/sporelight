@@ -352,7 +352,10 @@ test('an old article leads with its publish date on the card, in the queue and o
   await expect(undatedStory.getByTestId('published')).toHaveText('Publish date not known')
   // For an editor the story leads to its own card, though the other one is ahead of it in the queue.
   await undatedStory.getByRole('link', { name: `Review ${other}` }).click()
-  await expect(page).toHaveURL(/\/news\/review/)
+  await expect(page).toHaveURL(`/news/review?proposal=${undated.proposal}`)
+  await expect(page.getByRole('article', { name: other })).toBeVisible()
+  // The address is enough on its own, as in a new tab.
+  await page.reload()
   await expect(page.getByRole('article', { name: other })).toBeVisible()
 })
 

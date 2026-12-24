@@ -24,12 +24,16 @@ import { Reveal } from '../components/review/Reveal.tsx'
 import { ReviewCard, isShortcut, people } from '../components/review/ReviewCard.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 
-type QueueSearch = { question?: string }
+// `proposal` is the one a link was about, whose card is opened first.
+type QueueSearch = { question?: string; proposal?: string }
 
 export const Route = createFileRoute('/_editor/news/review')({
   component: Queue,
   head: () => headTitle('Review queue'),
-  validateSearch: (s: Record<string, unknown>): QueueSearch => ({ question: typeof s.question === 'string' && s.question ? s.question : undefined }),
+  validateSearch: (s: Record<string, unknown>): QueueSearch => ({
+    question: typeof s.question === 'string' && s.question ? s.question : undefined,
+    proposal: typeof s.proposal === 'string' && s.proposal ? s.proposal : undefined,
+  }),
 })
 
 // How many questions the row above the waiting list shows before "more".
@@ -56,8 +60,7 @@ function Queue() {
   const allContexts = useLiveQuery((q) => q.from({ row: db.proposal_contexts }))
   const allMentions = useLiveQuery((q) => q.from({ row: db.proposal_mentions }))
   const [tab, setTab] = useState<'pending' | 'reviewed'>('pending')
-  const openCard = useLocation({ select: (l) => l.state.openCard })
-  const [selectedId, setSelectedId] = useState<string | null>(openCard ?? null)
+  const [selectedId, setSelectedId] = useState<string | null>(search.proposal ?? null)
   const [listPage, setListPage] = useState(0)
   // The proposal as it was when it was sent: its own row says it is reviewed from then on.
   const [sent, setSent] = useState<{ proposal: Proposal; how: Finish['how'] } | null>(null)
@@ -105,7 +108,8 @@ function Queue() {
   }, [allUnsaved, personId, pending, reviewed])
   const unsavedWork = (proposalId: string) => unsaved.find((c) => c.proposalId === proposalId)?.work
   const lastFailure = unsaved.at(-1)?.failure ?? 0
-  const openedFailure = useRef(0)
+  // The card a link was about stays open over one that failed before the page was opened. That one is still named above it.
+  const openedFailure = useRef(search.proposal ? (reviewSender.unsaved().at(-1)?.failure ?? 0) : 0)
   const leaving = sent && !unsavedWork(sent.proposal.id) ? sent : null
   const leavingHere = tab === 'pending' ? leaving : null
   const selected = leavingHere?.proposal ?? list.find((p) => p.id === selectedId) ?? list[0]
