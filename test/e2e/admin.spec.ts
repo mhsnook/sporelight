@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { dayIn } from '../../shared/schema.ts'
+import { formatDay } from '../../src/lib/position.ts'
 import { query } from './db.ts'
 import { editorPage, insert, partyWrite, signInWithCode, TODAY } from './fixtures.ts'
 
@@ -13,6 +14,9 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   const profile = page.getByRole('main')
   await expect(profile.getByText(name, { exact: true })).toBeVisible()
   await expect(profile.getByText('Member', { exact: true })).toBeVisible()
+  const [{ createdAt }] = query<{ createdAt: string }>(`SELECT createdAt FROM auth_users WHERE email = 'promoted-${stamp}@example.org'`)
+  const joined = formatDay(createdAt)
+  await expect(profile.getByText(joined, { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
   await page.goto('/admin')
   await expect(page.getByRole('heading', { name: 'Editors only' })).toBeVisible()
@@ -20,6 +24,7 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   const editor = await editorPage(browser)
   await editor.goto('/admin')
   await expect(editor.getByRole('navigation', { name: 'Editors' })).toBeVisible()
+  await expect(editor.getByRole('listitem').filter({ hasText: name }).getByText(joined, { exact: true })).toBeVisible()
   await editor.getByLabel(`Role of ${name}`).selectOption('editor')
   await expect(editor.getByLabel(`Role of ${name}`)).toHaveValue('editor')
 

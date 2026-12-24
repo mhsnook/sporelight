@@ -302,6 +302,14 @@ describe('how much an act counts', () => {
     expect(on(cosponsored, bill, '2027-01-31')).toEqual(['aligned', 'on_record'])
   })
 
+  it('lists a closed question, and not an archived one or what is under it', () => {
+    const shelved = question('shelved', { archived_at: '2026-01-01T00:00:00.000Z' })
+    const under = question('under-shelved', { parent_id: 'shelved' })
+    const closed = question('closed', { status: 'resolved', closed_on: '2025-01-03' })
+    const tracker = track({ questions: [policy, shelved, under, closed] })
+    expect(tracker.questions.filter(tracker.isListed).map((q) => q.id)).toEqual(['policy', 'closed'])
+  })
+
   it('treats a question with a closing date ahead as open until the day', () => {
     expect([track(base).isOpen(bill), track(base, '2027-01-03').isOpen(bill)]).toEqual([true, false])
   })
