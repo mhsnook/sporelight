@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { personSearch, type PersonOption } from './person-search.ts'
+import { decider, question, role, seat, track } from './fixtures.ts'
+import { personSearch, rosterOptions, type PersonOption } from './person-search.ts'
 
 const person = (name: string, detail = '', other_names: string[] = []): PersonOption => ({ id: `${name} ${detail}`, name, detail, other_names })
 
 const found = (people: PersonOption[], typed: string) => personSearch(people)(typed).map((p) => p.name)
+
+describe('rosterOptions', () => {
+  it('gives everyone the question is put to with their seat and party, and nobody else', () => {
+    const tracker = track({
+      deciders: [decider('ann'), decider('bob'), decider('cy')],
+      seats: [seat('Ward 1'), seat('Ward 2'), seat('Elsewhere', { body_id: 'other' })],
+      roles: [role('Ward 1', 'ann', { affiliation: 'Tide' }), role('Ward 2', 'bob'), role('Elsewhere', 'cy')],
+      questions: [question('policy')],
+    })
+    expect(rosterOptions(tracker, tracker.questionById.get('policy')!).map((p) => [p.id, p.detail])).toEqual([
+      ['ann', 'Ward 1 · Tide'],
+      ['bob', 'Ward 2'],
+    ])
+  })
+})
 
 describe('personSearch', () => {
   const council = [
@@ -36,6 +52,10 @@ describe('personSearch', () => {
     expect(found(council, 'barry')).toEqual(['Bartholomew Sato'])
     expect(found(council, 'quarry')).toEqual(['U. T. Khorram'])
     expect(found(council, 'harbor forward')).toEqual(['Odalys Brennan', 'Zoë Núñez-Park'])
+  })
+
+  it('passes over an other name that is not text', () => {
+    expect(found([person('Ann Example', '', [null as unknown as string, 'Annie'])], 'annie')).toEqual(['Ann Example'])
   })
 
   it('narrows by a name and a seat or party typed together', () => {

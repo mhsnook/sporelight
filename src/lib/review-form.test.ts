@@ -105,11 +105,12 @@ describe('aboutPerson', () => {
 
   it('clears the act and the related readings chosen for one person when the entry moves to another', () => {
     const onBobsAct = reportingAct(aboutPerson(added, 'bob'), act('bobs', 'bob', { kind: 'does', occurred_on: '2026-06-09' }))
-    expect(aboutPerson(onBobsAct, 'cy')).toMatchObject({ decider_id: 'cy', act_id: added.newActId, occurred_on: '', related: {} })
+    expect(aboutPerson(onBobsAct, 'cy')).toMatchObject({ decider_id: 'cy', act_id: added.newActId, kind: 'says', occurred_on: '', related: {} })
+    expect(aboutPerson({ ...onBobsAct, weight: 'concrete' }, 'cy').kind).toBe('does')
   })
 
-  it('keeps the date of a new act, which the source gives, not the person', () => {
-    expect(aboutPerson(aboutPerson(added, 'bob'), 'cy').occurred_on).toBe('2026-11-10')
+  it('keeps the kind and date of a new act, which come from the source', () => {
+    expect(aboutPerson({ ...added, decider_id: 'bob', kind: 'commits' }, 'cy')).toMatchObject({ kind: 'commits', occurred_on: '2026-11-10' })
   })
 
   it('clears a position to set and the decision on a set position, which were for the person before', () => {

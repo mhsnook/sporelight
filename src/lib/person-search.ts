@@ -1,3 +1,6 @@
+import type { Question } from '../../shared/schema.ts'
+import type { Tracker } from './build-tracker.ts'
+
 // Someone a person picker offers.
 export type PersonOption = {
   id: string
@@ -6,6 +9,13 @@ export type PersonOption = {
   // Their seat and party, where there is a body to give them.
   detail: string
 }
+
+// Everyone a question is put to, with the seat and party they are asked it through.
+export const rosterOptions = (tracker: Pick<Tracker, 'rosterOf' | 'roleIn' | 'seatById'>, question: Question): PersonOption[] =>
+  tracker.rosterOf(question).map(({ id, name, other_names }) => {
+    const role = tracker.roleIn(question, id)
+    return { id, name, other_names, detail: [role && tracker.seatById.get(role.seat_id)?.label, role?.affiliation].filter(Boolean).join(' · ') }
+  })
 
 const wordsOf = (text: string) =>
   text
@@ -30,14 +40,18 @@ function indexText(text: string) {
 // people for whom each word starts a word of a name, seat or party, then those
 // with the typed text inside a word. Within each, people keep the order given.
 export function personSearch(people: PersonOption[]): (typed: string) => PersonOption[] {
-  const indexed = people.map((person) => ({ person, name: indexText(person.name), texts: [person.name, ...person.other_names, person.detail].map(indexText) }))
+  const indexed = people.map((person) => ({
+    person,
+    // The database checks that other_names is a list, not that it holds text.
+    texts: [person.name, ...person.other_names.filter((n) => typeof n === 'string'), person.detail].map(indexText),
+  }))
   return (typed) => {
     const words = wordsOf(typed)
     const joined = words.join('')
     if (!joined) return people
     const ranks: PersonOption[][] = [[], [], []]
-    for (const { person, name, texts } of indexed) {
-      if (name.joined.startsWith(joined)) ranks[0].push(person)
+    for (const { person, texts } of indexed) {
+      if (texts[0].joined.startsWith(joined)) ranks[0].push(person)
       else if (words.every((word) => texts.some((t) => t.starts.some((at) => t.joined.startsWith(word, at))))) ranks[1].push(person)
       else if (texts.some((t) => t.words.some((w) => w.includes(joined)))) ranks[2].push(person)
     }
