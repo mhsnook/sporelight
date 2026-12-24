@@ -2,6 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { SeatsForm } from '../components/SeatForm.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 export const Route = createFileRoute('/_editor/admin/bodies/$slug/seats/new')({ component: NewSeats })
 
@@ -15,6 +16,7 @@ function NewSeats() {
 
   return (
     <div className="@container space-y-6">
+      <PageTitle>{`Seats for ${body.name}`}</PageTitle>
       <div className="space-y-2">
         <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} className="link text-sm">
           ← {body.name}

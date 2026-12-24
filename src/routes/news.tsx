@@ -7,12 +7,14 @@ import { atomHref, buildStories, buildWaiting, feedPage, mergeFeed, pageHolding,
 import { useTracker, type Tracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { StoryCard, WaitingStoryCard } from '../components/Story.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
 // `proposal` is a link to one waiting proposal: the feed opens on the page that holds it.
 type FeedSearch = { question?: string; recordOnly?: true; before?: string; proposal?: string }
 
 export const Route = createFileRoute('/news')({
   component: Latest,
+  head: () => headTitle('News'),
   validateSearch: (s: Record<string, unknown>): FeedSearch => ({
     question: typeof s.question === 'string' && s.question ? s.question : undefined,
     recordOnly: s.recordOnly === true || undefined,

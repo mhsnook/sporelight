@@ -17,6 +17,7 @@ import { MergeAct, WithdrawAct } from '../components/MergeAct.tsx'
 import { KIND_LABEL, actDate, claimLabel, formatDate, spanOf, standingLabel } from '../lib/position.ts'
 import { useIsEditor, useSession } from '../lib/auth.ts'
 import { openSignIn } from '../components/SignIn.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 export const Route = createFileRoute('/q/$slug/$decider')({ component: DeciderOnQuestion })
 
@@ -67,6 +68,7 @@ function DeciderOnQuestion() {
 
   return (
     <div className="space-y-8">
+      <PageTitle>{`${decider.name} on ${question.short_title}`}</PageTitle>
       <QuestionHeader question={question} deciderSlug={decider.slug} />
 
       <section className="card p-5 sm:p-6">

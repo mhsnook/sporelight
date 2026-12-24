@@ -1,12 +1,14 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { NewsRunView, useNewsRun, useRunList } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 import { runSummary, startedAt } from '../lib/news-trace.ts'
 
 type RunsSearch = { run?: string }
 
 export const Route = createFileRoute('/_editor/news/runs')({
   component: NewsRuns,
+  head: () => headTitle('News search runs'),
   validateSearch: (s: Record<string, unknown>): RunsSearch => ({ run: typeof s.run === 'string' && s.run ? s.run : undefined }),
 })
 
