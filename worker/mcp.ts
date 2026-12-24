@@ -88,18 +88,19 @@ function serverFor(env: Env, req: Request) {
     'find_deciders',
     {
       description:
-        'Decision-makers whose name contains the given text: the people questions are put to, not the site’s readers. Each comes with their claims on seats today, and the address of their page, which lists every question put to them; certainty is certain or likely for a holder, possible for someone who may yet hold the seat. Returns at most 25, and says how many more matched.',
+        'Decision-makers whose name, or one of their other names, contains the given text: the people questions are put to, not the site’s readers. Each comes with their claims on seats today, and the address of their page, which lists every question put to them; certainty is certain or likely for a holder, possible for someone who may yet hold the seat. Returns at most 25, and says how many more matched.',
       inputSchema: z.object({ name: z.string().trim().min(2).describe('Part of a name, such as a surname.') }),
       annotations: { readOnlyHint: true },
     },
     async ({ name }) => {
       const t = await tracker()
       const wanted = name.toLowerCase()
-      const matches = t.deciders.filter((d) => d.name.toLowerCase().includes(wanted))
+      const matches = t.deciders.filter((d) => [d.name, ...d.other_names].some((n) => n.toLowerCase().includes(wanted)))
       const deciders = matches.slice(0, FIND_LIMIT).map((d) => ({
         id: d.id,
         slug: d.slug,
         name: d.name,
+        other_names: d.other_names,
         seats: (t.rolesByDecider.get(d.id) ?? []).flatMap((role) => {
           const seat = t.seatById.get(role.seat_id)
           const body = seat && t.bodyById.get(seat.body_id)

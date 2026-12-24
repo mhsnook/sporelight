@@ -56,6 +56,8 @@ export const deciderSchema = z.object({
   slug: z.string(),
   name: z.string(),
   sort_name: z.string(),
+  // A nickname, a short form, another spelling. The news search matches each as it does the name.
+  other_names: z.array(z.string()),
   external_id: z.string().nullable(),
   url: z.string().nullable(),
 })

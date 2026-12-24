@@ -19,7 +19,7 @@ function People() {
   if (!isReady) return <Syncing />
 
   const needle = q?.toLowerCase()
-  const matching = needle ? everyone.filter((d) => d.name.toLowerCase().includes(needle) || d.sort_name.toLowerCase().includes(needle)) : everyone
+  const matching = needle ? everyone.filter((d) => [d.name, d.sort_name, ...d.other_names].some((n) => n.toLowerCase().includes(needle))) : everyone
   const seatsOf = (deciderId: string) =>
     [...new Set((tracker.everyRoleByDecider.get(deciderId) ?? []).flatMap((r) => tracker.seatById.get(r.seat_id)?.label ?? []))].join(', ')
 
@@ -56,6 +56,7 @@ function People() {
               <Link to="/p/$slug" params={{ slug: d.slug }} className="font-medium hover:underline">
                 {d.name}
               </Link>
+              {d.other_names.length > 0 && <span className="text-muted"> · {d.other_names.join(', ')}</span>}
               <span className="block text-xs text-muted">{seatsOf(d.id) || 'No seat'}</span>
             </span>
             <Link to="/people/$slug" params={{ slug: d.slug }} className="link shrink-0">

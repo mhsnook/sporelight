@@ -32,7 +32,7 @@ class Sql {
   }
 }
 const sql = (v: unknown) =>
-  v instanceof Sql ? v.text : v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? '1' : '0') : `'${String(v).replaceAll("'", "''")}'`
+  v instanceof Sql ? v.text : v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : typeof v === 'boolean' ? (v ? '1' : '0') : `'${(Array.isArray(v) ? JSON.stringify(v) : String(v)).replaceAll("'", "''")}'`
 function insert(table: string, row: Record<string, unknown>) {
   lines.push(`INSERT OR REPLACE INTO ${table} (${Object.keys(row).join(', ')}) VALUES (${Object.values(row).map(sql).join(', ')});`)
 }
@@ -144,10 +144,18 @@ function congressSeat(m: CongressSeat): string {
   return id
 }
 
+// The roster's other names, and the nickname an official name gives in quotes:
+// Earl L. "Buddy" Carter is also Buddy Carter.
+function congressOtherNames(m: { name: string; sort_name: string; other_names?: string[] }): string[] {
+  const nickname = /"([^"]+)"/.exec(m.name)?.[1]
+  const quoted = nickname ? [`${nickname} ${m.sort_name.split(',')[0]}`] : []
+  return [...new Set([...(m.other_names ?? []), ...quoted])]
+}
+
 const members = new Map<string, any>()
 for (const m of congress.members) {
   members.set(m.bioguide, m)
-  insert('deciders', { id: m.bioguide, slug: slugify(m.name), name: m.name, sort_name: m.sort_name, external_id: m.bioguide, url: m.url })
+  insert('deciders', { id: m.bioguide, slug: slugify(m.name), name: m.name, sort_name: m.sort_name, other_names: congressOtherNames(m), external_id: m.bioguide, url: m.url })
   const seatId = congressSeat(m)
   insert('roles', {
     id: `${seatId}:${m.bioguide}`,

@@ -29,6 +29,7 @@ test("a reader opens a Halifax councillor's page from their name on a question, 
 
 test("a member of Congress's page lists Medicare for All with the bill under it, and the next-term view moves the lapsed bill to past questions", async ({ page }) => {
   await page.goto('/p/bernard-sanders')
+  await expect(page.getByText('Also known as Bernie Sanders')).toBeVisible()
   const m4a = questionCard(page, 'Medicare for All')
   await expect(m4a).toContainText('Yes')
   await expect(m4a.getByRole('link', { name: /Have they cosponsored S\. 1506/ })).toBeVisible()

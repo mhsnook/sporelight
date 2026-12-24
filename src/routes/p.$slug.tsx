@@ -35,6 +35,7 @@ function Person() {
     <div className="space-y-10">
       <header className="space-y-4">
         <h1 className="h-page">{decider.name}</h1>
+        {decider.other_names.length > 0 && <p className="text-sm text-muted">Also known as {decider.other_names.join(', ')}</p>}
         <div className="flex flex-wrap gap-x-10 gap-y-4">
           {bodies.map(({ body, seats, offices }) => (
             <div key={body.id} className="space-y-1">

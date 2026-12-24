@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { alreadyProposed, leadFromHit, rosterMatcher } from './leads.ts'
 
+const person = (id: string, name: string, sort_name: string, other_names: string[] = []) => ({ id, name, sort_name, other_names })
 const roster = [
-  { id: 'jayapal', name: 'Pramila Jayapal', sort_name: 'Jayapal, Pramila' },
-  { id: 'barragan', name: 'Nanette Diaz Barragán', sort_name: 'Barragán, Nanette' },
-  { id: 'adams', name: 'Alma S. Adams', sort_name: 'Adams, Alma' },
-  { id: 'smith-a', name: 'Adam Smith', sort_name: 'Smith, Adam' },
-  { id: 'smith-j', name: 'Jason Smith', sort_name: 'Smith, Jason' },
+  person('jayapal', 'Pramila Jayapal', 'Jayapal, Pramila'),
+  person('barragan', 'Nanette Diaz Barragán', 'Barragán, Nanette'),
+  person('adams', 'Alma S. Adams', 'Adams, Alma'),
+  person('smith-a', 'Adam Smith', 'Smith, Adam'),
+  person('smith-j', 'Jason Smith', 'Smith, Jason'),
 ]
 const match = rosterMatcher(roster)
 
@@ -15,16 +16,149 @@ describe('rosterMatcher', () => {
     expect(match('Today Pramila Jayapal said the bill would pass')).toEqual(['jayapal'])
     expect(match('Nanette Diaz Barragan signs on')).toEqual(['barragan'])
     expect(match('Alma Adams and Alma S. Adams are one person')).toEqual(['adams'])
+    expect(match('Pramila Jayapal’s bill')).toEqual(['jayapal'])
+    expect(match('Alma “Al” Adams and Nanette (Diaz) Barragán')).toEqual(['barragan', 'adams'])
   })
 
   it('matches a titled last name only when the last name is unique', () => {
     expect(match('Rep. Jayapal reintroduces the bill')).toEqual(['jayapal'])
+    expect(match('Congresswoman Jayapal reintroduces the bill')).toEqual(['jayapal'])
     expect(match('Rep. Smith reintroduces the bill')).toEqual([])
     expect(match('Jason Smith reintroduces the bill')).toEqual(['smith-j'])
   })
 
+  it('does not match a bare last name', () => {
+    expect(match('Jayapal reintroduces the bill')).toEqual([])
+    expect(match('A minister. Jayapal was not there.')).toEqual([])
+  })
+
   it('does not match a name split across unrelated words', () => {
     expect(match('Alma mater of the late John Quincy Adams')).toEqual([])
+    expect(match('Alma, Adams and others')).toEqual([])
+    expect(match('They thanked Alma. Adams County voted later.')).toEqual([])
+    expect(match('Pramila\nJayapal')).toEqual([])
+  })
+
+  it('does not take the first of two people who share a last name for both', () => {
+    expect(match('Jason and Adam Smith spoke')).toEqual(['smith-a'])
+    expect(match('Jason And Adam Smith Spoke')).toEqual(['smith-a'])
+  })
+
+  it('reads the name an article shows, as well as the sort name', () => {
+    const shown = rosterMatcher([person('grassley', 'Chuck Grassley', 'Grassley, Charles'), person('casey', 'Robert P. Casey Jr.', 'Casey, Bob')])
+    expect(shown('Chuck Grassley objected')).toEqual(['grassley'])
+    expect(shown('Charles Grassley objected')).toEqual(['grassley'])
+    expect(shown('Robert Casey and Bob Casey are one person')).toEqual(['casey'])
+  })
+
+  it('reads a shown name that drops part of the last name, and then counts both last names as theirs', () => {
+    const shown = rosterMatcher([person('lopez-rivera', 'Ana Lopez', 'Lopez Rivera, Ana'), person('lopez', 'Bo Lopez', 'Lopez, Bo'), person('rivera', 'Cy Rivera', 'Rivera, Cy')])
+    expect(shown('Ana Lopez spoke, and so did Ana Lopez Rivera')).toEqual(['lopez-rivera'])
+    expect(shown('Rep. Lopez spoke')).toEqual([])
+    expect(shown('Rep. Lopez Rivera spoke')).toEqual(['lopez-rivera'])
+    expect(shown('Rep. Rivera spoke')).toEqual(['rivera'])
+  })
+
+  describe('initials', () => {
+    const spaced = rosterMatcher([person('dks', 'D. K. Shivakumar', 'Shivakumar, D. K.')])
+    const tight = rosterMatcher([person('dks', 'D.K. Shivakumar', 'Shivakumar, D.K.')])
+    const bare = rosterMatcher([person('dks', 'DK Shivakumar', 'Shivakumar, DK')])
+
+    it.each(['D.K. Shivakumar', 'D. K. Shivakumar', 'DK Shivakumar', 'D K Shivakumar', 'D.K.Shivakumar'])('finds %s however the roster spaces the initials', (written) => {
+      for (const matcher of [spaced, tight, bare]) expect(matcher(`Today ${written} said the bill would pass`)).toEqual(['dks'])
+    })
+
+    it('does not match other initials, or one of the two', () => {
+      expect(spaced('D. Shivakumar and K. Shivakumar and B. K. Shivakumar')).toEqual([])
+    })
+
+    it('does not join a lower-case letter to an initial', () => {
+      expect(spaced('They gave a D. K. Shivakumar aide the letter')).toEqual(['dks'])
+    })
+
+    it('does not take initials alone, given as an other name, for the person', () => {
+      const alone = rosterMatcher([person('dks', 'D. K. Shivakumar', 'Shivakumar, D. K.', ['DK'])])
+      expect(alone('The DK district and D.K. Rao')).toEqual([])
+    })
+
+    it('still reads a middle initial as a middle name', () => {
+      expect(match('Alma S. Adams and Alma S Adams')).toEqual(['adams'])
+    })
+  })
+
+  describe('a person known by one name', () => {
+    const oneName = rosterMatcher([
+      person('sidda', 'Siddaramaiah', 'Siddaramaiah'),
+      person('no-first', 'Madhavi', 'Madhavi,'),
+      person('ravi', 'Ravi Madhavi', 'Madhavi, Ravi'),
+      person('grace', 'Grace', 'Grace'),
+      person('west-virginia', 'West Virginia', 'West Virginia'),
+      person('virginia', 'Virginia', 'Virginia'),
+    ])
+
+    it('matches the name as a whole word, capitalised', () => {
+      expect(oneName('Siddaramaiah says the bill will pass')).toEqual(['sidda'])
+      expect(oneName('The chief minister, Siddaramaiah, spoke; so did Siddaramaiah’s office')).toEqual(['sidda'])
+      expect(oneName('Madhavi spoke')).toEqual(['no-first'])
+      expect(oneName('Siddaramaiahs and siddaramaiah and Siddaramaiahpura')).toEqual([])
+    })
+
+    it('does not match a common word unless a title comes before it', () => {
+      expect(oneName('Grace is what the bill lacks')).toEqual([])
+      expect(oneName('Councillor Grace voted against')).toEqual(['grace'])
+    })
+
+    it('does not match inside a longer name on the roster', () => {
+      expect(oneName('Ravi Madhavi spoke')).toEqual(['ravi'])
+      expect(oneName('West Virginia ratified')).toEqual(['west-virginia'])
+      expect(oneName('Virginia ratified')).toEqual(['virginia'])
+      expect(oneName('Virginia ratified. West Virginia did not.')).toEqual(['west-virginia', 'virginia'])
+    })
+
+    it('does not match when the text also names someone on the roster with that word in their name', () => {
+      expect(oneName('Ravi Madhavi spoke. Madhavi then left.')).toEqual(['ravi'])
+    })
+
+    it('leaves a title before a shared name to nobody but the person known by it alone', () => {
+      expect(oneName('Minister Madhavi spoke')).toEqual(['no-first'])
+    })
+  })
+
+  describe('other names', () => {
+    const others = rosterMatcher([
+      person('sanders', 'Bernard Sanders', 'Sanders, Bernard', ['Bernie Sanders']),
+      person('moreno', 'Bernie Moreno', 'Moreno, Bernie'),
+      person('ocasio', 'Alexandria Ocasio-Cortez', 'Ocasio-Cortez, Alexandria', ['AOC', 'Sandy Ocasio']),
+      person('dks', 'D. K. Shivakumar', 'Shivakumar, D. K.', ['D. K. Shivkumar']),
+    ])
+
+    it('matches each other name as the full name does', () => {
+      expect(others('Bernie Sanders on single payer')).toEqual(['sanders'])
+      expect(others('Bernard Sanders on single payer')).toEqual(['sanders'])
+      expect(others('Sandy Ocasio grew up in the Bronx')).toEqual(['ocasio'])
+      expect(others('DK Shivkumar and Minister Shivkumar')).toEqual(['dks'])
+    })
+
+    it('matches an other name of one word as a whole word', () => {
+      expect(others('What AOC said about the bill')).toEqual(['ocasio'])
+      expect(others('The aoc label on the wine')).toEqual([])
+    })
+
+    it('does not match the first word of an other name alone', () => {
+      expect(others('Bernie Moreno on single payer')).toEqual(['moreno'])
+      expect(others('Bernie on single payer')).toEqual([])
+    })
+
+    it('reads a hyphenated last name with a hyphen or a space', () => {
+      expect(others('Alexandria Ocasio Cortez spoke')).toEqual(['ocasio'])
+      expect(others('Rep. Ocasio-Cortez spoke')).toEqual(['ocasio'])
+    })
+  })
+
+  it('does not match a titled last name that is the first name of someone else the text names', () => {
+    const both = rosterMatcher([person('jordan', 'Jim Jordan', 'Jordan, Jim'), person('jordan-smith', 'Jordan Smith', 'Smith, Jordan')])
+    expect(both('Rep. Jordan Smith spoke')).toEqual(['jordan-smith'])
+    expect(both('Rep. Jordan spoke')).toEqual(['jordan'])
   })
 })
 

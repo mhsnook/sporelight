@@ -34,10 +34,10 @@ function queriesFor(question: HotQuestion, month: string): string[] {
 
 // Everyone who can be read on a question: those with a seat, at any time, in a body it is put to.
 // For an ask, only those it is put to by name or through an office, as the tracker takes evidence.
-function roster(db: D1Database, question: { id: string; body_id: string }) {
-  return db
+async function roster(db: D1Database, question: { id: string; body_id: string }): Promise<RosterEntry[]> {
+  const rows = await db
     .prepare(
-      `SELECT DISTINCT d.id, d.name, d.sort_name
+      `SELECT DISTINCT d.id, d.name, d.sort_name, d.other_names
        FROM roles r JOIN seats s ON s.id = r.seat_id JOIN deciders d ON d.id = r.decider_id
        WHERE (s.body_id = ?1 OR s.body_id IN (SELECT body_id FROM question_bodies WHERE question_id = ?2))
          AND (
@@ -47,7 +47,9 @@ function roster(db: D1Database, question: { id: string; body_id: string }) {
          )`,
     )
     .bind(question.body_id, question.id)
-    .all<RosterEntry>()
+    .all<Omit<RosterEntry, 'other_names'> & { other_names: string }>()
+  // The room does not check what an editor writes into the list.
+  return rows.results.map((row) => ({ ...row, other_names: (JSON.parse(row.other_names) as unknown[]).filter((n) => typeof n === 'string') }))
 }
 
 export type ArticleOutcome =
@@ -145,7 +147,7 @@ async function searchQuestion(
   const today = await siteDay(env.DB, now)
   const latestDay = latestDayAnywhere(now)
   const { report } = run
-  const members = (await roster(env.DB, question)).results
+  const members = await roster(env.DB, question)
   const byId = new Map(members.map((m) => [m.id, m]))
   const match = rosterMatcher(members)
   const tally = { question: question.short_title, hits: 0, read: 0, queued: 0, failed: 0 }
@@ -319,7 +321,7 @@ export async function dryRunArticle(env: Env, url: string, questionId: string, n
   const latestDay = latestDayAnywhere(now)
   const fetched = await fetchArticle(env, url, latestDay)
   if (!fetched.ok) return { outcome: 'not_read' as const, reason: fetched.reason, unread: fetched.unread, model: MODEL }
-  const members = (await roster(env.DB, question)).results
+  const members = await roster(env.DB, question)
   const match = rosterMatcher(members)
   const byId = new Map(members.map((m) => [m.id, m]))
   const people = match(fetched.text)
