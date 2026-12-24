@@ -53,14 +53,14 @@ describe('choosing who holds a role', () => {
 
   it('finds the person picked by name, or reads the new person’s fields', () => {
     expect(readRoleHolder(form([['holder', 'existing'], ['person', ' Sam Lee (sam-lee-2) ']]), choices)).toEqual({ kind: 'existing', decider: people[1] })
-    expect(readRoleHolder(form([['holder', 'new'], ['person', 'Ana Bo'], ['new_name', 'Kit Moss']]), choices)).toEqual({ kind: 'new', person: { name: 'Kit Moss', sort_name: null, url: null } })
+    expect(readRoleHolder(form([['holder', 'new'], ['person', 'Ana Bo'], ['new_name', 'Kit Moss']]), choices)).toEqual({ kind: 'new', person: { name: 'Kit Moss', sort_name: null, other_names: [], url: null } })
   })
 
   it('says so when the name typed is no one on file, and when nothing was chosen', () => {
     const typed = readRoleHolder(form([['holder', 'existing'], ['person', 'Sam Lee']]), choices)
     expect(holderProblems(typed)).toEqual([expect.stringContaining('Nobody on file is called “Sam Lee”')])
     expect(holderProblems(readRoleHolder(form([]), choices))).toEqual([expect.stringContaining('Choose who holds the role')])
-    expect(holderProblems({ kind: 'new', person: { name: '', sort_name: null, url: null } })).toEqual(['The person needs a name.'])
+    expect(holderProblems({ kind: 'new', person: { name: '', sort_name: null, other_names: [], url: null } })).toEqual(['The person needs a name.'])
   })
 })
 

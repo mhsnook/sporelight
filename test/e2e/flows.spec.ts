@@ -931,11 +931,14 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
   await expect(page.getByRole('alert')).toContainText('The person needs a name.')
   await form.getByLabel('Name', { exact: true }).fill(name)
   await form.getByLabel(/^Sort name/).fill('Okonkwo, Ines')
+  await form.getByLabel(/^Other names/).fill(`Nessa Okonkwo ${stamp}\nI. Okonkwo ${stamp}`)
   await form.getByLabel(/^Link/).fill('https://example.org/ines')
   await form.getByRole('button', { name: 'Add the person' }).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/admin/people/ines-okonkwo-${stamp}$`))
-  expect(query(`SELECT sort_name, url FROM deciders WHERE slug = 'ines-okonkwo-${stamp}'`)).toEqual([{ sort_name: 'Okonkwo, Ines', url: 'https://example.org/ines' }])
+  expect(query(`SELECT sort_name, other_names, url FROM deciders WHERE slug = 'ines-okonkwo-${stamp}'`)).toEqual([
+    { sort_name: 'Okonkwo, Ines', other_names: JSON.stringify([`Nessa Okonkwo ${stamp}`, `I. Okonkwo ${stamp}`]), url: 'https://example.org/ines' },
+  ])
 
   await page.getByRole('link', { name: 'Give them a role on a seat' }).click()
   await page.getByLabel('Body').selectOption({ label: 'United States Congress' })
@@ -955,6 +958,13 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
   await expect.poll(() => query(`SELECT name, slug FROM deciders WHERE slug = 'ines-okonkwo-${stamp}'`)).toEqual([{ name: `Ines A. Okonkwo ${stamp}`, slug: `ines-okonkwo-${stamp}` }])
+
+  await page.goto(`/p/ines-okonkwo-${stamp}`)
+  await expect(page.getByText(`Also known as Nessa Okonkwo ${stamp}, I. Okonkwo ${stamp}`)).toBeVisible()
+  await page.goto('/admin')
+  await page.getByLabel('Find someone').fill(`nessa okonkwo ${stamp}`)
+  await expect(page.getByRole('list', { name: 'People found' }).getByRole('link', { name: `Ines A. Okonkwo ${stamp}`, exact: true })).toBeVisible()
+  await expect(page.getByText('1 person', { exact: true })).toBeVisible()
 })
 
 test('an editor shows one act as the same as another, sees one entry with both sources, and separates them again', async ({ page, request }) => {
