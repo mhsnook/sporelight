@@ -7,6 +7,7 @@ import { commit } from '../../lib/review.ts'
 import { DIRECTION_HINT, TITLE_HINT, LIMITS, questionInserts, questionProblems, readQuestionForm, relatedQuestionRows } from '../../lib/question-form.ts'
 import { dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
 import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, formatDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
+import { AskStatus } from '../Asks.tsx'
 import { Token } from '../bits.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
 import { Reveal } from './Reveal.tsx'
@@ -180,7 +181,7 @@ export function ReviewEntry({
   const solid = choices.filter((c) => c.kind !== 'related')
   const dashed = [...choices.filter((c) => c.kind === 'related'), ...strays]
   const chosen = [...choices, ...strays].filter((c) => entry.related[c.question.id])
-  const decisionDates = [question, ...choices.map((c) => c.question)].filter((q) => q.decides_on).map((q) => `${q.short_title} decision ${formatDate(q.decides_on!)}`)
+  const decisionDates = [question, ...choices.map((c) => c.question).filter(tracker.isOpen)].filter((q) => q.decides_on).map((q) => `${q.short_title} decision ${formatDate(q.decides_on!)}`)
 
   const split = splitPassage(entry.passage, entry.quote)
   const paragraphs = entry.passage !== null ? (entry.wider ?? []) : []
@@ -209,7 +210,9 @@ export function ReviewEntry({
       <div key={choice.question.id} className="flex flex-col gap-3 rounded-xl border-2 border-ink bg-surface p-[15px] shadow-hard-sm">
         <div className="flex items-start justify-between gap-2">
           <span className="min-w-0">
-            <b className="block text-[15px]">{choice.question.short_title}</b>
+            <b className="block text-[15px]">
+              {choice.question.short_title} <AskStatus ask={choice.question} />
+            </b>
             <span className="mt-0.5 block text-[13px] text-muted">{framedText(choice.question)}</span>
           </span>
           <span className="tag shrink-0 rounded-full bg-ink px-2 py-0.5 text-[11px] text-paper">{RELATED_BADGE[choice.kind]}</span>
@@ -220,7 +223,9 @@ export function ReviewEntry({
       <div key={choice.question.id} className="flex flex-col rounded-xl border-2 border-dashed border-line px-[15px] py-[13px]">
         <div className="flex items-center justify-between gap-2">
           <span className="min-w-0">
-            <span className="block text-[15px] font-semibold">{choice.question.short_title}</span>
+            <span className="block text-[15px] font-semibold">
+              {choice.question.short_title} <AskStatus ask={choice.question} />
+            </span>
             <span className="mt-0.5 block text-[13px] text-muted">{framedText(choice.question)}</span>
           </span>
           <span className="flex shrink-0 flex-col items-end gap-1.5">

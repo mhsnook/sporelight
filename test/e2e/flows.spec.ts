@@ -426,6 +426,29 @@ test('an entry can be published as a report of an act already on the record, rea
   ])
 })
 
+test('a review card offers a closed question beside the open ones, marked as closed, and no archived one', async ({ page, request }) => {
+  const stamp = Date.now()
+  const [ordinance] = query<Record<string, unknown>>(`SELECT * FROM questions WHERE id = 'free-ferry-ord-26-114'`)
+  const measure = (name: string, over: Record<string, unknown>) => ({ ...ordinance, is_hot: false, against_parent: false, id: `${name}-${stamp}`, slug: `${name}-${stamp}`, short_title: `${name} ${stamp}`, ...over })
+  const rows = [measure('Closed', { status: 'lapsed', closed_on: '2026-10-30' }), measure('Shelved', { archived_at: '2026-10-30T00:00:00.000Z' })]
+  const made = await partyWrite(request, [insert('questions', rows)])
+  expect(made.ok(), await made.text()).toBe(true)
+  try {
+    const sourceTitle = `Sato on the old ordinance ${stamp}`
+    const quote = 'I was for the old ordinance.'
+    await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato said: ${quote}`, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
+    await openCard(page, sourceTitle)
+    const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
+    await entry.getByRole('button', { name: 'Related proposals' }).click()
+    await expect(entry.getByRole('radiogroup', { name: `Closed ${stamp}: which way it points` })).toBeVisible()
+    await expect(entry.getByText(`Closed ${stamp} Lapsed Oct 30, 2026`)).toBeVisible()
+    await expect(entry.getByText('Lapsed')).toHaveCount(1)
+    await expect(entry.getByText(`Shelved ${stamp}`)).toHaveCount(0)
+  } finally {
+    await partyWrite(request, [{ channel: 'questions', ops: rows.map((value) => ({ type: 'delete', value })) }])
+  }
+})
+
 test('a card whose publish fails comes back as the editor left it', async ({ page, request }) => {
   const sourceTitle = `Sato once more ${Date.now()}`
   const quote = 'I have not changed my mind about the ferry.'

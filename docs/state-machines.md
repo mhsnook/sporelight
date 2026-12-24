@@ -477,7 +477,7 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 **Invariants.**
 - An archived question's page still works. No route reads `archived_at` to refuse, and the question's pages show no sign that it is archived. On a person's page there, "Add to the record" is hidden (`src/routes/q.$slug.$decider.tsx:66`, `src/routes/q.$slug.$decider.tsx:156-164`).
 - Archiving is independent of status: any combination is allowed.
-- The review card offers a related question exactly when it takes evidence, closed or not. Tested in `src/lib/review-form.test.ts`.
+- The review card offers a related question exactly when it takes evidence, closed or not, and marks a closed one with `AskStatus`. Tested in `src/lib/review-form.test.ts` and `test/e2e/flows.spec.ts`.
 - The home page's "Open questions" holds only top-level questions that are open on the viewed day and not archived. Tested in `test/e2e/home.spec.ts`.
 - An archived question, and a question under an archived one, takes no new proposal. Enforced by the Worker in `propose` for every origin (`worker/tracker.ts:58-65`, `worker/tracker.ts:120-129`): a person or agent is told why, and an automated item is left out. `planPastSearch` refuses the search before anything is fetched (`worker/news.ts:291`). The pages hide their controls with the same function.
 - Archiving removes nothing. The record, the standings, proposals already waiting and comments stay and still count; unarchiving brings back every list entry.
