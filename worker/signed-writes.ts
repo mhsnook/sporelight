@@ -11,7 +11,17 @@ const SIGNED: Record<string, { column: string; signs: (row: Row) => boolean }> =
   proposals: { column: 'reviewed_by', signs: (row) => row.status === 'reviewed' },
 }
 
-// Sets who wrote a row, and when a decision or a same-act mark was made, from the session and the
+// A review keeps the time it was first stored, and its act and question. One written at the same time as a
+// report on its act names who sent the report in (`senderOf`), so changing either could claim someone else's.
+function signedReview(op: WriteEvent): WriteEvent {
+  if (op.type === 'delete') return op
+  const { created_at: _sent, ...row } = op.value
+  if (op.type === 'insert') return { ...op, value: { ...row, created_at: new Date().toISOString() } }
+  const { act_id: _act, question_id: _question, ...answers } = row
+  return { ...op, value: answers }
+}
+
+// Sets who wrote a row, and when a decision, a same-act mark or a review was made, from the session and the
 // Worker's clock, whatever the browser sent. party-db's 'owner' rule stamps an
 // author only on a table any signed-in person may write; for a role it takes
 // the author the browser names. It calls the adapter after it has checked the
@@ -36,6 +46,7 @@ export class SignedWrites extends PublicRows {
   private async signed(batches: WriteBatch[], writer: string): Promise<WriteBatch[]> {
     const nextTime = await this.decisionTimes(batches)
     return batches.map((batch) => {
+      if (batch.channel === 'reviews') return { ...batch, ops: batch.ops.map(signedReview) }
       const signed = SIGNED[batch.channel]
       if (!signed) return batch
       const sign = (op: WriteEvent): WriteEvent => {

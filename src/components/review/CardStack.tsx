@@ -1,4 +1,4 @@
-import { Link, useLocation } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from '@tanstack/react-db'
 import { isUnreadLead, type Proposal, type ProposalContext, type ProposalMention, type ProposalNote, type Source } from '../../../shared/schema.ts'
@@ -46,7 +46,9 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
   const allContexts = useLiveQuery((q) => q.from({ row: db.proposal_contexts }))
   const allMentions = useLiveQuery((q) => q.from({ row: db.proposal_mentions }))
   const [tab, setTab] = useState<'pending' | 'reviewed'>('pending')
-  const openCard = useLocation({ select: (l) => l.state.openCard })
+  const navigate = useNavigate()
+  const { proposal: linkedId } = useSearch({ strict: false })
+  const openCard = useLocation({ select: (l) => l.state.openCard }) ?? linkedId
   const [selectedId, setSelectedId] = useState<string | null>(openCard ?? null)
   const [listPage, setListPage] = useState(0)
   // The proposal as it was when it was sent: its own row says it is reviewed from then on.
@@ -70,9 +72,9 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
   const unsaved = queue.unsaved.filter((c) => isHere(c.proposalId))
   const unsavedWork = (proposalId: string) => unsaved.find((c) => c.proposalId === proposalId)?.work
   const lastFailure = unsaved.at(-1)?.failure ?? 0
-  // Arriving from a message about one card opens that card, even when a later one failed too. The browser keeps
-  // `openCard` with the history entry, so by the time it is read again that card may have been saved.
-  const openedFailure = useRef(unsaved.some((c) => c.proposalId === openCard) ? lastFailure : 0)
+  // Arriving at one card opens that card, even when another one failed. The browser keeps
+  // `openCard` with the history entry, so by the time it is read again that card may have been reviewed.
+  const openedFailure = useRef(openCard && isHere(openCard) ? lastFailure : 0)
   const leaving = sent && !unsavedWork(sent.proposal.id) ? sent : null
   const leavingHere = tab === 'pending' ? leaving : null
   const selected = leavingHere?.proposal ?? list.find((p) => p.id === selectedId) ?? list[0]
@@ -123,6 +125,8 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
     void reviewSender.send(card, writes)
     forgetStartedWork(personId, proposal.id)
     setSent({ proposal, how })
+    // The link has done its work, so a reload or Back does not look for this card.
+    if (proposal.id === linkedId) void navigate({ to: '.', search: (prev) => ({ ...prev, proposal: undefined }), replace: true, resetScroll: false })
     setSelectedId(null)
     // If this card was sent before and failed, what was said of it then is over.
     hideToastOf(proposal.id)
@@ -137,6 +141,7 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
     }, LEAVE_MS)
   }
 
+  const linkIsOver = linkedId !== undefined && linkedId !== sent?.proposal.id && !isHere(linkedId)
   const total = pending.length + reviewed.length
   const tabClass = (t: typeof tab) => (tab === t ? 'font-black' : 'link cursor-pointer font-semibold')
 
@@ -163,6 +168,11 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
         {tools}
       </div>
 
+      {linkIsOver && (
+        <p role="status" className="mt-5 rounded-xl border-2 border-ink bg-surface px-3.5 py-2.5 font-bold">
+          The proposal this link is for is not waiting here.{selected && ' The card below is a different one.'}
+        </p>
+      )}
       <Reveal open={toast.shown && !allUnsaved.some((c) => c.proposalId === toast.proposalId)}>
         <p role="status" className="mt-5 rounded-xl border-2 border-ink bg-mint px-3.5 py-2.5 font-bold">
           {toast.text}

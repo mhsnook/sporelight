@@ -6,7 +6,7 @@ import { FOOTING_HINT } from '../../shared/standing.ts'
 import { today, useDates, useTracker, useViewedBody, type Tenure } from '../lib/tracker.tsx'
 import { FootingTag, NotFound, SeatLine, StandingPill, Syncing } from '../components/bits.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
-import { ActWords, RecordItem } from '../components/RecordItem.tsx'
+import { NewsItem, RecordItem } from '../components/RecordItem.tsx'
 import { PresumedNote } from '../components/Presumed.tsx'
 import { OwnReview } from '../components/OwnReview.tsx'
 import { SubmitEvidence } from '../components/SubmitEvidence.tsx'
@@ -14,7 +14,7 @@ import { Discussion } from '../components/Discussion.tsx'
 import { Modal } from '../components/Modal.tsx'
 import { AskStatus, CloseQuestion, ClosedNote } from '../components/Asks.tsx'
 import { MergeAct, WithdrawAct } from '../components/MergeAct.tsx'
-import { KIND_LABEL, actDate, claimLabel, spanOf, standingLabel } from '../lib/position.ts'
+import { claimLabel, spanOf, standingLabel } from '../lib/position.ts'
 import { useIsEditor, useSession } from '../lib/auth.ts'
 import { openSignIn } from '../components/SignIn.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
@@ -153,7 +153,7 @@ function DeciderOnQuestion() {
       </section>
 
       <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
-        <section>
+        <section className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-semibold">The record</h2>
             {!takesEvidence ? null : signedIn ? (
@@ -173,10 +173,18 @@ function DeciderOnQuestion() {
           ) : (
             <ol className="space-y-3">
               {me.record.map((entry) => (
-                <RecordItem key={entry.reading.id} entry={entry} question={question}>
+                <RecordItem
+                  key={entry.reading.id}
+                  entry={entry}
+                  question={question}
+                  editorControls={
+                    <>
+                      <WithdrawAct act={entry.act} />
+                      <MergeAct act={entry.act} />
+                    </>
+                  }
+                >
                   <OwnReview act={entry.act} question={question} />
-                  {editor && <WithdrawAct act={entry.act} />}
-                  {editor && <MergeAct act={entry.act} />}
                 </RecordItem>
               ))}
             </ol>
@@ -184,15 +192,11 @@ function DeciderOnQuestion() {
           {saidNothing.length > 0 && (
             <details className="mt-4 text-sm">
               <summary className="cursor-pointer text-muted">Reviewed as saying nothing on this question ({saidNothing.length})</summary>
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-3 space-y-3 text-base">
                 {saidNothing.map(({ act, question: on }) => (
-                  <li key={act.id} className="rounded-lg border border-line p-3">
-                    <p className="mb-1 text-xs text-muted">
-                      {actDate(act.occurred_on, formatDate)} · {KIND_LABEL[act.kind]}
-                    </p>
-                    <ActWords kind={act.kind} words={act.body} />
+                  <NewsItem key={act.id} variant="record" act={act} words={act.body}>
                     <OwnReview act={act} question={on} />
-                  </li>
+                  </NewsItem>
                 ))}
               </ul>
             </details>

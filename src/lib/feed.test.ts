@@ -114,6 +114,14 @@ describe('a story’s time', () => {
       ...over,
     })
   const base = came()
+
+  it('name who sent the source in when only one of its reports still tells', () => {
+    const decisions = [...base.decisions, decision('late-act', 'policy', 'aligned', 'clear', 'ed', nextDay), decision('late-too', 'policy', 'aligned', 'clear', 'ed', nextDay)]
+    const sent = { ...review('late-too', 'policy', 'aligned', 'clear', 'ana'), created_at: arrived, updated_at: arrived }
+    const story = buildStories(track(came({ decisions, reviews: [sent] }))).find((s) => s.source.id === 'late')!
+    expect(story.sender?.id).toBe('ana')
+  })
+
   const publishedAt = (more: TrackerData['decisions'], over: Partial<TrackerData> = {}, filter = {}) =>
     buildStories(track(came({ decisions: [...base.decisions, ...more], ...over })), filter).find((s) => s.source.id === 'late')?.at
 

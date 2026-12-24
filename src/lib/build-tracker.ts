@@ -1,5 +1,5 @@
 import type { Act, Bloc, BlocMember, BlocQuestion, Body, Decider, Decision, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
-import { WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
+import { EDITORS_ID, WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
 import { REVIEWER_TIERS, average, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
 import { frameQuestions, questionsAbove, type FramedQuestion } from '../../shared/framing.ts'
 import type { Standing } from './position.ts'
@@ -137,6 +137,13 @@ export type TrackerData<P extends Reviewer = Reviewer> = {
   // Who wrote each review, for the tier it counts in.
   people: P[]
 }
+
+// The report whose source heads an act's card: the first with a headline. A statement is shown as a quotation, so its
+// source has to have printed those words: an `excerpt` holds what a source printed where that is not the act's words.
+export const leadReport = <R extends { report: Pick<Report, 'excerpt'>; source: Pick<Source, 'title'> }>(kind: Act['kind'], reports: R[], words: string): R | undefined =>
+  reports.find(({ report, source }) => source.title && (kind !== 'says' || report.excerpt === null || report.excerpt === words))
+
+export type Sender = { id: string; tier: ReviewerTier }
 
 // The record as readers see it: an act an editor found to be the same as
 // another is shown as that one. Its reports go there, keeping the words their
@@ -498,6 +505,15 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
   const storedReport = new Map(c.reports.map((r) => [`${r.source_id} ${r.act_id}`, r]))
   const storedReview = new Map(c.reviews.map((r) => [`${r.reviewer_id} ${r.act_id} ${r.question_id}`, r]))
   const reportIn = (sourceId: string, actId: string) => storedReport.get(`${sourceId} ${actId}`)
+  // Reviews by the shared editors' account are readings from before reviews had authors, so they name no sender.
+  const writtenWith = new Map(reviews.filter((r) => r.reviewer_id !== EDITORS_ID).map((r) => [`${r.act_id} ${r.created_at}`, r.reviewer_id]))
+  const storedReportById = indexBy(c.reports, (r) => r.id)
+  // Who sent a report in, where the record tells: an act that comes in is written at one time with its report and the sender's review.
+  const senderOf = (reportId: string): Sender | undefined => {
+    const report = storedReportById.get(reportId)
+    const id = report && writtenWith.get(`${report.act_id} ${report.created_at}`)
+    return id ? { id, tier: tierOf(id) } : undefined
+  }
   const reviewBy = (reviewerId: string, actId: string, questionId: string) => storedReview.get(`${reviewerId} ${actId} ${questionId}`)
   const namedIn = groupBy(c.questionDeciders, (l) => l.question_id)
 
@@ -978,6 +994,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     sameActsOf,
     reportIn,
     reviewBy,
+    senderOf,
     reviewsOn,
     reviewersOf,
     isStopped,
