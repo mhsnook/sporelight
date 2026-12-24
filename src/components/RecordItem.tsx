@@ -101,7 +101,7 @@ export function NewsItem({
           {reviewedBy && <ReviewedBy {...reviewedBy} className="min-w-0 flex-1 py-0.5 open:basis-full" />}
           {hasEditorPanel && (
             <button type="button" className="editor-tag ml-auto cursor-pointer" aria-expanded={editing} aria-controls={panelId} onClick={() => setEditing(!editing)}>
-              Editors<span className="sr-only">: change this entry</span>
+              Editors<span className="sr-only">: archive or correct this entry</span>
               <span aria-hidden="true">{editing ? '▴' : '▾'}</span>
             </button>
           )}
