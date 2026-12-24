@@ -14,6 +14,8 @@ declare module '@tanstack/react-router' {
     // Set by /setup when it hands the first editor over to the review queue. The browser keeps it with the
     // history entry, so someone else can be signed in when it is read.
     setUpBy?: string
+    // The proposal a link to the review queue is about, whose card is opened first.
+    openCard?: string
   }
 }
 

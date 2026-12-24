@@ -2,8 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Decider, Position, Proposal, SetPosition } from '../../shared/schema.ts'
+import { useIsEditor } from '../lib/auth.ts'
 import type { Story, WaitingStory } from '../lib/feed.ts'
-import { SPECTRUM, STANDING_COLOR, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
+import { SPECTRUM, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
+import { queueCardLink } from '../lib/queue-link.ts'
 import { useDates } from '../lib/tracker.tsx'
 import { Token } from './bits.tsx'
 import { ArchivedCopy, NewsItem, Note, SMALL_TAG, SourceHead } from './RecordItem.tsx'
@@ -51,7 +53,7 @@ function Folded<T>({ items, render }: { items: T[]; render: (item: T) => ReactNo
     <>
       <ol className="divide-y divide-line px-4 sm:px-6">{(open ? items : items.slice(0, FOLDED)).map(render)}</ol>
       {items.length > FOLDED && (
-        <button type="button" aria-expanded={open} className="w-full cursor-pointer border-t-2 border-dashed border-line px-4 py-2.5 text-left sm:px-6 text-sm font-bold hover:bg-paper" onClick={() => setOpen(!open)}>
+        <button type="button" aria-expanded={open} className="w-full cursor-pointer border-t border-line px-4 py-2.5 text-left sm:px-6 text-sm font-bold hover:bg-paper" onClick={() => setOpen(!open)}>
           {open ? 'Show fewer' : `Show ${items.length - FOLDED} more`}
         </button>
       )}
@@ -127,14 +129,23 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
   useEffect(() => {
     if (linked) card.current?.scrollIntoView({ block: 'start' })
   }, [linked])
+  const editor = useIsEditor()
+  const title = story.source ? sourceLabel(story.source) : 'a proposal'
   const claims = story.items.flatMap(({ decider, claims }) => claims.map((claim) => ({ decider, claim })))
   return (
-    <article ref={card} className="scroll-mt-4 rounded-2xl border-2 border-dashed border-ink bg-surface text-sm" aria-label={`Not checked yet: ${story.source ? sourceLabel(story.source) : 'a proposal'}`} data-waiting>
+    <article ref={card} className="scroll-mt-4 rounded-2xl border-2 border-line bg-surface text-sm" aria-label={`Not checked yet: ${title}`} data-waiting>
       <div className="px-4 py-3.5 sm:px-6">
         <div className="flow-root">
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="btn btn-sm float-right mb-1 ml-3">
-            {open ? 'Hide' : 'Review'}
-          </button>
+          <div className="float-right mb-1 ml-3 flex flex-col items-center gap-2 sm:flex-row-reverse sm:gap-4">
+            {editor && (
+              <Link {...queueCardLink(story)} className="btn btn-sm">
+                Review<span className="sr-only"> {title}</span>
+              </Link>
+            )}
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={editor ? 'link cursor-pointer font-semibold' : 'btn btn-sm'}>
+              {open ? 'Hide' : editor ? 'Details' : 'Review'}
+            </button>
+          </div>
           {story.source ? (
             <SourceHead source={story.source} saysUndated>
               {' · '}
@@ -155,7 +166,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
           <ul className="mt-2 space-y-1 text-[13px]">
             {claims.slice(0, CLAIM_LINES).map(({ decider, claim }) => (
               <li key={claim.item.id} className="flex items-baseline gap-x-1.5">
-                <span className="size-2.5 shrink-0 rounded-full border-2 border-dashed" style={{ borderColor: STANDING_COLOR[claim.reading] }} />
+                <Token standing={claim.reading} className="mt-[3px] size-3 self-start" />
                 <span className="min-w-0">
                   <span className="font-semibold">{decider.name}</span> {standingLabel(claim.reading, claim.question).toLowerCase()}{' '}
                   <span className="text-muted">
@@ -170,7 +181,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
         )}
       </div>
       {open && (
-        <div className="border-t-2 border-dashed border-ink">
+        <div className="border-t border-line">
           <ol className="divide-y divide-line px-4 sm:px-6">
             {story.items.map(({ key, decider, claims }) => {
               const { claim } = claims[0]
@@ -198,7 +209,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
                 : [],
             ),
           )}
-          <div className="space-y-2 border-t-2 border-dashed border-ink rounded-b-[14px] bg-mint px-4 py-4 sm:px-6">
+          <div className="space-y-2 border-t border-line rounded-b-[14px] bg-mint px-4 py-4 sm:px-6">
             <p className="font-bold">Can you review this?</p>
             <p>
               {story.source && `${publishedLine(story.source, formatDate)}. `}

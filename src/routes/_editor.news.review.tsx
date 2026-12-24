@@ -56,7 +56,8 @@ function Queue() {
   const allContexts = useLiveQuery((q) => q.from({ row: db.proposal_contexts }))
   const allMentions = useLiveQuery((q) => q.from({ row: db.proposal_mentions }))
   const [tab, setTab] = useState<'pending' | 'reviewed'>('pending')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const openCard = useLocation({ select: (l) => l.state.openCard })
+  const [selectedId, setSelectedId] = useState<string | null>(openCard ?? null)
   const [listPage, setListPage] = useState(0)
   // The proposal as it was when it was sent: its own row says it is reviewed from then on.
   const [sent, setSent] = useState<{ proposal: Proposal; how: Finish['how'] } | null>(null)

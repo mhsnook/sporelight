@@ -348,7 +348,12 @@ test('an old article leads with its publish date on the card, in the queue and o
   await expect(waiting.getByTestId('published')).toHaveText('Published Jul 19, 2018 · 8 years ago')
   await expect(waiting.getByText('Published Jul 19, 2018. Read from the article by a model on Nov 19, 2026.')).toBeVisible()
   await page.goto(`/news?proposal=${undated.proposal}`)
-  await expect(page.getByRole('article', { name: `Not checked yet: ${other}` }).getByTestId('published')).toHaveText('Publish date not known')
+  const undatedStory = page.getByRole('article', { name: `Not checked yet: ${other}` })
+  await expect(undatedStory.getByTestId('published')).toHaveText('Publish date not known')
+  // For an editor the story leads to its own card, though the other one is ahead of it in the queue.
+  await undatedStory.getByRole('link', { name: `Review ${other}` }).click()
+  await expect(page).toHaveURL(/\/news\/review/)
+  await expect(page.getByRole('article', { name: other })).toBeVisible()
 })
 
 test('an editor sets the publish date of an undated article on the card, and it is saved when the card is published', async ({ page, request }) => {

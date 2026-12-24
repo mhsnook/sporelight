@@ -70,10 +70,10 @@ export function Star({ className = 'size-5 text-[10px]' }: { className?: string 
   return <span className={`grid shrink-0 place-items-center rounded-full border-2 border-ink bg-mixed leading-none ${className}`}>★</span>
 }
 
-// A position in words, beside its token. `dashed` is for one that is only claimed.
-export function PositionChip({ standing, presumed = false, dashed = false, children }: { standing: Standing; presumed?: boolean; dashed?: boolean; children: ReactNode }) {
+// A position in words, beside its token.
+export function PositionChip({ standing, presumed = false, children }: { standing: Standing; presumed?: boolean; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold whitespace-nowrap text-ink ${dashed ? 'border-dashed' : ''}`}>
+    <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold whitespace-nowrap text-ink">
       <Token standing={standing} presumed={presumed} className="size-3.5" />
       {children}
     </span>

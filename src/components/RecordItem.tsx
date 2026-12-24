@@ -74,7 +74,7 @@ export function NewsItem({
   const panelId = useId()
   // A source with a headline leads the card. Without one the act does.
   const lead = onRecord && reports[0]?.source.title ? reports[0] : undefined
-  const chips = position ?? <ReadingChips readings={readings} claimed={variant === 'waiting'} />
+  const chips = position ?? <ReadingChips readings={readings} />
   const actLine = (
     <div className="flex min-h-6 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
       <ActDateAndKind act={act} undated={undated} />
@@ -83,7 +83,7 @@ export function NewsItem({
   )
   const hasEditorPanel = editor && (reports.length > 0 || !!editorControls)
   return (
-    <li id={id} className={onRecord ? `scroll-mt-20 rounded-2xl border-2 border-ink bg-surface px-4 py-3.5 sm:px-5 ${checked ? '' : 'border-dashed'}` : 'py-4'}>
+    <li id={id} className={onRecord ? `scroll-mt-20 rounded-2xl border-2 bg-surface px-4 py-3.5 sm:px-5 ${checked ? 'border-ink' : 'border-line'}` : 'py-4'}>
       <div className="flow-root">
         <div className="float-right mb-1 ml-3 flex max-w-1/2 flex-wrap justify-end gap-1">{chips}</div>
         {lead ? (
@@ -133,14 +133,12 @@ export function NewsItem({
 }
 
 // Where the readings put the person, at a glance. Each one's own line says it in words, so these are hidden from a screen reader.
-function ReadingChips({ readings, claimed }: { readings: NewsReading[]; claimed: boolean }) {
+function ReadingChips({ readings }: { readings: NewsReading[] }) {
   // Opposite alignments share a label where one question asks about support and the other about opposing.
   const chips = new Map(readings.map((r) => [`${standingLabel(r.alignment, r.question)} ${r.alignment}`, { label: standingLabel(r.alignment, r.question), alignment: r.alignment }]))
   return [...chips].map(([key, { label, alignment }]) => (
     <span key={key} aria-hidden="true">
-      <PositionChip standing={alignment} dashed={claimed}>
-        {label}
-      </PositionChip>
+      <PositionChip standing={alignment}>{label}</PositionChip>
     </span>
   ))
 }
@@ -311,7 +309,7 @@ function SourceList({ reports, also }: { reports: RecordEntry['reports']; also: 
   )
 }
 
-export const SMALL_TAG = 'tag-pill px-2 py-px text-[11px] text-ink'
+export const SMALL_TAG = 'rounded-full bg-line/40 px-2 py-0.5 font-mono text-[11px] font-semibold text-ink uppercase'
 
 export function UncheckedTag() {
   return <span className={SMALL_TAG}>Not checked by an editor</span>
