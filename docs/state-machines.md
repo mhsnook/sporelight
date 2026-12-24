@@ -811,7 +811,7 @@ Governs what an act shows on a question, and whether an editor has checked it.
 **Gaps.**
 - A decision made on a question stands over one carried up to it, whichever is later (`readingGroups`, `src/lib/build-tracker.ts`). An editor who turns an act down on the parent and later publishes it on a measure leaves it off the parent.
 - A question whose reading is carried up from a sub-question has no decision made on it, so `editorsVerdict` there is `waiting` while the entry is marked checked through the sub-question.
-- One reviewer's `aligned` on two sub-questions of one parent counts twice in the parent's average (`readingGroups` groups by act and question, not by reviewer). The note under the list of reviews says each reviewer counts once (`src/lib/reviewers.ts:64-65`).
+- One reviewer's `aligned` on two sub-questions of one parent counts twice in the parent's average (`readingGroups` groups by act and question, not by reviewer).
 - The stop compares against `reviews.updated_at`, which the author's browser sets, and `decisions.decided_at`, which the room sets (section 10a). A reactivated person whose reviews were left stopped makes an old review count again by changing it. A decision cannot be changed. While they stay deactivated, everything of theirs is stopped whatever time it carries.
 - An act whose only reviews are stopped has no reading, so its list of reviews (`reviewersOf`) is empty and the stopped review is shown only on `/admin/accounts/<id>`.
 - Stopping an editor's work sets the verdict on what they decided back to an earlier decision or to `waiting`, while the proposals stay `reviewed` (section 16).

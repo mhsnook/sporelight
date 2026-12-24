@@ -15,7 +15,7 @@ Before this design, "checked by an editor" was worked out from the role a review
 For one act on one question:
 
 1. If an editor's decision stands, the reading is that decision. A decision that the act says nothing on the question leaves it off the record there.
-2. Otherwise the reviews of people count, each reviewer once, averaged.
+2. Otherwise the reviews of people count, averaged.
 3. If no person has reviewed it, the reviews of agents count the same way.
 
 On a question with sub-questions, a decision or review that an act is aligned with a sub-question, with a clear or concrete weight, also counts as aligned with every question above it. A decision carries up until the first question above that has a decision of its own, and a decision made on a question stands over one carried up to it. Several decisions carried up to one question are averaged. A review carries up until the first question above that its author reviewed directly or that an editor has decided, and not at all from a sub-question an editor has decided. Being against a sub-question says nothing above it.
