@@ -6,7 +6,8 @@ import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
 import { personChoices } from '../lib/role-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
-import { formatDate, formatDay, plural } from '../lib/position.ts'
+import { countPhrases, formatDate, formatDay, plural } from '../lib/position.ts'
+import { nounOf } from '../lib/question-form.ts'
 import { AccountControls } from '../components/AccountControls.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
@@ -33,11 +34,11 @@ function Admin() {
   )
 }
 
-function SectionHead({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+function SectionHead({ title, count, children }: { title: string; count: ReactNode; children: ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-2xl font-extrabold">
-        {title} <span className="text-faint">{count}</span>
+        {title} <span className="inline-block text-faint">{count}</span>
       </h2>
       {children}
     </div>
@@ -244,6 +245,14 @@ function AccountRow({ person, isMe, lastEditor, lastSeen }: { person: Person; is
   )
 }
 
+const questionCount = (questions: Question[]) => {
+  const under = questions.filter((q) => q.parent_id).length
+  return countPhrases([
+    [questions.length - under, 'top-level', 'top-level'],
+    [under, 'sub-question', 'sub-questions'],
+  ]).join(', ')
+}
+
 function Questions() {
   const { tracker } = useTracker()
   const all = useMemo(
@@ -258,7 +267,7 @@ function Questions() {
 
   return (
     <section>
-      <SectionHead title="Questions" count={listed.length}>
+      <SectionHead title="Questions" count={questionCount(listed)}>
         <Link to="/questions/new" className="btn btn-sm">
           New question
         </Link>
@@ -267,7 +276,7 @@ function Questions() {
       {archived.length > 0 && (
         <>
           <h3 className="mt-8 text-lg font-extrabold">
-            Archived <span className="text-faint">{archived.length}</span>
+            Archived <span className="text-faint">{questionCount(archived)}</span>
           </h3>
           <p className="mb-3 text-sm text-muted">Not listed on /questions and left out of the news search. Each page still works at its address.</p>
           <QuestionList questions={archived} />
@@ -278,7 +287,9 @@ function Questions() {
 }
 
 function QuestionList({ questions }: { questions: Question[] }) {
-  const { tracker } = useTracker()
+  // A sub-question whose question is in the other list, one archived and one not, gets a row of its own here.
+  const ids = new Set(questions.map((q) => q.id))
+  const ownRows = questions.filter((q) => !q.parent_id || !ids.has(q.parent_id))
   return (
     <div className="card overflow-hidden">
       <div className={`list-head ${questionCols}`}>
@@ -289,11 +300,39 @@ function QuestionList({ questions }: { questions: Question[] }) {
         <span />
       </div>
       <ul>
-        {questions.map((q) => (
-          <QuestionRow key={q.id} question={q} body={tracker.bodyById.get(q.body_id)?.name ?? ''} />
+        {ownRows.map((q) => (
+          <QuestionGroup key={q.id} question={q} ids={ids} />
         ))}
       </ul>
     </div>
+  )
+}
+
+// A question's row, then its sub-questions from the same list in a section that opens.
+function QuestionGroup({ question, ids, grouped = false }: { question: Question; ids: ReadonlySet<string>; grouped?: boolean }) {
+  const { tracker } = useTracker()
+  const under = tracker.subQuestionsOf(question.id).filter((q) => ids.has(q.id))
+  const asks = under.filter(tracker.isAsk).length
+  return (
+    <li className="border-t-2 border-dashed border-line first:border-t-0">
+      <QuestionRow question={question} grouped={grouped} />
+      {under.length > 0 && (
+        <details>
+          <summary className="-mt-2 cursor-pointer px-4 pt-2 pb-4 text-sm font-semibold text-muted hover:text-ink">
+            {countPhrases([
+              [under.length - asks, 'measure', 'measures'],
+              [asks, 'ask', 'asks'],
+            ]).join(', ')}
+            <span className="sr-only"> under {question.short_title}</span>
+          </summary>
+          <ul className="border-t-2 border-dashed border-line bg-paper pl-4 md:pl-0">
+            {under.map((q) => (
+              <QuestionGroup key={q.id} question={q} ids={ids} grouped />
+            ))}
+          </ul>
+        </details>
+      )}
+    </li>
   )
 }
 
@@ -333,7 +372,9 @@ function SiteTimeZone() {
 
 const STATUS = { open: 'Open', resolved: 'Resolved', lapsed: 'Lapsed' } as const
 
-function QuestionRow({ question, body }: { question: Question; body: string }) {
+function QuestionRow({ question, grouped }: { question: Question; grouped: boolean }) {
+  const { tracker } = useTracker()
+  const parent = question.parent_id ? tracker.questionById.get(question.parent_id) : undefined
   const [error, setError] = useState<string | null>(null)
   const archived = question.archived_at !== null
   function setArchived(on: boolean) {
@@ -341,12 +382,20 @@ function QuestionRow({ question, body }: { question: Question; body: string }) {
     db.questions.update(question.id, (q) => void (q.archived_at = on ? new Date().toISOString() : null)).isPersisted.promise.catch((err: unknown) => setError(`Not saved: ${errorText(err)}`))
   }
   return (
-    <li className={`list-row ${questionCols}`}>
-      <Link to="/q/$slug" params={{ slug: question.slug }} className="link min-w-0 font-semibold">
-        {question.title}
-      </Link>
+    <div className={`list-row ${questionCols}`}>
+      <div className={`min-w-0 ${grouped ? 'md:pl-6' : ''}`}>
+        {question.parent_id && (
+          <p className="text-sm text-muted">
+            <span className="first-letter:uppercase inline-block">{nounOf(question, tracker.isAsk(question))}</span>
+            {!grouped && parent && ` under ${parent.short_title}`}
+          </p>
+        )}
+        <Link to="/q/$slug" params={{ slug: question.slug }} className="link font-semibold">
+          {question.title}
+        </Link>
+      </div>
       <span className="flex flex-wrap gap-x-2 text-sm text-muted md:contents md:text-base md:text-ink">
-        <span>{body}</span>
+        <span>{tracker.bodyById.get(question.body_id)?.name}</span>
         <span>
           <span className="md:hidden">· </span>
           {STATUS[question.status]}
@@ -376,6 +425,6 @@ function QuestionRow({ question, body }: { question: Question; body: string }) {
           {error}
         </p>
       )}
-    </li>
+    </div>
   )
 }
