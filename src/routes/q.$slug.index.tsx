@@ -397,6 +397,9 @@ function EditorTools({ question, body }: { question: FramedQuestion; body: Body 
       <Link to="/q/$slug/edit" params={{ slug: question.slug }} className="btn btn-editor">
         Edit this {nounOf(question, tracker.isAsk(question))}
       </Link>
+      <Link to="/q/$slug/review" params={{ slug: tracker.rootOf(question).slug }} className="btn btn-editor">
+        Review proposals
+      </Link>
       <CloseQuestion question={question} />
       {body && (
         <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} className="btn btn-editor">

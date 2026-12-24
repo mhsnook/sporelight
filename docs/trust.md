@@ -36,7 +36,7 @@ Deactivating someone asks whether their work keeps counting (#57). When it stops
 
 ## What editors write
 
-- Publishing a card in `/news/review` writes one decision per act and question. Dismissing an entry writes a decision that the act says nothing on each of its questions. No decision is written where the one that stands is the same editor's and says the same. An editor who agrees with another editor's decision adds their own, so it stands if the other's work is stopped.
+- Publishing a card in `/q/<slug>/review` writes one decision per act and question. Dismissing an entry writes a decision that the act says nothing on each of its questions. No decision is written where the one that stands is the same editor's and says the same. An editor who agrees with another editor's decision adds their own, so it stands if the other's work is stopped.
 - An editor's own proposal is their review, like anyone's. It is not checked until an editor decides on it.
 - Editors do not have the member's review form yet. That comes with trust factors, when an editor's review gets its own weight.
 

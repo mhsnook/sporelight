@@ -35,8 +35,10 @@ import { Route as EditorAdminPeopleNewRouteImport } from './routes/_editor.admin
 import { Route as EditorAdminRolesRoleIdRouteImport } from './routes/_editor.admin.roles.$roleId'
 import { Route as EditorAdminRolesNewRouteImport } from './routes/_editor.admin.roles.new'
 import { Route as EditorAdminSeatsSeatIdRouteImport } from './routes/_editor.admin.seats.$seatId'
+import { Route as EditorNewsReviewOtherRouteImport } from './routes/_editor.news.review_.other'
 import { Route as EditorQSlugEditRouteImport } from './routes/_editor.q.$slug.edit'
 import { Route as EditorQSlugPastRouteImport } from './routes/_editor.q.$slug.past'
+import { Route as EditorQSlugReviewRouteImport } from './routes/_editor.q.$slug.review'
 import { Route as EditorAdminBodiesSlugIndexRouteImport } from './routes/_editor.admin.bodies.$slug.index'
 import { Route as EditorAdminOfficesOfficeIdIndexRouteImport } from './routes/_editor.admin.offices.$officeId.index'
 import { Route as EditorAdminBodiesSlugSeatsNewRouteImport } from './routes/_editor.admin.bodies.$slug.seats.new'
@@ -173,6 +175,11 @@ const EditorAdminSeatsSeatIdRoute = EditorAdminSeatsSeatIdRouteImport.update({
   path: '/admin/seats/$seatId',
   getParentRoute: () => EditorRoute,
 } as any)
+const EditorNewsReviewOtherRoute = EditorNewsReviewOtherRouteImport.update({
+  id: '/news/review_/other',
+  path: '/news/review/other',
+  getParentRoute: () => EditorRoute,
+} as any)
 const EditorQSlugEditRoute = EditorQSlugEditRouteImport.update({
   id: '/q/$slug/edit',
   path: '/q/$slug/edit',
@@ -181,6 +188,11 @@ const EditorQSlugEditRoute = EditorQSlugEditRouteImport.update({
 const EditorQSlugPastRoute = EditorQSlugPastRouteImport.update({
   id: '/q/$slug/past',
   path: '/q/$slug/past',
+  getParentRoute: () => EditorRoute,
+} as any)
+const EditorQSlugReviewRoute = EditorQSlugReviewRouteImport.update({
+  id: '/q/$slug/review',
+  path: '/q/$slug/review',
   getParentRoute: () => EditorRoute,
 } as any)
 const EditorAdminBodiesSlugIndexRoute =
@@ -233,8 +245,10 @@ export interface FileRoutesByFullPath {
   '/admin/roles/$roleId': typeof EditorAdminRolesRoleIdRoute
   '/admin/roles/new': typeof EditorAdminRolesNewRoute
   '/admin/seats/$seatId': typeof EditorAdminSeatsSeatIdRoute
+  '/news/review/other': typeof EditorNewsReviewOtherRoute
   '/q/$slug/edit': typeof EditorQSlugEditRoute
   '/q/$slug/past': typeof EditorQSlugPastRoute
+  '/q/$slug/review': typeof EditorQSlugReviewRoute
   '/admin/bodies/': typeof EditorAdminBodiesIndexRoute
   '/admin/bodies/$slug/': typeof EditorAdminBodiesSlugIndexRoute
   '/admin/offices/$officeId/': typeof EditorAdminOfficesOfficeIdIndexRoute
@@ -266,8 +280,10 @@ export interface FileRoutesByTo {
   '/admin/roles/$roleId': typeof EditorAdminRolesRoleIdRoute
   '/admin/roles/new': typeof EditorAdminRolesNewRoute
   '/admin/seats/$seatId': typeof EditorAdminSeatsSeatIdRoute
+  '/news/review/other': typeof EditorNewsReviewOtherRoute
   '/q/$slug/edit': typeof EditorQSlugEditRoute
   '/q/$slug/past': typeof EditorQSlugPastRoute
+  '/q/$slug/review': typeof EditorQSlugReviewRoute
   '/admin/bodies': typeof EditorAdminBodiesIndexRoute
   '/admin/bodies/$slug': typeof EditorAdminBodiesSlugIndexRoute
   '/admin/offices/$officeId': typeof EditorAdminOfficesOfficeIdIndexRoute
@@ -301,8 +317,10 @@ export interface FileRoutesById {
   '/_editor/admin/roles/$roleId': typeof EditorAdminRolesRoleIdRoute
   '/_editor/admin/roles/new': typeof EditorAdminRolesNewRoute
   '/_editor/admin/seats/$seatId': typeof EditorAdminSeatsSeatIdRoute
+  '/_editor/news/review_/other': typeof EditorNewsReviewOtherRoute
   '/_editor/q/$slug/edit': typeof EditorQSlugEditRoute
   '/_editor/q/$slug/past': typeof EditorQSlugPastRoute
+  '/_editor/q/$slug/review': typeof EditorQSlugReviewRoute
   '/_editor/admin/bodies/': typeof EditorAdminBodiesIndexRoute
   '/_editor/admin/bodies/$slug/': typeof EditorAdminBodiesSlugIndexRoute
   '/_editor/admin/offices/$officeId/': typeof EditorAdminOfficesOfficeIdIndexRoute
@@ -336,8 +354,10 @@ export interface FileRouteTypes {
     | '/admin/roles/$roleId'
     | '/admin/roles/new'
     | '/admin/seats/$seatId'
+    | '/news/review/other'
     | '/q/$slug/edit'
     | '/q/$slug/past'
+    | '/q/$slug/review'
     | '/admin/bodies/'
     | '/admin/bodies/$slug/'
     | '/admin/offices/$officeId/'
@@ -369,8 +389,10 @@ export interface FileRouteTypes {
     | '/admin/roles/$roleId'
     | '/admin/roles/new'
     | '/admin/seats/$seatId'
+    | '/news/review/other'
     | '/q/$slug/edit'
     | '/q/$slug/past'
+    | '/q/$slug/review'
     | '/admin/bodies'
     | '/admin/bodies/$slug'
     | '/admin/offices/$officeId'
@@ -403,8 +425,10 @@ export interface FileRouteTypes {
     | '/_editor/admin/roles/$roleId'
     | '/_editor/admin/roles/new'
     | '/_editor/admin/seats/$seatId'
+    | '/_editor/news/review_/other'
     | '/_editor/q/$slug/edit'
     | '/_editor/q/$slug/past'
+    | '/_editor/q/$slug/review'
     | '/_editor/admin/bodies/'
     | '/_editor/admin/bodies/$slug/'
     | '/_editor/admin/offices/$officeId/'
@@ -609,6 +633,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorAdminSeatsSeatIdRouteImport
       parentRoute: typeof EditorRoute
     }
+    '/_editor/news/review_/other': {
+      id: '/_editor/news/review_/other'
+      path: '/news/review/other'
+      fullPath: '/news/review/other'
+      preLoaderRoute: typeof EditorNewsReviewOtherRouteImport
+      parentRoute: typeof EditorRoute
+    }
     '/_editor/q/$slug/edit': {
       id: '/_editor/q/$slug/edit'
       path: '/q/$slug/edit'
@@ -621,6 +652,13 @@ declare module '@tanstack/react-router' {
       path: '/q/$slug/past'
       fullPath: '/q/$slug/past'
       preLoaderRoute: typeof EditorQSlugPastRouteImport
+      parentRoute: typeof EditorRoute
+    }
+    '/_editor/q/$slug/review': {
+      id: '/_editor/q/$slug/review'
+      path: '/q/$slug/review'
+      fullPath: '/q/$slug/review'
+      preLoaderRoute: typeof EditorQSlugReviewRouteImport
       parentRoute: typeof EditorRoute
     }
     '/_editor/admin/bodies/$slug/': {
@@ -670,8 +708,10 @@ interface EditorRouteChildren {
   EditorAdminRolesRoleIdRoute: typeof EditorAdminRolesRoleIdRoute
   EditorAdminRolesNewRoute: typeof EditorAdminRolesNewRoute
   EditorAdminSeatsSeatIdRoute: typeof EditorAdminSeatsSeatIdRoute
+  EditorNewsReviewOtherRoute: typeof EditorNewsReviewOtherRoute
   EditorQSlugEditRoute: typeof EditorQSlugEditRoute
   EditorQSlugPastRoute: typeof EditorQSlugPastRoute
+  EditorQSlugReviewRoute: typeof EditorQSlugReviewRoute
   EditorAdminBodiesIndexRoute: typeof EditorAdminBodiesIndexRoute
   EditorAdminBodiesSlugIndexRoute: typeof EditorAdminBodiesSlugIndexRoute
   EditorAdminOfficesOfficeIdIndexRoute: typeof EditorAdminOfficesOfficeIdIndexRoute
@@ -695,8 +735,10 @@ const EditorRouteChildren: EditorRouteChildren = {
   EditorAdminRolesRoleIdRoute: EditorAdminRolesRoleIdRoute,
   EditorAdminRolesNewRoute: EditorAdminRolesNewRoute,
   EditorAdminSeatsSeatIdRoute: EditorAdminSeatsSeatIdRoute,
+  EditorNewsReviewOtherRoute: EditorNewsReviewOtherRoute,
   EditorQSlugEditRoute: EditorQSlugEditRoute,
   EditorQSlugPastRoute: EditorQSlugPastRoute,
+  EditorQSlugReviewRoute: EditorQSlugReviewRoute,
   EditorAdminBodiesIndexRoute: EditorAdminBodiesIndexRoute,
   EditorAdminBodiesSlugIndexRoute: EditorAdminBodiesSlugIndexRoute,
   EditorAdminOfficesOfficeIdIndexRoute: EditorAdminOfficesOfficeIdIndexRoute,
