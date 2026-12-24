@@ -275,6 +275,12 @@ function Questions() {
           New question
         </Link>
       </SectionHead>
+      <p className="mb-3 text-sm text-muted">
+        The news is searched daily for questions marked as in the news.{' '}
+        <Link to="/news/reader" className="link font-semibold">
+          How the search is set up
+        </Link>
+      </p>
       <QuestionList questions={listed} />
       {archived.length > 0 && (
         <>

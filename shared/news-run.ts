@@ -32,6 +32,21 @@ export type NewsStep =
   | { kind: 'stopped_reading'; reason: string }
   | { kind: 'stopped'; reason: string }
 
+// How the news reader is set up, for the page editors read it on.
+export type NewsReader = {
+  gateway: string
+  model: string
+  search_provider: string
+  // A cron expression, in UTC.
+  schedule: string
+  max_reads: number
+  // The questions the daily search covers today.
+  questions: { slug: string; short_title: string; body_name: string }[]
+  // `paused` is whether the daily search would be skipped if it were due now.
+  // `waiting` and `reviewed_at` count only proposals from a news search, daily or started by an editor.
+  queue: { paused: boolean; waiting: number; reviewed_at: string | null }
+}
+
 export const RUN_ID = /^[0-9a-f-]{36}$/
 
 // One run searches each month of the range once, so this is also the most searches a run of past coverage makes.
