@@ -4,6 +4,10 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Left out, each deploy turns the workers.dev addresses back on, whatever the
+  // dashboard says. Production and Previews answer on sporelight.emju.in.
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/parties/*", "/feed.xml", "/mcp"]
