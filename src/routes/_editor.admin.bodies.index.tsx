@@ -5,8 +5,9 @@ import { useTracker } from '../lib/tracker.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Section } from '../components/form.tsx'
 import { OfficeList } from '../components/OfficeForm.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/admin/bodies/')({ component: Bodies })
+export const Route = createFileRoute('/_editor/admin/bodies/')({ component: Bodies, head: () => headTitle('Bodies') })
 
 const bodyCols = 'break-words md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_3rem_minmax(0,1.2fr)_minmax(0,1.3fr)_2rem]'
 

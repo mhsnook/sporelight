@@ -2,8 +2,9 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useTracker } from '../lib/tracker.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { BodyForm } from '../components/BodyForm.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/admin/bodies/new')({ component: NewBody })
+export const Route = createFileRoute('/_editor/admin/bodies/new')({ component: NewBody, head: () => headTitle('New body') })
 
 function NewBody() {
   const { isReady } = useTracker()

@@ -20,11 +20,13 @@ import { NotFound, ProgressBar, Syncing, Token } from '../components/bits.tsx'
 import { NewsSearch } from '../components/NewsSearch.tsx'
 import { Reveal } from '../components/review/Reveal.tsx'
 import { ReviewCard, people } from '../components/review/ReviewCard.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 
 type QueueSearch = { question?: string }
 
 export const Route = createFileRoute('/_editor/news/review')({
   component: Queue,
+  head: () => headTitle('Review queue'),
   validateSearch: (s: Record<string, unknown>): QueueSearch => ({ question: typeof s.question === 'string' && s.question ? s.question : undefined }),
 })
 

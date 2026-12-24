@@ -8,6 +8,7 @@ import { today, useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { Columns, Section, notSaved } from '../components/form.tsx'
 import { HoldingForm } from '../components/OfficeForm.tsx'
+import { PageTitle } from '../components/PageTitle.tsx'
 
 export const Route = createFileRoute('/_editor/admin/holdings/$holdingId')({ component: EditHolding })
 
@@ -23,6 +24,7 @@ function EditHolding() {
 
   return (
     <div className="space-y-6">
+      <PageTitle>{`${person.name} as ${office.label}`}</PageTitle>
       <div className="space-y-2">
         <Link to="/admin/offices/$officeId" params={{ officeId: office.id }} hash="holders" className="link text-sm">
           ← {office.label}
