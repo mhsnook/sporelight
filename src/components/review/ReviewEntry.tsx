@@ -4,7 +4,7 @@ import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, WEIGHTS, type Direction
 import { useTracker, type NearbyQuestion } from '../../lib/tracker.tsx'
 import { cameInOf } from '../../lib/claims.ts'
 import { commit } from '../../lib/review.ts'
-import { inputOf, questionInserts, questionProblems, relatedQuestionRows } from '../../lib/question-form.ts'
+import { DIRECTION_HINT, TITLE_HINT, inputOf, questionInserts, questionProblems, relatedQuestionRows } from '../../lib/question-form.ts'
 import { dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
 import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, formatDate, hostOf, sourceLabel, beforeTitle, stanceLabel, standingLabel, type Standing } from '../../lib/position.ts'
 import { Token } from '../bits.tsx'
@@ -788,7 +788,10 @@ function AddQuestion({ to, onAdded }: { to: FramedQuestion; onAdded: (questionId
         <label className="label" htmlFor={`${to.id}:new-title`}>
           What it is about
         </label>
-        <input id={`${to.id}:new-title`} name="title" required maxLength={200} placeholder="lowering the Medicare age to 55" className="field" />
+        <input id={`${to.id}:new-title`} name="title" required maxLength={200} placeholder="lowering the Medicare age to 55" aria-describedby={`${to.id}:title-hint`} className="field" />
+        <p id={`${to.id}:title-hint`} className="mt-1 text-[13px] text-muted">
+          {TITLE_HINT} {DIRECTION_HINT}
+        </p>
       </div>
       <fieldset className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
         <label className="flex min-h-9 cursor-pointer items-center gap-2">

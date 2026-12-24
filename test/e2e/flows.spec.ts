@@ -91,7 +91,7 @@ test('a question page draws each chamber in standing order, and every seat is ac
 test("a member's seat is lit in the colour of where their record leaves them when searched for", async ({ page }) => {
   // A sitting council member whose every reading on the question is against it, with no position set by hand.
   const [member] = query<{ name: string; alignment: Standing }>(`
-    SELECT d.name, 'against' AS position FROM deciders d
+    SELECT d.name, 'against' AS alignment FROM deciders d
     JOIN roles r ON r.decider_id = d.id JOIN seats s ON s.id = r.seat_id
     WHERE s.body_id = 'harbor-city-council' AND s.is_voting = 1 AND r.certainty = 'certain'
       AND (r.starts_on IS NULL OR r.starts_on <= '${DAY}') AND (r.ends_on IS NULL OR r.ends_on > '${DAY}')
@@ -310,8 +310,8 @@ test('an entry read by a model shows its words marked in the passage, opens the 
   const story = page.getByRole('article', { name: sourceTitle })
   await expect(story.locator('mark')).toHaveText(quote)
   await expect(story.getByText('Sato was plain about it.')).toBeVisible()
-  await expect(story.getByText('Free for city card holders')).toBeVisible()
-  await expect(story.getByText('Fare-free ferry')).toBeVisible()
+  await expect(story.getByText('a ferry that is free for city card holders only')).toBeVisible()
+  await expect(story.getByText('a fare-free harbor ferry')).toBeVisible()
 })
 
 test('an old article leads with its publish date on the card, in the queue and on Latest, with the read date after it', async ({ page, request }) => {
@@ -379,10 +379,10 @@ test('a reading across from a position editors set makes a decision card, and li
   await openCard(page, sourceTitle)
   await expect(page.getByRole('heading', { name: 'A new action by Nadezhda Okafor contradicts our recorded position' })).toBeVisible()
   const decision = page.getByRole('radiogroup', { name: 'Our position' })
-  await expect(decision.getByRole('radio', { name: /Keep our position: Yes/ })).toBeChecked()
-  await expect(page.getByRole('button', { name: /Publish, keep Yes/ })).toBeVisible()
-  await decision.getByRole('radio', { name: /Lift our position: No/ }).click()
-  await page.getByRole('button', { name: /Publish, show No/ }).click()
+  await expect(decision.getByRole('radio', { name: /Keep our position: Supports/ })).toBeChecked()
+  await expect(page.getByRole('button', { name: /Publish, keep Supports/ })).toBeVisible()
+  await decision.getByRole('radio', { name: /Lift our position: Opposes/ }).click()
+  await page.getByRole('button', { name: /Publish, show Opposes/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
 
   await page.goto('/q/free-ferry/nadezhda-okafor')
@@ -409,7 +409,7 @@ test('an entry can be published as a report of an act already on the record, rea
   await expect(entry.getByLabel('Date it happened')).toHaveValue('2026-06-09')
 
   await entry.getByRole('button', { name: 'Related proposals' }).click()
-  await entry.getByRole('radiogroup', { name: 'Ordinance 26-114: which way it points' }).getByRole('radio', { name: 'Against' }).click()
+  await entry.getByRole('radiogroup', { name: 'Ordinance 26-114: which way it points' }).getByRole('radio', { name: 'Opposes', exact: true }).click()
   await entry.getByRole('button', { name: 'Leave Fare-free ferry out' }).click()
   await expect(entry.getByText('Not read on Fare-free ferry')).toBeVisible()
 
@@ -599,7 +599,7 @@ test('someone the article only describes can be recorded as presumed, and their 
   await expect(entry.getByLabel('The words, from the source')).toHaveValue(words)
   await expect(entry.getByRole('radiogroup', { name: 'How much it counts' }).getByRole('radio', { name: 'Presumed' })).toBeChecked()
   await expect(page.locator('#approve')).toHaveText(/Publish needs both answers/)
-  await entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Against' }).click()
+  await entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Opposes', exact: true }).click()
   await page.getByRole('button', { name: /Publish 2 people/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 2 people')
 
@@ -693,7 +693,7 @@ test('a lead whose article was not read says so, starts empty, and cannot be pub
   await expect(publish).toHaveText(/Publish needs the words/)
   await entry.getByLabel('The words, from the source').fill('We cannot ask Bayport to carry our ferry.')
   await expect(publish).toHaveText(/Publish needs both answers/)
-  await direction.getByRole('radio', { name: 'Against' }).click()
+  await direction.getByRole('radio', { name: 'Opposes', exact: true }).click()
   await weight.getByRole('radio', { name: 'Clear' }).click()
   // The lead came with no date, and none is assumed. The search result's date is offered, named as such.
   await expect(publish).toBeEnabled()

@@ -101,7 +101,7 @@ function ExampleChart() {
 
         <dl className="order-3 flex flex-col gap-2 border-t-2 border-ink pt-3.5 text-sm font-semibold sm:text-base lg:order-2 lg:border-t-0 lg:pt-0">
           {SPECTRUM.map((s) => (
-            <div key={s} className="grid grid-cols-[18px_7.25rem_1fr_1.5rem] items-center gap-2.5">
+            <div key={s} className="grid grid-cols-[18px_9rem_1fr_1.5rem] items-center gap-2.5">
               <Token standing={s} className="size-[18px]" />
               <dt>{label(s)}</dt>
               <span
@@ -117,7 +117,7 @@ function ExampleChart() {
           </div>
         </dl>
 
-        <div className="order-2 grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 sm:grid-cols-[3rem_minmax(0,1fr)_5.75rem] sm:gap-x-4 sm:gap-y-2.5 lg:order-3 lg:col-span-2 lg:border-t-2 lg:border-ink lg:pt-[18px]">
+        <div className="order-2 grid grid-cols-[4.25rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 sm:grid-cols-[5.25rem_minmax(0,1fr)_5.75rem] sm:gap-x-4 sm:gap-y-2.5 lg:order-3 lg:col-span-2 lg:border-t-2 lg:border-ink lg:pt-[18px]">
           <span />
           <p className="tag text-right text-[10px] sm:text-[13px]">{EXAMPLE_MAJORITY} for a majority ▾</p>
           <span />

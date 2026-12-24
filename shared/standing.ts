@@ -54,7 +54,7 @@ const TOWARD_MIDDLE: Record<Position, Position> = { aligned: 'lean_aligned', lea
 
 // What several readings of one weight come to: the position they share, a lean
 // if they share only a side, and mixed if they do not.
-function together(positions: Position[]): Position {
+export function together(positions: Position[]): Position {
   const distinct = new Set(positions)
   if (distinct.size === 1) return positions[0]
   const sides = new Set(positions.map(sideOf))

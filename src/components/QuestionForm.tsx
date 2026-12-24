@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { framedText, verbUnder, type FramedQuestion } from '../../shared/framing.ts'
 import { inEffect, type Question } from '../../shared/schema.ts'
-import { LIMITS, bodyOf, inputOf, midSentence, nounOf, newQuestionRows, questionEdits, questionInserts, questionProblems, readQuestionForm, type Placement, type QuestionInput, type QuestionLinks } from '../lib/question-form.ts'
+import { DIRECTION_HINT, LIMITS, TITLE_HINT, bodyOf, inputOf, midSentence, nounOf, newQuestionRows, questionEdits, questionInserts, questionProblems, readQuestionForm, type Placement, type QuestionInput, type QuestionLinks } from '../lib/question-form.ts'
 import { DID_IT } from '../lib/position.ts'
 import { chambersIn } from '../lib/role-form.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
@@ -10,9 +10,6 @@ import { Choice, Field, Problems, SaveBar, Section, useSave } from './form.tsx'
 export type QuestionFormProps =
   | { place: Placement; editing?: undefined; onSaved: (saved: Question) => void }
   | { place?: undefined; editing: { question: FramedQuestion; links: QuestionLinks }; onSaved?: undefined }
-
-const TITLE_HINT = 'Name the thing itself. The page puts “Whether to support” or “Whether to oppose” in front of it.'
-const DIRECTION_HINT = 'Word a main question as something to be for: “protecting the wetlands”, not “the plan to drain the wetlands”. People who are for it are shown in green, here and on every measure under it.'
 
 // Fields keep stable `name`s: `readQuestionForm` reads them from the FormData on submit.
 export function QuestionForm(props: QuestionFormProps) {

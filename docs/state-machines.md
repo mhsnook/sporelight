@@ -1,6 +1,6 @@
 # State machines in Sporelight
 
-An inventory of every state machine, explicit or implicit, found by reading `main` at commit `557baf3` on 24 December 2026. Line numbers are for that commit and will drift. Nothing was run.
+An inventory of every state machine, explicit or implicit, found by reading `main` at commit `557baf3` on 24 December 2026. Line numbers are for that commit and will drift. Nothing was run. Sections 7, 11, 12, 13 and 15 were later changed for how a question is asked (`shared/framing.ts`): their rules are current, and the lines they name are not.
 
 ## How to read this
 
@@ -493,7 +493,7 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 
 Governs how a question is counted, where it sits under another, and who it is put to. Links between questions that are not parent and child are section 7a.
 
-**Where.** `questions.kind` (`migrations/0001_init.sql:48`, `shared/schema.ts:164`), `parent_id` (`migrations/0001_init.sql:47`), `chamber` (`migrations/0001_init.sql:53`), `implies_on_parent` (`migrations/0007_act_nature.sql:38`, `shared/schema.ts:186`), `question_bodies` (`migrations/0006_shared_questions_and_roles_at_large.sql:7-12`), `question_deciders` (`migrations/0004_evidence_model.sql:17-23`), `question_offices` (`migrations/0005_offices_and_terms.sql:37-42`).
+**Where.** `questions.kind` (`migrations/0001_init.sql:48`, `shared/schema.ts:164`), `parent_id` (`migrations/0001_init.sql:47`), `chamber` (`migrations/0001_init.sql:53`), `against_parent` (`migrations/0029_framed_questions.sql`, `shared/schema.ts`), `question_bodies` (`migrations/0006_shared_questions_and_roles_at_large.sql:7-12`), `question_deciders` (`migrations/0004_evidence_model.sql:17-23`), `question_offices` (`migrations/0005_offices_and_terms.sql:37-42`).
 
 - Derivations: `isAsk` (`src/lib/build-tracker.ts:360`), `measuresOf` and `asksOf` (`src/lib/build-tracker.ts:363-372`), `subQuestionsOf` (`src/lib/build-tracker.ts:382`), `rootOf` (`src/lib/build-tracker.ts:468`), `seatsPutTo` (`src/lib/build-tracker.ts:471-474`), `appliesTo` (`src/lib/build-tracker.ts:567-568`), `isPutTo` (`src/lib/build-tracker.ts:580`), `nounOf` (`src/lib/question-form.ts:41`).
 - "Is an ask" a second and third time, in SQL: `worker/reader.ts:43`, `worker/news.ts:44`. "The parent, or itself" in SQL: `worker/news.ts:286`, and one level down at `worker/news.ts:105`.
@@ -503,9 +503,10 @@ Governs how a question is counted, where it sits under another, and who it is pu
 **States.**
 - Stored: `kind` is `position` or `formal_act`.
 - Derived placement: top-level (no parent); measure (a parent, and no rows in `question_deciders` or `question_offices`); ask (a parent, and at least one such row).
-- Kind and placement are independent. The form starts a measure as `formal_act` with `implies_on_parent` support, and anything else as `position` (`src/components/QuestionForm.tsx:31-32`); either can be changed. The seed holds measures that are `position` with nothing implied (`scripts/build-seed.ts:464-482`).
+- Kind and placement are independent. The form starts a measure as `formal_act`, and anything else as `position` (`src/components/QuestionForm.tsx:31-32`); either can be changed. The seed holds measures that are `position` (`scripts/build-seed.ts:464-482`).
+- Derived verb (`frameQuestions`, `shared/framing.ts`): `support` on a top-level question; on a sub-question the parent's verb, or the other one when `against_parent` is set. A loop of parents ends at the question it started from. Every reading and standing is about the question asked with its verb, and labels are worded from the two together (`stanceLabel`, `src/lib/position.ts`).
 - What `kind` decides: on a `formal_act` question a person is listed from the acts that bind them and still hold, and a position set by hand is not read (`src/lib/build-tracker.ts:451-454`); the labels read "Has not" and the question's `act_label` (`src/lib/position.ts:55-56`); the model is told the question asks whether they did it (`worker/reader.ts:169`); the review card offers no hand-set position (`src/components/review/ReviewEntry.tsx:620`).
-- What placement decides: a measure is put to every seat in its bodies and chamber and an ask only to the people it names or who hold an office it names (section 3); a board is drawn for a measure and a list for an ask (`src/routes/q.$slug.index.tsx:52`); a sub-question can imply a reading on its parent (section 11).
+- What placement decides: a measure is put to every seat in its bodies and chamber and an ask only to the people it names or who hold an office it names (section 3); a board is drawn for a measure and a list for an ask (`src/routes/q.$slug.index.tsx:52`); an aligned reading on a sub-question carries up to its parent (section 11).
 
 **Transitions.**
 
@@ -514,15 +515,15 @@ Governs how a question is counted, where it sits under another, and who it is pu
 | made as a question, measure or ask | the question form | editor | sync room. The page refuses to open the form under a question that itself has a parent (`src/routes/_editor.questions.new.tsx:36`). |
 | position ↔ formal_act | the form's "What it asks" | editor | sync room; the form warns when readings exist (`src/components/QuestionForm.tsx:142-146`) |
 | measure ↔ ask | adding the first, or removing the last, link row | editor | The form refuses to save an ask with nobody to put it to (`src/lib/question-form.ts:87`), and edits the links only when the question is already an ask (`src/lib/question-form.ts:199`, `src/lib/question-form.ts:213`). So the form cannot turn one into the other. A direct write can. |
-| `implies_on_parent` set, changed or cleared | the form's "What supporting it says on", on any question with a parent (`src/components/QuestionForm.tsx:243-253`) | editor | sync room |
+| `against_parent` set or cleared | the form's "It goes against" box, on any question with a parent (`src/components/QuestionForm.tsx`) | editor | sync room; the form warns when readings exist |
 | `chamber` changed | the form, or a chamber rename in the body | editor | sync room |
 | slug, body, parent, order | never, by the form | — | browser only (`src/lib/question-form.ts:188-192`) |
 | removed | never: no page deletes a question, and archiving (section 6) is the only way to retire one | — | the sync room would accept a delete from an editor; the foreign keys refuse it while any row points at the question |
 
 **Invariants.**
 - `isAsk` does not look at `parent_id`. A top-level question with a link row would count as an ask. The form never makes one (`src/lib/question-form.ts:140-145`).
-- `implies_on_parent` is set only on a question with a parent (`src/lib/question-form.ts:138`, `src/lib/question-form.ts:203`). Browser only. It is one of four directions in the schema and the form (`src/lib/question-form.ts:67`); the column's check also admits `lean_oppose` (`migrations/0007_act_nature.sql:38`), which `migrations/0012_review_model.sql:22` rewrote where it was stored.
-- Sub-questions are one level deep. `rootOf` goes up one level (`src/lib/build-tracker.ts:468`); implied readings go up one level (`src/lib/build-tracker.ts:211-219`, section 11); the evidence rule looks at one parent (section 6). Nothing in the database prevents a deeper tree or a question that is its own ancestor; `questionFamily` and the `/news` filter walk any depth and stop on a loop (`src/lib/feed.ts:61-70`, `src/routes/news.tsx:165-176`).
+- `against_parent` is written as false on a question with no parent (`newQuestionRows`, `questionEdits`). Browser only. The verb of a top-level question is `support` whatever the column holds. `implies_on_parent` is still a column, read only by code deployed before `migrations/0029_framed_questions.sql`.
+- Sub-questions are one level deep. `rootOf` goes up one level (`src/lib/build-tracker.ts:468`); readings carry up any number of levels (section 11); the evidence rule looks at one parent (section 6). Nothing in the database prevents a deeper tree or a question that is its own ancestor; `questionFamily` and the `/news` filter walk any depth and stop on a loop (`src/lib/feed.ts:61-70`, `src/routes/news.tsx:165-176`).
 - A sub-question is listed under its parent's body (`src/lib/question-form.ts:103`, `src/lib/question-form.ts:112`). The other bodies it is put to start as the parent's (`src/components/QuestionForm.tsx:34`) and are then edited apart from it. Not enforced.
 - `chamber` names a chamber that seats in the question's bodies have. It is matched as text (`src/lib/build-tracker.ts:473`, `src/lib/build-tracker.ts:592`); nothing ties it to a seat. A question whose chamber matches no seat has an empty board.
 - A slug is unique (`migrations/0001_init.sql:45`). The form picks a free one from its local copy (`src/lib/form-input.ts:32-38`); the constraint refuses a clash between two editors.
@@ -530,7 +531,7 @@ Governs how a question is counted, where it sits under another, and who it is pu
 
 **Gaps.**
 - Changing `kind` on a question with a record changes every standing on it at once: a formal-act question reads only acts that bind (section 13) and ignores any position set by hand (`src/lib/build-tracker.ts:451-454`). The set-position rows stay. Confirmed.
-- Changing `implies_on_parent` on a sub-question with readings adds, removes or turns every implied reading on its parent at once, since they are worked out and not stored (`src/lib/build-tracker.ts:211-219`). The form warns about `kind` and not about this (`src/components/QuestionForm.tsx:243-253`). Confirmed.
+- Changing `against_parent` on a sub-question changes its verb and that of everything under it at once, so every reading there says the opposite of the thing it is about. The stored alignments do not change. The form says so before it is saved.
 - "Is an ask" is worked out in three places from the two link tables (`src/lib/build-tracker.ts:360`, `worker/reader.ts:43`, `worker/news.ts:44`), and what the form treats as fixed when a question is made (`Placement`, `src/lib/question-form.ts:43-46`) is stored nowhere. The three agree at this commit.
 - The edit form's chamber select offers the chambers of the body the question is listed under (`src/components/QuestionForm.tsx:45`, `src/components/QuestionForm.tsx:222-233`). When the stored chamber is not one of them, or the body has no chambers left, saving any edit writes the chamber as null and puts the question to the whole body (`src/lib/question-form.ts:66`, `src/lib/question-form.ts:205`). Suspected: it depends on the select falling back to its first option.
 - The roster the news search builds for a question ignores its chamber, where the tracker applies it; section 20 has the detail. `propose` applies the tracker's rule, so nothing wrong is queued (`worker/tracker.ts:62`).
@@ -553,7 +554,7 @@ Governs which other questions an act on one question may also be read on, and wh
 - Derived, per question (`relatedTo`): its smaller steps; the fuller proposal it is a step of; its related questions, from rows in either direction. In that order, then by `sort`.
 - Derived, per question and person (`nearbyFor`): the question's family (the main question, the measures under it in the person's chamber, the asks put to them on the viewed day), then the links of the main question, then the links of the question itself. The question itself is left out, and so is an ask not put to them.
 - A linked question is a top-level question: no parent, the same body and chamber as the question it was linked to when made (`src/lib/question-form.ts:103`, `src/lib/question-form.ts:242`), and the same `sort` (`src/lib/question-form.ts:115`). It has its own page, its own card on `/questions`, and its own daily search if marked as in the news.
-- A relation carries no reading. Nothing counts from one end to the other, unlike `implies_on_parent` (section 7). What a relation does: the review card offers the other question for the same act; the board shows a person's standing there as a hint; the model is given the other question and told that support for a smaller step is not support for the main question.
+- A relation carries no reading. Nothing counts from one end to the other, unlike a sub-question and its parent (section 11). What a relation does: the review card offers the other question for the same act; the board shows a person's standing there as a hint; the model is given the other question and told that support for a smaller step is not support for the main question.
 
 The four readers apply different filters:
 
@@ -625,7 +626,7 @@ No page deletes an act. No page sets `primary_source_id`: `propose` and `planRev
 - `withdrawn_on` is on or after `occurred_on`. Not enforced anywhere. The date input has no bounds (`src/components/MergeAct.tsx:84`).
 - An act's person never changes. No page offers it; `planReview` never writes `decider_id` on an act on file.
 - A concrete reading belongs to a commitment or a use of office. See section 12: not enforced.
-- `onRecord` does not look at whether the reading was given directly. A use of office, or a commitment on an open measure, read on the parent through `implies_on_parent` is on the record on the parent. The comment on `Signal` says "read directly" (`shared/standing.ts:26-29`).
+- `onRecord` does not look at whether the reading was given directly. A use of office, or a commitment on an open measure, read on the parent through a sub-question is on the record on the parent. The comment on `Signal` says "read directly" (`shared/standing.ts:26-29`).
 - The withdrawal controls exist only on a record entry of `/q/<slug>/<person>` (`src/routes/q.$slug.$decider.tsx:173`). An act with no reading on any question (every counting review says nothing) has no page where it can be withdrawn or marked as the same as another.
 
 **Gaps.**
@@ -736,9 +737,9 @@ Governs what an act shows on a question, and whether the editors have checked it
 1. Take the first tier that has any review: editor, then person, then agent.
 2. If every review in that tier says nothing, there is no reading, whatever a lower tier says.
 3. Otherwise average the positions given on a scale from -2 to +2, halves rounding toward mixed, and average the weights, rounding down.
-4. A review of `support` on a sub-question whose `implies_on_parent` is set also counts on the parent as that implied direction, by the same reviewer and at the same weight, if its weight is clear or concrete, the reviewer is in the top tier that counts on the sub-question, and the reviewer has no review of the act on the parent directly (`src/lib/build-tracker.ts:211-219`). It carries one level: an implied review is not implied again on the parent's parent. A stopped review, or a says-nothing review, on the parent by the same reviewer still blocks their carry-up (`src/lib/build-tracker.ts:203`).
+4. A review of `aligned` on a sub-question also counts as `aligned` on every question above it, by the same reviewer and at the same weight, if its weight is clear or concrete and the reviewer is in the top tier that counts on the sub-question. It stops at the first question above that the reviewer has reviewed the act on directly (`readingGroups`, `src/lib/build-tracker.ts`). A stopped review, or a says-nothing review, there by the same reviewer still blocks it.
 
-**Transitions.** Any change to a review (section 10), a same-act mark (section 9), a question's `implies_on_parent` or parent (section 7), or a reviewer's `people.role`, `deactivated_at` or `reviews_stopped_at` (section 24). A browser rebuilds the tracker when any of those `people` fields changes and not on a new display name (`src/lib/tracker.tsx:48`).
+**Transitions.** Any change to a review (section 10), a same-act mark (section 9), a question's parent (section 7), or a reviewer's `people.role`, `deactivated_at` or `reviews_stopped_at` (section 24). A browser rebuilds the tracker when any of those `people` fields changes and not on a new display name (`src/lib/tracker.tsx:48`).
 
 **Invariants.**
 - A reviewer's tier is the tier they had when they reviewed. **Not held.** The tier is read from the current row; tested as such (`src/lib/build-tracker.test.ts:573`).
@@ -752,16 +753,15 @@ Governs what an act shows on a question, and whether the editors have checked it
 - Making a member an editor turns every review they ever wrote into an editors' review. Their own pending submissions read as `published`, appear in `/news` and the Atom feed as checked, and outrank other members' reviews, with no card reviewed. Confirmed (`src/lib/build-tracker.ts:171`, `src/lib/build-tracker.ts:281-291`, `src/lib/feed.ts:91`).
 - Making an editor a member does the reverse: everything they published reads as not checked and leaves the published feed, while the proposals stay `reviewed`. Confirmed by the same lines.
 - An editor who uses "Add to the record" or the MCP tool has their review written by the Worker under their own id (`worker/index.ts:146-152`, `worker/tracker.ts:173`). It counts in the editor tier at once, so the act reads as checked and enters the published feed while its proposal is still pending. `propose` does not look at the sender's role. Confirmed by reading.
-- Two editors' reviews of one act on one question are averaged. If one published and one dismissed, the published reading stands unchanged. Confirmed. If one editor says nothing on a parent directly and another's support on a sub-question carries up, the parent has a reading marked checked while `editorsVerdict` on the parent is `turned_down`. Confirmed by reading `readingsOf` and `editorsVerdict`; needs two editors.
-- One reviewer's support on two sub-questions that both imply something on the parent counts twice in the parent's average (`src/lib/build-tracker.ts:207-221` groups by act and question, not by reviewer; tested at `src/lib/build-tracker.test.ts:620`). The note under the list of reviews says each reviewer counts once (`src/lib/reviewers.ts:59`).
+- Two editors' reviews of one act on one question are averaged. If one published and one dismissed, the published reading stands unchanged. Confirmed. If one editor says nothing on a parent directly and another's `aligned` on a sub-question carries up, the parent has a reading marked checked while `editorsVerdict` on the parent is `turned_down`. Confirmed by reading `readingsOf` and `editorsVerdict`; needs two editors.
+- One reviewer's `aligned` on two sub-questions of one parent counts twice in the parent's average (`src/lib/build-tracker.ts:207-221` groups by act and question, not by reviewer; tested at `src/lib/build-tracker.test.ts:620`). The note under the list of reviews says each reviewer counts once (`src/lib/reviewers.ts:59`).
 - The stop compares against `reviews.updated_at`, which the author's browser sets. A reactivated person whose reviews were left stopped makes an old review count again by changing it. While they stay deactivated, a forward-dated review is still stopped.
 - An act whose only reviews are stopped has no reading, so its list of reviews (`reviewersOf`) is empty and the stopped review is shown only on `/admin/accounts/<id>`.
 - Stopping an editor's reviews sets the verdict on what they published back to `waiting`, while the proposals stay `reviewed` (section 16).
 - The news reader is an account like any other in `/admin` (`src/routes/_editor.admin.index.tsx:156` leaves out only `editors`). Deactivating it with "Stop counting" stops every review the news search writes from then on as well, because `propose` writes as `news-reader` without reading its row (`worker/tracker.ts:106`). Those acts have no reading, while a waiting story still shows the claim and says it counts (`src/components/Story.tsx:277`). The derived effect is confirmed by reading; whether Better Auth accepts the ban for that account was not run.
 - The `editors` identity holds every review migrated from the old `readings` table. Its controls are hidden in the browser only (`src/routes/_editor.admin.accounts.$personId.tsx:44`). A role change to member, or a ban with `reviews: 'stop'`, sent to Better Auth's admin routes for `editors` is not refused by the Worker's hook (`worker/auth.ts:72-86`) and would move or stop all of them. Suspected: Better Auth's handling of those two calls was not read.
-- Only `support` on a sub-question carries up. A review of `oppose` on a measure says nothing on the parent, whatever `implies_on_parent` is.
+- Only `aligned` on a sub-question carries up. A review of `against` on a measure says nothing on the parent.
 - The verdict is computed in one function and read by the record's "not checked" tag, the published feed, the waiting list, the queue's tags and the intake repeat rule, so those agree with each other. They can disagree with `proposals.status` (section 16).
-- The database allows `lean_oppose` in `questions.implies_on_parent` (`migrations/0007_act_nature.sql:38`); the schema allows only the four directions (`shared/schema.ts:186`), and the question form writes only those (`src/lib/question-form.ts:67`). A row holding it would produce an implied reading no review can give.
 
 **Interactions.** Feeds sections 11a, 13, 14, 17 and 23. Depends on sections 7, 9, 10 and 24.
 
@@ -799,10 +799,10 @@ They are checked in that order (`src/lib/build-tracker.ts:310`). Each row also c
 
 Not a machine of its own. Two ordered scales that sections 10, 11 and 13 share, and one coupling rule between weight and act kind that nothing enforces.
 
-**Where.** `POSITIONS` (`shared/schema.ts:4`), `DIRECTIONS` (`shared/schema.ts:21`), `WEIGHTS` (`shared/schema.ts:30`), `OWN_WEIGHTS` (`shared/schema.ts:32`), `carriesUp` (`shared/schema.ts:34`), `usualWeight` (`shared/schema.ts:455`), `withWeight` (`src/lib/review-form.ts:131`). Database CHECKs on `reviews.position` and `reviews.weight` (`migrations/0022_reviews_come_in.sql:60-61`).
+**Where.** `POSITIONS` (`shared/schema.ts:4`), `DIRECTIONS` (`shared/schema.ts:21`), `WEIGHTS` (`shared/schema.ts:30`), `OWN_WEIGHTS` (`shared/schema.ts:32`), `carriesUp` (`shared/schema.ts:34`), `usualWeight` (`shared/schema.ts:455`), `withWeight` (`src/lib/review-form.ts:131`). Database CHECKs on `reviews.alignment` (`migrations/0029_framed_questions.sql`) and `reviews.weight` (`migrations/0022_reviews_come_in.sql:61`). `reviews.position` and `set_positions.position` hold the same answer in the values used before (`support`, `lean_support`, `mixed`, `lean_oppose`, `oppose`); triggers copy a write of either column to the other until a later migration drops the old one.
 
 **Scales.**
-- A review's direction is one of four: support, lean_support, mixed, oppose. A reading or a standing is one of five: those plus lean_oppose, which only an average or a calculation produces. A position set by hand can be any of the five (`shared/schema.ts:219`).
+- A review's direction is one of four: aligned, lean_aligned, mixed, against, each said of the question as it is asked (section 7). A reading or a standing is one of five: those plus lean_against, which only an average or a calculation produces. A position set by hand can be any of the five (`shared/schema.ts:219`).
 - Weight, lowest first: presumed, passing, clear, concrete. `summarize` and the array order define the ranking.
 
 **The coupling rule.** "Concrete" means a vote, a signature, a pledge or another use of office. Three pieces of code assume a concrete reading belongs to a `commits` or `does` act:
@@ -832,7 +832,7 @@ Governs the position shown for a person on a question.
 
 **Where.** Not stored. `calculatePosition` (`shared/standing.ts:79-96`), `together` (`shared/standing.ts:57-62`), `newestOf` (`shared/standing.ts:64-67`), `calculate` (`src/lib/build-tracker.ts:438-439`), `agreed` (`src/lib/build-tracker.ts:429-432`), `listingFor` (`src/lib/build-tracker.ts:447-458`), `Standing` (`src/lib/position.ts:3-5`), `standingLabel` (`src/lib/position.ts:54-58`). Also built in the Worker for the MCP tools (`currentTracker`, `worker/record.ts:56-71`; `worker/mcp.ts:208`).
 
-**States.** Six: support, lean_support, mixed, lean_oppose, oppose, unknown. Each listing carries three values: `calculated`, `set` (section 15) and `standing`, which is the set position if one exists, otherwise the calculated one. `listingFor` also takes an entry not on file yet and acts to leave out, which is how a review card and a waiting story show where publishing would leave someone (`src/lib/review-form.ts:156-167`, `src/lib/feed.ts:143`).
+**States.** Six: aligned, lean_aligned, mixed, lean_against, against, unknown. Each listing carries three values: `calculated`, `set` (section 15) and `standing`, which is the set position if one exists, otherwise the calculated one. `listingFor` also takes an entry not on file yet and acts to leave out, which is how a review card and a waiting story show where publishing would leave someone (`src/lib/review-form.ts:156-167`, `src/lib/feed.ts:143`).
 
 **Rules on a position question**, over the person's dated readings on that question, each marked in force unless its commitment is withdrawn:
 1. Readings not in force are left out.
@@ -1955,9 +1955,9 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
 
 2. **A cosponsorship contradicts a position set by hand and nobody is asked.** Confirmed.
    1. Editors set a person to "No" on a question, with a reason.
-   2. A proposal arrives: the person cosponsored the bill. The item is on the measure, whose `implies_on_parent` is support.
+   2. A proposal arrives: the person cosponsored the bill. The item is on the measure.
    3. The card computes `across` on the entry's question, the measure. A measure is a formal-act question, for which `listingFor` returns no set position (`src/lib/build-tracker.ts:451-454`), so `across` is undefined (`src/routes/_editor.news.review.tsx:401-404`). The queue does not sort the card first and the card shows no decision.
-   4. The editor publishes. The record on the parent now has a concrete act of support; the page still shows "No" with the old reason and "the record alone works out to Yes". No card will offer "Lift" until some later proposal on the parent itself points across.
+   4. The editor publishes. The record on the parent now has a concrete aligned act; the page still shows "Opposes" with the old reason and that the record alone works out to "Supports". No card will offer "Lift" until some later proposal on the parent itself points across.
    
    The same holds for any reading added under "Related proposals".
 
@@ -1968,9 +1968,9 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
    4. It stays so until an editor dismisses the card.
 
 4. **Two editors publish the same card.** Suspected: the code allows it and it was not run.
-   1. Both have the card open. Editor A publishes support; editor B, a moment later and before A's change arrives, dismisses.
+   1. Both have the card open. Editor A publishes `aligned`; editor B, a moment later and before A's change arrives, dismisses.
    2. For a proposal with acts, both commits succeed: each writes only their own reviews, and each sets the proposal reviewed. `reviewed_by` is whoever wrote last.
-   3. The editor tier now has a support and a says-nothing. The says-nothing is dropped; the reading stands as A's. B's dismissal has no effect and B is recorded as the reviewer.
+   3. The editor tier now has an `aligned` and a says-nothing. The says-nothing is dropped; the reading stands as A's. B's dismissal has no effect and B is recorded as the reviewer.
    4. If instead both publish with different directions, the two are averaged.
    5. For a lead, both plans insert an act with the same id (the item's id, `src/lib/review-form.ts:57`); the second commit fails on the primary key and that editor's card comes back with an error.
 
@@ -1988,7 +1988,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
    A member can reach the same state with "Review it yourself" on any act.
 
 7. **A measure closes and its commitments still decide the parent.** Confirmed.
-   1. A person cosponsors a bill; support is implied on the parent with concrete weight.
+   1. A person cosponsors a bill; the aligned reading carries up to the parent with concrete weight.
    2. The bill's measure closes. On the parent the entry's lapse becomes `closed`, so it is no longer on the record.
    3. `calculate` still counts it as in force (`src/lib/build-tracker.ts:439`), so it is still the most recent concrete act and still decides the standing, now with a footing drawn from dated signals only.
 
@@ -2084,4 +2084,4 @@ All of these depend on time only through a day or a clock passed as an argument.
 | 33, 34 The other UI flows | each waits on a server answer |
 | 35, 36 Migrations and Previews | builds from several branches applying to one database; rooms from different builds sharing one change log |
 
-The stored status columns that do have a database CHECK are: `questions.status`, `roles.certainty`, `roles.contest`, `acts.kind`, `reviews.position`, `reviews.weight`, `proposals.status`, `proposals.origin`, `sources.published_on_from`, `sources.kind`, `people.kind`, `people.role`, `article_reads.outcome`, `archive_attempts.outcome`, `news_runs.outcome`, `news_runs.started_by`, `tool_runs.tool`, `question_relations.kind`, `set_positions.position`, `questions.kind`, `questions.implies_on_parent`, `office_holders.certainty`. Each check covers one column's set of values. None covers a pair of columns or a transition, apart from `same_acts` (an act is not itself), the single-row check on `site`, and the two keep-one-editor triggers.
+The stored status columns that do have a database CHECK are: `questions.status`, `roles.certainty`, `roles.contest`, `acts.kind`, `reviews.position`, `reviews.alignment`, `reviews.weight`, `proposals.status`, `proposals.origin`, `sources.published_on_from`, `sources.kind`, `people.kind`, `people.role`, `article_reads.outcome`, `archive_attempts.outcome`, `news_runs.outcome`, `news_runs.started_by`, `tool_runs.tool`, `question_relations.kind`, `set_positions.position`, `questions.kind`, `questions.implies_on_parent`, `office_holders.certainty`. Each check covers one column's set of values. None covers a pair of columns or a transition, apart from `same_acts` (an act is not itself), the single-row check on `site`, and the two keep-one-editor triggers.

@@ -1,4 +1,4 @@
-import type { Act, Decider, Office, OfficeHolder, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
+import type { Act, Bloc, BlocMember, Decider, GroupSpeaker, Office, OfficeHolder, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
 import { EDITORS_ID, NEWS_READER_ID, pairId } from '../../shared/schema.ts'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { buildTracker, type Reviewer, type TrackerData } from './build-tracker.ts'
@@ -52,6 +52,10 @@ export const source = (id: string, over: Partial<Source> = {}): Source => ({ id,
 export const act = (id: string, deciderId: string, over: Partial<Act> = {}): Act => ({ id, decider_id: deciderId, kind: 'says', occurred_on: '2026-01-01', body: id, primary_source_id: null, withdrawn_on: null, created_at: '2026-01-01T00:00:00.000Z', ...over })
 export const report = (sourceId: string, actId: string, over: Partial<Report> = {}): Report => ({ id: `${sourceId}>${actId}`, source_id: sourceId, act_id: actId, excerpt: null, passage: null, created_at: '2026-01-01T00:00:00.000Z', ...over })
 export const review = (actId: string, questionId: string, alignment: Review['alignment'], weight: Review['weight'] = 'clear', reviewerId = EDITORS_ID): Review => ({ id: `${reviewerId}:${actId}@${questionId}`, reviewer_id: reviewerId, act_id: actId, question_id: questionId, alignment, weight, based_on: null, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z' })
+export const bloc = (id: string, over: Partial<Bloc> = {}): Bloc => ({ id, body_id: 'body', name: id, ...over })
+export const blocMember = (blocId: string, deciderId: string): BlocMember => ({ id: `${blocId}:${deciderId}`, bloc_id: blocId, decider_id: deciderId })
+export const partySpeaker = (affiliation: string, deciderId: string, bodyId = 'body'): GroupSpeaker => ({ id: `${bodyId}:${affiliation}:${deciderId}`, decider_id: deciderId, bloc_id: null, body_id: bodyId, affiliation })
+export const blocSpeaker = (blocId: string, deciderId: string): GroupSpeaker => ({ id: `${blocId}:${deciderId}`, decider_id: deciderId, bloc_id: blocId, body_id: null, affiliation: null })
 export const proposal = (id: string, sourceId: string, over: Partial<Proposal> = {}): Proposal => ({ id, source_id: sourceId, origin: 'reader', submitted_by: null, status: 'pending', unread: null, created_at: '2026-01-01T00:00:00.000Z', reviewed_at: null, reviewed_by: null, ...over })
 export const item = (id: string, proposalId: string, deciderId: string, questionId: string, over: Partial<ProposalItem> = {}): ProposalItem => ({
   id,
@@ -84,6 +88,9 @@ export const data = (over: Partial<TrackerData>): TrackerData => ({
   reports: [],
   reviews: [],
   sameActs: [],
+  blocs: [],
+  blocMembers: [],
+  groupSpeakers: [],
   people: [reviewer(EDITORS_ID, 'editor', 'person')],
   ...over,
 })

@@ -47,6 +47,11 @@ DELETE FROM reviews WHERE act_id IN (SELECT id FROM removed_acts) OR question_id
 DELETE FROM same_acts WHERE act_id IN (SELECT id FROM removed_acts) OR same_as_id IN (SELECT id FROM removed_acts);
 DELETE FROM reports WHERE act_id IN (SELECT id FROM removed_acts);
 DELETE FROM acts WHERE id IN (SELECT id FROM removed_acts);
+DELETE FROM group_speakers WHERE decider_id IN (SELECT id FROM removed_deciders) OR body_id IN (SELECT id FROM removed_bodies)
+   OR bloc_id IN (SELECT id FROM blocs WHERE body_id IN (SELECT id FROM removed_bodies));
+DELETE FROM bloc_members WHERE decider_id IN (SELECT id FROM removed_deciders)
+   OR bloc_id IN (SELECT id FROM blocs WHERE body_id IN (SELECT id FROM removed_bodies));
+DELETE FROM blocs WHERE body_id IN (SELECT id FROM removed_bodies);
 DELETE FROM set_positions WHERE question_id IN (SELECT id FROM removed_questions) OR decider_id IN (SELECT id FROM removed_deciders);
 DELETE FROM question_relations WHERE question_id IN (SELECT id FROM removed_questions) OR related_id IN (SELECT id FROM removed_questions);
 DELETE FROM question_deciders WHERE question_id IN (SELECT id FROM removed_questions) OR decider_id IN (SELECT id FROM removed_deciders);

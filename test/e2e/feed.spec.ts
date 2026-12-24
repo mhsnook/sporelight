@@ -93,8 +93,8 @@ test('an article with several people in it is one story, with the people as repl
   await story.getByRole('button', { name: 'Show 1 more' }).click()
   await expect(story.getByRole('listitem').filter({ hasText: /Words from person/ })).toHaveCount(4)
   // Each person links to their page on the question.
-  await expect(story.getByRole('link', { name: 'Fare-free ferry' })).toHaveCount(4)
-  await expect(story.getByRole('link', { name: 'Fare-free ferry' }).first()).toHaveAttribute('href', /^\/q\/free-ferry\/[a-z-]+/)
+  await expect(story.getByRole('link', { name: 'a fare-free harbor ferry' })).toHaveCount(4)
+  await expect(story.getByRole('link', { name: 'a fare-free harbor ferry' }).first()).toHaveAttribute('href', /^\/q\/free-ferry\/[a-z-]+/)
 
   const xml = await (await request.get('/feed.xml?question=free-ferry')).text()
   expect(xml).toContain(`${title} (4 people)`)
@@ -212,12 +212,12 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
   await expect(entry).toContainText('Not checked yet')
   await expect(entry).toContainText('example.com · from a reader')
   await expect(entry).toContainText(`claim-${stamp}`)
-  await expect(entry).toContainText(/B\. Sato\s*yes\s*on Fare-free ferry · prev\. (yes|no record yet)/)
+  await expect(entry).toContainText(/B\. Sato\s*supports\s*a fare-free harbor ferry · prev\. (supports|no record yet)/)
   // Terse until opened.
   await expect(entry.getByText(claimed)).toHaveCount(0)
   await entry.getByRole('button', { name: /Review/, expanded: false }).click()
   await expect(entry.getByText(claimed)).toBeVisible()
-  await expect(entry).toContainText(/Claimed:\s*Yes\s*on\s*Fare-free ferry/)
+  await expect(entry).toContainText(/Claimed:\s*Supports\s*a fare-free harbor ferry/)
   await expect(entry.getByText('Can you review this?')).toBeVisible()
   await expect(entry.getByRole('link', { name: 'Read the source ↗' })).toHaveAttribute('href', `https://example.com/claim-${stamp}`)
   await expect(entry.getByRole('link', { name: 'Discuss Bartholomew Sato' })).toHaveAttribute('href', '/q/free-ferry/bartholomew-sato#discussion')

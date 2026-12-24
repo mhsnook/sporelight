@@ -6,7 +6,7 @@ import { framedText, type FramedQuestion } from '../shared/framing.ts'
 import { STANDINGS } from '../src/lib/position.ts'
 import { TIER_LABEL } from '../src/lib/reviewers.ts'
 import type { ReviewerTier } from '../shared/standing.ts'
-import { isHeld, type Contender, type RecordEntry, type Tracker as TrackerView } from '../src/lib/build-tracker.ts'
+import { isHeld, type Contender, type Presumption, type RecordEntry, type Tracker as TrackerView } from '../src/lib/build-tracker.ts'
 import { auth, KeyRefused, signedInPerson } from './auth.ts'
 import { currentTracker } from './record.ts'
 import type { Tracker } from './tracker.ts'
@@ -48,6 +48,23 @@ function serverFor(env: Env, req: Request) {
   const findQuestion = (t: TrackerView, idOrSlug: string) => t.questionById.get(idOrSlug) ?? t.questionBySlug.get(idOrSlug)
   const questionPage = (t: TrackerView, q: FramedQuestion) => `${origin}/q/${t.rootOf(q).slug}`
   const recordPage = (t: TrackerView, q: FramedQuestion, slug: string) => `${origin}/q/${t.rootOf(q).slug}/${slug}`
+
+  // Where someone with nothing on record is presumed to stand, kept apart from `standing`, which it never changes.
+  // It leaves out the speaker's words, which would repeat for everyone presumed from them.
+  const presumption = (t: TrackerView, q: FramedQuestion, presumed: Presumption | undefined) =>
+    presumed
+      ? {
+          alignment: presumed.alignment,
+          from: presumed.from.map((f) => ({
+            speaker_id: f.speaker.id,
+            speaker: f.speaker.name,
+            speaks_for: f.group.name,
+            group_kind: f.group.kind,
+            alignment: f.alignment,
+            url: recordPage(t, q, f.speaker.slug),
+          })),
+        }
+      : null
 
   // Who sent this request: a person or an agent with a key in x-api-key, or
   // nobody. A key Better Auth refuses comes back as the reason, for the agent.
@@ -118,7 +135,8 @@ function serverFor(env: Env, req: Request) {
   server.registerTool(
     'get_positions',
     {
-      description: 'Where each person a question is put to stands today, worked out from their record the way the question’s page shows it.',
+      description:
+        'Where each person a question is put to stands today, worked out from their record the way the question’s page shows it. `standing` comes only from what is on their own record. `presumed` is set for someone with nothing on record when a person who speaks for their party or bloc has a position: it is where they are presumed to stand, not something they said, and its `position` is null when their speakers are on different sides. get_record for the speaker gives their act.',
       inputSchema: z.object({
         question: z.string().describe('A question id or slug from list_questions.'),
         body: z.string().optional().describe('Only the people in this body, by its slug from list_questions.'),
@@ -139,6 +157,7 @@ function serverFor(env: Env, req: Request) {
         standing: c.standing,
         // Differs from standing only where editors set the position by hand.
         from_record: c.calculated,
+        presumed: presumption(t, q, c.presumed),
         set_by_editors: c.set ? { alignment: c.set.alignment, reason: c.set.reason } : null,
         footing: c.footing,
         acts_on_record: c.record.length,
@@ -158,7 +177,7 @@ function serverFor(env: Env, req: Request) {
     'get_record',
     {
       description:
-        'The acts behind one person’s position on one question, newest first, with the sources that report each. `checked` is false for a reading only members or agents have given. `reading_from` is the group whose reviews the reading comes from: editors count first, then signed-in members, then agents such as the news reader. `reviews` lists every review of the act on the question, those that count first; `confirms` is the id of the review one was made by confirming, and `reviewer` is the display name, null when there is none and for a deactivated account, whose name is not shown; `reviewer_deactivated` is true for a deactivated account; `reviewer_kind` is the group a review counts in, and `reviewer_on_file` is false for a reviewer with no account on file, who counts with the agents; `not_counted_because` is `stopped` (an editor stopped the reviewer’s reviews counting when deactivating them), `outranked` (a higher group has reviewed it) or `said_nothing` (it says the act says nothing there while others in its group gave a reading).',
+        'The acts behind one person’s position on one question, newest first, with the sources that report each. `presumed` is set when they have nothing on record and a person who speaks for their party or bloc has a position: it is where they are presumed to stand, not something they said. `checked` is false for a reading only members or agents have given. `reading_from` is the group whose reviews the reading comes from: editors count first, then signed-in members, then agents such as the news reader. `reviews` lists every review of the act on the question, those that count first; `confirms` is the id of the review one was made by confirming, and `reviewer` is the display name, null when there is none and for a deactivated account, whose name is not shown; `reviewer_deactivated` is true for a deactivated account; `reviewer_kind` is the group a review counts in, and `reviewer_on_file` is false for a reviewer with no account on file, who counts with the agents; `not_counted_because` is `stopped` (an editor stopped the reviewer’s reviews counting when deactivating them), `outranked` (a higher group has reviewed it) or `said_nothing` (it says the act says nothing there while others in its group gave a reading).',
       inputSchema: z.object({
         question: z.string().describe('A question id or slug.'),
         person: z.string().describe('A decider’s id or slug from find_deciders or get_positions.'),
@@ -213,6 +232,7 @@ function serverFor(env: Env, req: Request) {
         question: framedText(q),
         person: d.name,
         standing: listing.standing,
+        presumed: presumption(t, q, t.presumedFor(q, d.id)),
         record: t.recordFor(q, d.id).map(entry),
         url: recordPage(t, q, d.slug),
       })

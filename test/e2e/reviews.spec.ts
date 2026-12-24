@@ -39,22 +39,22 @@ test('a member confirms the reading the news reader gave an act, changes it to t
   await signInWithCode(page, email)
   const [{ id: memberId }] = query<{ id: string }>(`SELECT id FROM auth_users WHERE email = '${email}'`)
 
-  await onRecord.getByRole('button', { name: 'Confirm: Support · Clear' }).click()
-  await expect(onRecord.getByText('Your review on Fare-free ferry: Support · Clear')).toBeVisible()
+  await onRecord.getByRole('button', { name: 'Confirm: Supports · Clear' }).click()
+  await expect(onRecord.getByText('Your review on Fare-free ferry: Supports · Clear')).toBeVisible()
   await expect.poll(() => query(`SELECT alignment, weight, based_on FROM reviews WHERE reviewer_id = '${memberId}' AND act_id = '${actId}'`)).toEqual([{ alignment: 'aligned', weight: 'clear', based_on: `rv-reader-${stamp}` }])
 
   // A person's review counts over an agent's, so the act now reads as theirs.
   await onRecord.getByRole('button', { name: 'Change' }).click()
-  await onRecord.getByRole('radio', { name: 'Against' }).check()
+  await onRecord.getByRole('radio', { name: 'Opposes', exact: true }).check()
   await onRecord.getByLabel('How much it counts').selectOption('passing')
   await onRecord.getByRole('button', { name: 'Save your review' }).click()
-  await expect(onRecord.getByText('Your review on Fare-free ferry: Against · Passing')).toBeVisible()
+  await expect(onRecord.getByText('Your review on Fare-free ferry: Opposes · Passing')).toBeVisible()
   await expect(onRecord.getByText('Opposes', { exact: true })).toBeVisible()
   await expect(onRecord.getByText('Signal')).toBeVisible()
 
   page.once('dialog', (d) => d.accept())
   await onRecord.getByRole('button', { name: 'Remove' }).click()
-  await expect(onRecord.getByRole('button', { name: 'Confirm: Support · Clear' })).toBeVisible()
+  await expect(onRecord.getByRole('button', { name: 'Confirm: Supports · Clear' })).toBeVisible()
   await expect(onRecord.getByText('Signal')).toHaveCount(0)
   await expect.poll(() => query(`SELECT id FROM reviews WHERE reviewer_id = '${memberId}'`)).toEqual([])
 })

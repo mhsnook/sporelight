@@ -9,6 +9,7 @@ import { CertaintyTag, FootingTag, NotFound, SeatLine, StandingPill, Syncing, To
 import { AskStatus } from '../components/Asks.tsx'
 import { TermToggle } from '../components/QuestionHeader.tsx'
 import { ActDateAndKind, ActWords, SourceList } from '../components/RecordItem.tsx'
+import { PresumedSources, notSaidBy } from '../components/Presumed.tsx'
 import { ReviewedBy } from '../components/ReviewedBy.tsx'
 import { ReadingLine } from '../components/Story.tsx'
 import type { SiteSearch } from './__root.tsx'
@@ -101,10 +102,11 @@ function Person() {
                             <PutToNote putTo={p} />
                           </div>
                           <span className="flex shrink-0 flex-wrap items-center gap-2">
-                            <StandingPill standing={p.contender.standing} question={p.question} />
+                            <StandingPill standing={p.contender.standing} presumed={p.contender.presumed} question={p.question} />
                             <FootingTag footing={p.contender.footing} />
                           </span>
                         </div>
+                        <PresumedLine putTo={p} decider={decider} className="mt-2" />
                         {p.under.length > 0 && (
                           <ul className="mt-3 divide-y divide-line border-t border-line">
                             {p.under.map((sub) => (
@@ -218,11 +220,23 @@ function QuestionRow({ putTo, decider, title, parent }: { putTo: PutTo; decider:
         </RecordLink>
         <PutToNote putTo={putTo} />
         <AskStatus ask={putTo.question} />
+        <PresumedLine putTo={putTo} decider={decider} className="basis-full" />
       </span>
       <span className="shrink-0">
-        <StandingPill standing={putTo.contender.standing} question={putTo.question} />
+        <StandingPill standing={putTo.contender.standing} presumed={putTo.contender.presumed} question={putTo.question} />
       </span>
     </li>
+  )
+}
+
+function PresumedLine({ putTo, decider, className }: { putTo: PutTo; decider: Decider; className: string }) {
+  const { presumed } = putTo.contender
+  if (!presumed) return null
+  return (
+    <div className={`text-xs text-muted ${className}`}>
+      <PresumedSources presumed={presumed} question={putTo.question} />
+      <span className="block">{notSaidBy(decider.name)}</span>
+    </div>
   )
 }
 

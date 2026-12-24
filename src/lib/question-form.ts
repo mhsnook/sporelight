@@ -46,6 +46,10 @@ export type Placement =
 
 export const LIMITS = { title: 200, short_title: 60, description: 1000, act_label: 40, role_label: 80 } as const
 
+// What the forms say about a title. The second is for a top-level question.
+export const TITLE_HINT = 'Name the thing itself. The page puts “Whether to support” or “Whether to oppose” in front of it.'
+export const DIRECTION_HINT = 'Word a main question as something to be for: “protecting the wetlands”, not “the plan to drain the wetlands”. People who are for it are shown in green, here and on every measure under it.'
+
 // A title that is a question of its own, or brings its own verb, which would read "Whether to support Do they support …".
 const ASKS_ALREADY = /\?$|^(whether|do|does|did|should|will|would|has|have|is|are|can|(support|oppos)(e|ing|s|es)?)\b/i
 
