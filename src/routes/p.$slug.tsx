@@ -65,7 +65,7 @@ function Person() {
             </a>
           )}
           {editor && (
-            <Link to="/people/$slug" params={{ slug: decider.slug }} className="btn btn-sm btn-editor">
+            <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="btn btn-sm btn-editor">
               Edit {decider.name}
             </Link>
           )}

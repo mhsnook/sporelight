@@ -418,7 +418,8 @@ export type ProposalInput = z.infer<typeof proposalInputSchema>
 // What the Worker turns into a proposal. Each item is a separate act. An item's
 // note is kept in proposal_notes, which only signed-in people read.
 export type ProposalDraft = {
-  source: { url: string; title: string | null; published?: FoundPublishedOn | null }
+  // `canonical` is the address the fetched page gives for itself, already checked by `canonicalAddress`.
+  source: { url: string; title: string | null; published?: FoundPublishedOn | null; canonical?: string | null }
   note: string | null
   unread?: UnreadReason
   items: {
@@ -502,10 +503,73 @@ export const takesNoEvidence = (question: Pick<Question, 'short_title'>) => `"${
 // The first thing wrong with what was sent, as a refusal names it.
 export const issueText = (error: z.ZodError) => `${error.issues[0].path.join('.')}: ${error.issues[0].message}`
 
-// Two links to one page should find one source, so the part after # is dropped.
-export function sourceUrl(url: string): string {
-  const hash = url.indexOf('#')
-  return (hash === -1 ? url : url.slice(0, hash)).trim()
+// Query parameters that say how a reader arrived and never which page is meant.
+// `utm_` is a prefix; the rest are whole names, compared in lower case.
+// Google: gclid, gclsrc, dclid, gbraid, wbraid, _ga, _gl. Meta: fbclid, igshid, igsh.
+// Microsoft: msclkid. X: twclid, ref_src, ref_url. Many sites: ref. Yandex: yclid. Mailchimp: mc_cid, mc_eid.
+// HubSpot: _hsenc, _hsmi, __hstc, __hssc, __hsfp. Marketo: mkt_tok.
+const TRACKING_PREFIX = 'utm_'
+const TRACKING_PARAMETERS = new Set([
+  'gclid', 'gclsrc', 'dclid', 'gbraid', 'wbraid', '_ga', '_gl',
+  'fbclid', 'igshid', 'igsh',
+  'msclkid',
+  'twclid', 'ref', 'ref_src', 'ref_url',
+  'yclid',
+  'mc_cid', 'mc_eid',
+  '_hsenc', '_hsmi', '__hstc', '__hssc', '__hsfp',
+  'mkt_tok',
+])
+
+function isTracking(parameter: string): boolean {
+  const name = (new URLSearchParams(parameter).keys().next().value ?? '').toLowerCase()
+  return name.startsWith(TRACKING_PREFIX) || TRACKING_PARAMETERS.has(name)
+}
+
+// A source's canonical address, which is its identity: two links to one page
+// give the same address, and a source is stored and looked up under nothing
+// else. Every caller that stores or compares a source's address goes through here.
+//
+// `URL` lower-cases the scheme and host, drops a default port and writes an
+// empty path as `/`. The fragment and the tracking parameters are removed. All
+// other parameters stay, in their order and spelling, because many sites name
+// the article in one (`?id=123`). A trailing slash on a longer path stays,
+// since `/a` and `/a/` can be different pages. `http` is not made `https`,
+// `www.` is not removed and no redirect is followed. An address that does not
+// parse as http(s) comes back trimmed.
+export function sourceAddress(url: string): string {
+  const trimmed = url.trim()
+  if (!URL.canParse(trimmed)) return trimmed
+  const address = new URL(trimmed)
+  if (address.protocol !== 'http:' && address.protocol !== 'https:') return trimmed
+  address.hash = ''
+  // Not `searchParams.delete`: that writes every kept parameter again in form
+  // encoding, so `?12345` becomes `?12345=` and `%20` becomes `+`.
+  address.search = address.search
+    .slice(1)
+    .split('&')
+    .filter((parameter) => !isTracking(parameter))
+    .join('&')
+  return address.href
+}
+
+const siteOf = (host: string) => host.replace(/^www\./, '')
+
+// The address a page gives for itself (`rel="canonical"`, or `og:url`), as the
+// source's address, or null when it is not to be believed: it must be an
+// http(s) address on the site the page was asked for at, or on a subdomain or
+// parent domain of it, and must not be the home page of an inner page. A page
+// at `/` that a parameter names (`/?p=123`) is an inner page.
+export function canonicalAddress(pageUrl: string, stated: string | null | undefined): string | null {
+  if (!stated?.trim() || !URL.canParse(pageUrl) || !URL.canParse(stated.trim(), pageUrl)) return null
+  const page = new URL(pageUrl)
+  const canonical = new URL(stated.trim(), pageUrl)
+  if (canonical.protocol !== 'http:' && canonical.protocol !== 'https:') return null
+  const [from, to] = [siteOf(page.hostname), siteOf(canonical.hostname)]
+  if (from !== to && !from.endsWith(`.${to}`) && !to.endsWith(`.${from}`)) return null
+  const address = new URL(sourceAddress(canonical.href))
+  const isHome = (at: URL) => at.pathname === '/' && at.search === ''
+  if (isHome(address) && !isHome(new URL(sourceAddress(page.href)))) return null
+  return address.href
 }
 
 // Someone who has signed in. The id is their sign-in account's id; their email

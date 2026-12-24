@@ -935,7 +935,7 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
   await form.getByLabel(/^Link/).fill('https://example.org/ines')
   await form.getByRole('button', { name: 'Add the person' }).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/people/ines-okonkwo-${stamp}$`))
+  await expect(page).toHaveURL(new RegExp(`/admin/people/ines-okonkwo-${stamp}$`))
   expect(query(`SELECT sort_name, other_names, url FROM deciders WHERE slug = 'ines-okonkwo-${stamp}'`)).toEqual([
     { sort_name: 'Okonkwo, Ines', other_names: JSON.stringify([`Nessa Okonkwo ${stamp}`, `I. Okonkwo ${stamp}`]), url: 'https://example.org/ines' },
   ])
@@ -961,8 +961,9 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
 
   await page.goto(`/p/ines-okonkwo-${stamp}`)
   await expect(page.getByText(`Also known as Nessa Okonkwo ${stamp}, I. Okonkwo ${stamp}`)).toBeVisible()
-  await page.goto(`/people?q=${encodeURIComponent(`nessa okonkwo ${stamp}`)}`)
-  await expect(page.getByRole('link', { name: `Ines A. Okonkwo ${stamp}`, exact: true })).toBeVisible()
+  await page.goto('/admin')
+  await page.getByLabel('Find someone').fill(`nessa okonkwo ${stamp}`)
+  await expect(page.getByRole('list', { name: 'People found' }).getByRole('link', { name: `Ines A. Okonkwo ${stamp}`, exact: true })).toBeVisible()
   await expect(page.getByText('1 person', { exact: true })).toBeVisible()
 })
 

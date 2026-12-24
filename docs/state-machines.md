@@ -14,7 +14,7 @@ An inventory of every state machine, explicit or implicit, found by reading `mai
 
 - `party-db` is not installed in the checkout (`node_modules` is absent). Its server behaviour is **not verified** for the pinned version 0.2.0. A copy of 0.1.0 was read for orientation: its write handler checks the channel, the access policy and the owner column, commits one POST as one transaction, re-reads the writer's identity on each POST, and does not validate a row against the collection's zod schema. Where this document relies on that, it says so.
 - Better Auth's internals (how a ban ends sessions, whether `banExpires` is ever set, how an API key becomes a session) were not read.
-- Read only by search, not in full: `src/routes/index.tsx`, `src/routes/questions.tsx`, `src/routes/p.$slug.tsx`, `src/routes/_editor.people.index.tsx`, `src/routes/_editor.people.new.tsx`, `src/components/QuestionCard.tsx`, `src/components/Hemicycle.tsx`, `src/lib/hemicycle.ts`, `scripts/build-seed.ts`. Test files were read by test name only, and the Playwright flows not at all.
+- Read only by search, not in full: `src/routes/index.tsx`, `src/routes/questions.tsx`, `src/routes/p.$slug.tsx`, `src/routes/_editor.admin.people.new.tsx`, `src/components/QuestionCard.tsx`, `src/components/Hemicycle.tsx`, `src/lib/hemicycle.ts`, `scripts/build-seed.ts`. Test files were read by test name only, and the Playwright flows not at all.
 
 ### Contents
 
@@ -190,7 +190,7 @@ There is no control to change a closing date or note in place: the editor reopen
 
 Governs whether a question is listed and searched for.
 
-**Where.** `questions.archived_at` (`migrations/0023_editor_roles.sql:32`), `questions.is_hot` (`migrations/0001_init.sql:54`). Write: `src/routes/_editor.admin.tsx:213-216`; `is_hot` through the question form (`src/lib/question-form.ts:188`). Readers: `questionsIn` (`src/lib/build-tracker.ts:273`), `questionsOf` (`src/lib/build-tracker.ts:560`), MCP `list_questions` (`worker/mcp.ts:73`), the news search (`worker/news.ts:112-116`).
+**Where.** `questions.archived_at` (`migrations/0023_editor_roles.sql:32`), `questions.is_hot` (`migrations/0001_init.sql:54`). Write: `src/routes/_editor.admin.index.tsx:338-341`; `is_hot` through the question form (`src/lib/question-form.ts:188`). Readers: `questionsIn` (`src/lib/build-tracker.ts:273`), `questionsOf` (`src/lib/build-tracker.ts:560`), MCP `list_questions` (`worker/mcp.ts:73`), the news search (`worker/news.ts:112-116`).
 
 **States.** Stored: archived or not (a timestamp or null); in the news or not. Derived: "searched by the daily run" = in the news, not archived, body not a demo, open today.
 
@@ -370,7 +370,7 @@ Governs what an act shows on a question, and whether the editors have checked it
 - Making an editor a member does the reverse: everything they published reads as not checked and leaves the published feed, while the proposals stay `reviewed`. Confirmed by the same lines.
 - Two editors' reviews of one act on one question are averaged. If one published and one dismissed, the published reading stands unchanged. Confirmed.
 - The stop compares against `reviews.updated_at`, which the author's browser sets. A reactivated person whose reviews were left stopped makes an old review count again by changing it. While they stay deactivated, a forward-dated review is still stopped.
-- An act whose only reviews are stopped has no reading, so its list of reviews (`reviewersOf`) is empty and the stopped review is shown only on `/admin/people/<id>`.
+- An act whose only reviews are stopped has no reading, so its list of reviews (`reviewersOf`) is empty and the stopped review is shown only on `/admin/accounts/<id>`.
 - Stopping an editor's reviews sets the verdict on what they published back to `waiting`, while the proposals stay `reviewed` (section 16).
 - Only `support` on a sub-question carries up. A review of `oppose` on a measure says nothing on the parent, whatever `implies_on_parent` is.
 - The verdict is computed in one function and read by the record's "not checked" tag, the published feed, the waiting list, the queue's tags and the intake repeat rule, so those agree with each other. They can disagree with `proposals.status` (section 16).
@@ -749,7 +749,7 @@ Governs what appears in `/news` and the Atom feed, as a published story or a wai
 
 Governs who is a member, who is an editor, who can sign in, and how the first editor is made.
 
-**Where.** Better Auth: `auth_users.role`, `banned`, `banReason`, `banExpires` (`migrations/0023_editor_roles.sql:6-12`). Public copy: `people.role`, `people.deactivated_at` (`migrations/0023_editor_roles.sql:25-26`), `people.reviews_stopped_at` (`migrations/0025_reviews_stopped.sql`), `people.kind` (`migrations/0020_agents.sql:17`). View `active_editors` (`migrations/0023_editor_roles.sql:39`), triggers (`migrations/0023_editor_roles.sql:44-57`). `roleOf` (`shared/account-roles.ts:5`), `ROLE_RIGHTS` (`shared/account-roles.ts:10-13`). The admin plugin and its hook (`worker/auth.ts:43`, `worker/auth.ts:70-82`), database hooks (`worker/auth.ts:84-97`), `grantFirstEditor` (`worker/auth.ts:144-151`), `hasActiveEditor` (`worker/auth.ts:135-137`), `handleSetup` (`worker/index.ts:40-51`), `addPerson` and `syncAccount` (`worker/tracker.ts:226-244`), `signedInAccount` and `signedInPerson` (`worker/auth.ts:191-211`). The request hooks that read the choice for the person's reviews (`hooks.before` and `hooks.after` in `worker/auth.ts`). The pages: `src/routes/_editor.admin.tsx`, `src/routes/_editor.admin_.people.$personId.tsx`, `src/components/AccountControls.tsx`.
+**Where.** Better Auth: `auth_users.role`, `banned`, `banReason`, `banExpires` (`migrations/0023_editor_roles.sql:6-12`). Public copy: `people.role`, `people.deactivated_at` (`migrations/0023_editor_roles.sql:25-26`), `people.reviews_stopped_at` (`migrations/0025_reviews_stopped.sql`), `people.kind` (`migrations/0020_agents.sql:17`). View `active_editors` (`migrations/0023_editor_roles.sql:39`), triggers (`migrations/0023_editor_roles.sql:44-57`). `roleOf` (`shared/account-roles.ts:5`), `ROLE_RIGHTS` (`shared/account-roles.ts:10-13`). The admin plugin and its hook (`worker/auth.ts:43`, `worker/auth.ts:70-82`), database hooks (`worker/auth.ts:84-97`), `grantFirstEditor` (`worker/auth.ts:144-151`), `hasActiveEditor` (`worker/auth.ts:135-137`), `handleSetup` (`worker/index.ts:40-51`), `addPerson` and `syncAccount` (`worker/tracker.ts:226-244`), `signedInAccount` and `signedInPerson` (`worker/auth.ts:191-211`). The request hooks that read the choice for the person's reviews (`hooks.before` and `hooks.after` in `worker/auth.ts`). The pages: `src/routes/_editor.admin.index.tsx`, `src/routes/_editor.admin.accounts.$personId.tsx`, `src/components/AccountControls.tsx`.
 
 **States.** Two stores hold the same two facts.
 
@@ -775,7 +775,7 @@ Derived: "an editor who can act" (role editor and not banned). The retired `edit
 | any other change → public copy | the `user.update.after` hook calls `syncAccount` | the Worker | — |
 
 **Invariants.**
-- At least one editor who can act, once there is one. Three layers: the page disables the control (`src/routes/_editor.admin.tsx:52`, `src/routes/_editor.admin.tsx:117`), the hook refuses with a reason, the trigger refuses inside the write. Tested (`test/worker/roles.test.ts:114-122`, `scripts/migrations.test.ts:819`).
+- At least one editor who can act, once there is one. Three layers: the page disables the control (`src/routes/_editor.admin.index.tsx:173`, `src/routes/_editor.admin.index.tsx:221`), the hook refuses with a reason, the trigger refuses inside the write. Tested (`test/worker/roles.test.ts:114-122`, `scripts/migrations.test.ts:819`).
 - Only one person becomes the first editor. One statement; tested (`test/worker/roles.test.ts:35`).
 - An agent is never an editor. The hook and `/api/setup` (`worker/index.ts:43`); no database rule.
 - `people.role` and `people.deactivated_at` equal the Better Auth values. Kept by hooks only. Nobody writes `people` through the sync room (`shared/schema.ts:570`, tested at `test/worker/sync.test.ts:119`).

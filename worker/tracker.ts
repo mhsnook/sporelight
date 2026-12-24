@@ -2,7 +2,7 @@ import { PartyDbServer, D1Adapter, type PersistenceAdapter } from 'party-db/serv
 import {
   NEWS_READER_ID,
   allCollections,
-  sourceUrl,
+  sourceAddress,
   pairId,
   replacesPublishedOn,
   takesEvidenceOn,
@@ -33,12 +33,23 @@ const MAX_PENDING = 500
 const MAX_NOTE_CHARS = 4000
 
 // `queued` counts the items that were new. Zero means something already proposed from this source stood in the way of every one.
+// Sources `readdressSources` moves in one pass. Each move is a commit of its own, so this bounds the pass; the rest move in later passes.
+export const MAX_READDRESSED = 200
+
 // `undated` says the source still has no date as sure as the page's own.
 export type SubmitResult = { ok: true; queued: number; proposal_id: string | null; source_id: string; undated: boolean } | { ok: false; status: number; error: string }
 
-// The write that gives a source on file a found date, if that date outranks the one it has.
-const datingOf = (known: Pick<Source, 'id' | 'published_on_from'>, published: FoundPublishedOn) =>
-  replacesPublishedOn(published.from, known) ? [{ channel: 'sources', ops: [{ type: 'update' as const, value: { id: known.id, published_on: published.on, published_on_from: published.from } }] }] : []
+type KnownSource = Pick<Source, 'id' | 'published_on_from'> & { url: string }
+
+// The write that gives a source on file a found date, if that date outranks the
+// one it has, and moves it to `address` when that is not where it is stored.
+function updateOf(known: KnownSource, published: FoundPublishedOn | null, address: string = known.url) {
+  const value = {
+    ...(published && replacesPublishedOn(published.from, known) ? { published_on: published.on, published_on_from: published.from } : {}),
+    ...(address !== known.url ? { url: address } : {}),
+  }
+  return Object.keys(value).length ? [{ channel: 'sources', ops: [{ type: 'update' as const, value: { id: known.id, ...value } }] }] : []
+}
 
 const UNKNOWN = 'Unknown question or decider.'
 
@@ -116,11 +127,11 @@ export class Tracker extends PartyDbServer<Env> {
     if (refused && !isAutomated(origin)) return { ok: false, status: 400, error: refused }
     let items = draft.items.filter((_, i) => refusals[i] === null)
 
-    const url = sourceUrl(draft.source.url)
-    const known = await this.sourceAt(url)
+    const { given, url, known } = await this.filed(draft.source)
     const published = draft.source.published ?? null
-    const dated = known && published ? datingOf(known, published) : []
-    const undated = replacesPublishedOn('page', { published_on_from: known && !dated.length ? known.published_on_from : (published?.from ?? null) })
+    const updated = known ? updateOf(known, published, url) : []
+    const takesDate = known !== null && published !== null && replacesPublishedOn(published.from, known)
+    const undated = replacesPublishedOn('page', { published_on_from: known && !takesDate ? known.published_on_from : (published?.from ?? null) })
     if (known) {
       const earlier = await db
         .prepare(
@@ -181,7 +192,7 @@ export class Tracker extends PartyDbServer<Env> {
     try {
       // In this order: each batch may only point at rows an earlier one wrote.
       await this.commit([
-        ...(known ? dated : [{ channel: 'sources', ops: [{ type: 'insert' as const, value: source }] }]),
+        ...(known ? updated : [{ channel: 'sources', ops: [{ type: 'insert' as const, value: source }] }]),
         ...(acts.length
           ? [
               { channel: 'acts', ops: acts.map((value) => ({ type: 'insert' as const, value })) },
@@ -195,6 +206,7 @@ export class Tracker extends PartyDbServer<Env> {
         ...(contexts.length ? [{ channel: 'proposal_contexts', ops: contexts.map((value) => ({ type: 'insert' as const, value })) }] : []),
         ...(mentions.length ? [{ channel: 'proposal_mentions', ops: mentions.map((value) => ({ type: 'insert' as const, value })) }] : []),
       ])
+      await this.remember(source.id, url, [given, known?.url])
       return { ok: true, queued: rows.length, proposal_id: proposal.id, source_id: source.id, undated }
     } catch (e) {
       const message = String(e)
@@ -223,12 +235,18 @@ export class Tracker extends PartyDbServer<Env> {
   }
 
   private async catalogueInTurn(found: ProposalDraft['source'], isRetry = false): Promise<string> {
-    const url = sourceUrl(found.url)
+    const { given, url, known } = await this.filed(found)
     const published = found.published ?? null
-    const known = await this.sourceAt(url)
     if (known) {
-      const dated = published ? datingOf(known, published) : []
-      if (dated.length) await this.commit(dated)
+      const updated = updateOf(known, published, url)
+      try {
+        if (updated.length) await this.commit(updated)
+      } catch (e) {
+        // Someone else added a source at the canonical address between the lookup and the commit.
+        if (String(e).includes('UNIQUE') && !isRetry) return this.catalogueInTurn(found, true)
+        throw e
+      }
+      await this.remember(known.id, url, [given, known.url])
       return known.id
     }
     const source: Source = {
@@ -245,6 +263,7 @@ export class Tracker extends PartyDbServer<Env> {
     }
     try {
       await this.commit([{ channel: 'sources', ops: [{ type: 'insert', value: source }] }])
+      await this.remember(source.id, url, [given])
       return source.id
     } catch (e) {
       // Someone else added this URL between the lookup and the commit.
@@ -253,15 +272,96 @@ export class Tracker extends PartyDbServer<Env> {
     }
   }
 
-  // For a page a reader sent in, once its date has been read.
-  async notePublishedOn(url: string, published: FoundPublishedOn) {
-    const known = await this.sourceAt(sourceUrl(url))
-    const dated = known ? datingOf(known, published) : []
-    if (dated.length) await this.commit(dated)
+  // For a page a reader sent in, once it has been fetched. The date goes on the
+  // source the reader's proposal made. When the page names another address for
+  // itself, that source moves there, unless a source is already there: then the
+  // two rows stay as they are and the reader's address is remembered for the
+  // one at the canonical address, which is how the pair is listed for merging.
+  notePageFacts(url: string, facts: { published: FoundPublishedOn | null; canonical: string | null }) {
+    return this.inTurn(async () => {
+      const given = sourceAddress(url)
+      const own = await this.sourceAt(given)
+      const { url: address, known } = await this.filed({ url, canonical: facts.canonical })
+      const moves = own !== null && known?.id === own.id
+      const updated = own ? updateOf(own, facts.published, moves ? address : own.url) : []
+      if (updated.length) await this.commit(updated)
+      if (known) await this.remember(known.id, moves ? address : known.url, [given, known.url])
+    })
   }
 
+  // Where a found page is stored: `url` is its canonical address, the page's own
+  // when it gave one, and `known` the source on file, looked up there first and
+  // then under the address the page was found at. A source found only under
+  // the second is moved to `url` by the caller's write.
+  private async filed(found: Pick<ProposalDraft['source'], 'url' | 'canonical'>): Promise<{ given: string; url: string; known: KnownSource | null }> {
+    const given = sourceAddress(found.url)
+    const canonical = found.canonical ? sourceAddress(found.canonical) : given
+    const atCanonical = await this.sourceAt(canonical)
+    if (atCanonical) return { given, url: atCanonical.url, known: atCanonical }
+    return { given, url: canonical, known: canonical === given ? null : await this.sourceAt(given) }
+  }
+
+  // A source stored at the address comes before one the address is only remembered for.
   private sourceAt(url: string) {
-    return this.env.DB.prepare(`SELECT id, published_on_from FROM sources WHERE url = ?`).bind(url).first<Pick<Source, 'id' | 'published_on_from'>>()
+    return this.env.DB.prepare(
+      `SELECT id, url, published_on_from FROM sources WHERE url = ?1 OR id = (SELECT source_id FROM source_addresses WHERE url = ?1) ORDER BY url = ?1 DESC LIMIT 1`,
+    )
+      .bind(url)
+      .first<KnownSource>()
+  }
+
+  // Keeps the other addresses a source was found at, so a later result under one of them finds it.
+  private async remember(sourceId: string, storedAt: string, others: (string | undefined)[]) {
+    const addresses = [...new Set(others)].filter((address): address is string => address !== undefined && address !== storedAt)
+    await this.rememberAll(addresses.map((url) => ({ url, sourceId })))
+  }
+
+  private async rememberAll(addresses: { url: string; sourceId: string }[]) {
+    const now = new Date().toISOString()
+    const insert = this.env.DB.prepare(`INSERT OR IGNORE INTO source_addresses (url, source_id, created_at) VALUES (?, ?, ?)`)
+    for (let i = 0; i < addresses.length; i += 50) {
+      await this.env.DB.batch(addresses.slice(i, i + 50).map(({ url, sourceId }) => insert.bind(url, sourceId, now)))
+    }
+  }
+
+  // Brings sources stored before `sourceAddress` normalised addresses to the
+  // form it gives. This is not a SQL migration because the form is defined by
+  // `URL`, and a second definition in SQL could disagree with it. A source
+  // moves when no source holds the address it comes to; of several that come to
+  // one free address, the oldest moves. One whose address is held is left as it
+  // is, and its address is remembered for the holder, which lists the pair for
+  // merging. Nothing is merged here: reports, proposals, article reads and
+  // archive attempts point at each row. At most `limit` sources move in one
+  // pass, and `left` counts those waiting for the next.
+  readdressSources(limit = MAX_READDRESSED): Promise<{ moved: number; clashing: number; left: number }> {
+    return this.inTurn(async () => {
+      const stored = await this.env.DB.prepare(`SELECT id, url, published_on_from FROM sources WHERE url IS NOT NULL ORDER BY created_at, id`).all<KnownSource>()
+      const others = await this.env.DB.prepare(`SELECT url FROM source_addresses`).all<{ url: string }>()
+      const holder = new Map(stored.results.map((source) => [source.url, source.id]))
+      const remembered = new Set(others.results.map((other) => other.url))
+      const clashes: { url: string; sourceId: string }[] = []
+      let moved = 0
+      let clashing = 0
+      let left = 0
+      for (const source of stored.results) {
+        const address = sourceAddress(source.url)
+        if (address === source.url) continue
+        const heldBy = holder.get(address)
+        if (heldBy !== undefined) {
+          if (!remembered.has(source.url)) clashes.push({ url: source.url, sourceId: heldBy })
+          clashing++
+        } else if (moved >= limit) {
+          left++
+        } else {
+          await this.commit(updateOf(source, null, address))
+          holder.delete(source.url)
+          holder.set(address, source.id)
+          moved++
+        }
+      }
+      await this.rememberAll(clashes)
+      return { moved, clashing, left }
+    })
   }
 
   // Two requests from one new session can both find no row and both add it.

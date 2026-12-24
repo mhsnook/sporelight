@@ -983,3 +983,42 @@ describe('0027_other_names', () => {
     expect(() => db.exec(`UPDATE deciders SET other_names = NULL WHERE id = 'ann'`)).toThrow(/NOT NULL/)
   })
 })
+
+describe('0027_source_addresses', () => {
+  const db = database('0027')
+  db.exec(`
+    INSERT INTO sources (id, url, title, created_at) VALUES
+      ('plain', 'https://news.example/a', 'A', '2026-01-01'),
+      ('tracked', 'https://news.example/a?utm_source=x', 'A, tracked', '2026-01-02'),
+      ('shouting', 'HTTPS://News.example/b', 'B', '2026-01-03'),
+      ('unaddressed', NULL, 'A letter', '2026-01-04');
+  `)
+  const before = all(db, `SELECT * FROM sources ORDER BY id`)
+  apply(db, '0027_source_addresses.sql')
+
+  it('changes no stored source, so the deployed code finds each under the address it stored', () => {
+    expect(all(db, `SELECT * FROM sources ORDER BY id`)).toEqual(before)
+  })
+
+  it('starts with no other addresses', () => {
+    expect(count(db, 'source_addresses')).toBe(0)
+  })
+
+  it('keeps an address for one source only, and only for a source on file', () => {
+    db.exec(`INSERT INTO source_addresses (url, source_id, created_at) VALUES ('https://news.example/a?cid=1', 'plain', 't')`)
+    expect(() => db.exec(`INSERT INTO source_addresses (url, source_id, created_at) VALUES ('https://news.example/a?cid=1', 'shouting', 't')`)).toThrow(/UNIQUE/)
+    expect(() => db.exec(`INSERT INTO source_addresses (url, source_id, created_at) VALUES ('https://news.example/c', 'missing', 't')`)).toThrow(/FOREIGN KEY/)
+  })
+
+  it('lists two sources for one page as an address kept for one that is the address of the other', () => {
+    db.exec(`INSERT INTO source_addresses (url, source_id, created_at) VALUES ('https://news.example/a?utm_source=x', 'plain', 't')`)
+    expect(
+      all(db, `SELECT a.url, a.source_id AS keep, s.id AS duplicate FROM source_addresses a JOIN sources s ON s.url = a.url AND s.id <> a.source_id`),
+    ).toEqual([{ url: 'https://news.example/a?utm_source=x', keep: 'plain', duplicate: 'tracked' }])
+  })
+
+  it('drops a source’s other addresses with the source', () => {
+    db.exec(`DELETE FROM sources WHERE id = 'plain'`)
+    expect(count(db, 'source_addresses')).toBe(0)
+  })
+})

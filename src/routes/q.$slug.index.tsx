@@ -293,7 +293,7 @@ function EditorTools({ question, body }: { question: Question; body: Body | unde
       </Link>
       <CloseQuestion question={question} />
       {body && (
-        <Link to="/bodies/$slug" params={{ slug: body.slug }} className="btn btn-editor">
+        <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} className="btn btn-editor">
           Edit {body.name}
         </Link>
       )}

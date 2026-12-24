@@ -1,29 +1,134 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DEFAULT_TIME_ZONE, EDITORS_ID, SITE_ID, dayIn, type AccountRole, type Person, type Question } from '../../shared/schema.ts'
 import { authClient, isLastEditor, usePeople, useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
+import { personChoices } from '../lib/role-form.ts'
 import { useTracker } from '../lib/tracker.tsx'
-import { formatDate, formatDay } from '../lib/position.ts'
+import { formatDate, formatDay, plural } from '../lib/position.ts'
 import { AccountControls } from '../components/AccountControls.tsx'
+import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
 
-export const Route = createFileRoute('/_editor/admin')({ component: Admin })
+export const Route = createFileRoute('/_editor/admin/')({ component: Admin })
 
 function Admin() {
+  const { isReady } = useTracker()
   return (
     <div className="space-y-12">
       <h1 className="h-page">Admin</h1>
-      <People />
+      {isReady ? (
+        <>
+          <Bodies />
+          <People />
+        </>
+      ) : (
+        <Syncing />
+      )}
+      <Accounts />
       <Questions />
       <SiteTimeZone />
     </div>
   )
 }
 
+function SectionHead({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-2xl font-extrabold">
+        {title} <span className="text-faint">{count}</span>
+      </h2>
+      {children}
+    </div>
+  )
+}
+
+const BODIES_SHOWN = 5
+
+function Bodies() {
+  const { tracker } = useTracker()
+  const bodies = tracker.bodiesInOrder
+  const atLarge = tracker.offices.filter((o) => o.body_id === null).length
+  return (
+    <section>
+      <SectionHead title="Bodies" count={bodies.length}>
+        <Link to="/admin/bodies/new" className="btn btn-sm">
+          Add a body
+        </Link>
+      </SectionHead>
+      <div className="card space-y-3 p-4">
+        <p className="text-sm text-muted">
+          The legislatures, councils and boards questions are put to, with {plural(tracker.seats.length, 'seat', 'seats')} between them. {plural(atLarge, 'office is', 'offices are')} held at large.
+        </p>
+        <ul>
+          {bodies.slice(0, BODIES_SHOWN).map((b) => (
+            <li key={b.id} className="py-1">
+              <Link to="/admin/bodies/$slug" params={{ slug: b.slug }} className="link font-semibold">
+                {b.name}
+              </Link>{' '}
+              <span className="text-sm text-muted">{plural(tracker.seatsByBody.get(b.id)?.length ?? 0, 'seat', 'seats')}</span>
+            </li>
+          ))}
+        </ul>
+        <Link to="/admin/bodies" className="btn btn-sm">
+          All bodies
+        </Link>
+      </div>
+    </section>
+  )
+}
+
+const PEOPLE_SHOWN = 8
+
+function People() {
+  const { tracker } = useTracker()
+  const [typed, setTyped] = useState('')
+  const needle = typed.trim().toLowerCase()
+  const everyone = useMemo(() => personChoices(tracker.deciders), [tracker.deciders])
+  const matching = needle ? everyone.filter(({ decider }) => [decider.name, decider.sort_name, ...decider.other_names].some((n) => n.toLowerCase().includes(needle))) : []
+  const seatsOf = (deciderId: string) =>
+    [...new Set((tracker.everyRoleByDecider.get(deciderId) ?? []).flatMap((r) => tracker.seatById.get(r.seat_id)?.label ?? []))].join(', ')
+
+  return (
+    <section id="people">
+      <SectionHead title="People" count={everyone.length}>
+        <Link to="/admin/people/new" className="btn btn-sm">
+          Add a person
+        </Link>
+      </SectionHead>
+      <div className="card space-y-3 p-4">
+        <p className="text-sm text-muted">Everyone who holds, held or is running for a seat. Someone new is added here, or from a seat on a question’s page.</p>
+        <Field label="Find someone" id="people-search">
+          <input id="people-search" type="search" className="field" value={typed} autoComplete="off" onChange={(e) => setTyped(e.target.value)} />
+        </Field>
+        {needle && (
+          <>
+            <p role="status" className="text-sm text-muted tabular-nums">
+              {matching.length > PEOPLE_SHOWN ? `The first ${PEOPLE_SHOWN} of ${matching.length}` : plural(matching.length, 'person', 'people')}
+            </p>
+            <ul aria-label="People found">
+              {matching.slice(0, PEOPLE_SHOWN).map(({ text, decider }) => (
+                <li key={decider.id} className="py-1">
+                  <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="link font-semibold">
+                    {text}
+                  </Link>{' '}
+                  <span className="text-sm text-muted">
+                    {decider.other_names.length > 0 && `${decider.other_names.join(', ')} · `}
+                    {seatsOf(decider.id) || 'No seat'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
 // A table's heading row and its rows share one column template, so they line up.
-const peopleCols = 'md:grid-cols-[minmax(0,1fr)_10rem_8rem_8rem_8.5rem]'
+const accountCols = 'md:grid-cols-[minmax(0,1fr)_10rem_8rem_8rem_8.5rem]'
 const questionCols = 'md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_6rem_7rem_10rem]'
 const rowBase = 'grid items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-line p-4 first:border-t-0'
 const headBase = 'hidden gap-x-4 border-b-2 border-ink px-4 py-2 font-mono text-xs font-semibold uppercase md:grid'
@@ -34,7 +139,7 @@ function seenText(at: string | undefined, timeZone: string) {
   return day === dayIn(timeZone) ? 'Today' : formatDate(day)
 }
 
-function People() {
+function Accounts() {
   const { byId } = usePeople()
   const me = useSession().id
   const [lastSeen, setLastSeen] = useState<Record<string, string>>({})
@@ -45,7 +150,7 @@ function People() {
   }, [])
 
   // The identity the retired editor token wrote as is kept for its reviews, and nobody can act as it.
-  const people = useMemo(
+  const accounts = useMemo(
     () =>
       [...byId.values()]
         .filter((p) => p.id !== EDITORS_ID)
@@ -55,14 +160,11 @@ function People() {
 
   return (
     <section>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-2xl font-extrabold">
-          People <span className="text-faint">{people.length}</span>
-        </h2>
+      <SectionHead title="Accounts" count={accounts.length}>
         <p className="text-sm text-muted">Listed by display name. Email addresses are not shown.</p>
-      </div>
+      </SectionHead>
       <div className="card overflow-hidden">
-        <div className={`${headBase} ${peopleCols}`}>
+        <div className={`${headBase} ${accountCols}`}>
           <span>Name</span>
           <span>Role</span>
           <span>Joined</span>
@@ -70,8 +172,8 @@ function People() {
           <span />
         </div>
         <ul>
-          {people.map((p) => (
-            <PersonRow key={p.id} person={p} isMe={p.id === me} lastEditor={isLastEditor(people, p.id)} lastSeen={lastSeen[p.id]} />
+          {accounts.map((p) => (
+            <AccountRow key={p.id} person={p} isMe={p.id === me} lastEditor={isLastEditor(accounts, p.id)} lastSeen={lastSeen[p.id]} />
           ))}
         </ul>
       </div>
@@ -79,7 +181,7 @@ function People() {
   )
 }
 
-function PersonRow({ person, isMe, lastEditor, lastSeen }: { person: Person; isMe: boolean; lastEditor: boolean; lastSeen: string | undefined }) {
+function AccountRow({ person, isMe, lastEditor, lastSeen }: { person: Person; isMe: boolean; lastEditor: boolean; lastSeen: string | undefined }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const name = person.display_name ?? 'No name yet'
@@ -96,10 +198,10 @@ function PersonRow({ person, isMe, lastEditor, lastSeen }: { person: Person; isM
   const setRole = (role: AccountRole) => act(() => authClient.admin.setRole({ userId: person.id, role }))
 
   return (
-    <li className={`${rowBase} ${peopleCols} ${deactivated ? 'bg-paper text-muted' : ''}`}>
+    <li className={`${rowBase} ${accountCols} ${deactivated ? 'bg-paper text-muted' : ''}`}>
       <div className="min-w-0">
         <p className={`font-bold ${person.display_name ? 'text-ink' : 'font-normal text-faint italic'}`}>
-          <Link to="/admin/people/$personId" params={{ personId: person.id }} className="link">
+          <Link to="/admin/accounts/$personId" params={{ personId: person.id }} className="link">
             {name}
           </Link>{' '}
           {isMe && <span className="font-normal text-muted">(you)</span>}
@@ -158,14 +260,11 @@ function Questions() {
 
   return (
     <section>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-2xl font-extrabold">
-          Questions <span className="text-faint">{listed.length}</span>
-        </h2>
+      <SectionHead title="Questions" count={listed.length}>
         <Link to="/questions/new" className="btn btn-sm">
           New question
         </Link>
-      </div>
+      </SectionHead>
       <QuestionList questions={listed} />
       {archived.length > 0 && (
         <>

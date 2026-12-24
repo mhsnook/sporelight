@@ -3,7 +3,7 @@ import { ACT_KINDS, DIRECTIONS, OWN_WEIGHTS, type FoundPublishedOn, type Proposa
 
 // An article as the reader is given it. `published` is the page's own date when
 // it has one, or else the date the search result came with.
-export type ArticleRef = { url: string; title: string | null; published: FoundPublishedOn | null }
+export type ArticleRef = { url: string; title: string | null; published: FoundPublishedOn | null; canonical?: string | null }
 
 const DATE_LINE: Record<FoundPublishedOn['from'], (day: string) => string> = {
   page: (day) => `Published ${day}, according to the page`,
@@ -397,7 +397,7 @@ export function draftFromReading(article: ArticleRef, acts: ModelAct[], dropped:
     query ? `Found by searching: ${query}` : null,
   ]
   return {
-    source: { url: article.url, title: article.title?.slice(0, 300) || null, published: article.published },
+    source: { url: article.url, title: article.title?.slice(0, 300) || null, published: article.published, canonical: article.canonical },
     note: lines.filter(Boolean).join('\n'),
     items: acts.map((a) => ({
       question_id: a.question_id,
