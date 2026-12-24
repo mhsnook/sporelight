@@ -7,7 +7,7 @@ import { readInstance } from '../lib/instance.ts'
 import { useCurrentSection } from '../lib/scroll.ts'
 
 // Read before the page shows, so a link to a section lands on it and nothing above it appears later.
-export const Route = createFileRoute('/about')({ component: About, head: () => headTitle('About'), loader: readInstance })
+export const Route = createFileRoute('/about')({ component: About, head: () => headTitle('About'), loader: readInstance, preloadStaleTime: 0 })
 
 const SECTIONS = {
   what: 'What is this site?',

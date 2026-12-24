@@ -164,6 +164,8 @@ test('where the instance says nothing about itself, the page leaves out what dep
 
   // Asked again on the next visit, without a reload.
   await instanceSays(page, INSTANCE)
+  await page.getByRole('main').getByRole('link', { name: 'profile' }).click()
+  await expect(page).toHaveURL(/\/profile/)
   await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
   await expect(page.getByRole('main').getByRole('button', { name: 'Contact the maintainers' })).toBeVisible()
 })
