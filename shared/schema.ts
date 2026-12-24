@@ -346,6 +346,22 @@ export const reviewSchema = z.object({
 }).refine((r) => (r.alignment === null) === (r.weight === null), 'A review gives both an alignment and a weight, or neither.')
 export type Review = z.infer<typeof reviewSchema>
 
+// An editor's decision on what an act shows on a question. It stands over every
+// review of the pair, whatever its author's role is later. Only editors can add
+// one and nobody changes or removes one, so a row shows that whoever wrote it
+// was an editor then. The newest on a pair stands; see `standingAmong`.
+export const decisionSchema = z.object({
+  id: z.string(),
+  act_id: z.string(),
+  question_id: z.string(),
+  // Both null when the editor decided the act says nothing on this question.
+  alignment: directionSchema.nullable(),
+  weight: weightSchema.nullable(),
+  decided_by: z.string(),
+  decided_at: z.string(),
+}).refine((d) => (d.alignment === null) === (d.weight === null), 'A decision gives both an alignment and a weight, or neither.')
+export type Decision = z.infer<typeof decisionSchema>
+
 // An act an editor has found to be the same real-world act as another. The
 // record shows it as the other: its reports there, its reviews counted there.
 export const sameActSchema = z.object({
@@ -627,7 +643,7 @@ export const personSchema = z.object({
   display_name: z.string().nullable(),
   role: z.enum(ACCOUNT_ROLES),
   deactivated_at: z.string().nullable(),
-  // Their reviews written up to this time do not count, nor any of theirs while they are deactivated since then. See `stoppedReviews`.
+  // Their reviews written up to this time do not count, nor any of theirs while they are deactivated since then. See `stoppedWork`.
   reviews_stopped_at: z.string().nullable(),
   created_at: z.string(),
 })
@@ -685,6 +701,8 @@ export const publicCollections = [
   definePartyCollection({ name: 'reports', key: 'id', schema: reportSchema, access: editorWrites }),
   // Only a review's author writes it. An editor who disagrees makes their own.
   definePartyCollection({ name: 'reviews', key: 'id', schema: reviewSchema, ownerColumn: 'reviewer_id', access: { read: 'public', insert: 'owner', update: 'owner', delete: 'owner' } }),
+  // Added by editors and never changed or removed: a later decision is a new row. The room sets `decided_by` and `decided_at` itself; see `SignedWrites`.
+  definePartyCollection({ name: 'decisions', key: 'id', schema: decisionSchema, access: { read: 'public', insert: editors } }),
   definePartyCollection({ name: 'same_acts', key: 'act_id', schema: sameActSchema, access: editorWrites }),
   definePartyCollection({ name: 'blocs', key: 'id', schema: blocSchema, access: editorWrites }),
   definePartyCollection({ name: 'bloc_members', key: 'id', schema: blocMemberSchema, access: editorWrites }),

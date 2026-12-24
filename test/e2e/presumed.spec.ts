@@ -16,7 +16,7 @@ async function addAssembly(request: APIRequestContext) {
   const parties = [...Array<string>(8).fill('Tidewater'), ...Array<string>(3).fill('Highland'), 'Independent']
   const people = names.map((name, i) => ({ id: `${key}-p${i}`, slug: `${key}-${name.toLowerCase().replace(' ', '-')}`, name, sort_name: name, other_names: [], external_id: null, url: null }))
   const idOf = (name: string) => people.find((p) => p.name === name)!.id
-  const reviewer = editorId()
+  const editor = editorId()
   const question = { id: `${key}-q`, slug: `${key}-q`, body_id: key, parent_id: null, kind: 'position', title: 'keeping the orchard wells', short_title: `Orchard wells ${key}`, description: null, reference_url: null, chamber: null, is_hot: false, sort: 0, threshold: null, act_label: null, status: 'open', closed_on: null, closed_note: null, decides_on: null, archived_at: null, against_parent: false }
   const says = [
     { name: 'Wren Tidewater', alignment: 'aligned', body: 'Every member of our party will vote to keep the wells open.' },
@@ -41,7 +41,7 @@ async function addAssembly(request: APIRequestContext) {
       ]),
       insert('acts', says.map((s, i) => ({ id: `${key}-a${i}`, decider_id: idOf(s.name), kind: 'says', occurred_on: '2026-10-20', body: s.body, primary_source_id: null, withdrawn_on: null, created_at: NOW }))),
     ],
-    [insert('reviews', says.map((s, i) => ({ id: `${key}-v${i}`, reviewer_id: reviewer, act_id: `${key}-a${i}`, question_id: question.id, alignment: s.alignment, weight: 'clear', based_on: null, created_at: NOW, updated_at: NOW })))],
+    [insert('decisions', says.map((s, i) => ({ id: `${key}-v${i}`, act_id: `${key}-a${i}`, question_id: question.id, alignment: s.alignment, weight: 'clear', decided_by: editor, decided_at: NOW })))],
   ]) {
     const write = await partyWrite(request, batches)
     expect(write.ok(), await write.text()).toBe(true)

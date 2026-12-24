@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NewsRun, NewsStep, ReadOutcome } from '../../shared/news-run.ts'
-import { pastLine, runStatus, runSummary, traceOf, traceTotals } from './news-trace.ts'
+import { pastLine, queueReason, runStatus, runSummary, scheduleText, traceOf, traceTotals } from './news-trace.ts'
 import { formatDate } from './position.ts'
 
 const reading = (url: string): NewsStep => ({ kind: 'reading', question: 'Ferry', url, title: url })
@@ -90,5 +90,22 @@ describe('pastLine', () => {
   it('gives the words and the range, and the site when there is one', () => {
     expect(pastLine(past)).toBe(`Tank Conservation Amendment Bill, ${formatDate(past.from)} to ${formatDate(past.to)}`)
     expect(pastLine({ ...past, site: 'news.example' })).toMatch(/, on news\.example$/)
+  })
+})
+
+describe('scheduleText', () => {
+  it('puts a time of day into words, and gives any other schedule as it is written', () => {
+    expect(scheduleText('5 9 * * *')).toBe('Once a day, at 09:05 UTC')
+    expect(scheduleText('47 */6 * * *')).toBe('On the cron schedule 47 */6 * * *, in UTC')
+    expect(scheduleText('5 9 * * 1')).toBe('On the cron schedule 5 9 * * 1, in UTC')
+  })
+})
+
+describe('queueReason', () => {
+  it('says how many proposals are waiting and when the last review was, or how long it lasts', () => {
+    expect(queueReason({ paused: false, waiting: 0, reviewed_at: '2026-11-01T09:00:00Z', review_lasts_hours: 24 })).toBe('No automated proposal is waiting for review.')
+    expect(queueReason({ paused: true, waiting: 1, reviewed_at: null, review_lasts_hours: 24 })).toBe('1 automated proposal is waiting for review, and none has been reviewed yet.')
+    expect(queueReason({ paused: true, waiting: 3, reviewed_at: '2026-11-01T09:00:00Z', review_lasts_hours: 24 })).toMatch(/^3 automated proposals are waiting for review, and none has been reviewed since .*2026/)
+    expect(queueReason({ paused: false, waiting: 3, reviewed_at: '2026-11-20T09:00:00Z', review_lasts_hours: 24 })).toMatch(/^3 automated proposals are waiting for review\. The search pauses on Nov 21, 2026.*, 24 hours after the last review, unless an editor/)
   })
 })

@@ -76,10 +76,10 @@ test('an article with several people in it is one story, with the people as repl
     },
     { channel: 'reports', ops: people.map((_, i) => ({ type: 'insert', value: { id: ids[i].report, source_id: `src-${stamp}`, act_id: ids[i].act, excerpt: null, created_at: at } })) },
     {
-      channel: 'reviews',
+      channel: 'decisions',
       ops: people.map((_, i) => ({
         type: 'insert',
-        value: { id: ids[i].reading, act_id: ids[i].act, question_id: 'free-ferry', alignment: positions[i], weight: 'clear', based_on: null, created_at: at, updated_at: at },
+        value: { id: ids[i].reading, act_id: ids[i].act, question_id: 'free-ferry', alignment: positions[i], weight: 'clear', decided_by: editorId(), decided_at: at },
       })),
     },
   ])
@@ -157,7 +157,7 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
     { channel: 'sources', ops: names.map((n) => source(`${n}-${stamp}`)) },
     { channel: 'acts', ops: claims.map(act) },
     { channel: 'reports', ops: claims.map((c) => ({ type: 'insert', value: { id: `rep-${c.name}-${stamp}`, source_id: `${c.name}-${stamp}`, act_id: `act-${c.name}-${stamp}`, excerpt: null, passage: null, created_at: now } })) },
-    { channel: 'reviews', ops: [reviewRow(`rv-editors-rej-${stamp}`, editorId(), `act-rej-${stamp}`, null)] },
+    { channel: 'decisions', ops: [{ type: 'insert', value: { id: `dc-editors-rej-${stamp}`, act_id: `act-rej-${stamp}`, question_id: 'free-ferry', alignment: null, weight: null, decided_by: editorId(), decided_at: now } }] },
     { channel: 'proposals', ops: [proposal(`p-claim-${stamp}`, `claim-${stamp}`, 'reader'), proposal(`p-rej-${stamp}`, `rej-${stamp}`, 'reader'), proposal(`p-lead-${stamp}`, `lead-${stamp}`, 'news_search')] },
     {
       channel: 'proposal_items',
@@ -176,10 +176,11 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
   const remove = (channel: string, ids: string[], key = 'id') => ({ channel, ops: ids.map((id) => ({ type: 'delete', value: { [key]: id } })) })
   cleanup = () => {
     query(`DELETE FROM reviews WHERE id IN (${claims.map((c) => `'rv-${c.name}-${stamp}'`).join(', ')})`)
+    // Nobody removes a decision through the room.
+    query(`DELETE FROM decisions WHERE id = 'dc-editors-rej-${stamp}'`)
     return partyWrite(request, [
       remove('proposal_notes', [`note-${stamp}`]),
       remove('proposal_items', names.map((n) => `i-${n}-${stamp}`)),
-      remove('reviews', [`rv-editors-rej-${stamp}`]),
       remove('reports', claims.map((c) => `rep-${c.name}-${stamp}`)),
       remove('acts', claims.map((c) => `act-${c.name}-${stamp}`)),
       remove('proposals', names.map((n) => `p-${n}-${stamp}`)),
@@ -212,7 +213,7 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
   await expect(entry).toContainText('Not checked yet')
   await expect(entry).toContainText('example.com · from a reader')
   await expect(entry).toContainText(`claim-${stamp}`)
-  await expect(entry).toContainText(/B\. Sato\s*supports\s*a fare-free harbor ferry · prev\. (supports|no record yet)/)
+  await expect(entry).toContainText(/Bartholomew Sato supports a fare-free harbor ferry · without this report: (also supports|no record yet)/)
   // Terse until opened.
   await expect(entry.getByText(claimed)).toHaveCount(0)
   await entry.getByRole('button', { name: /Review/, expanded: false }).click()

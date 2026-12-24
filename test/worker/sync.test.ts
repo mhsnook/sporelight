@@ -1,10 +1,10 @@
-import { env } from 'cloudflare:workers'
+import { env, exports } from 'cloudflare:workers'
 import { getServerByName } from 'partyserver'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { EDITORS_ID, type ProposalDraft } from '../../shared/schema.ts'
 import { inSmallBatches } from '../../src/lib/small-batches.ts'
 import type { Tracker } from '../../worker/tracker.ts'
-import { editor, type Frame, partySocket, partyWrite, proposal, reader, rows, seed, setZone, until, noOutsidePages } from './helpers.ts'
+import { PARTY, editor, type Frame, mailbox, mcpClient, nextIp, partySocket, partyWrite, proposal, reader, rows, seed, setZone, until, noOutsidePages } from './helpers.ts'
 
 const body = { id: 'new-body', slug: 'new-body', name: 'New Body', jurisdiction: null, description: null, is_demo: false, sort: 9, next_term_on: null, next_term_label: null }
 const rowsOn = (frames: Frame[], channel: string) => frames.filter((f) => f.channel === channel).flatMap((f) => f.ops.map((op) => op.value))
@@ -38,7 +38,7 @@ const SIGNED_IN_ONLY = ['proposal_notes', 'proposal_contexts', 'proposal_mention
 // Every table a write through the room changes, and who may insert into it.
 const EDITOR_WRITES = [
   'bodies', 'deciders', 'seats', 'roles', 'questions', 'question_deciders', 'question_bodies', 'offices', 'office_holders', 'question_offices',
-  'question_relations', 'set_positions', 'sources', 'acts', 'reports', 'same_acts', 'proposals', 'proposal_items', ...SIGNED_IN_ONLY,
+  'question_relations', 'set_positions', 'sources', 'acts', 'reports', 'decisions', 'same_acts', 'proposals', 'proposal_items', ...SIGNED_IN_ONLY,
 ]
 
 let send: Awaited<ReturnType<typeof reader>>['send']
@@ -435,6 +435,124 @@ describe('reviews in the sync room', () => {
   })
 })
 
+describe('decisions in the sync room', () => {
+  const decision = (id: string, decided_by: string, over: Record<string, unknown> = {}) => ({ id, act_id: 'act-decided', question_id: 'hot', alignment: 'aligned', weight: 'clear', decided_by, decided_at: '2026-11-24T00:00:00.000Z', ...over })
+  const batch = (type: string, value: Record<string, unknown>) => [{ channel: 'decisions', ops: [{ type, value }] }]
+  const write = (type: string, value: Record<string, unknown>, cookie?: string) => partyWrite(batch(type, value), undefined, cookie)
+  const onFile = () => rows(`SELECT id, alignment, decided_by FROM decisions WHERE act_id = 'act-decided' ORDER BY decided_at, id`)
+  const admin = (path: string, body: unknown) => mailbox().call(`/api/auth/admin/${path}`, body, nextIp(), editorOne.cookie)
+
+  beforeAll(async () => {
+    await env.DB.prepare(`INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-decided', 'ann', 'says', '2026-11-20', 'I am for it.', '2026-11-20T00:00:00Z')`).run()
+  })
+
+  it('refuses a decision from a signed-out reader, from a member, and from an agent with its key', async () => {
+    expect((await write('insert', decision('signed-out', EDITORS_ID))).status).toBe(401)
+    expect((await write('insert', decision('by-member', member.personId), member.cookie)).status).toBe(403)
+    const agent = (await (await mcpClient()).callTool({ name: 'sign_up', arguments: { name: 'Deciding agent' } })).structuredContent as { id: string; api_key: string }
+    const asAgent = await exports.default.fetch(PARTY, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': agent.api_key }, body: JSON.stringify(batch('insert', decision('by-agent', agent.id))) })
+    expect(asAgent.status).toBe(403)
+    expect(await onFile()).toEqual([])
+  })
+
+  it('refuses a member who names an editor as the one deciding', async () => {
+    expect((await write('insert', decision('as-editor', editorOne.personId), member.cookie)).status).toBe(403)
+    expect(await onFile()).toEqual([])
+  })
+
+  it('takes a decision from an editor, and a later one on the same act and question beside it', async () => {
+    expect((await write('insert', decision('first', editorOne.personId), editorOne.cookie)).status).toBe(200)
+    expect((await write('insert', decision('second', editorOne.personId, { alignment: null, weight: null, decided_at: '2026-11-25T00:00:00.000Z' }), editorOne.cookie)).status).toBe(200)
+    expect(await onFile()).toEqual([
+      { id: 'first', alignment: 'aligned', decided_by: editorOne.personId },
+      { id: 'second', alignment: null, decided_by: editorOne.personId },
+    ])
+  })
+
+  it('refuses anyone changing or removing a decision, the editor who made it included', async () => {
+    for (const cookie of [undefined, member.cookie, editorOne.cookie]) {
+      expect((await write('update', { id: 'first', alignment: 'against' }, cookie)).ok).toBe(false)
+      expect((await write('delete', { id: 'first' }, cookie)).ok).toBe(false)
+    }
+    expect((await write('update', { id: 'first', alignment: 'against' }, editorOne.cookie)).status).toBe(403)
+    expect((await write('delete', { id: 'first' }, editorOne.cookie)).status).toBe(403)
+    expect(await rows(`SELECT alignment FROM decisions WHERE id = 'first'`)).toEqual([{ alignment: 'aligned' }])
+  })
+
+  it('refuses a decision with a direction and no weight, and one on an act that is not on file', async () => {
+    expect((await write('insert', decision('half', editorOne.personId, { weight: null }), editorOne.cookie)).ok).toBe(false)
+    expect((await write('insert', decision('no-act', editorOne.personId, { act_id: 'not-on-file' }), editorOne.cookie)).ok).toBe(false)
+    expect(await rows(`SELECT id FROM decisions WHERE id IN ('half', 'no-act')`)).toEqual([])
+  })
+
+  it('records the editor whose session it is as the one deciding, whoever the write names, or nobody', async () => {
+    expect((await write('insert', decision('named-another', member.personId, { question_id: 'cold' }), editorOne.cookie)).status).toBe(200)
+    expect((await write('insert', decision('named-nobody', '', { question_id: 'cold', decided_by: undefined }), editorOne.cookie)).status).toBe(200)
+    expect(await rows(`SELECT id, decided_by FROM decisions WHERE question_id = 'cold' ORDER BY decided_at`)).toEqual([
+      { id: 'named-another', decided_by: editorOne.personId },
+      { id: 'named-nobody', decided_by: editorOne.personId },
+    ])
+  })
+
+  it.each([
+    ['far ahead', '9999-12-31T23:59:59.999Z'],
+    ['long ago', '2001-01-01T00:00:00.000Z'],
+    ['not a time', 'zzz'],
+    ['missing', undefined],
+  ])('dates a decision by the Worker’s clock when the time sent is %s, and tells the browser that time', async (name, decided_at) => {
+    const before = Date.now()
+    const res = await write('insert', decision(`dated ${name}`, editorOne.personId, { decided_at }), editorOne.cookie)
+    expect(res.status).toBe(200)
+    const [{ decided_at: stored }] = await rows<{ decided_at: string }>(`SELECT decided_at FROM decisions WHERE id = ?`, `dated ${name}`)
+    expect(new Date(stored).toISOString()).toBe(stored)
+    expect(Date.parse(stored)).toBeGreaterThanOrEqual(before)
+    // Each decision on the pair is a millisecond after the last at the earliest, so it can run a few ahead.
+    expect(Date.parse(stored)).toBeLessThan(Date.now() + 1000)
+    const { changed } = await res.json<{ changed: Frame[] }>()
+    expect(rowsOn(changed, 'decisions')).toMatchObject([{ decided_by: editorOne.personId, decided_at: stored }])
+  })
+
+  it('dates a decision one millisecond after the latest on its act and question when that is ahead, and each of several in one write after the one before', async () => {
+    await env.DB.prepare(`INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-ahead', 'ann', 'says', '2026-11-20', 'Ahead.', '2026-11-20T00:00:00Z')`).run()
+    await env.DB.prepare(`INSERT INTO decisions (id, act_id, question_id, alignment, weight, decided_by, decided_at) VALUES ('ahead', 'act-ahead', 'hot', 'mixed', 'clear', ?, '2090-01-01T00:00:00.000Z')`).bind(editorOne.personId).run()
+    const on = (id: string, question_id: string) => ({ type: 'insert', value: decision(id, editorOne.personId, { act_id: 'act-ahead', question_id }) })
+    const batches = [
+      { channel: 'decisions', ops: [on('z-next', 'hot'), on('elsewhere', 'cold')] },
+      { channel: 'decisions', ops: [on('a-after', 'hot')] },
+    ]
+    expect((await partyWrite(batches, undefined, editorOne.cookie)).status).toBe(200)
+    expect(await rows(`SELECT id, decided_at FROM decisions WHERE act_id = 'act-ahead' AND question_id = 'hot' ORDER BY decided_at`)).toEqual([
+      { id: 'ahead', decided_at: '2090-01-01T00:00:00.000Z' },
+      { id: 'z-next', decided_at: '2090-01-01T00:00:00.001Z' },
+      { id: 'a-after', decided_at: '2090-01-01T00:00:00.002Z' },
+    ])
+    const [{ decided_at }] = await rows<{ decided_at: string }>(`SELECT decided_at FROM decisions WHERE id = 'elsewhere'`)
+    expect(Date.parse(decided_at)).toBeLessThan(Date.now() + 1000)
+  })
+
+  it('refuses a decision from someone who was an editor and is a member again, and keeps the ones they made', async () => {
+    const former = await editor('former-editor@reader.test', 'Former Editor')
+    expect((await write('insert', decision('while-editor', former.personId, { question_id: 'closing' }), former.cookie)).status).toBe(200)
+    expect((await admin('set-role', { userId: former.personId, role: 'member' })).status).toBe(200)
+    expect((await write('insert', decision('after-demotion', former.personId, { question_id: 'closing', decided_at: '2026-11-26T00:00:00.000Z' }), former.cookie)).status).toBe(403)
+    expect(await rows(`SELECT id FROM decisions WHERE decided_by = ?`, former.personId)).toEqual([{ id: 'while-editor' }])
+  })
+
+  it('refuses a decision from a member whose public copy of their role was changed to editor', async () => {
+    await env.DB.prepare(`UPDATE people SET role = 'editor' WHERE id = ?`).bind(member.personId).run()
+    expect((await write('insert', decision('by-copied-role', member.personId, { question_id: 'closing' }), member.cookie)).status).toBe(403)
+    await env.DB.prepare(`UPDATE people SET role = 'member' WHERE id = ?`).bind(member.personId).run()
+    expect(await rows(`SELECT id FROM decisions WHERE id = 'by-copied-role'`)).toEqual([])
+  })
+
+  it('sends every decision to a signed-out reader', async () => {
+    const socket = await partySocket()
+    await until(() => rowsOn(socket.frames, 'decisions').some((d) => d.id === 'second'))
+    expect(rowsOn(socket.frames, 'decisions').find((d) => d.id === 'first')).toMatchObject({ decided_by: editorOne.personId, alignment: 'aligned' })
+    socket.close()
+  })
+})
+
 describe('acts marked as the same in the sync room', () => {
   const mark = () => ({ act_id: 'act-again', same_as_id: 'act-first', marked_by: editorOne.personId, marked_at: '2026-11-25T00:00:00.000Z' })
   const insert = () => [{ channel: 'same_acts', ops: [{ type: 'insert', value: mark() }] }]
@@ -454,6 +572,17 @@ describe('acts marked as the same in the sync room', () => {
     expect(await rows(`SELECT act_id FROM same_acts`)).toEqual([])
   })
 
+  it('records the editor whose session it is as the one marking, on a new mark and on a changed one', async () => {
+    const editorTwo = await editor('second-marker@reader.test', 'Second Marker')
+    const markedBy = () => rows(`SELECT marked_by FROM same_acts WHERE act_id = 'act-again'`)
+    const write = (type: string, value: Record<string, unknown>) => partyWrite([{ channel: 'same_acts', ops: [{ type, value }] }], undefined, editorTwo.cookie)
+    expect((await write('insert', mark())).status).toBe(200)
+    expect(await markedBy()).toEqual([{ marked_by: editorTwo.personId }])
+    expect((await partyWrite([{ channel: 'same_acts', ops: [{ type: 'update', value: { act_id: 'act-again', same_as_id: 'act-first' } }] }], undefined, editorOne.cookie)).status).toBe(200)
+    expect(await markedBy()).toEqual([{ marked_by: editorOne.personId }])
+    expect((await write('delete', { act_id: 'act-again' })).status).toBe(200)
+  })
+
   it('takes a mark from an editor, sends it to a signed-out reader, and lets the editor take it away', async () => {
     expect((await partyWrite(insert(), undefined, editorOne.cookie)).status).toBe(200)
     const socket = await partySocket()
@@ -462,5 +591,19 @@ describe('acts marked as the same in the sync room', () => {
     expect((await partyWrite([{ channel: 'same_acts', ops: [{ type: 'delete', value: { act_id: 'act-again' } }] }], undefined, editorOne.cookie)).status).toBe(200)
     expect(await rows(`SELECT act_id FROM same_acts`)).toEqual([])
     expect(await rows(`SELECT id FROM acts WHERE id IN ('act-first', 'act-again') ORDER BY id`)).toEqual([{ id: 'act-again' }, { id: 'act-first' }])
+  })
+})
+
+describe('who reviewed a proposal, in the sync room', () => {
+  it('records the editor whose session it is once a proposal is reviewed, and takes no other write’s word for it', async () => {
+    const [{ id }] = await rows<{ id: string }>(`SELECT id FROM proposals WHERE status = 'pending' LIMIT 1`)
+    const reviewer = () => rows(`SELECT status, reviewed_by FROM proposals WHERE id = ?`, id)
+    const update = (value: Record<string, unknown>) => partyWrite([{ channel: 'proposals', ops: [{ type: 'update', value: { id, ...value } }] }], undefined, editorOne.cookie)
+    expect((await update({ unread: null, reviewed_by: member.personId })).status).toBe(200)
+    expect(await reviewer()).toEqual([{ status: 'pending', reviewed_by: null }])
+    expect((await update({ status: 'reviewed', reviewed_by: member.personId })).status).toBe(200)
+    expect(await reviewer()).toEqual([{ status: 'reviewed', reviewed_by: editorOne.personId }])
+    for (const reviewed_by of [null, member.personId]) expect((await update({ reviewed_by })).status).toBe(200)
+    expect(await reviewer()).toEqual([{ status: 'reviewed', reviewed_by: editorOne.personId }])
   })
 })
