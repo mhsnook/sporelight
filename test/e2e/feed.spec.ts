@@ -212,7 +212,7 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
   await expect(entry).toContainText('Not checked yet')
   await expect(entry).toContainText('example.com · from a reader')
   await expect(entry).toContainText(`claim-${stamp}`)
-  await expect(entry).toContainText(/B\. Sato\s*supports\s*a fare-free harbor ferry · prev\. (supports|no record yet)/)
+  await expect(entry).toContainText(/Bartholomew Sato supports a fare-free harbor ferry · (no change|before this report: no record yet)/)
   // Terse until opened.
   await expect(entry.getByText(claimed)).toHaveCount(0)
   await entry.getByRole('button', { name: /Review/, expanded: false }).click()

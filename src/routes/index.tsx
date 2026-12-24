@@ -34,8 +34,9 @@ function Home() {
   return (
     <div>
       <section className="pt-0 sm:pt-6 sm:text-center">
-        <h1 className="mx-auto max-w-[960px] text-[40px] leading-[1.04] font-black tracking-[-0.025em] sm:text-[clamp(40px,6vw,68px)]">
-          Keeping track of <span className="rounded-xl bg-mixed px-2 whitespace-nowrap sm:px-3">key decisions</span>, and who makes them.
+        <h1 className="isolate mx-auto max-w-[960px] text-[40px] leading-[1.04] font-black tracking-[-0.025em] sm:text-[clamp(40px,6vw,68px)]">
+          {/* Behind the rest of the headline, so it does not cover the "g" of "Keeping" on the line above. */}
+          Keeping track of <span className="relative -z-10 rounded-xl bg-mixed px-2 whitespace-nowrap sm:px-3">key decisions</span>, and who makes them.
         </h1>
         <p className="mx-auto mt-5 max-w-[700px] text-[17px] leading-[1.55] text-pretty text-muted sm:mt-6 sm:text-xl">
           People who decide things take public positions. They speak, sign and vote. We collect reports of these acts from the news and from readers, check
