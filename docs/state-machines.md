@@ -180,7 +180,7 @@ Governs the seats of a body: what exists to be held, which chart it is drawn in,
 - A seat that has had a claim stays on file. Browser and database, as above.
 - Labels are distinct within a body. Not enforced. The bulk form does not compare lines with each other or with seats on file. Links that find a seat on a question's page search by label (`src/routes/_editor.admin.roles.new.tsx:69`).
 - A seat's chamber is one of its body's chambers. There is no such list: a chamber is whatever name a seat carries (section 2c). Typing a name no seat has makes a chamber, with a chart of its own (`src/components/SeatForm.tsx:8-31`).
-- The majority line depends only on how many voting seats the chamber has and on the question's own threshold, never on how many are held. The question's page counts every voting seat, vacant and undecided ones included, and gives the count to `Hemicycle` (`votingSeats`). Only held seats are drawn, and the chart says how many are not. Held by construction, and tested in `test/e2e/bodies.spec.ts`.
+- The majority line depends only on how many voting seats the chamber has and on the question's own threshold, never on how many are held. The question's page counts every voting seat, vacant and undecided ones included, and gives the count to `Hemicycle` (`votingSeats`). Only held seats are drawn, and the chart says how many are not. When fewer are held than are needed, the chart says so and draws no line. Held by construction, and tested in `test/e2e/bodies.spec.ts`.
 - `next_election_on` is a date. Browser only. It is read only while it is ahead of the site's day (`nextTermStart`, `src/lib/role-form.ts:70-72`).
 
 **Gaps.**

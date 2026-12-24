@@ -203,10 +203,13 @@ test('the majority line counts every voting seat, however many are held', async 
   await page.goto(`/q/${slug}`)
   const figure = page.locator('figure')
   await expect(figure).toContainText('6 voting seats · 3 vacant or undecided, not drawn')
-  await expect(figure.getByRole('img')).toHaveAttribute('aria-label', `${name}. No record yet: 3. 4 is a majority.`)
+  await expect(figure.getByRole('img')).toHaveAttribute('aria-label', `${name}. No record yet: 3. 4 is a majority, more than are held.`)
+  // Three dots cannot have four on one side of a line.
+  await expect(figure.locator('path[stroke-width="0.5"]')).toHaveCount(0)
 
   await fillSeats(request, seats.filter((s) => s.label.startsWith('M') && !some.includes(s.label)), stamp)
   await expect(figure.getByRole('img')).toHaveAttribute('aria-label', `${name}. No record yet: 6. 4 is a majority.`)
+  await expect(figure.locator('path[stroke-width="0.5"]')).toHaveCount(1)
   await expect(figure).not.toContainText('vacant or undecided')
 })
 
