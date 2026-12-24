@@ -879,6 +879,7 @@ test('work on a card that two questions share is there when the editor goes stra
   expect(made.ok(), await made.text()).toBe(true)
   const quote = `The pier needs both. (${stamp})`
   const ids = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says', question_id: one.id }, `Pier ${stamp}`)
+  const statement = page.getByLabel('Which statement is this?').first()
   const shared = await partyWrite(request, [insert('proposal_items', [{ id: `item-two-${stamp}`, proposal_id: ids.proposal, sort: 1, decider_id: 'demo-bartholomew-sato', question_id: two.id, act_id: ids.act, excerpt: null }])])
   expect(shared.ok(), await shared.text()).toBe(true)
 
@@ -899,6 +900,16 @@ test('work on a card that two questions share is there when the editor goes stra
   expect(marked.ok(), await marked.text()).toBe(true)
   await page.getByRole('link', { name: new RegExp(`^${one.short_title}`) }).click()
   await expect(page.getByLabel(/^Article review note/)).toHaveValue('Said on the pier.')
+  await expect(statement).toHaveValue(onFile.id)
+
+  // An editor who then chooses the statement as it came in keeps that choice.
+  await statement.selectOption(ids.act)
+  await page.getByRole('link', { name: 'All questions' }).click()
+  await page.getByRole('link', { name: new RegExp(`^${one.short_title}`) }).click()
+  await expect(page.getByLabel(/^Article review note/)).toHaveValue('Said on the pier.')
+  await expect(statement).toHaveValue(ids.act)
+
+  await statement.selectOption(onFile.id)
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect.poll(() => statusOf(ids.proposal)).toBe('reviewed')
   expect(query(`SELECT act_id FROM decisions WHERE question_id = '${one.id}' AND alignment IS NOT NULL`)).toEqual([{ act_id: onFile.id }])

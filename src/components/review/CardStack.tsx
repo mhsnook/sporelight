@@ -296,18 +296,21 @@ function Desk({
     const begun =
       restored?.drafts ??
       draftEntries(claims, contexts).map((d) => ({ ...d, note: notes.find((n) => n.kind === 'review' && d.items.some((i) => i.id === n.proposal_item_id))?.body ?? '' }))
-    // An entry naming an act since marked as the same as another opens as a report of that one.
+    // An entry naming an act since marked as the same as another opens as a report of that one. If the mark was there
+    // when the editor worked on the card, they chose the act as it came in, and that stays.
     return begun.map((d) => {
       const shown = tracker.actById.has(d.act_id) ? tracker.actById.get(tracker.shownAs(d.act_id)) : undefined
-      return shown && shown.id !== d.act_id ? reportingAct(d, shown) : d
+      return shown && shown.id !== (restored?.shownAs?.[d.act_id] ?? d.act_id) ? reportingAct(d, shown) : d
     })
   })
+  const [openedWith] = useState(tracker)
   const [reviewNote, setReviewNote] = useState(restored?.reviewNote ?? notes.find((n) => n.kind === 'review' && !n.proposal_item_id)?.body ?? '')
   const [publishedOn, setPublishedOn] = useState(restored?.publishedOn)
   const [error, setError] = useState<string | null>(null)
   const touched = useRef(false)
+  const work: Work = { drafts, reviewNote, publishedOn, shownAs: Object.fromEntries(drafts.map((d) => [d.act_id, openedWith.shownAs(d.act_id)])) }
   useEffect(() => {
-    if (touched.current) onWork({ drafts, reviewNote, publishedOn })
+    if (touched.current) onWork(work)
   }, [drafts, reviewNote, publishedOn])
   const changeDrafts = (update: (drafts: EntryDraft[]) => EntryDraft[]) => {
     touched.current = true
@@ -334,7 +337,7 @@ function Desk({
       const title = `“${sourceLabel(source)}”`
       setError(null)
       onFinish({
-        card: { proposalId: proposal.id, title, sentBy: reviewerId, work: { drafts, reviewNote, publishedOn } },
+        card: { proposalId: proposal.id, title, sentBy: reviewerId, work },
         writes,
         how: published ? 'publishing' : 'dismissing',
         message: `${published ? `Published ${people(published)} from ${title}.` : `Dismissed ${title}.`}${behind ? ' Here is the next card.' : ''}`,
