@@ -4,10 +4,11 @@ import type { Weight } from '../../shared/schema.ts'
 import { FOOTING_HINT, type Footing } from '../../shared/standing.ts'
 import { FootingTag, Token } from '../components/bits.tsx'
 import { MethodLink, type MethodSection } from '../components/MethodLink.tsx'
+import { headTitle } from '../components/PageTitle.tsx'
 import { OPERATOR } from '../lib/operator.ts'
 import { SPECTRUM, WEIGHT_LABEL, standingLabel } from '../lib/position.ts'
 
-export const Route = createFileRoute('/about')({ component: About })
+export const Route = createFileRoute('/about')({ head: () => headTitle('About and method'), component: About })
 
 const SECTIONS: Record<MethodSection, string> = {
   what: 'What this site is',
@@ -238,8 +239,8 @@ function About() {
       <Section id="privacy">
         <h3 className="h-card">When you sign in</h3>
         <p>
-          We keep your email address with your sign-in account, to send you sign-in codes. It is not shown on any page, and is not sent to other readers. Editors are not shown it either, but when an
-          editor changes an account’s role, deactivates it or reactivates it, the reply their browser gets contains the address. The people who run the site can see it in the database.
+          We keep your email address with your sign-in account, to send you sign-in codes. It is sent to no browser but your own, and no page shows it to anyone else, editors
+          included. The people who run the site can see it in the database.
         </p>
         <p>
           Each sign-in is kept with the IP address and the browser details it came from, and we count requests from an IP address to limit how often it can ask for sign-in codes or post. A cookie keeps you signed in for about a
