@@ -3,7 +3,7 @@ import { framedText } from '../../shared/framing.ts'
 import { useState } from 'react'
 import { takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
 import { FOOTING_HINT } from '../../shared/standing.ts'
-import { useTracker, useViewedBody, type Tenure } from '../lib/tracker.tsx'
+import { today, useTracker, useViewedBody, type Tenure } from '../lib/tracker.tsx'
 import { FootingTag, NotFound, SeatLine, StandingPill, Syncing } from '../components/bits.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { ActWords, RecordItem } from '../components/RecordItem.tsx'
@@ -64,7 +64,7 @@ function DeciderOnQuestion() {
     .filter((c) => c !== undefined)
   const outOfScope = question.chamber && question.chamber !== seat.chamber
   const saidNothing = tracker.saidNothingOn(question, decider.id)
-  const takesEvidence = takesEvidenceOn(question, root) && tracker.isPutTo(question, decider.id)
+  const takesEvidence = takesEvidenceOn(question, root, today()) && tracker.isPutTo(question, decider.id)
 
   return (
     <div className="space-y-8">

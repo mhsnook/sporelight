@@ -95,11 +95,11 @@ function serverFor(env: Env, req: Request) {
       const t = await tracker()
       const brief = (q: FramedQuestion) => ({ id: q.id, slug: q.slug, asks: framedText(q), title: q.title, short_title: q.short_title, kind: q.kind, description: q.description })
       const questions = t.questions
-        .filter((q) => !q.parent_id && q.archived_at === null && t.isOpen(q))
+        .filter((q) => !q.parent_id && t.isListed(q) && t.isOpen(q))
         .map((q) => ({
           ...brief(q),
           bodies: t.bodiesOf(q).map((b) => ({ slug: b.slug, name: b.name })),
-          sub_questions: t.subQuestionsOf(q.id).filter(t.isOpen).map(brief),
+          sub_questions: t.subQuestionsOf(q.id).filter((sub) => t.isListed(sub) && t.isOpen(sub)).map(brief),
           url: questionPage(t, q),
         }))
       return json({ questions })
