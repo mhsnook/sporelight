@@ -12,11 +12,15 @@ export type ContactMessage = { topic: ContactTopic; message: string; reply_to?: 
 
 const WAIT_MS = 4000
 
-// Null when the instance does not say, so a page can leave out what depends on it.
+let known: Instance | null = null
+
+// Null when the instance does not say, so a page can leave out what depends on it. An answer is kept until the page reloads; a failure is asked about again.
 export async function readInstance(): Promise<Instance | null> {
+  if (known) return known
   try {
     const res = await fetch('/api/instance', { signal: AbortSignal.timeout(WAIT_MS) })
-    return res.ok ? ((await res.json()) as Instance) : null
+    if (res.ok) known = (await res.json()) as Instance
+    return known
   } catch {
     return null
   }

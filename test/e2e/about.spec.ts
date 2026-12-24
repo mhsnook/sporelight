@@ -161,4 +161,36 @@ test('where the instance says nothing about itself, the page leaves out what dep
   await expect(contentsOf(page).getByRole('link', { name: 'Other services used' })).toHaveCount(0)
   await expect(page.locator('#services')).toHaveCount(0)
   await expect(page.locator('#privacy')).toContainText('IP address and browser details of each sign-in. A cookie')
+
+  // Asked again on the next visit, without a reload.
+  await instanceSays(page, INSTANCE)
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Contact the maintainers' })).toBeVisible()
+})
+
+test('a form closed while its message is sending says it was sent when it is opened again', async ({ page }) => {
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/contact', async (route) => {
+    await held
+    await route.fulfill({ status: 204 })
+  })
+  await page.goto('/about')
+  const open = page.getByRole('button', { name: 'Contact the maintainers' })
+  const dialog = page.getByRole('dialog')
+  await open.click()
+  await dialog.getByLabel('Message').fill('Hello there')
+  await dialog.getByRole('button', { name: 'Send' }).click()
+  await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  const answered = page.waitForResponse('**/api/contact')
+  answer()
+  await answered
+
+  await open.click()
+  await expect(dialog.getByRole('heading', { name: 'Message sent' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await open.click()
+  await expect(dialog.getByLabel('Message')).toHaveValue('')
 })

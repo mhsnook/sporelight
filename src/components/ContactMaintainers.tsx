@@ -22,21 +22,22 @@ export function ContactMaintainers({ topic, label, title, description, className
     setState(error ? { at: 'writing', error } : { at: 'sent', replyTo })
   }
 
-  function openForm() {
-    if (state.at === 'sent') setState({ at: 'writing' })
-    setOpen(true)
+  // Clears a confirmation once it has been seen. A message still sending when the form is closed shows its answer the next time it opens.
+  function close() {
+    setState((was) => (was.at === 'sent' ? { at: 'writing' } : was))
+    setOpen(false)
   }
 
   return (
     <>
-      <button type="button" className={className} onClick={openForm}>
+      <button type="button" className={className} onClick={() => setOpen(true)}>
         {label}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={state.at === 'sent' ? 'Message sent' : title} description={state.at === 'sent' ? undefined : description} keepMounted>
+      <Modal open={open} onClose={close} title={state.at === 'sent' ? 'Message sent' : title} description={state.at === 'sent' ? undefined : description} keepMounted>
         {state.at === 'sent' ? (
           <div className="space-y-4" role="status">
             <p>Thank you. {state.replyTo ? `If the maintainers write back, it will be to ${state.replyTo}.` : 'You left no address, so the maintainers have no way to write back.'}</p>
-            <button type="button" className="btn btn-primary" onClick={() => setOpen(false)}>
+            <button type="button" className="btn btn-primary" onClick={close}>
               Done
             </button>
           </div>
@@ -63,7 +64,7 @@ export function ContactMaintainers({ topic, label, title, description, className
               <button type="submit" className="btn btn-primary" disabled={state.at === 'sending'}>
                 {state.at === 'sending' ? 'Sending…' : 'Send'}
               </button>
-              <button type="button" className="btn" onClick={() => setOpen(false)}>
+              <button type="button" className="btn" onClick={close}>
                 Cancel
               </button>
             </div>

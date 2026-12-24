@@ -6,7 +6,7 @@ import { readInstance } from '../lib/instance.ts'
 import { useCurrentSection } from '../lib/scroll.ts'
 
 // Read before the page shows, so a link to a section lands on it and nothing above it appears later.
-export const Route = createFileRoute('/about')({ component: About, head: () => headTitle('About'), loader: readInstance, staleTime: Infinity })
+export const Route = createFileRoute('/about')({ component: About, head: () => headTitle('About'), loader: readInstance })
 
 const SECTIONS = {
   what: 'What is this site?',
@@ -133,7 +133,7 @@ function About() {
             Your display name, whether you are a member or an editor, your comments and reviews, and anything you send in. If you leave a note for the editor when you send something in, other people who
             are signed in can read it too.
           </p>
-          <p>If an account is deactivated, what it posted stays on the site, shown as from “A deactivated account”.</p>
+          <p>If an account is deactivated, what it posted stays on the site, shown as from “A deactivated account”. The name is no longer shown, but it isn’t erased.</p>
           <h3 className="h-card">Asking for something to be removed</h3>
           <p>
             You can change your name on your{' '}
