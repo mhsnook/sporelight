@@ -197,7 +197,8 @@ export function buildWaiting(tracker: Tracker, proposals: Proposal[], items: Pro
   const match = matcher(tracker, filter)
   const proposalById = new Map(proposals.map((p) => [p.id, p]))
   const stories = new Map<string, WaitingStory>()
-  for (const item of [...items].sort((a, b) => a.sort - b.sort)) {
+  const inOrder = [...items].sort((a, b) => a.sort - b.sort)
+  for (const item of inOrder) {
     const proposal = proposalById.get(item.proposal_id)
     const decider = tracker.deciderById.get(item.decider_id)
     const question = tracker.questionById.get(item.question_id)
@@ -206,7 +207,7 @@ export function buildWaiting(tracker: Tracker, proposals: Proposal[], items: Pro
     if (claim.verdict !== 'waiting' || claim.reading === null) continue
     let story = stories.get(proposal.id)
     if (!story) {
-      story = { key: `proposal:${proposal.id}`, at: proposal.created_at, proposal, proposed: items.filter((i) => i.proposal_id === proposal.id), source: tracker.sourceById.get(proposal.source_id), items: [], isDemo: false }
+      story = { key: `proposal:${proposal.id}`, at: proposal.created_at, proposal, proposed: inOrder.filter((i) => i.proposal_id === proposal.id), source: tracker.sourceById.get(proposal.source_id), items: [], isDemo: false }
       stories.set(proposal.id, story)
     }
     story.isDemo ||= isDemoQuestion(tracker, question)

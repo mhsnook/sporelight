@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { buildWaiting } from './feed.ts'
 import { decider, incoming, item, onFile, proposal, question, reviewer, source, track } from './fixtures.ts'
 import { queueCardLink } from './queue-link.ts'
@@ -24,17 +24,26 @@ it('leads to the page for everything else when no review page lists the question
   expect(linkFor({ archived_at: '2026-11-01T00:00:00.000Z' })).toEqual({ to: '/news/review/other', search: { proposal: 'p' } })
 })
 
-it('goes by every item of the proposal, also those the feed’s filter leaves out', () => {
-  const sent = proposal('p', 'paper', { submitted_by: 'ana' })
-  const rows = [item('i', 'p', 'ann', 'old'), item('j', 'p', 'ann', 'policy')]
-  const tracker = track({
-    deciders: [decider('ann')],
-    questions: [question('old', { archived_at: '2026-11-01T00:00:00.000Z' }), question('policy')],
-    sources: [source('paper')],
-    people: [reviewer('ana')],
-    ...onFile(...rows.map((row) => incoming(row, sent, { reading: 'aligned' }))),
+describe('a proposal on several questions, in a feed narrowed to one', () => {
+  const linkFrom = (narrowedTo: string) => {
+    const sent = proposal('p', 'paper', { submitted_by: 'ana' })
+    const rows = ['old', 'housing', 'transit'].map((q, sort) => item(`on-${q}`, 'p', 'ann', q, { sort }))
+    const tracker = track({
+      deciders: [decider('ann')],
+      questions: [question('old', { archived_at: '2026-11-01T00:00:00.000Z' }), question('housing'), question('transit')],
+      sources: [source('paper')],
+      people: [reviewer('ana')],
+      ...onFile(...rows.map((row) => incoming(row, sent, { reading: 'aligned' }))),
+    })
+    // The rows come back from the database in no set order.
+    return queueCardLink(tracker, buildWaiting(tracker, [sent], [...rows].reverse(), { questionId: narrowedTo })[0])
+  }
+
+  it('leads to the page of the question the feed shows', () => {
+    expect(linkFrom('transit')).toMatchObject({ params: { slug: 'transit' } })
   })
-  const [story] = buildWaiting(tracker, [sent], rows, { questionId: 'old' })
-  expect(story.items.flatMap((i) => i.claims.map((c) => c.item.id))).toEqual(['i'])
-  expect(queueCardLink(tracker, story)).toMatchObject({ to: '/q/$slug/review', params: { slug: 'policy' } })
+
+  it('leads to the first listed one when no page lists the question the feed shows', () => {
+    expect(linkFrom('old')).toMatchObject({ params: { slug: 'housing' } })
+  })
 })
