@@ -119,6 +119,9 @@ describe('modelPrompt', () => {
     expect(prompt.messages[1].content).toContain(ARTICLE)
   })
 
+  it('tells the model that opposing a bill is support on a question that asks whether to oppose it', () => {
+    expect(prompt.messages[0].content).toMatch(/asks whether to oppose[^.]*voting against that thing is support/)
+  })
 
   // The schema sent to the model and the one its answer is checked against are
   // written separately; an answer the first allows must not fail the second.
