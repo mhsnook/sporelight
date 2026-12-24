@@ -310,6 +310,17 @@ describe('how much an act counts', () => {
     expect(tracker.questions.filter(tracker.isListed).map((q) => q.id)).toEqual(['policy', 'closed'])
   })
 
+  it('stops listing what is under a question on the day that question closes, whatever its own status', () => {
+    const main = question('main', { status: 'lapsed', closed_on: '2027-01-03' })
+    const questions = [main, question('open-step', { parent_id: 'main' }), question('closed-step', { parent_id: 'main', status: 'resolved', closed_on: '2025-01-03' })]
+    const listedOn = (day: string) => {
+      const tracker = track({ questions }, day)
+      return tracker.questions.filter(tracker.isListed).map((q) => q.id)
+    }
+    expect(listedOn('2027-01-02')).toEqual(['main', 'open-step', 'closed-step'])
+    expect(listedOn('2027-01-03')).toEqual(['main'])
+  })
+
   it('treats a question with a closing date ahead as open until the day', () => {
     expect([track(base).isOpen(bill), track(base, '2027-01-03').isOpen(bill)]).toEqual([true, false])
   })

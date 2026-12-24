@@ -27,6 +27,7 @@ beforeAll(async () => {
     [
       `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, is_hot, status, chamber, archived_at) VALUES
         ('shelved', 'shelved', 'congress', NULL, 'position', 'Shelved question?', 'Shelved Topic', 0, 'open', NULL, '2026-06-01T00:00:00.000Z'),
+        ('under-shelved', 'under-shelved', 'congress', 'shelved', 'position', 'A step under an archived question?', 'Step Under Shelved', 0, 'open', NULL, NULL),
         ('under-closed', 'under-closed', 'congress', 'closed', 'position', 'A step under a closed question?', 'Step Under Closed', 0, 'open', NULL, NULL),
         ('upper-only', 'upper-only', 'congress', NULL, 'position', 'Upper chamber question?', 'Upper Only', 0, 'open', 'Upper', NULL),
         ('ask-bob', 'ask-bob', 'congress', 'hot', 'position', 'Will the chair schedule it?', 'Schedule It', 0, 'open', NULL, NULL)`,
@@ -381,6 +382,8 @@ describe('evidence on a question that is archived or not put to the person', () 
     ['someone seated outside the chamber the question names', { question_id: 'upper-only' }, { error: '"Upper Only" is not put to Ann Alpha.' }],
     ['someone an ask does not name', { question_id: 'ask-bob' }, { error: '"Schedule It" is not put to Ann Alpha.' }],
     ['an archived question', { question_id: 'shelved' }, { error: '"Shelved Topic" is archived, so nothing more is added to its record.' }],
+    ['an open step under an archived question', { question_id: 'under-shelved' }, { error: '"Step Under Shelved" is under "Shelved Topic", which is archived, so nothing more is added to its record.' }],
+    ['an open step under a closed question', { question_id: 'under-closed' }, { error: '"Step Under Closed" is under "Closed Topic", which is closed, so nothing more is added to its record.' }],
   ])('refuses a member’s evidence for %s and writes nothing', async (_, over, error) => {
     const before = await totals()
     const res = await send('/api/proposals', proposal({ ...over, source_url: `https://news.example/refused-${crypto.randomUUID()}` }))
@@ -392,7 +395,6 @@ describe('evidence on a question that is archived or not put to the person', () 
   it.each([
     ['a question whose closing date lies ahead', { question_id: 'closing' }],
     ['a question that has closed', { question_id: 'closed' }],
-    ['an open step under a closed question', { question_id: 'under-closed' }],
     ['the person an ask names', { question_id: 'ask-bob', decider_id: 'bob' }],
     ['someone seated in a second body the question is put to', { decider_id: 'bob' }],
   ])('takes a member’s evidence for %s', async (_, over) => {

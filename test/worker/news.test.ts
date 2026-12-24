@@ -71,6 +71,32 @@ describe('searchNews', () => {
     ])
   })
 
+  it('leaves out an open question under a closed or archived one, until the one above is open and unarchived', async () => {
+    await env.DB.batch(
+      [
+        `INSERT INTO questions (id, slug, body_id, parent_id, kind, title, short_title, is_hot, status, archived_at) VALUES
+          ('shelved', 'shelved', 'congress', NULL, 'position', 'the shelved plan', 'Shelved Topic', 0, 'open', '2026-06-01T00:00:00.000Z'),
+          ('under-shelved', 'under-shelved', 'congress', 'shelved', 'position', 'a step of the shelved plan', 'Under Shelved', 1, 'open', NULL),
+          ('under-closed', 'under-closed', 'congress', 'closed', 'position', 'a step of the closed plan', 'Under Closed', 1, 'open', NULL)`,
+      ].map((sql) => env.DB.prepare(sql)),
+    )
+    const searched = async () => {
+      const { env, websearch } = stubbedEnv(() => Response.json({ items: [] }))
+      await searchNews(env, await tracker(), NOW)
+      return ['Under Shelved', 'Under Closed'].map((title) => websearch.mock.calls.some(([args]) => args.query.includes(`"${title}"`)))
+    }
+    try {
+      expect(await searched()).toEqual([false, false])
+      await env.DB.prepare(`UPDATE questions SET archived_at = NULL WHERE id = 'shelved'`).run()
+      await env.DB.prepare(`UPDATE questions SET closed_on = '2999-01-01' WHERE id = 'closed'`).run()
+      expect(await searched()).toEqual([true, true])
+    } finally {
+      await env.DB.prepare(`UPDATE questions SET closed_on = '2020-01-01' WHERE id = 'closed'`).run()
+      await env.DB.prepare(`DELETE FROM questions WHERE id IN ('under-shelved', 'under-closed')`).run()
+      await env.DB.prepare(`DELETE FROM questions WHERE id = 'shelved'`).run()
+    }
+  })
+
   it('marks every lead as an unchecked excerpt in a note only editors read', async () => {
     const leadsWithNotes = await rows<{ notes: number; body: string | null }>(
       `SELECT COUNT(n.id) AS notes, MAX(n.body) AS body FROM proposals p LEFT JOIN proposal_notes n ON n.proposal_id = p.id GROUP BY p.id`,

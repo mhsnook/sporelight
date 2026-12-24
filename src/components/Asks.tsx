@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
-import { isOpenOn } from '../../shared/schema.ts'
+import { isOpenOn, takesEvidenceOn } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { formatDate } from '../lib/position.ts'
-import { today, useTracker, type KeyPerson } from '../lib/tracker.tsx'
+import { today, useTracker, type KeyPerson, type Tracker } from '../lib/tracker.tsx'
 import { CertaintyTag, StandingPill } from './bits.tsx'
 import { Modal } from './Modal.tsx'
 import { useIsEditor } from '../lib/auth.ts'
@@ -14,11 +14,11 @@ const CLOSED_LABEL = { resolved: 'Resolved', lapsed: 'Lapsed' } as const
 
 export function AskStatus({ ask }: { ask: FramedQuestion }) {
   const { tracker } = useTracker()
-  if (ask.status === 'open' || tracker.isOpen(ask)) return null
+  const closed = ask.status !== 'open' && !tracker.isOpen(ask)
+  if (!closed && tracker.isListed(ask)) return null
   return (
     <span className="rounded border-2 border-dashed border-line px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-muted">
-      {CLOSED_LABEL[ask.status]}
-      {ask.closed_on && ` ${formatDate(ask.closed_on)}`}
+      {closed ? `${CLOSED_LABEL[ask.status as keyof typeof CLOSED_LABEL]}${ask.closed_on ? ` ${formatDate(ask.closed_on)}` : ''}` : 'Archived'}
     </span>
   )
 }
@@ -36,7 +36,7 @@ export function KeyPeople({ people }: { people: KeyPerson[] }) {
             <Link
               to="/q/$slug/$decider"
               params={{ slug: ask.slug, decider: contender.decider.slug }}
-              className={`block h-full rounded-xl border-2 border-ink bg-surface p-3 transition-transform hover:-translate-y-0.5 ${tracker.isOpen(ask) ? '' : 'opacity-70'}`}
+              className={`block h-full rounded-xl border-2 border-ink bg-surface p-3 transition-transform hover:-translate-y-0.5 ${tracker.isOpen(ask) && tracker.isListed(ask) ? '' : 'opacity-70'}`}
             >
               <span className="flex items-start justify-between gap-2">
                 <span className="leading-snug font-medium">{contender.decider.name}</span>
@@ -56,6 +56,22 @@ export function KeyPeople({ people }: { people: KeyPerson[] }) {
         ))}
       </ul>
     </section>
+  )
+}
+
+// The questions under this one that take evidence today, whatever day is being viewed.
+export const takingUnder = (tracker: Tracker, question: FramedQuestion) => tracker.subQuestionsOf(question.id).filter((q) => takesEvidenceOn(q, question, today()))
+
+// How many questions stop taking evidence when the one they are under is closed or archived.
+export function StopsUnder({ question, noun, by }: { question: FramedQuestion; noun: string; by: 'closing' | 'archiving' }) {
+  const { tracker } = useTracker()
+  const count = takingUnder(tracker, question).length
+  if (count === 0) return null
+  return (
+    <p className="rounded-xl border-2 border-dashed border-line bg-paper p-3 text-sm">
+      <span className="font-semibold">{count === 1 ? '1 question under this one stops' : `${count} questions under this one stop`} taking evidence{by === 'closing' && ' from the closing date'}.</span>{' '}
+      {by === 'closing' ? 'Reopening' : 'Unarchiving'} this {noun} brings {count === 1 ? 'it' : 'them'} back unchanged.
+    </p>
   )
 }
 
@@ -128,6 +144,7 @@ export function CloseQuestion({ question }: { question: FramedQuestion }) {
             </label>
             <input id="closed_note" name="closed_note" maxLength={300} className="field" />
           </div>
+          <StopsUnder question={question} noun={noun} by="closing" />
           {error && <p className="text-sm text-oppose">Not saved: {error}</p>}
           <div className="flex gap-2">
             <button className="btn btn-primary">Close the {noun}</button>
