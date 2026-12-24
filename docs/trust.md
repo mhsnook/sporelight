@@ -27,7 +27,7 @@ On a question with sub-questions, a decision or review that an act is aligned wi
 - Decisions are added and never changed or removed. Deciding again is a new row.
 - The latest decision on an act and a question stands. Two decisions are not averaged. Two with the same time are ordered by id.
 - Where acts are marked as the same act, a decision made on the act shown stands over one made on an act shown as it. Otherwise the latest stands.
-- The review form dates a new decision one millisecond after the latest on file when the browser's clock is behind it, so the decision an editor just made is the one that stands.
+- The sync room sets who made a decision, from their session, and when, from the Worker's clock, whatever the browser sent. Where the latest decision on that act and question is dated ahead of the clock, the new one is dated one millisecond after it, so the decision an editor just made is the one that stands. The page shows its own values until the room answers. The room sets `same_acts.marked_by` and `proposals.reviewed_by` from the session too.
 - A decision is not affected by its author's role changing. Nothing in the working-out reads a role.
 
 ## Deactivation
@@ -48,9 +48,6 @@ A review by someone who had been an editor and was a member by then was not copi
 
 ## Limits
 
-- The room does not check which person an editor names in `decided_by`. An editor can add a decision under another person's id. The same is true of `same_acts.marked_by` and `proposals.reviewed_by`. Closing this needs party-db to stamp the writer's id for a role grant.
-- `decided_at` is set by the editor's browser, as `updated_at` is on a review. A decision is dated after the latest on its act and question, so one browser with a fast clock puts later decisions there ahead of real time too. Stopping someone's work compares against these times, so a decision dated ahead of a stop is not stopped once its author is reactivated with their old work left stopped. Closing this needs the room to stamp the time.
-- Nothing checks that `decided_at` is a time. A decision whose `decided_at` is not one, or is the last moment of the year 9999, sorts after every later decision, so it stands for good, and no decision can be changed or removed. The review page cannot write it; a hand-made request from an editor's session can. Closing this needs the same stamp, or a check in the database.
 - A decision made by code deployed before the migration is written as a review: production until its deploy finishes, a Preview of a branch that has not merged `main`, and a browser tab opened before the deploy. It counts as a member's review until an editor decides again. Where it changed a review the migration had copied, the copied decision still stands and the change shows under it as a review that does not count.
 
 ## Agreed, not built
