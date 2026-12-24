@@ -17,7 +17,7 @@ test('an archive address an editor gives a source shows beside it for a reader a
   await editor.goto(PERSON)
   // Behind the entry's one control until it is opened.
   const entry = editor.getByRole('listitem').filter({ hasText: SOURCE }).first()
-  const editorItem = entry.getByRole('listitem').filter({ hasText: 'Give an archived copy' })
+  const editorItem = entry.getByRole('listitem').filter({ hasText: /(Give an|Change) archived copy/ })
   await expect(entry).toBeVisible()
   await expect(editorItem).toHaveCount(0)
   await entry.getByRole('button', { name: /^Editors/ }).click()

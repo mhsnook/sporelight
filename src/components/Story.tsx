@@ -6,7 +6,7 @@ import type { Decider, Position, Proposal, SetPosition, Source } from '../../sha
 import type { Story, WaitingStory } from '../lib/feed.ts'
 import { SPECTRUM, STANDING_COLOR, timeAgo, formatDate, hostOf, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
 import { Token } from './bits.tsx'
-import { ArchivedCopy, NewsItem, Note } from './RecordItem.tsx'
+import { ArchivedCopy, NewsItem, Note, SMALL_TAG } from './RecordItem.tsx'
 
 // Replies shown before a reader opens the rest of a story.
 const FOLDED = 3
@@ -157,7 +157,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
     <article ref={card} className="scroll-mt-4 rounded-2xl border-2 border-dashed border-ink bg-surface text-sm" aria-label={`Not checked yet: ${story.source ? sourceLabel(story.source) : 'a proposal'}`} data-waiting>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="block w-full cursor-pointer space-y-1 px-4 py-3.5 text-left text-[13px] sm:px-6">
         <span className="flex items-center gap-x-2">
-          <span className="tag-pill shrink-0 px-2 py-px text-[11px]">Not checked yet</span>
+          <span className={`${SMALL_TAG} shrink-0`}>Not checked yet</span>
           <span className="min-w-0 flex-1 truncate text-muted">
             {story.isDemo && 'demo · '}
             {story.source?.url && `${hostOf(story.source.url)} · `}

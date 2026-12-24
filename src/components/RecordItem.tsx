@@ -11,6 +11,9 @@ import { KIND_LABEL, actDate, beforeTitle, formatDate, publishedLine, sourceLabe
 
 type NewsVariant = 'record' | 'feed' | 'waiting'
 
+// The reading whose reviewers are listed.
+type ReviewedReading = { actId: string; questionId: string }
+
 export const NOT_COUNTED = `${actDate(null)} · not counted until dated`
 
 // What the act shows on one question. `checked` is false where an unchecked one has to say so on its own line.
@@ -21,7 +24,7 @@ export type NewsReading = {
   question: FramedQuestion
   via?: FramedQuestion
   checked?: boolean
-  reviewedBy?: { actId: string; questionId: string }
+  reviewedBy?: ReviewedReading
 }
 
 // One piece of news about a person: what they said or did, when, and what it shows.
@@ -55,7 +58,7 @@ export function NewsItem({
   position?: ReactNode
   readings?: NewsReading[]
   reports?: RecordEntry['reports']
-  reviewedBy?: { actId: string; questionId: string }
+  reviewedBy?: ReviewedReading
   editorControls?: ReactNode
   children?: ReactNode
 }) {
@@ -224,10 +227,10 @@ function SourceList({ reports }: { reports: RecordEntry['reports'] }) {
   )
 }
 
-const TAG = 'rounded-full border-2 border-dashed border-ink px-2 py-px font-mono text-[11px] font-semibold text-ink uppercase'
+export const SMALL_TAG = 'tag-pill px-2 py-px text-[11px] text-ink'
 
 export function UncheckedTag() {
-  return <span className={TAG}>Not checked by an editor</span>
+  return <span className={SMALL_TAG}>Not checked by an editor</span>
 }
 
 // Marks a reading that is less than the person saying where they stand: a signal, or someone else's account of them.
@@ -235,7 +238,7 @@ export function WeightTag({ weight }: { weight: Weight | null }) {
   if (weight !== 'passing' && weight !== 'presumed') return null
   return (
     <span
-      className={TAG}
+      className={SMALL_TAG}
       title={
         weight === 'passing'
           ? 'A remark in passing, or about something next to the question. It tells you something here without putting them on the record.'
