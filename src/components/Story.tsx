@@ -222,7 +222,8 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
               <span className="min-w-0">
                 <span className="font-semibold">{decider.name}</span> {standingLabel(claim.reading, claim.question).toLowerCase()}{' '}
                 <span className="text-muted">
-                  {titleAfter(claim.reading, claim.question)} · {claim.before === claim.reading ? 'no change' : `before this report: ${standingLabel(claim.before, claim.question).toLowerCase()}`}
+                  {titleAfter(claim.reading, claim.question)} · without this report: {claim.before === claim.reading && 'also '}
+                  {standingLabel(claim.before, claim.question).toLowerCase()}
                 </span>
               </span>
             </span>
