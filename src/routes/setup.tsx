@@ -78,8 +78,14 @@ function Setup() {
         </>
       ) : waiting ? (
         <p>Checking this site…</p>
-      ) : !signedIn ? (
-        <>
+      ) : !signedIn ? null : !confirmed ? (
+        <UseThisAccount onConfirm={() => setConfirmed(true)} />
+      ) : (
+        <PickName step={arrivedSignedIn ? undefined : 3} />
+      )}
+      {/* Hidden, not removed, while a check is out or failed: coming back with the emailed code starts one, and the form holds the step. */}
+      {!signedIn && !taken && (
+        <div className="space-y-4" hidden={checkFailed || waiting}>
           <CodeSignIn
             signInLabel="Continue"
             heading={(step) =>
@@ -87,11 +93,7 @@ function Setup() {
             }
           />
           <p className="text-sm text-faint">This page is shown only while the site has no editor.</p>
-        </>
-      ) : !confirmed ? (
-        <UseThisAccount onConfirm={() => setConfirmed(true)} />
-      ) : (
-        <PickName step={arrivedSignedIn ? undefined : 3} />
+        </div>
       )}
     </div>
   )

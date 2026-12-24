@@ -103,7 +103,7 @@ test('neither page offers the first editor’s place when the check is refused, 
     await page.getByRole('button', { name: 'Try again' }).click()
     await answered
     await expect(couldNotCheck).toBeVisible()
-    await expect(page.getByLabel('Email address')).toHaveCount(0)
+    await expect(page.getByLabel('Email address')).toBeHidden()
   }
   await page.unroute('**/api/setup')
   await page.getByRole('button', { name: 'Try again' }).click()
@@ -114,6 +114,7 @@ test('while the check is out, neither page offers the first editor’s place', a
   await page.route('**/api/setup', () => {})
   await page.goto('/setup')
   await expect(page.getByText('Checking this site…')).toBeVisible()
+  await expect(page.getByLabel('Email address')).toBeHidden()
   const asked = page.waitForRequest('**/api/setup')
   await page.goto('/admin')
   await asked
@@ -131,6 +132,25 @@ test('a site with no editor offers it from /admin, and an open /setup withdraws 
   await tabComesBack(page)
   await expect(page.getByText('This site already has an editor.')).toBeVisible()
   await expect(page.getByLabel('Email address')).toHaveCount(0)
+})
+
+test('someone who leaves /setup to read the code comes back to the same step, also when the check fails at first', async ({ page }) => {
+  let online = true
+  await page.route('**/api/setup', (route) => (online ? route.fulfill({ json: { needed: true } }) : route.abort()))
+  await page.goto('/setup')
+  await page.getByLabel('Email address').fill(`setup-new-${stamp}@example.org`)
+  await page.getByRole('button', { name: 'Email me a code' }).click()
+  const code = page.getByLabel('Code')
+  await expect(code).toBeVisible()
+
+  online = false
+  await tabComesBack(page)
+  const again = page.getByRole('button', { name: 'Try again' })
+  await expect(again).toBeVisible()
+  await expect(code).toBeHidden()
+  online = true
+  await again.click()
+  await expect(code).toBeVisible()
 })
 
 test('the queue tells the person who set the site up that they are its first editor, and nobody else signed in later in the same tab', async ({ browser }) => {

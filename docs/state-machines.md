@@ -1692,7 +1692,7 @@ Governs the steps by which a new deployment gets its first editor.
 
 **Where.** `Setup`, `UseThisAccount`, `PickName` (`src/routes/setup.tsx`), `useSetupCheck` (`src/lib/setup.ts`), `GET` and `POST /api/setup` (`worker/index.ts:190-191`, `handleSetup`, `worker/index.ts:62-73`), `hasActiveEditor` and `grantFirstEditor` (`worker/auth.ts:151-167`). The link to `/setup` for someone who may not open an editor page (`FirstEditorLink`, `src/routes/_editor.tsx:85-93`).
 
-**States.** The check: checking, needed, not needed, failed (`src/lib/setup.ts:4`). Component state: `confirmed`, `arrivedSignedIn`, `granted`, `refusal` (`src/routes/setup.tsx:26-29`). With the session and the person's row they give these screens (`src/routes/setup.tsx:57-95`): checking; taken (with the server's reason); could not be checked, with "Try again"; sign in (email, then code); "use this account?" for someone who arrived signed in; pick a name; done (go to the queue).
+**States.** The check: checking, needed, not needed, failed (`src/lib/setup.ts:4`). Component state: `confirmed`, `arrivedSignedIn`, `granted`, `refusal` (`src/routes/setup.tsx:26-29`). With the session and the person's row they give these screens (`src/routes/setup.tsx:57-98`): checking; taken (with the server's reason); could not be checked, with "Try again"; sign in (email, then code); "use this account?" for someone who arrived signed in; pick a name; done (go to the queue).
 
 **Transitions.**
 
@@ -1700,20 +1700,19 @@ Governs the steps by which a new deployment gets its first editor.
 | --- | --- | --- | --- |
 | any → needed, not needed or failed | the page asks `GET /api/setup` when it loads, when the tab comes back into view unless the last answer was not needed, and on "Try again" (`src/lib/setup.ts:20-51`). A refusal, an error, an answer without a yes or no, and no connection are all failed (`src/lib/setup.ts:7-16`) | browser | Worker (`hasActiveEditor`) |
 | signed out → confirmed | the session is read and nobody is signed in (`src/routes/setup.tsx:35-38`); signing in on the page then counts as saying yes | browser | browser |
-| arrived signed in → confirmed | "Make this account the editor" (`src/routes/setup.tsx:92`, `src/routes/setup.tsx:111`). "Use a different account" signs out, which also confirms | signed-in person | browser |
+| arrived signed in → confirmed | "Make this account the editor" (`src/routes/setup.tsx:82`, `src/routes/setup.tsx:113`). "Use a different account" signs out, which also confirms | signed-in person | browser |
 | confirmed, signed in, needed → granted | `POST /api/setup`, sent once (`src/routes/setup.tsx:42-49`) | browser | Worker, in one statement (section 24) |
 | confirmed → taken | the post is refused: the reason is kept in `refusal` (`src/routes/setup.tsx:47`) | browser | Worker |
 | confirmed → failed | the post does not arrive or the Worker answers with an error; "Try again" checks and posts again (`src/routes/setup.tsx:46-48`) | browser | browser |
 | granted → pick a name | the session shows `role === 'editor'` (`src/routes/setup.tsx:59`) | browser | browser |
-| named → the queue | the name is saved (`src/routes/setup.tsx:127-134`), or someone who arrived signed in already had one (`src/routes/setup.tsx:52-55`) | editor | Worker for the name (section 27) |
+| named → the queue | the name is saved (`src/routes/setup.tsx:129-136`), or someone who arrived signed in already had one (`src/routes/setup.tsx:52-55`) | editor | Worker for the name (section 27) |
 
 **Invariants.**
 - The grant is decided by the server in one statement (section 24). The page only asks.
-- `/setup` and the editor pages offer the first editor's place only while the Worker's latest answer is that there is no editor who can act. Before an answer, and after a failed one, they do not. Tested (`test/e2e/setup.spec.ts`, `test/worker/setup-check.test.ts`).
+- `/setup` and the editor pages offer the first editor's place only while the Worker's latest answer is that there is no editor who can act. Before an answer, and after a failed one, they do not. The sign-in form is hidden then and keeps its step, so someone who leaves to read their code comes back to where they were (`src/routes/setup.tsx:86-97`). Tested (`test/e2e/setup.spec.ts`, `test/worker/setup-check.test.ts`).
 
 **Gaps.**
 - A tab that stays in view does not ask again. If someone else becomes the editor meanwhile, the post fails and the page shows the reason.
-- A check that fails while the code is being typed, such as on return from an email app with no connection, replaces the form, and the person starts again from their address. Confirmed by reading.
 - After a grant the page waits for `role === 'editor'` from the session (`src/routes/setup.tsx:59`). Nothing on the page re-reads the session. The re-read comes from the room: `handleSetup` calls `syncAccount`, which closes the person's sockets with an identity-changed code (`worker/tracker.ts:383-393`; `reconnectUser`, `node_modules/party-db/dist/server/party-db-server.js:153-156`), the client resets (`node_modules/party-db/dist/client/sync-client.js:58-62`), and the reset listener tells Better Auth to fetch the session again (`src/lib/auth.ts:14-16`). `reconnectUser` closes only sockets open under that person at that moment. Someone who has just signed in on this page has their socket being redialled then (`src/lib/auth.ts:21-26`); if it is not yet open under their id, nothing is closed, the session is not re-read, and the page stays on "Checking this site…". Suspected: the chain was read, the timing was not run.
 - A reload after the grant and before a name is picked shows "This site already has an editor.", since an editor now exists. The name step is not shown again here; the name dialog asks on other pages (section 27). Confirmed by reading.
 - A signed-out visitor is marked confirmed as soon as the session is read (`src/routes/setup.tsx:36`). If the session then appears without a sign-in on this page, such as a sign-in in another tab that Better Auth's client picks up, the post is sent without the "use this account?" step. Suspected: Better Auth's refresh across tabs was not read.
