@@ -1095,7 +1095,10 @@ test('an editor shows one act as the same as another, sees one entry with both s
   await expect(entry(again)).toBeVisible()
 
   page.once('dialog', (dialog) => dialog.accept())
+  const openControls = (words: string) => entry(words).getByRole('button', { name: /^Editors/ }).click()
+  await openControls(again)
   await entry(again).getByLabel('Same act as').selectOption(acts[0].id)
+  await openControls(first)
   await expect(entry(first).getByText(`Also recorded as`)).toBeVisible()
   await expect(entry(first)).toContainText(`Source src-${stamp}-b`)
   await expect(entry(again)).toHaveCount(0)

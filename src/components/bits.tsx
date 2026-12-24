@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { POSITIONS, type Certainty, type Role, type Seat } from '../../shared/schema.ts'
 import { FOOTING_HINT, FOOTING_LABEL, type Footing } from '../../shared/standing.ts'
 import { STANDING_BG, STANDING_COLOR, claimLabel, formatDate, standingLabel, type Labelled, type Standing } from '../lib/position.ts'
@@ -68,12 +69,21 @@ export function Star({ className = 'size-5 text-[10px]' }: { className?: string 
   return <span className={`grid shrink-0 place-items-center rounded-full border-2 border-ink bg-mixed leading-none ${className}`}>★</span>
 }
 
+// A position in words, beside its token. `dashed` is for one that is only claimed.
+export function PositionChip({ standing, presumed = false, dashed = false, children }: { standing: Standing; presumed?: boolean; dashed?: boolean; children: ReactNode }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold whitespace-nowrap text-ink ${dashed ? 'border-dashed' : ''}`}>
+      <Token standing={standing} presumed={presumed} className="size-3.5" />
+      {children}
+    </span>
+  )
+}
+
 export function StandingPill({ standing, presumed, question }: { standing: Standing; presumed?: Presumption; question: Labelled }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold whitespace-nowrap">
-      <Token standing={presumed?.alignment ?? standing} presumed={presumed !== undefined} className="size-3.5" />
+    <PositionChip standing={presumed?.alignment ?? standing} presumed={presumed !== undefined}>
       {presumed ? presumedLabel(presumed.alignment, question) : standingLabel(standing, question)}
-    </span>
+    </PositionChip>
   )
 }
 

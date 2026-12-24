@@ -184,6 +184,9 @@ importers:
       '@fontsource-variable/recursive':
         specifier: ^5.3.0
         version: 5.3.0
+      '@fontsource-variable/source-serif-4':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -713,6 +716,9 @@ packages:
 
   '@fontsource-variable/recursive@5.3.0':
     resolution: {integrity: sha512-4B4/lWCVeZgdbpJdIIU1sOVO/ECjjM673ohuxvyQ6uCK41TPlGzKRNokKY84noUgGYnpwc//MW4k2KrOMY19jQ==}
+
+  '@fontsource-variable/source-serif-4@5.3.2':
+    resolution: {integrity: sha512-Ln8jJcT7PsLnzDs2t3VdebJxi6VLGaRdHSpeuKq5rAj3i4hBLloJtC66t087eMi3SolETmmXKEh8XsmdmLopAg==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2510,6 +2516,8 @@ snapshots:
   '@floating-ui/utils@0.2.13': {}
 
   '@fontsource-variable/recursive@5.3.0': {}
+
+  '@fontsource-variable/source-serif-4@5.3.2': {}
 
   '@img/colour@1.1.0': {}
 

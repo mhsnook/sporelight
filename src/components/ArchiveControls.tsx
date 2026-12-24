@@ -77,7 +77,7 @@ export function ArchiveControls({ source }: { source: Pick<Source, 'id' | 'url' 
       </details>
       )}
       {note && <span role="status">{note}</span>}
-      {error && <span role="status" className="text-oppose">{error}</span>}
+      {error && <span role="status" className="font-semibold text-ink">{error}</span>}
     </div>
   )
 }

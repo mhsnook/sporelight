@@ -5,13 +5,11 @@ import type { Decider } from '../../shared/schema.ts'
 import { today, useTracker, type PutTo, type Tenure } from '../lib/tracker.tsx'
 import { formatDate, spanOf } from '../lib/position.ts'
 import { useIsEditor } from '../lib/auth.ts'
-import { CertaintyTag, FootingTag, NotFound, SeatLine, StandingPill, Syncing, Token } from '../components/bits.tsx'
+import { CertaintyTag, FootingTag, NotFound, SeatLine, StandingPill, Syncing } from '../components/bits.tsx'
 import { AskStatus } from '../components/Asks.tsx'
 import { TermToggle } from '../components/QuestionHeader.tsx'
-import { ActDateAndKind, ActWords, SourceList } from '../components/RecordItem.tsx'
+import { NewsItem, Note } from '../components/RecordItem.tsx'
 import { PresumedSources, notSaidBy } from '../components/Presumed.tsx'
-import { ReviewedBy } from '../components/ReviewedBy.tsx'
-import { ReadingLine } from '../components/Story.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 import type { SiteSearch } from './__root.tsx'
 
@@ -161,30 +159,25 @@ function LatestActs({ decider }: { decider: Decider }) {
       ) : (
         <ol className="space-y-3">
           {shownActs.map(({ act, entries }) => (
-            <li key={act.id} className="rounded-xl border-2 border-ink bg-surface p-4">
-              <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                <ActDateAndKind act={act} />
-                {act.withdrawn_on && <span className="rounded bg-paper px-1.5 py-0.5">Withdrawn {formatDate(act.withdrawn_on)}</span>}
-              </p>
-              <ActWords kind={act.kind} words={act.body} />
-              <ul className="mt-2 space-y-0.5 text-sm">
-                {entries.map((e) => (
-                  <ReadingLine
-                    key={e.reading.id}
-                    decider={decider}
-                    alignment={e.reading.alignment}
-                    question={e.question}
-                    via={e.via}
-                    weight={e.reading.weight}
-                    checked={e.checked}
-                    lead={<Token standing={e.reading.alignment} className="size-3" />}
-                  >
-                    <ReviewedBy actId={act.id} questionId={e.reading.question_id} className="open:basis-full" />
-                  </ReadingLine>
-                ))}
-              </ul>
-              <SourceList reports={entries[0].reports} />
-            </li>
+            <NewsItem
+              key={act.id}
+              variant="record"
+              decider={decider}
+              act={act}
+              words={act.body}
+              checked={entries.some((e) => e.checked)}
+              tags={act.withdrawn_on && <Note>Withdrawn {formatDate(act.withdrawn_on)}</Note>}
+              readings={entries.map(({ reading, question, via, checked }) => ({
+                key: reading.id,
+                alignment: reading.alignment,
+                weight: reading.weight,
+                question,
+                via,
+                checked,
+                reviewedBy: { actId: act.id, questionId: reading.question_id },
+              }))}
+              reports={entries[0].reports}
+            />
           ))}
         </ol>
       )}

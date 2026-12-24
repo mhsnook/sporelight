@@ -11,10 +11,16 @@ test('an archive address an editor gives a source shows beside it for a reader a
   await expect(readerItem.getByRole('link', { name: 'archived' })).toHaveCount(0)
   // Readers get no archiving controls.
   await expect(page.getByText('Give an archived copy')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Editors/ })).toHaveCount(0)
 
   const editor = await editorPage(browser)
   await editor.goto(PERSON)
-  const editorItem = editor.getByRole('listitem').filter({ hasText: SOURCE }).last()
+  // Behind the entry's one control until it is opened.
+  const entry = editor.getByRole('listitem').filter({ hasText: SOURCE }).first()
+  const editorItem = entry.getByRole('listitem').filter({ hasText: 'Give an archived copy' })
+  await expect(entry).toBeVisible()
+  await expect(editorItem).toHaveCount(0)
+  await entry.getByRole('button', { name: /^Editors/ }).click()
   const copy = `https://archive.example/copy-${Date.now()}`
   await editorItem.getByText('Give an archived copy').click()
   await editorItem.getByLabel('Archived copy').fill(copy)

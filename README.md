@@ -325,7 +325,7 @@ Previews take the secret with `wrangler preview base-config secret put ARCHIVE_O
 
 ### By hand
 
-Under each source on a person's page and in the review form, anyone signed in sees "Archive now", which runs the same steps for that source at once and waits about half a minute for the capture before leaving it to the scheduled pass. A source with an archived copy is not asked about again, the same source is not asked about twice at once, and a member's request waits out any back-off and counts toward the same five a minute as the reader. An editor's request ignores the back-off. The same is `POST /api/archive` with `{ "source_id": "..." }` and a session. An editor can also give the address of a copy kept anywhere, such as archive.today, which is saved on the source like any other edit.
+Under each source on a person's page and in the review form, anyone signed in sees "Archive now" (on a person's page, an editor's is under "Editors" on the entry), which runs the same steps for that source at once and waits about half a minute for the capture before leaving it to the scheduled pass. A source with an archived copy is not asked about again, the same source is not asked about twice at once, and a member's request waits out any back-off and counts toward the same five a minute as the reader. An editor's request ignores the back-off. The same is `POST /api/archive` with `{ "source_id": "..." }` and a session. An editor can also give the address of a copy kept anywhere, such as archive.today, which is saved on the source like any other edit.
 
 ### Documents with no public address
 
