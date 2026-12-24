@@ -100,6 +100,35 @@ export const roleSchema = z.object({
 })
 export type Role = z.infer<typeof roleSchema>
 
+// Whether an affiliation is a party, which someone can speak for.
+export const isParty = (affiliation: string | null): affiliation is string => affiliation !== null && affiliation.trim() !== '' && affiliation.trim().toLowerCase() !== 'independent'
+
+// A named list of people in a body, put together by editors.
+export const blocSchema = z.object({
+  id: z.string(),
+  body_id: z.string(),
+  name: z.string(),
+})
+export type Bloc = z.infer<typeof blocSchema>
+
+export const blocMemberSchema = z.object({
+  id: z.string(),
+  bloc_id: z.string(),
+  decider_id: z.string(),
+})
+export type BlocMember = z.infer<typeof blocMemberSchema>
+
+// Someone who speaks for a group: a bloc (`bloc_id`), or a party in a body
+// (`body_id` and `affiliation`, spelled as `roles.affiliation` has it).
+export const groupSpeakerSchema = z.object({
+  id: z.string(),
+  decider_id: z.string(),
+  bloc_id: z.string().nullable(),
+  body_id: z.string().nullable(),
+  affiliation: z.string().nullable(),
+})
+export type GroupSpeaker = z.infer<typeof groupSpeakerSchema>
+
 // Whether a dated row holds on a day. A null start is "since before we kept
 // track" and a null end is "no end known". The end day itself is excluded, so
 // one holder can end on the day the next starts.
@@ -644,6 +673,9 @@ export const publicCollections = [
   // Only a review's author writes it. An editor who disagrees makes their own.
   definePartyCollection({ name: 'reviews', key: 'id', schema: reviewSchema, ownerColumn: 'reviewer_id', access: { read: 'public', insert: 'owner', update: 'owner', delete: 'owner' } }),
   definePartyCollection({ name: 'same_acts', key: 'act_id', schema: sameActSchema, access: editorWrites }),
+  definePartyCollection({ name: 'blocs', key: 'id', schema: blocSchema, access: editorWrites }),
+  definePartyCollection({ name: 'bloc_members', key: 'id', schema: blocMemberSchema, access: editorWrites }),
+  definePartyCollection({ name: 'group_speakers', key: 'id', schema: groupSpeakerSchema, access: editorWrites }),
 ] as const
 
 // Unreviewed proposals are public. Add no column here that only an editor

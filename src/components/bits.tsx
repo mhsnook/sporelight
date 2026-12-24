@@ -1,6 +1,8 @@
-import type { Certainty, Question, Role, Seat } from '../../shared/schema.ts'
+import { POSITIONS, type Certainty, type Question, type Role, type Seat } from '../../shared/schema.ts'
 import { FOOTING_HINT, FOOTING_LABEL, type Footing } from '../../shared/standing.ts'
-import { SPECTRUM, STANDING_BG, STANDING_COLOR, claimLabel, formatDate, standingLabel, type Standing } from '../lib/position.ts'
+import { STANDING_BG, STANDING_COLOR, claimLabel, formatDate, standingLabel, type Standing } from '../lib/position.ts'
+import { placementLabel, presumedLabel, type tally } from '../lib/presumed.ts'
+import type { Presumption } from '../lib/tracker.tsx'
 
 export function Logo() {
   return (
@@ -12,31 +14,53 @@ export function Logo() {
   )
 }
 
-// "No record yet" is drawn as an empty dashed ring, here and in the seat charts.
-export function Token({ standing, className = 'size-5' }: { standing: Standing; className?: string }) {
+// The fill of a presumed position: its colour in stripes, so it is never mistaken for a stated one.
+export const hatched = (standing: Standing) =>
+  standing === 'unknown' ? undefined : { background: `repeating-linear-gradient(135deg, ${STANDING_COLOR[standing]} 0 2px, var(--color-surface) 2px 4.5px)` }
+
+// "No record yet" is drawn as an empty dashed ring, here and in the seat charts, and a presumed position as a striped one.
+export function Token({ standing, presumed = false, className = 'size-5' }: { standing: Standing; presumed?: boolean; className?: string }) {
   return (
     <span
-      className={`inline-block shrink-0 rounded-full border-2 border-ink ${standing === 'unknown' ? 'border-dashed bg-surface' : STANDING_BG[standing]} ${className}`}
+      className={`inline-block shrink-0 rounded-full border-2 border-ink ${standing === 'unknown' ? 'border-dashed bg-surface' : presumed ? 'border-dashed' : STANDING_BG[standing]} ${className}`}
+      style={presumed ? hatched(standing) : undefined}
     />
   )
 }
 
 // The same token inside an SVG seat chart. `stroke` is a fraction of the radius.
-export function SeatToken({ cx, cy, r, standing, stroke = 0.12, dashed = true }: { cx: number; cy: number; r: number; standing: Standing; stroke?: number; dashed?: boolean }) {
+// A presumed one needs `PresumedPatterns` in the same SVG.
+export function SeatToken({ cx, cy, r, standing, presumed = false, stroke = 0.12, dashed = true }: { cx: number; cy: number; r: number; standing: Standing; presumed?: boolean; stroke?: number; dashed?: boolean }) {
   const hollow = standing === 'unknown'
+  const unsaid = hollow || presumed
   return (
     <>
-      {!hollow && <circle cx={cx} cy={cy + r * 0.24} r={r} fill="var(--color-ink)" stroke="var(--color-ink)" strokeWidth={r * stroke} />}
+      {!unsaid && <circle cx={cx} cy={cy + r * 0.24} r={r} fill="var(--color-ink)" stroke="var(--color-ink)" strokeWidth={r * stroke} />}
       <circle
         cx={cx}
         cy={cy}
         r={r}
-        fill={hollow ? 'none' : STANDING_COLOR[standing]}
+        fill={hollow ? 'none' : presumed ? `url(#presumed-${standing})` : STANDING_COLOR[standing]}
         stroke="var(--color-ink)"
         strokeWidth={r * stroke}
-        strokeDasharray={hollow && dashed ? `${r * 0.32} ${r * 0.22}` : undefined}
+        strokeDasharray={unsaid && dashed ? `${r * 0.32} ${r * 0.22}` : undefined}
       />
     </>
+  )
+}
+
+// The stripes `SeatToken` fills a presumed seat with, scaled to a seat of radius `r`.
+export function PresumedPatterns({ r }: { r: number }) {
+  const step = r * 0.6
+  return (
+    <defs>
+      {POSITIONS.map((position) => (
+        <pattern key={position} id={`presumed-${position}`} width={step} height={step} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width={step} height={step} fill="var(--color-surface)" />
+          <rect width={step * 0.45} height={step} fill={STANDING_COLOR[position]} />
+        </pattern>
+      ))}
+    </defs>
   )
 }
 
@@ -44,17 +68,17 @@ export function Star({ className = 'size-5 text-[10px]' }: { className?: string 
   return <span className={`grid shrink-0 place-items-center rounded-full border-2 border-ink bg-mixed leading-none ${className}`}>★</span>
 }
 
-export function StandingPill({ standing, question }: { standing: Standing; question: Pick<Question, 'kind' | 'act_label'> }) {
+export function StandingPill({ standing, presumed, question }: { standing: Standing; presumed?: Presumption; question: Pick<Question, 'kind' | 'act_label'> }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold whitespace-nowrap">
-      <Token standing={standing} className="size-3.5" />
-      {standingLabel(standing, question)}
+      <Token standing={presumed?.position ?? standing} presumed={presumed !== undefined} className="size-3.5" />
+      {presumed ? presumedLabel(presumed.position, question) : standingLabel(standing, question)}
     </span>
   )
 }
 
-export function StandingDot({ standing }: { standing: Standing }) {
-  return <Token standing={standing} className="size-3.5" />
+export function StandingDot({ standing, presumed }: { standing: Standing; presumed?: boolean }) {
+  return <Token standing={standing} presumed={presumed} className="size-3.5" />
 }
 
 const FOOTING_STYLE: Record<Footing, string> = {
@@ -83,25 +107,22 @@ export function ProgressBar({ label, done, total, className, fillClassName = 'bg
   )
 }
 
-export function TallyBar({ counts, question }: { counts: Record<Standing, number>; question: Pick<Question, 'kind' | 'act_label'> }) {
-  const shown = SPECTRUM.filter((s) => counts[s] > 0)
-  const summary = shown.map((s) => `${standingLabel(s, question)} ${counts[s]}`).join(' · ')
+export function TallyBar({ counts, question }: { counts: ReturnType<typeof tally>; question: Pick<Question, 'kind' | 'act_label'> }) {
+  const summary = counts.map((c) => `${placementLabel(c, question)} ${c.count}`).join(' · ')
   return (
     <div>
       <div className="flex h-4 w-full overflow-hidden rounded-full border-2 border-ink bg-surface" aria-hidden="true">
-        {shown.map((s) => (
-          <div key={s} className={`border-l-2 border-ink first:border-l-0 ${s === 'unknown' ? 'bg-surface' : STANDING_BG[s]}`} style={{ flex: counts[s] }} />
+        {counts.map((c) => (
+          <div
+            key={`${c.standing} ${c.presumed}`}
+            className={`border-l-2 border-ink first:border-l-0 ${c.standing === 'unknown' ? 'bg-surface' : c.presumed ? '' : STANDING_BG[c.standing]}`}
+            style={{ flex: c.count, ...(c.presumed && hatched(c.standing)) }}
+          />
         ))}
       </div>
       <p className="mt-2.5 text-sm font-semibold tabular-nums">{summary}</p>
     </div>
   )
-}
-
-export function tally(standings: Standing[]): Record<Standing, number> {
-  const counts = { support: 0, lean_support: 0, mixed: 0, lean_oppose: 0, oppose: 0, unknown: 0 }
-  for (const s of standings) counts[s]++
-  return counts
 }
 
 export function Syncing() {

@@ -2,9 +2,10 @@ import { useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { Question } from '../../shared/schema.ts'
 import { hemicycleLayout, thresholdPath } from '../lib/hemicycle.ts'
-import { SPECTRUM, standingLabel } from '../lib/position.ts'
+import { standingLabel } from '../lib/position.ts'
+import { byPlacement, countIn, placementLabel, placementOf, tally } from '../lib/presumed.ts'
 import type { HeldSeat } from '../lib/tracker.tsx'
-import { FootingTag, SeatToken, StandingDot } from './bits.tsx'
+import { FootingTag, PresumedPatterns, SeatToken, StandingDot } from './bits.tsx'
 
 const UNIT = 100
 // Room above the outer arc for the threshold line to stand clear of the seats.
@@ -32,7 +33,7 @@ export function Hemicycle({
         .filter((r) => r.seat.is_voting)
         .sort(
           (a, b) =>
-            SPECTRUM.indexOf(a.incumbent.standing) - SPECTRUM.indexOf(b.incumbent.standing) ||
+            byPlacement(placementOf(a.incumbent), placementOf(b.incumbent)) ||
             a.seat.label.localeCompare(b.seat.label, undefined, { numeric: true }),
         ),
     [rows],
@@ -42,7 +43,10 @@ export function Hemicycle({
 
   const nonVoting = rows.length - seats.length
   const needed = question.threshold ?? Math.floor(seats.length / 2) + 1
-  const yes = seats.filter((r) => r.incumbent.standing === 'support').length
+  const counts = tally(seats.map((r) => r.incumbent))
+  const yes = countIn(counts, 'support', false)
+  const presumedYes = countIn(counts, 'support', true)
+  const anyPresumed = counts.some((c) => c.presumed)
   const r = layout.dotRadius * UNIT
   const edge = UNIT + r
   const view = { x: -edge, y: -edge - HEADROOM, w: edge * 2, h: edge + HEADROOM + r }
@@ -88,10 +92,7 @@ export function Hemicycle({
     navigate({ to: '/q/$slug/$decider', params: { slug: question.slug, decider: hit.incumbent.decider.slug } })
   }
 
-  const summary = SPECTRUM.map((s) => [s, seats.filter((row) => row.incumbent.standing === s).length] as const)
-    .filter(([, n]) => n > 0)
-    .map(([s, n]) => `${standingLabel(s, question)}: ${n}`)
-    .join(', ')
+  const summary = counts.map((c) => `${placementLabel(c, question)}: ${c.count}`).join(', ')
   const flagText = question.threshold ? `${needed} needed` : `${needed} is a majority`
 
   return (
@@ -123,12 +124,13 @@ export function Hemicycle({
           onPointerLeave={() => setHovered(null)}
           onClick={onClick}
         >
+          {anyPresumed && <PresumedPatterns r={r} />}
           {seats.map((row, i) => {
-            const { standing } = row.incumbent
+            const { standing, presumed } = placementOf(row.incumbent)
             const active = shown?.seat.id === row.seat.id
             return (
               <g key={row.seat.id} opacity={active || isLit(row) ? 1 : 0.18}>
-                <SeatToken cx={layout.dots[i].x * UNIT} cy={layout.dots[i].y * UNIT} r={r * 0.9} standing={standing} stroke={active ? 0.3 : 0.12} dashed={!active} />
+                <SeatToken cx={layout.dots[i].x * UNIT} cy={layout.dots[i].y * UNIT} r={r * 0.9} standing={standing} presumed={presumed} stroke={active ? 0.3 : 0.12} dashed={!active} />
               </g>
             )
           })}
@@ -137,6 +139,7 @@ export function Hemicycle({
         <p className="pointer-events-none absolute inset-x-0 bottom-0 text-center leading-none">
           <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{yes}</span>
           <span className="text-[11px] text-muted sm:text-xs">{standingLabel('support', question).toLowerCase()}</span>
+          {presumedYes > 0 && <span className="block text-[11px] text-muted tabular-nums sm:text-xs">+{presumedYes} presumed</span>}
         </p>
 
         {shown && tip && (
@@ -151,14 +154,16 @@ export function Hemicycle({
               {shown.incumbent.role.affiliation && ` · ${shown.incumbent.role.affiliation}`}
             </p>
             <p className="mt-1 flex flex-wrap items-center gap-1.5">
-              <StandingDot standing={shown.incumbent.standing} />
-              {standingLabel(shown.incumbent.standing, question)}
+              <StandingDot {...placementOf(shown.incumbent)} />
+              {placementLabel(placementOf(shown.incumbent), question)}
               {shown.incumbent.footing !== 'unknown' && <FootingTag footing={shown.incumbent.footing} />}
             </p>
+            {shown.incumbent.presumed && <p className="mt-1 text-muted">From {shown.incumbent.presumed.from.map((f) => `${f.speaker.name}, ${f.group.name}`).join('; ')}</p>}
             {!hovered && <p className="mt-1 text-muted">Tap again to open</p>}
           </div>
         )}
       </div>
+      {anyPresumed && <p className="mt-4 text-center text-xs text-muted">Striped seats are presumed from someone who speaks for the member’s party or bloc. The member has not said so.</p>}
     </figure>
   )
 }

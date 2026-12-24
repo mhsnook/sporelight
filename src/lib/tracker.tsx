@@ -6,7 +6,7 @@ import { db } from './db.ts'
 import { buildTracker, type Tracker } from './build-tracker.ts'
 import type { ReviewerPerson } from './reviewers.ts'
 
-export { isHeld, type Contender, type Listing, type PutTo, type NearbyQuestion, type NearbyStanding, type RelatedQuestion, type HeldSeat, type KeyPerson, type RecordEntry, type SeatRow, type Tenure, type Tracker } from './build-tracker.ts'
+export { isHeld, type Contender, type Listing, type PutTo, type NearbyQuestion, type NearbyStanding, type PresumedFrom, type Presumption, type RelatedQuestion, type HeldSeat, type KeyPerson, type RecordEntry, type SeatRow, type Tenure, type Tracker } from './build-tracker.ts'
 
 // TrackerProvider sets this as it renders, so `today` is right in an event handler and in a component that reads
 // useTracker. A component that reads neither renders once before the zone arrives and not again: give it `timeZone`
@@ -39,6 +39,9 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
   const reports = useLiveQuery((q) => q.from({ row: db.reports }))
   const reviews = useLiveQuery((q) => q.from({ row: db.reviews }))
   const sameActs = useLiveQuery((q) => q.from({ row: db.same_acts }))
+  const blocs = useLiveQuery((q) => q.from({ row: db.blocs }))
+  const blocMembers = useLiveQuery((q) => q.from({ row: db.bloc_members }))
+  const groupSpeakers = useLiveQuery((q) => q.from({ row: db.group_speakers }))
   const people = useLiveQuery((q) =>
     q.from({ row: db.people }).select(({ row }) => ({ id: row.id, role: row.role, kind: row.kind, display_name: row.display_name, deactivated_at: row.deactivated_at, reviews_stopped_at: row.reviews_stopped_at })),
   )
@@ -74,11 +77,14 @@ export function TrackerProvider({ asOf, children }: { asOf?: string; children: R
         reports: reports.data,
         reviews: reviews.data,
         sameActs: sameActs.data,
+        blocs: blocs.data,
+        blocMembers: blocMembers.data,
+        groupSpeakers: groupSpeakers.data,
         people: reviewers,
       }, day),
-    [bodies.data, deciders.data, seats.data, roles.data, questions.data, questionBodies.data, questionDeciders.data, offices.data, officeHolders.data, questionOffices.data, questionRelations.data, setPositions.data, sources.data, acts.data, reports.data, reviews.data, sameActs.data, reviewers, day],
+    [bodies.data, deciders.data, seats.data, roles.data, questions.data, questionBodies.data, questionDeciders.data, offices.data, officeHolders.data, questionOffices.data, questionRelations.data, setPositions.data, sources.data, acts.data, reports.data, reviews.data, sameActs.data, blocs.data, blocMembers.data, groupSpeakers.data, reviewers, day],
   )
-  const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, sameActs, people, site].every((q) => q.isReady)
+  const isReady = [bodies, deciders, seats, roles, questions, questionBodies, questionDeciders, offices, officeHolders, questionOffices, questionRelations, setPositions, sources, acts, reports, reviews, sameActs, blocs, blocMembers, groupSpeakers, people, site].every((q) => q.isReady)
 
   return <TrackerContext value={{ tracker, isReady, people: peopleById, timeZone: siteTimeZone }}>{children}</TrackerContext>
 }
