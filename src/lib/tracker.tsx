@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react'
 import { useSearch } from '@tanstack/react-router'
 import { datesIn } from '../../shared/dates.ts'
 import { DEFAULT_TIME_ZONE, dateStyleOf, dayIn, type Body, type DateStyle, type Question } from '../../shared/schema.ts'
@@ -102,6 +102,14 @@ export function useTracker() {
 
 // Writes and reads dates in the site's date style: `const { formatDate } = useDates()`.
 export const useDates = () => datesIn(useTracker().dateStyle)
+
+// While `held`, what is inside goes on reading the tracker as it was before.
+export function HeldTracker({ held, children }: { held: boolean; children: ReactNode }) {
+  const live = useTracker()
+  const shown = useRef(live)
+  if (!held) shown.current = live
+  return <TrackerContext value={shown.current}>{children}</TrackerContext>
+}
 
 // The body a question is being looked at through: the one named in the URL if
 // the question is put to it, else the one it is listed under. On a person's
