@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { framedText, type FramedQuestion } from '../../../shared/framing.ts'
 import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, WEIGHTS, type Direction, type Position, type Proposal, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
 import { useTracker, type NearbyQuestion } from '../../lib/tracker.tsx'
 import { cameInOf } from '../../lib/claims.ts'
 import { commit } from '../../lib/review.ts'
 import { DIRECTION_HINT, TITLE_HINT, LIMITS, questionInserts, questionProblems, readQuestionForm, relatedQuestionRows } from '../../lib/question-form.ts'
-import { dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
+import { aboutPerson, dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
 import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, formatDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
+import type { PersonOption } from '../../lib/person-search.ts'
 import { Token } from '../bits.tsx'
+import { PersonPicker } from '../PersonPicker.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
 import { Reveal } from './Reveal.tsx'
 
@@ -125,7 +128,7 @@ export function ReviewEntry({
   // What whoever put the entry forward wrote for editors, such as the model's reason.
   notes: string[]
   // Who an added entry can be about.
-  roster: { id: string; name: string }[]
+  roster: PersonOption[]
   // The entry above is another act by the same person.
   continued: boolean
   readOnly: boolean
@@ -135,6 +138,7 @@ export function ReviewEntry({
   const toggle = (what: keyof typeof open) => setOpen((o) => ({ ...o, [what]: !o[what] }))
   const passageText = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDivElement>(null)
+  const changePerson = useRef<HTMLButtonElement>(null)
   const [dialogHeight, setDialogHeight] = useState(0)
   useLayoutEffect(() => {
     if (open.passage && dialog.current) setDialogHeight(dialog.current.offsetHeight + 20)
@@ -283,7 +287,7 @@ export function ReviewEntry({
                   {continued ? `Also from ${name}: another ${noun}` : decider ? decider.name : 'Choose a person'}
                 </h3>
                 {isAdded && decider && (
-                  <button type="button" aria-label="Change the person" onClick={() => toggle('person')} className="size-9 shrink-0 cursor-pointer rounded-lg border-2 border-transparent text-lg leading-none hover:border-ink">
+                  <button ref={changePerson} type="button" aria-label="Change the person" aria-expanded={!!open.person} onClick={() => toggle('person')} className="size-9 shrink-0 cursor-pointer rounded-lg border-2 border-transparent text-lg leading-none hover:border-ink">
                     ✎
                   </button>
                 )}
@@ -299,22 +303,24 @@ export function ReviewEntry({
 
           {isAdded && (
             <Reveal open={!decider || !!open.person} className={!decider || open.person ? '' : '-mt-[18px]'}>
-              <select
-                aria-label="Person"
-                value={entry.decider_id ?? ''}
-                onChange={(e) => {
-                  onChange({ decider_id: e.target.value || null })
-                  setOpen((o) => ({ ...o, person: false }))
-                }}
-                className="field mb-1"
-              >
-                <option value="">Choose a person</option>
-                {roster.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
+              <div className="pb-1.5">
+                <label className="label" htmlFor={`${entry.key}:person`}>
+                  Person
+                </label>
+                <PersonPicker
+                  id={`${entry.key}:person`}
+                  people={roster}
+                  value={entry.decider_id}
+                  onChange={(personId) => {
+                    // The box closes once someone is chosen, so focus goes to the button that opens it again.
+                    flushSync(() => {
+                      onChange(aboutPerson(entry, personId))
+                      setOpen((o) => ({ ...o, person: false }))
+                    })
+                    changePerson.current?.focus()
+                  }}
+                />
+              </div>
             </Reveal>
           )}
 
