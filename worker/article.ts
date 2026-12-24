@@ -1,8 +1,8 @@
 // Fetching an article and turning it into plain text for the model to read and
 // for the quote check to search.
 
-import type { FoundPublishedOn, UnreadReason } from '../shared/schema.ts'
-import { publishedOnPage } from './publish-date.ts'
+import { canonicalAddress, type FoundPublishedOn, type UnreadReason } from '../shared/schema.ts'
+import { readPage } from './publish-date.ts'
 
 // Bytes read from the response before giving up on it as too large.
 export const MAX_BYTES = 3_000_000
@@ -24,8 +24,9 @@ const TYPES: Record<string, string> = {
   'text/plain': 'article.txt',
 }
 
+// `canonical` is the address the page gives for itself, when it gives one that `canonicalAddress` accepts.
 export type Article =
-  | { ok: true; text: string; truncated: boolean; published: FoundPublishedOn | null }
+  | { ok: true; text: string; truncated: boolean; published: FoundPublishedOn | null; canonical: string | null }
   | { ok: false; reason: string; unread: UnreadReason; published?: FoundPublishedOn | null }
 
 type Page = { ok: true; body: Uint8Array; type: string; name: string; finalUrl: string } | { ok: false; reason: string; unread: UnreadReason }
@@ -58,10 +59,15 @@ async function fetchPage(url: string): Promise<Page> {
   return { ok: true, body, type, name, finalUrl: res.url || url }
 }
 
-// A PDF is not dated: the converter's documented metadata for a PDF has no creation or publish date.
-async function pageDate(page: Extract<Page, { ok: true }>, latestDay: string): Promise<FoundPublishedOn | null> {
-  const on = page.name === 'article.html' ? await publishedOnPage(page.body, latestDay) : null
-  return on ? { on, from: 'page' } : null
+export type PageFacts = { published: FoundPublishedOn | null; canonical: string | null }
+
+// A PDF gives neither: the converter's documented metadata for a PDF has no creation or publish date, and a PDF names no address for itself.
+// The page's own address is checked against the address that was asked for, not the one a redirect ended at, so a redirect to a sign-in or consent page on another site names nothing.
+async function pageFacts(page: Extract<Page, { ok: true }>, url: string, latestDay: string): Promise<PageFacts> {
+  if (page.name !== 'article.html') return { published: null, canonical: null }
+  const { publishedOn, statedAddress } = await readPage(page.body, latestDay)
+  const stated = statedAddress && URL.canParse(statedAddress, page.finalUrl) ? new URL(statedAddress, page.finalUrl).href : null
+  return { published: publishedOn ? { on: publishedOn, from: 'page' } : null, canonical: canonicalAddress(url, stated) }
 }
 
 export async function fetchArticle(env: Pick<Env, 'AI'>, url: string, latestDay: string): Promise<Article> {
@@ -70,32 +76,32 @@ export async function fetchArticle(env: Pick<Env, 'AI'>, url: string, latestDay:
   const { body, type, name } = page
 
   let text: string
-  let published: FoundPublishedOn | null
+  let facts: PageFacts = { published: null, canonical: null }
   if (name === 'article.txt') {
     text = new TextDecoder().decode(body)
-    published = null
   } else {
-    const [converted, dated] = await Promise.all([
+    const [converted, read] = await Promise.all([
       env.AI.toMarkdown(
         { name, blob: new Blob([body], { type }) },
         { conversionOptions: { output: { format: 'text' }, html: { hostname: new URL(page.finalUrl).hostname }, pdf: { metadata: false } } },
       ).catch((e: unknown) => ({ format: 'error' as const, error: String(e) })),
-      pageDate(page, latestDay),
+      pageFacts(page, url, latestDay),
     ])
-    published = dated
-    if (converted.format === 'error') return { ok: false, unread: 'no_text', reason: `The page could not be turned into text (${converted.error.slice(0, 120)}).`, published }
+    facts = read
+    if (converted.format === 'error') return { ok: false, unread: 'no_text', reason: `The page could not be turned into text (${converted.error.slice(0, 120)}).`, published: facts.published }
     text = converted.data.trimStart().replace(METADATA_HEADER, '')
   }
 
   text = text.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
-  if (text.length < 200) return { ok: false, unread: 'no_text', reason: 'The page has almost no text, which usually means a paywall or a page built by script.', published }
-  return { ok: true, text: text.slice(0, MAX_TEXT_CHARS), truncated: text.length > MAX_TEXT_CHARS, published }
+  // Without its address: a wall or a script's empty shell is one page served for many articles, and its address would file them all as one source.
+  if (text.length < 200) return { ok: false, unread: 'no_text', reason: 'The page has almost no text, which usually means a paywall or a page built by script.', published: facts.published }
+  return { ok: true, text: text.slice(0, MAX_TEXT_CHARS), truncated: text.length > MAX_TEXT_CHARS, ...facts }
 }
 
-// Only the publish date, for a page sent in by a reader: no conversion, no model.
-export async function fetchPublishedOn(url: string, latestDay: string): Promise<FoundPublishedOn | null> {
+// Only what the page says of itself, for a page sent in by a reader: no conversion, no model.
+export async function fetchPageFacts(url: string, latestDay: string): Promise<PageFacts> {
   const page = await fetchPage(url)
-  return page.ok ? pageDate(page, latestDay) : null
+  return page.ok ? pageFacts(page, url, latestDay) : { published: null, canonical: null }
 }
 
 async function readCapped(res: Response): Promise<Uint8Array | null> {
