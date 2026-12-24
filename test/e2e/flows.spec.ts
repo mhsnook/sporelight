@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import { SPECTRUM, STANDINGS, STANDING_COLOR, standingLabel, type Standing } from '../../src/lib/position.ts'
 import { NEWS_READER_ID } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { TODAY, editorId, editorPage, partyWrite, signInAsEditor, signInWithCode } from './fixtures.ts'
+import { TODAY, editorId, editorPage, insert, partyWrite, signInAsEditor, signInWithCode } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
