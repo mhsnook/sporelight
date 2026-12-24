@@ -18,7 +18,7 @@ function NewsRuns() {
   const chosen = useNewsRun(chosenId)
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <header className="space-y-2">
         <p className="text-sm">
           <Link to="/news/review" className="link font-semibold">

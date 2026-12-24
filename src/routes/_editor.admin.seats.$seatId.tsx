@@ -21,7 +21,7 @@ function EditSeat() {
   const claims = seatClaims(seat, tracker.roles).sort((a, b) => (a.starts_on ?? '').localeCompare(b.starts_on ?? '') || a.id.localeCompare(b.id))
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="seats" className="link text-sm">
           ← {body.name}

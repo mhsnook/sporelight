@@ -26,7 +26,7 @@ function EditRole() {
   const question = tracker.questionsIn(seat.body_id)[0]
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="link text-sm">
           ← {decider.name}

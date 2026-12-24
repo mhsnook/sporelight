@@ -27,7 +27,7 @@ function EditQuestion() {
   }
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         {parent && (
           <Link to="/q/$slug/edit" params={{ slug: parent.slug }} className="link text-sm">

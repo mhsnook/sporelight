@@ -8,14 +8,14 @@ import { OfficeList } from '../components/OfficeForm.tsx'
 
 export const Route = createFileRoute('/_editor/admin/bodies/')({ component: Bodies })
 
-const bodyCols = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_4rem_minmax(0,1.2fr)_minmax(0,1.4fr)_3rem]'
+const bodyCols = 'break-words md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_3rem_minmax(0,1.2fr)_minmax(0,1.3fr)_2rem]'
 
 function Bodies() {
   const { tracker, isReady } = useTracker()
   if (!isReady) return <Syncing />
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin" className="link text-sm">
           ← Admin
@@ -47,7 +47,7 @@ function Bodies() {
                   {b.name}
                   {b.is_demo && <span className="font-normal text-faint"> (demo)</span>}
                 </span>
-                <span className="flex flex-wrap gap-x-4 text-sm text-muted md:contents md:text-base">
+                <span className="flex flex-wrap gap-x-4 text-sm text-muted md:contents">
                   <span className="max-md:empty:hidden">{b.jurisdiction}</span>
                   <span className="tabular-nums">
                     {tracker.seatsByBody.get(b.id)?.length ?? 0} <span className="md:sr-only">seats</span>

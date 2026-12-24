@@ -163,6 +163,6 @@ html:has(dialog[open]) {
     @apply grid grid-cols-1 items-start gap-4 @2xl:grid-cols-2;
   }
   .editor-band {
-    @apply sticky top-0 z-20 -mx-5 -mt-8 mb-8 flex items-center gap-1 border-b-2 border-ink bg-editor-deep px-5 py-1.5 text-sm font-semibold sm:-mx-8 sm:px-8;
+    @apply sticky top-0 z-20 -mx-5 -mt-8 mb-8 flex items-center gap-0.5 border-b-2 border-ink bg-editor-deep px-5 py-1.5 text-sm font-semibold sm:-mx-8 sm:px-8;
   }
 }

@@ -20,7 +20,7 @@ function EditOffice() {
   const body = office.body_id ? tracker.bodyById.get(office.body_id) : undefined
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         {body ? (
           <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">

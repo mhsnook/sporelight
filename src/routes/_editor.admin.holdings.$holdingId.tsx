@@ -22,7 +22,7 @@ function EditHolding() {
   if (!holder || !office || !person) return <NotFound what="holding" />
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin/offices/$officeId" params={{ officeId: office.id }} hash="holders" className="link text-sm">
           ← {office.label}

@@ -22,7 +22,7 @@ function EditPerson() {
   })
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin" hash="people" className="link text-sm">
           ← People

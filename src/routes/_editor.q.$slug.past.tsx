@@ -52,7 +52,7 @@ function PastSearchPage({ question, bodyName, takesEvidence }: { question: Quest
   }
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/q/$slug/edit" params={{ slug: question.slug }} className="link text-sm">
           ← Edit {question.short_title}

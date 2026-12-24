@@ -29,7 +29,7 @@ function EditBody() {
   if (!body) return <NotFound what="body" />
 
   return (
-    <div className="@container space-y-6">
+    <div className="space-y-6">
       <div className="space-y-2">
         <Link to="/admin/bodies" className="link text-sm">
           ← Bodies

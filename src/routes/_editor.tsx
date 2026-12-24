@@ -1,4 +1,5 @@
 import { Link, Outlet, createFileRoute, useLocation } from '@tanstack/react-router'
+import type { MouseEvent } from 'react'
 import { openSignIn } from '../components/SignIn.tsx'
 import { useSession } from '../lib/auth.ts'
 import { useSyncGeneration } from '../lib/db.ts'
@@ -13,13 +14,23 @@ function sectionOf(pathname: string, hash: string) {
   if (pathname.startsWith('/admin')) return 'Admin'
 }
 
+// The router keeps the scroll position on a click on a link to the address the page is already at.
+function scrollToStart(e: MouseEvent<HTMLAnchorElement>) {
+  const { href, hash } = e.currentTarget
+  if (href !== window.location.href || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  const start = document.getElementById(hash.slice(1)) ?? document.documentElement
+  start.scrollIntoView()
+}
+
 function EditorNav() {
   const section = useLocation({ select: (l) => sectionOf(l.pathname, l.hash) })
   const linkTo = (name: string) => ({
-    className: `flex min-h-9 items-center rounded-full px-3 ${section === name ? 'bg-ink text-paper' : 'hover:underline'}`,
+    className: `flex min-h-9 items-center rounded-full px-2 sm:px-3 ${section === name ? 'bg-ink text-paper' : 'hover:underline'}`,
     'aria-current': section === name ? ('page' as const) : undefined,
     // Without these the router marks both links to /admin as current on every page under it.
     activeOptions: { exact: true, includeHash: true },
+    onClick: scrollToStart,
   })
   return (
     <nav aria-label="Editors" className="editor-band">
