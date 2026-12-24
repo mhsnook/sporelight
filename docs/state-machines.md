@@ -1495,13 +1495,13 @@ A key becomes a session inside Better Auth's request hook: the key is validated,
 
 Governs how often one address, one person or one key may ask for something. Four separate counters.
 
-**Where.** `POST_LIMITER` and `TOOL_LIMITER` (`wrangler.jsonc:35-38`, and the `previews` block at `:54-57`), `overLimit` (`worker/index.ts:123`), `toolUser` (`worker/index.ts:77-84`), the MCP tools' check (`worker/mcp.ts:83`). Better Auth's limiter, kept in `auth_rate_limits` (`worker/auth.ts:42`, `migrations/0014_reader_identity.sql:15`). The key limit (`worker/auth.ts:66`), kept on the key's row (`requestCount`, `lastRequest`, `migrations/0020_agents.sql:7`).
+**Where.** `POST_LIMITER` and `TOOL_LIMITER` (`wrangler.jsonc:35-38`, and the `previews` block at `:54-57`), `overLimit` (`worker/index.ts:126`), `toolUser` (`worker/index.ts:80-87`), the MCP tools' check (`worker/mcp.ts:83`). Better Auth's limiter, kept in `auth_rate_limits` (`worker/auth.ts:42`, `migrations/0014_reader_identity.sql:15`). The key limit (`worker/auth.ts:66`), kept on the key's row (`requestCount`, `lastRequest`, `migrations/0020_agents.sql:7`).
 
 **States.** Each counter, per key and window: under the limit; at it, when the request is answered 429 until the window passes.
 
 | Counter | Counts by | Limit | What it guards |
 | --- | --- | --- | --- |
-| `POST_LIMITER` | the `cf-connecting-ip` header, or one shared bucket named `unknown` without it | 6 a minute, shared by all of these | a proposal and a comment (`worker/index.ts:127`), asking for a sign-in code (`worker/index.ts:180`), `submit_evidence` and `sign_up` (`worker/mcp.ts:269`, `:301`) |
+| `POST_LIMITER` | the `cf-connecting-ip` header, or one shared bucket named `unknown` without it | 6 a minute, shared by all of these | a proposal and a comment (`worker/index.ts:130`), a message to the maintainers (`handleContact`, `worker/index.ts:167`), asking for a sign-in code (`worker/index.ts:198`), `submit_evidence` and `sign_up` (`worker/mcp.ts:269`, `:301`) |
 | `TOOL_LIMITER` | the signed-in person; editors are not counted | 5 a minute | reading an article and archiving (section 22) |
 | Better Auth | IP address and route (`better-auth/dist/api/rate-limiter/index.mjs:248`) | 3 a minute for asking for a code and for trying one (`plugins/email-otp/index.mjs:75-103`); 100 in 10 seconds for other routes (`better-auth/dist/context/create-context.mjs:173-174`); none for reading the session | requests to `/api/auth/` |
 | API key | the key | 120 a minute | every request that carries the key |
@@ -1509,7 +1509,8 @@ Governs how often one address, one person or one key may ask for something. Four
 **Invariants.** A code request passes two counters, the Worker's first. The limit on tries is per IP address and route, so it is 3 tries a minute across every email address tried from one address; each code separately allows three wrong tries (section 25).
 
 **Gaps.**
-- `POST /api/me/name` is not counted (`worker/index.ts:164-172`). Each rename is a write that every connected browser is sent and that makes the Worker rebuild its record (section 30). Confirmed by reading.
+- A message to the maintainers needs no account, so the count per address is the only limit on it. Someone sending from many addresses can fill the mailbox.
+- `POST /api/me/name` is not counted (`worker/index.ts:182-190`). Each rename is a write that every connected browser is sent and that makes the Worker rebuild its record (section 30). Confirmed by reading.
 - Writes through the sync room are not counted: reviews by any signed-in person, and everything an editor writes. One POST is capped at 1 MiB and 1,000 writes (`party-db/src/server/core.ts:118-119`, `:383-419`).
 - The MCP read tools and `whoami` are not counted, beyond the key's own limit when a key is sent.
 - Whether Better Auth's limiter runs for calls the Worker makes through `auth(env).api` (every session read, and the steps of `sign_up`) was not read; the tests show that reading the session through the Worker's routes is not limited.

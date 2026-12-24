@@ -179,6 +179,7 @@ pnpm seed:build && wrangler d1 execute DB --remote --file seed/out/seed.sql
 wrangler secret put BETTER_AUTH_SECRET  # a long random string; see Reader sign-in
 wrangler secret put ARCHIVE_ORG_KEY   # optional; see Archiving sources
 wrangler secret put FIRST_EDITOR_EMAIL  # optional; only this address can become the first editor at /setup
+wrangler secret put CONTACT_TO   # optional; see The maintainers' mailbox
 ```
 
 Then connect the repo in the Cloudflare dashboard and push to `main`. Secrets persist across deploys. Once it is deployed, open `/setup` to make the first editor.
@@ -193,6 +194,26 @@ Codes are sent with Cloudflare Email Service, which needs the Workers Paid plan 
 4. Store `BETTER_AUTH_SECRET`, which signs the session cookies, for production and Previews. `openssl rand -base64 32` makes one.
 
 Better Auth's tables are the `auth_` tables in `migrations/0014_reader_identity.sql`, `0020_agents.sql` and `0023_editor_roles.sql`, written by its migration generator. When an upgrade changes them, add a migration with what it generates for SQLite.
+
+### The maintainers' mailbox
+
+Anyone, signed in or not, can write to a site's maintainers with `POST /api/contact`, and `/api/instance` tells the pages whether there is a mailbox to write to. It is off until `CONTACT_TO` is set:
+
+1. Choose the address messages go to. In the dashboard, under Compute > Email Service > Email Routing, add it as a [destination address](https://developers.cloudflare.com/email-service/configuration/destination-addresses/) and follow the link in the email it is sent. Sends to a verified destination address are free and work on every plan. To give an address on your own domain instead, make a routing rule for it that forwards to a verified one.
+2. Store it with `wrangler secret put CONTACT_TO`. It is a secret so that the address is in neither the repo nor a public response. For Previews it is `wrangler preview base-config secret put CONTACT_TO`.
+
+Messages are sent from `EMAIL_FROM` through the same binding as sign-in codes, so that has to be working first. The body is `{ "topic": "general" | "removal", "message": "...", "reply_to": "..." }`; `reply_to` is optional, and so is `page`, the path the form was opened on. The email gives the topic, the page, whether the sender was signed in with their person id, and then their message. If they left an address, replying writes to it. The Worker stores nothing. Cloudflare can: with [Email preview](https://developers.cloudflare.com/email-service/configuration/domains/#email-preview) on, which it is for a sending domain onboarded since July 2026, every sent message, sign-in codes included, can be read in the dashboard for about seven days. It is turned off under Compute > Email Service > Email Sending > the domain > Settings. The answer is 204 when it was sent, 400 when the body is not valid, 429 over the limit posts share, and 503 when there is no mailbox or the email could not be sent.
+
+### What the instance says about itself
+
+`GET /api/instance` is public. It says whether there is a mailbox, where the source code is, how long sign-in details are kept, and which outside services this deployment uses. The list of services is worked out from its bindings, variables and secrets, so one that is not set up is not listed.
+
+Cloudflare [states](https://developers.cloudflare.com/workers-ai/platform/data-usage/) that Workers AI keeps neither what its models are sent nor what they answer. The AI Gateway in front of the model is separate: by default it [logs both](https://developers.cloudflare.com/ai-gateway/observability/logging/). The Worker cannot read that setting, so the site says nothing about what is kept until the maintainers state it in the variable `AI_GATEWAY_KEEPS_COPIES`:
+
+- `no`, once all three of these are off for the gateway, under AI > AI Gateway > the gateway > Settings: **Logs**, **Cache Responses** and **Logpush**. Logpush exports requests and answers even when logs are off.
+- `yes`, if any of them is on.
+
+Set it under `vars` in `wrangler.jsonc`, at the top level and in the `previews` block. A variable set in the dashboard is removed by the next deploy.
 
 ### Previews
 

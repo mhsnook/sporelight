@@ -1,11 +1,14 @@
 import { getServerByName, routePartykitRequest } from 'partyserver'
 import { ARCHIVE_CRON, archiveNow, archiveSources, type Archiver } from './archive.ts'
 import { commentInputSchema, displayNameSchema, issueText, latestDayAnywhere, proposalInputSchema, sourceAddress, type AccountRole, type Person } from '../shared/schema.ts'
+import { contactInputSchema } from '../shared/instance.ts'
 import { RUN_ID } from '../shared/news-run.ts'
 import { siteDay } from './record.ts'
 import { fetchPageFacts } from './article.ts'
+import { hasMailbox, sendToMaintainers } from './contact.ts'
 import { auth, grantFirstEditor, hasActiveEditor, KeyRefused, signedInAccount, signedInPerson } from './auth.ts'
 import { handleMcp } from './mcp.ts'
+import { describeInstance } from './instance.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
 import { atomResponse } from './feed.ts'
 import { dryRunArticle, listRuns, NEWS_CRON, newsReader, planPastSearch, runNewsSearch, runPastSearch, runWithSteps, type Submitter } from './news.ts'
@@ -161,6 +164,21 @@ async function dateReaderSource(env: Env, url: string) {
   if (facts?.published || facts?.canonical) await (await tracker(env)).notePageFacts(url, facts)
 }
 
+// Open to anyone, signed in or not: someone named on the record may have no account. Nothing sent here is stored.
+async function handleContact(req: Request, env: Env): Promise<Response> {
+  if (!hasMailbox(env)) return Response.json({ error: 'This site has no mailbox for messages.' }, { status: 503 })
+  if (await overLimit(req, env)) return tooMany()
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null
+  if (!body) return Response.json({ error: 'Expected a JSON body.' }, { status: 400 })
+  // Honeypot, as in readerPost.
+  if (body.website) return new Response(null, { status: 204 })
+  const parsed = contactInputSchema.safeParse(body)
+  if (!parsed.success) return Response.json({ error: issueText(parsed.error) }, { status: 400 })
+  const sender = await signedInAccount(req, env)
+  const sent = await sendToMaintainers(env, parsed.data, new URL(req.url).origin, sender?.id ?? null)
+  return sent ? new Response(null, { status: 204 }) : Response.json({ error: 'The message could not be sent. Try again later.' }, { status: 503 })
+}
+
 async function handleDisplayName(req: Request, env: Env): Promise<Response> {
   const person = await signedInPerson(req, env)
   if (!person) return new Response('unauthorized', { status: 401 })
@@ -186,6 +204,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
   if (url.pathname === '/feed.xml' && req.method === 'GET') return atomResponse(req, env, ctx)
   if (url.pathname === '/api/proposals' && req.method === 'POST') return handleProposal(req, env, ctx)
   if (url.pathname === '/api/comments' && req.method === 'POST') return handleComment(req, env)
+  if (url.pathname === '/api/instance' && req.method === 'GET') return Response.json(describeInstance(env), { headers: { 'cache-control': 'public, max-age=300' } })
+  if (url.pathname === '/api/contact' && req.method === 'POST') return handleContact(req, env)
   if (url.pathname === '/mcp') return handleMcp(req, env)
   if (url.pathname === '/api/setup' && req.method === 'GET') return Response.json({ needed: !(await hasActiveEditor(env)) }, { headers: { 'cache-control': 'no-store' } })
   if (url.pathname === '/api/setup' && req.method === 'POST') return handleSetup(req, env)
