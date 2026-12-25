@@ -616,7 +616,7 @@ export function ReviewEntry({
               </Reveal>
               <div>
                 <label className="label" htmlFor={`${entry.key}:decision-reason`}>
-                  {entry.decision.action === 'lift' ? 'Note on lifting it (only editors see this)' : entry.decision.action === 'keep' ? `Why we keep it (shown on ${name}’s page)` : `Why (shown on ${name}’s page)`}
+                  {entry.decision.action === 'lift' ? 'Note on lifting it (anyone signed in can read this)' : entry.decision.action === 'keep' ? `Why we keep it (shown on ${name}’s page)` : `Why (shown on ${name}’s page)`}
                 </label>
                 <input
                   id={`${entry.key}:decision-reason`}
@@ -656,7 +656,7 @@ export function ReviewEntry({
             <Reveal open={!!open.note}>
               <div className="pt-[13px] pb-1">
                 <label className="label" htmlFor={`${entry.key}:note`}>
-                  Note on {name} <span className="font-normal text-faint">(only editors see this)</span>
+                  Note on {name} <span className="font-normal text-faint">(anyone signed in can read this)</span>
                 </label>
                 <input id={`${entry.key}:note`} value={entry.note} onChange={(e) => onChange({ note: e.target.value })} placeholder="Add a note…" className="field" />
               </div>
