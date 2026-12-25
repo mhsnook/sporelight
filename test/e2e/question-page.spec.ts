@@ -90,7 +90,9 @@ test('a reader colours the seats by party, with each party named and counted, an
   const colours: Record<string, string>[] = []
   for (const chamber of ['House', 'Senate']) {
     const figure = page.locator('figure').filter({ has: page.getByRole('heading', { name: chamber, exact: true }) })
-    const legend = await figure.getByRole('list', { name: `Parties in ${chamber}` }).getByRole('listitem').allInnerTexts()
+    const parties = figure.getByRole('list', { name: `Parties in ${chamber}` })
+    await expect(parties).toBeVisible()
+    const legend = await parties.getByRole('listitem').allInnerTexts()
     const counted = legend.map((entry) => entry.match(/^(.+?)\s+(\d+)$/)!.slice(1) as [string, string])
     const chart = figure.getByRole('img')
     expect(await chart.getAttribute('aria-label')).toContain(`${chamber}. Seats by party. ${counted.map(([name, n]) => `${name}: ${n}`).join(', ')}.`)
