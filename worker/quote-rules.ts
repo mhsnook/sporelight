@@ -2,11 +2,17 @@ import { NAME_NEAR_CHARS } from '../shared/news-run.ts'
 import type { ActKind } from '../shared/schema.ts'
 import type { NameAt } from './leads.ts'
 
-// Whether the last character of a text that starts inside quote marks comes
-// after they have closed. A straight mark closes when a space follows it.
-function isOutsideQuoteMarks(text: string): boolean {
-  const last = [...text.slice(0, -1).matchAll(/["\u201C\u201D]/g)].at(-1)
-  return last !== undefined && (last[0] === '\u201D' || (last[0] === '"' && /\s/.test(text[last.index + 1])))
+// Marks that end a quoted part, and marks that begin one. A straight mark ends
+// one when a space or punctuation follows it. An apostrophe looks like a single
+// mark, so single marks are read only for a quote that opens with one, and end
+// a part only after punctuation.
+const DOUBLE_MARKS = /(?<ends>\u201D|"(?=[\s,.;:\u2013\u2014-]))|["\u201C]/g
+const SINGLE_MARKS = /(?<ends>[,.!?]['\u2019](?=\s))|\u2018|(?<=\s)'(?=\S)/g
+
+// Whether the speaker's words, which begin at `start`, have closed by `at`.
+function hasClosedBefore(articleText: string, start: number, at: number): boolean {
+  const marks = /['\u2018]/.test(articleText[start - 1] ?? '') ? SINGLE_MARKS : DOUBLE_MARKS
+  return [...articleText.slice(start, at).matchAll(marks)].at(-1)?.groups?.ends !== undefined
 }
 
 // Whether the person a quote is given to is named near it: some part of the
@@ -20,6 +26,6 @@ export function isNamedNear(articleText: string, names: NameAt[], personId: stri
     if (name.id !== personId) return false
     if (name.end <= quote.start) return quote.start - name.end <= NAME_NEAR_CHARS
     if (name.start >= quote.end) return name.start - quote.end <= NAME_NEAR_CHARS
-    return kind !== 'says' || isOutsideQuoteMarks(articleText.slice(quote.start, name.start + 1))
+    return kind !== 'says' || hasClosedBefore(articleText, quote.start, name.start)
   })
 }

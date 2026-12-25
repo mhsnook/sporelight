@@ -28,13 +28,17 @@ describe('isNamedNear', () => {
   it.each([
     ['“I will vote for it,” Alpha said, “and soon.”', true],
     ['"I will vote for it," Alpha said, "and soon."', true],
+    ['"I will vote for it", Alpha said, "and soon."', true],
+    ['‘I will vote for the members’ bill,’ Alpha said, ‘and soon.’', true],
+    ["'I'll vote for it,' Alpha said, 'and soon.'", true],
+    ['‘I will vote for the members’ bill, as Alpha will, and soon.’', false],
     ['“I will vote for it, whatever Alpha thinks, and soon.”', false],
     ['“I will vote for it,” said Beta, “and Alpha will too.”', false],
     ['"I will vote for it," said Beta, "and Alpha will too."', false],
     ['Beta said she agrees with “what Alpha wants” on it', false],
     ['Alpha said she would vote for it', false],
   ])('in the statement %s, takes a name between its quoted parts for the speaker: %s', (text, expected) => {
-    const start = /^["“]/.test(text) ? 1 : 0
+    const start = /^["“'‘]/.test(text) ? 1 : 0
     const at = text.indexOf('Alpha')
     expect(isNamedNear(text, [{ id: 'ann', start: at, end: at + 5 }], 'ann', 'says', { start, end: text.length })).toBe(expected)
   })

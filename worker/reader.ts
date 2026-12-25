@@ -307,7 +307,7 @@ export const quoteIsInArticle = (quote: string, articleText: string) => findInAr
 // More than this from one article is more than an editor can check as one
 // proposal, and more than an honest reading of one article tends to find.
 export const MAX_ACTS_PER_ARTICLE = 8
-// Dropped acts listed by name in the proposal's note; the rest are counted.
+// Dropped acts listed by their words in a note; the rest are counted.
 const DROPPED_LISTED = 5
 
 export type Dropped = { act: Pick<ModelAct, 'person_id' | 'question_id' | 'quote'>; why: string }
@@ -410,17 +410,18 @@ export async function readArticle(
   return { ok: true, acts, dropped, mentions }
 }
 
+export const listDropped = (dropped: Dropped[]) =>
+  `${dropped
+    .slice(0, DROPPED_LISTED)
+    .map((d) => `"${d.act.quote.slice(0, 80)}" ${d.why}`)
+    .join('; ')}${dropped.length > DROPPED_LISTED ? `; and ${dropped.length - DROPPED_LISTED} more` : ''}.`
+
 // One proposal for the article, with one item per act. The model's reason for
 // each act goes in that item's note, which only signed-in people read.
 export function draftFromReading(article: ArticleRef, acts: ModelAct[], dropped: Dropped[], query: string | null, mentions: Mention[] = []): ProposalDraft {
   const lines = [
     `Read by ${MODEL}. Each quote below was found word for word in the text fetched from the article.`,
-    dropped.length
-      ? `${dropped.length} more act${dropped.length === 1 ? ' was' : 's were'} left out: ${dropped
-          .slice(0, DROPPED_LISTED)
-          .map((d) => `"${d.act.quote.slice(0, 80)}" ${d.why}`)
-          .join('; ')}${dropped.length > DROPPED_LISTED ? `; and ${dropped.length - DROPPED_LISTED} more` : ''}.`
-      : null,
+    dropped.length ? `${dropped.length} more act${dropped.length === 1 ? ' was' : 's were'} left out: ${listDropped(dropped)}` : null,
     query ? `Found by searching: ${query}` : null,
   ]
   return {

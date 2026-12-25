@@ -122,7 +122,7 @@ function Choices({ reader, onSaved }: { reader: NewsReader; onSaved: (reader: Ne
     try {
       const res = await postAsReader(READER_PATH, change)
       if (!res.ok) throw new Error(String((await refusalIn(res)) ?? `The site answered ${res.status}.`))
-      onSaved((await res.json()) as NewsReader)
+      onSaved({ ...reader, ...((await res.json()) as Pick<NewsReader, 'settings'>) })
     } catch (err) {
       setError(`Not saved: ${errorText(err)}`)
     }

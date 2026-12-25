@@ -1,6 +1,6 @@
 import { fetchArticle } from './article.ts'
 import { hitPublished, leadFromHit, nameFinder, peopleInHit, rosterMatcher, type NameFinder, type RosterEntry, type SearchHit } from './leads.ts'
-import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
+import { draftFromReading, listDropped, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
 import type { Dates } from '../shared/dates.ts'
 import { dayIn, issueText, latestDayAnywhere, sourceAddress, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type Question, type UnreadReason } from '../shared/schema.ts'
 import { isOnSite, pastMonths, pastSearchSchema, searchIsDue, type Frequency, type NewsReader, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
@@ -212,7 +212,7 @@ async function searchQuestion(
           continue
         }
         await recordRead(env.DB, catalogued, question.id, now, 'no_acts', MODEL, droppedDetail(result.dropped))
-        finished('nothing', 0, null)
+        finished('nothing', 0, result.dropped.length ? `Left out: ${listDropped(result.dropped)}` : null)
         continue
       } else {
         if (result.modelCallFailed) {
@@ -374,7 +374,10 @@ export async function runNewsSearch(env: Env, tracker: Submitter, startedBy: Run
       return { skipped }
     }
   }
-  return recorded(runLog(env.DB, runId, now, startedBy), (onStep) => searchNews(env, tracker, now, onStep))
+  const log = runLog(env.DB, runId, now, startedBy)
+  // Without its row this run would still be due an hour from now, and at every hour after that.
+  if (startedBy === 'cron' && !(await log.begun)) throw new Error('The scheduled search could not be recorded, so it did not run.')
+  return recorded(log, (onStep) => searchNews(env, tracker, now, onStep))
 }
 
 // One row stands for all the skips of a pause: a skip that follows another moves
@@ -411,16 +414,21 @@ async function recorded(log: ReturnType<typeof runLog>, search: (onStep: (step: 
 
 // Writes the run's row when it starts, each step as it comes, and the outcome
 // at the end. The writes go one after another in the background, so a step
-// never waits on the database. A run that cannot be recorded still runs: the
-// log has the same report.
+// never waits on the database. An editor's run that cannot be recorded still
+// runs: the log has the same report. `begun` is whether the run has its row.
 function runLog(db: D1Database, runId: string, now: Date, startedBy: RunStarter) {
   let seq = 0
-  let writes: Promise<unknown> = Promise.resolve()
+  let writes: Promise<boolean> = Promise.resolve(true)
   const write = (statement: D1PreparedStatement) => {
-    writes = writes.then(() => statement.run()).catch((e: unknown) => console.error('could not record the news run', String(e)))
+    writes = writes
+      .then(() => statement.run())
+      .then(() => true)
+      .catch((e: unknown) => (console.error('could not record the news run', String(e)), false))
+    return writes
   }
-  write(db.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome) VALUES (?, ?, ?, 'running')`).bind(runId, now.toISOString(), startedBy))
+  const begun = write(db.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome) VALUES (?, ?, ?, 'running')`).bind(runId, now.toISOString(), startedBy))
   return {
+    begun,
     step: (step: NewsStep) => write(db.prepare(`INSERT INTO news_run_steps (run_id, seq, at, step) VALUES (?, ?, ?, ?)`).bind(runId, seq++, new Date().toISOString(), JSON.stringify(step))),
     finish: async (outcome: Exclude<RunOutcome, 'running' | 'skipped'>, detail: string) => {
       write(db.prepare(`UPDATE news_runs SET outcome = ?, finished_at = ?, detail = ? WHERE id = ?`).bind(outcome, new Date().toISOString(), detail, runId))

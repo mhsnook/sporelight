@@ -64,12 +64,11 @@ async function startPastSearch(req: Request, env: Env, ctx: ExecutionContext): P
   return answerWhenRun(runPastSearch(env, roomForLongRun(env), planned.question, planned.search, now, sent.runId), ctx)
 }
 
-// Answers with the settings as they now are, so the page shows what was saved.
+// Answers with what the change itself returned: another read that failed would say a saved change was not saved.
 async function changeReaderSettings(req: Request, env: Env): Promise<Response> {
   const parsed = readerSettingsChangeSchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return Response.json({ error: issueText(parsed.error) }, { status: 400 })
-  await saveReaderSettings(env.DB, parsed.data)
-  return Response.json(await newsReader(env))
+  return Response.json({ settings: await saveReaderSettings(env.DB, parsed.data) })
 }
 
 async function handleSetup(req: Request, env: Env): Promise<Response> {

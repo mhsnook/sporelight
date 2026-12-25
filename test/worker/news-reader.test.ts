@@ -84,7 +84,7 @@ describe(`a change to ${PATH}`, () => {
   it('saves what an editor sends, leaves the rest, and answers with the settings as they are', async () => {
     const res = await change({ frequency: 'six_hourly' }, editorCookie)
     expect(res.status).toBe(200)
-    expect(((await res.json()) as NewsReader).settings).toEqual({ frequency: 'six_hourly', name_near_quote: false })
+    expect(await res.json()).toEqual({ settings: { frequency: 'six_hourly', name_near_quote: false } })
     await change({ name_near_quote: true }, editorCookie)
     expect((await setup()).settings).toEqual({ frequency: 'six_hourly', name_near_quote: true })
     await change({ name_near_quote: false }, editorCookie)

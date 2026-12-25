@@ -608,6 +608,13 @@ describe('how often the scheduled run searches', () => {
     expect((await runs()).map((r) => r.outcome)).toEqual(['searched', 'skipped', 'searched'])
   })
 
+  it('does not search when the run cannot be recorded, since it would be due again every hour', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const unrecorded = { ...env, DB: { prepare: (sql: string) => env.DB.prepare(sql.startsWith('INSERT INTO news_runs') ? sql.replace('news_runs', 'no_such_table') : sql), batch: env.DB.batch.bind(env.DB) } } as unknown as Env
+    await expect(worker.scheduled(createScheduledController({ scheduledTime: NOW, cron: NEWS_CRON }), unrecorded)).rejects.toThrow('could not be recorded')
+    expect(env.AI.websearch).not.toHaveBeenCalled()
+  })
+
   it('keeps a new record for a pause that follows a search', async () => {
     await setFrequency('hourly')
     await env.DB.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome) VALUES ('earlier-pause', '2026-11-18T14:17:00.000Z', 'cron', 'skipped')`).run()
@@ -635,6 +642,10 @@ describe('the rule that a quote’s speaker is named near it', () => {
   it('leaves out a quote with the name too far off, says why, and keeps one with the name beside it', async () => {
     await require(true)
     expect(await readOnce('https://news.example/near-far', far)).toEqual([expect.objectContaining({ outcome: 'no_acts', detail: expect.stringContaining('person’s name') })])
+    const s = stubbed({ hits: [hit('https://news.example/near-step')], pages: { 'https://news.example/near-step': page(far) }, answer: () => ({ acts: [act()] }) })
+    const steps: NewsStep[] = []
+    await searchNews(s.env, await tracker(), NOW, (step) => steps.push(step))
+    expect(steps).toContainEqual(expect.objectContaining({ kind: 'read', outcome: 'nothing', detail: expect.stringContaining('person’s name') }))
     expect(await readOnce('https://news.example/near-beside', near)).toEqual([expect.objectContaining({ outcome: 'queued' })])
   })
 

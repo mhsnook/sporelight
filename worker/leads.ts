@@ -33,10 +33,12 @@ const COMMON_WORDS = new Set([
   ...TITLES,
 ]) // prettier-ignore
 // Capitalised before a last name alone, these do not make it someone else's
-// name: honorifics, offices that are not in TITLES, and words that open a sentence.
+// name: honorifics, offices that are not in TITLES, parties,
+// days, and words that open a sentence. "Will", "April" and the like are first names.
 const NOT_A_FIRST_NAME = new Set([
   ...TITLES, ...NOT_A_MIDDLE_NAME, 'mr', 'mrs', 'ms', 'mx', 'dr', 'shri', 'smt',
-  'president', 'chair', 'chairman', 'chairwoman', 'chairperson', 'speaker', 'commissioner', 'supervisor', 'member', 'delegate', 'secretary', 'leader', 'whip', 'alderman', 'alderwoman', 'assemblymember',
+  'president', 'chair', 'chairman', 'chairwoman', 'chairperson', 'speaker', 'commissioner', 'supervisor', 'member', 'delegate', 'secretary', 'leader', 'whip', 'alderman', 'alderwoman', 'assemblymember', 'assemblyman', 'assemblywoman', 'councilman', 'councilwoman',
+  'judge', 'justice', 'republican', 'democrat', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
   'but', 'when', 'while', 'after', 'before', 'however', 'although', 'though', 'if', 'then', 'so', 'because', 'since', 'yet', 'still', 'meanwhile', 'also', 'asked', 'that', 'this', 'where', 'what', 'why', 'how', 'did', 'does', 'has', 'is', 'was', 'can', 'should',
 ]) // prettier-ignore
 const MAX_MIDDLE_NAMES = 2
@@ -138,9 +140,9 @@ export type NameFinder = (text: string) => NameAt[]
 // Every place a text names someone on the roster, by the rules above. With
 // `lastNames`, a last name alone counts too, for someone the text names by
 // those rules somewhere, when nobody else on the roster has that last name. It
-// has to be capitalised and, for a single word, pass what a one-word name does.
+// has to be capitalised, and a single word must not be a common one.
 // Directly beside another capitalised word it is taken for part of another
-// name, unless that word is in NOT_A_FIRST_NAME or, after it, in brackets:
+// name, unless that word is in NOT_A_FIRST_NAME, or follows a bracket or a quote mark:
 // "Tom Alpha" and "Alpha Street" are not Ann Alpha; "But Alpha" is.
 export function nameFinder(roster: RosterEntry[], { lastNames = false }: { lastNames?: boolean } = {}): NameFinder {
   const ways = roster.flatMap(waysToWrite)
@@ -171,7 +173,6 @@ export function nameFinder(roster: RosterEntry[], { lastNames = false }: { lastN
   return (text) => {
     const words = wordsOf(text)
     const follows = (start: number, name: string[]) => name.every((w, i) => words[start + i]?.word === w && words[start + i].joined)
-    const isDistinct = (word: string) => word.length >= MIN_ONE_WORD && !COMMON_WORDS.has(word)
     const found: Found[] = []
     words.forEach(({ word, capital }, i) => {
       for (const way of byFirst.get(word) ?? []) {
@@ -186,7 +187,7 @@ export function nameFinder(roster: RosterEntry[], { lastNames = false }: { lastN
       }
       for (const way of byWhole.get(word) ?? []) {
         const one = way.last.length === 1
-        if (one ? capital && isDistinct(word) : follows(i + 1, way.last.slice(1))) found.push({ id: way.id, from: i, to: i + way.last.length, oneWord: one ? word : null })
+        if (one ? capital && word.length >= MIN_ONE_WORD && !COMMON_WORDS.has(word) : follows(i + 1, way.last.slice(1))) found.push({ id: way.id, from: i, to: i + way.last.length, oneWord: one ? word : null })
       }
       if (TITLES.has(word)) {
         for (const way of byTitledLast.get(words[i + 1]?.word ?? '') ?? []) if (follows(i + 1, way.last) && way.last.some((_, k) => words[i + 1 + k].capital)) found.push({ id: way.id, from: i + 1, to: i + 1 + way.last.length, oneWord: null })
@@ -196,13 +197,13 @@ export function nameFinder(roster: RosterEntry[], { lastNames = false }: { lastN
     if (lastNames) {
       const known = new Set(named.map((f) => f.id))
       const partOfAName = (w: Word) => w.capital && !NOT_A_FIRST_NAME.has(w.word)
-      // The party in "Alpha (D-Ohio)" is joined to the name, and is not part of it.
-      const runsOn = (last: Word, next: Word | undefined) => next?.joined && !text.slice(last.end, next.start).includes('(') && partOfAName(next)
-      words.forEach(({ word, joined }, i) => {
+      // In "Alpha (D-Ohio)" and "Alpha “We will" the next word is joined to the name, and is not part of it.
+      const runsOn = (last: Word, next: Word | undefined) => next?.joined && !/["“(]/.test(text.slice(last.end, next.start)) && !NAME_SUFFIXES.has(next.word) && partOfAName(next)
+      words.forEach(({ word, joined, initials }, i) => {
         for (const way of byTitledLast.get(word) ?? []) {
           const to = i + way.last.length
           if (!known.has(way.id) || !follows(i + 1, way.last.slice(1)) || !words.slice(i, to).some((w) => w.capital)) continue
-          if (way.last.length === 1 && !isDistinct(word)) continue
+          if (way.last.length === 1 && (initials || COMMON_WORDS.has(word))) continue
           if ((joined && partOfAName(words[i - 1])) || runsOn(words[to - 1], words[to])) continue
           found.push({ id: way.id, from: i, to, oneWord: way.last.length === 1 ? word : null })
         }

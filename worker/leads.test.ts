@@ -253,8 +253,14 @@ describe('nameFinder', () => {
     expect(wordsFound('Kay King spoke. King Street was closed. King left.')).toEqual([['king', 'Kay King']])
   })
 
+  it('takes a last name of two letters, and not the same letters as initials', () => {
+    const find = nameFinder([person('wu', 'Cy Wu', 'Wu, Cy')], { lastNames: true })
+    expect(find('Cy Wu spoke. “No,” Wu said.')).toHaveLength(2)
+    expect(find('Cy Wu spoke at W.U. on Monday.')).toHaveLength(1)
+  })
+
   it('does not take a last name that is part of another name', () => {
     for (const other of ['Tom Alpha', 'Alpha Street', 'T. Alpha', 'Beta-Alpha', 'alpha']) expect(wordsFound(`Ann Alpha spoke. Then ${other} was named.`)).toEqual([['ann', 'Ann Alpha']])
-    for (const hers of ['Ms Alpha', 'Dr. Alpha', 'as Alpha', 'But Alpha', 'President Alpha', 'Alpha (D-Ohio)']) expect(wordsFound(`Ann Alpha spoke. Then ${hers} was named.`)).toHaveLength(2)
+    for (const hers of ['Ms Alpha', 'Dr. Alpha', 'as Alpha', 'But Alpha', 'President Alpha', 'Councilwoman Alpha', 'Tuesday Alpha', 'Alpha Jr.', 'Alpha (D-Ohio)', 'Alpha “No” Beta']) expect(wordsFound(`Ann Alpha spoke. Then ${hers} was named.`)).toHaveLength(2)
   })
 })

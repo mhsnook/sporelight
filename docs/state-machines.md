@@ -1236,7 +1236,7 @@ Per search hit that names one to three people on the roster (`peopleInHit`, `wor
 
 **Invariants.**
 - Steps are written in order, one at a time (`worker/news.ts`).
-- A run that cannot be recorded still runs (`worker/news.ts`).
+- An editor's run that cannot be recorded still runs. A scheduled one does not, since without its row it would be due again every hour (`worker/news.ts`).
 - Only an editor starts a run by hand: both endpoints sit behind the `/api/editor/` role check, read from the session (`worker/index.ts`).
 - A scheduled run is awaited by the handler; an editor's run is awaited by its request, which stays open until the run ends (`answerWhenRun`, `worker/index.ts`).
 
