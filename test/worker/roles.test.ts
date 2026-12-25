@@ -140,6 +140,14 @@ describe('deactivating a person', () => {
     expect(await publicRow(someone.personId)).toEqual({ role: 'member', deactivated_at: null })
   })
 
+  it('refuses their write to the sync room even with a session still on file', async () => {
+    const someone = await editor('session-left@reader.test')
+    expect((await partyWrite(newBody('while-active'), undefined, someone.cookie)).status).toBe(200)
+    // Better Auth's own route would end the session too.
+    await env.DB.prepare(`UPDATE auth_users SET banned = 1 WHERE id = ?`).bind(someone.personId).run()
+    expect((await partyWrite(newBody('while-deactivated'), undefined, someone.cookie)).status).toBe(401)
+  })
+
   it('refuses a member deactivating anyone', async () => {
     const someone = await reader('would-ban@reader.test')
     expect((await admin('ban-user', { userId: first.personId, reviews: 'stop' }, someone.cookie)).status).toBe(403)

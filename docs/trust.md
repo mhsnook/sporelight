@@ -4,8 +4,8 @@ This is the design for epic #53. It says what is built, what was agreed and is n
 
 ## Three separate things
 
-- **Permission** is what a signed-in person may write. It is their role in Better Auth, read from their session by the sync room. A role says what someone may do from now on. It says nothing about what they did before.
-- **A decision** is an editor's ruling on what one act shows on one question. It is a stored row with its author's id and a time. The table takes inserts from editors only, so a row shows its author held the role when they wrote it.
+- **Permission** is what a signed-in person may write. It is their role in Better Auth, read from their session by the sync room. A role says what someone may do from now on. It says nothing about what they did before. A request made with an API key acts as an agent, whoever the key belongs to: it never has the editor role, and the sync room does not take a key (`carriesKey` and `roleIn` in `worker/auth.ts`, `auth` in `worker/tracker.ts`).
+- **A decision** is an editor's ruling on what one act shows on one question. It is a stored row with its author's id and a time. The table takes inserts from editors only, in their own signed-in session, so a row shows its author held the role when they wrote it.
 - **Weight** is how much a review counts. Today it is the reviewer's kind: a person's review counts before an agent's. A trust factor per person replaces this in a later slice.
 
 Before this design, "checked by an editor" was worked out from the role a review's author had on the day the page was read. Making a member an editor published everything they had ever sent in, and making an editor a member took their work off the record, including what they had turned down.

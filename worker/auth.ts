@@ -27,6 +27,13 @@ export const SAY_WHICH_REVIEWS = 'Say whether their reviews keep counting: revie
 // The prefix every agent's key starts with, so a leaked one is easy to recognise.
 export const AGENT_KEY_PREFIX = 'sporelight_'
 
+// Whether a request comes with an API key. Better Auth's getSession reads the
+// key before any cookie, so such a request is a key's even with a cookie beside it.
+export const carriesKey = (headers: Headers) => headers.has('x-api-key')
+
+// A key acts as an agent whoever it belongs to, and an agent is never an editor.
+const roleIn = (req: Request, user: { role?: string | null }): AccountRole => (carriesKey(req.headers) ? 'member' : roleOf(user))
+
 type AccountRecord = { id: string; role?: string | null; banned?: boolean | null }
 
 export function authOptions(env: Env) {
@@ -60,7 +67,9 @@ export function authOptions(env: Env) {
       // the plugin removing the account when the agent signs in another way.
       anonymous({ emailDomainName: 'agents.sporelight.invalid', disableDeleteAnonymousUser: true }),
       // A key in x-api-key stands for its owner's session, so signedInPerson
-      // knows an agent the way it knows someone signed in with a cookie.
+      // knows an agent the way it knows someone signed in with a cookie. That
+      // session names the owner's own role: read the role with roleIn, never
+      // from the session's user, on any request that may carry a key.
       apiKey({
         enableSessionForAPIKeys: true,
         defaultPrefix: AGENT_KEY_PREFIX,
@@ -198,7 +207,7 @@ async function sessionOf(req: Request, env: Env) {
     session = await auth(env).api.getSession({ headers: req.headers, request: req, asResponse: false })
   } catch (e) {
     const { statusCode, body } = e as BetterAuthError
-    if (!req.headers.has('x-api-key')) throw e
+    if (!carriesKey(req.headers)) throw e
     if (statusCode === 429) {
       const seconds = Math.ceil((body?.details?.tryAgainIn ?? 60_000) / 1000)
       throw new KeyRefused(429, `Too many requests with this key. Try again in ${seconds} seconds.`)
@@ -208,7 +217,7 @@ async function sessionOf(req: Request, env: Env) {
     throw e
   }
   if (session && isBanned(session.user)) {
-    if (req.headers.has('x-api-key')) throw new KeyRefused(401, 'The key in x-api-key was refused: this account is deactivated.')
+    if (carriesKey(req.headers)) throw new KeyRefused(401, 'The key in x-api-key was refused: this account is deactivated.')
     return null
   }
   return session
@@ -217,10 +226,10 @@ async function sessionOf(req: Request, env: Env) {
 // Better Auth's API key plugin makes a session from a key without checking a ban, so a deactivated agent's key would still act for it. Every session read checks this.
 export const isBanned = (user: { banned?: boolean | null }) => user.banned === true
 
-// Who sent this request and their role, read from the session alone.
+// Who sent this request and the role it may act in, read from the session alone.
 export async function signedInAccount(req: Request, env: Env): Promise<{ id: string; role: AccountRole } | null> {
   const session = await sessionOf(req, env)
-  return session && { id: session.user.id, role: roleOf(session.user) }
+  return session && { id: session.user.id, role: roleIn(req, session.user) }
 }
 
 // Who sent this request, if they are signed in, as the public sees them.
@@ -231,7 +240,7 @@ export async function signedInPerson(req: Request, env: Env): Promise<Person | n
   // The role is read from the session, which is Better Auth's own, not from the public copy.
   const person = async () => {
     const row = await env.DB.prepare(`SELECT id, kind, display_name, role, deactivated_at FROM people WHERE id = ?`).bind(user.id).first<Person>()
-    return row && { ...row, role: roleOf(user) }
+    return row && { ...row, role: roleIn(req, user) }
   }
   const found = await person()
   if (found) return found
