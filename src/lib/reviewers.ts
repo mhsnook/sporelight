@@ -2,12 +2,12 @@ import { EDITORS_ID, NEWS_READER_ID, nameHidden, type Person, type Review } from
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { ReviewerTier } from '../../shared/standing.ts'
 import type { DecisionRow, NotCounted, NotStanding, ReviewerRow, Reviewers, Sender } from './build-tracker.ts'
-import { WEIGHT_LABEL, plural, stanceLabel } from './position.ts'
+import { WEIGHT_LABEL, plural, stanceLabel, type Worded } from './position.ts'
 
 export type ReviewerPerson = Pick<Person, 'id' | 'display_name' | 'deactivated_at'>
 
 // What a review says, as the review forms word it.
-export const answersLabel = (r: Pick<Review, 'alignment' | 'weight'>, question: Pick<FramedQuestion, 'verb'>) => (r.alignment && r.weight ? `${stanceLabel(r.alignment, question)} · ${WEIGHT_LABEL[r.weight]}` : 'says nothing on this question')
+export const answersLabel = (r: Pick<Review, 'alignment' | 'weight'>, question: Worded) => (r.alignment && r.weight ? `${stanceLabel(r.alignment, question)} · ${WEIGHT_LABEL[r.weight]}` : 'says nothing on this question')
 
 // One reviewer, then several, in each tier.
 const NOUN: Record<ReviewerTier, [string, string]> = {

@@ -43,7 +43,7 @@ const PHASE: Record<CardPhase, string> = {
 }
 
 // Whether a key press is one of the page's shortcuts, and not typing or a browser shortcut.
-export const isShortcut = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select'))
+export const isShortcut = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input:not([type=range]), textarea, select'))
 
 export const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const TAG = 'tag text-faint'
@@ -151,7 +151,7 @@ export function ReviewCard({
   else if (across && open.length === 1) {
     const { draft, question, view } = across
     const action = draft.decision.action
-    publishLabel = `Publish, ${{ keep: 'keep', lift: 'show', set: 'set' }[action]} ${standingLabel(decisionStandings(draft, view)[action], question)}`
+    publishLabel = `Publish, ${{ keep: 'keep', lift: 'show', set: 'set' }[action]} “${standingLabel(decisionStandings(draft, view)[action], question)}”`
   }
 
   return (

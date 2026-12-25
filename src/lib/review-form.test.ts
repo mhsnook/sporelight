@@ -106,7 +106,9 @@ describe('aboutPerson', () => {
   it('clears the act and the related readings chosen for one person when the entry moves to another', () => {
     const onBobsAct = reportingAct(aboutPerson(added, 'bob'), act('bobs', 'bob', { kind: 'does', occurred_on: '2026-06-09' }))
     expect(aboutPerson(onBobsAct, 'cy')).toMatchObject({ decider_id: 'cy', act_id: added.newActId, kind: 'says', occurred_on: '', related: {} })
-    expect(aboutPerson({ ...onBobsAct, weight: 'concrete' }, 'cy').kind).toBe('does')
+    const concrete = aboutPerson({ ...onBobsAct, weight: 'concrete' }, 'cy')
+    expect(concrete.kind).toBe('does')
+    expect(withWeight(concrete, 'clear').kind).toBe('says')
   })
 
   it('keeps the kind and date of a new act, which come from the source', () => {
@@ -131,6 +133,12 @@ describe('withWeight', () => {
 
   it('leaves a commitment a commitment', () => {
     expect(withWeight(ready({ kind: 'commits' }), 'concrete')).toMatchObject({ weight: 'concrete', kind: 'commits' })
+  })
+
+  it('gives words back their kind when the weight only passed through concrete', () => {
+    expect(withWeight(withWeight(ready(), 'concrete'), 'clear')).toMatchObject({ weight: 'clear', kind: 'says' })
+    const onFile = reportingAct(withWeight(ready(), 'concrete'), act('on-file', 'ann', { kind: 'commits' }))
+    expect(withWeight(onFile, 'clear')).toMatchObject({ weight: 'clear', kind: 'commits' })
   })
 
   it('leaves the kind alone for any other weight', () => {

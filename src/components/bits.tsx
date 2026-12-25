@@ -73,7 +73,7 @@ export function Star({ className = 'size-5 text-[10px]' }: { className?: string 
 // A position in words, beside its token.
 export function PositionChip({ standing, presumed = false, children }: { standing: Standing; presumed?: boolean; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold whitespace-nowrap text-ink">
+    <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold text-ink">
       <Token standing={standing} presumed={presumed} className="size-3.5" />
       {children}
     </span>
