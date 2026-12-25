@@ -82,7 +82,7 @@ function Person() {
               Questions
             </h2>
             {current.length === 0 && (
-              <p className="rounded-lg border border-dashed border-line p-6 text-center text-muted">
+              <p className="rounded-lg border border-line p-6 text-center text-muted">
                 No open question is put to {decider.name}
                 {tracker.asOf !== today() && ` on ${formatDate(tracker.asOf)}`}.
               </p>
@@ -157,7 +157,7 @@ function LatestActs({ decider }: { decider: Decider }) {
       </h2>
       <p className="mb-3 text-sm text-muted">Newest first. Each question links to the full record there.</p>
       {latest.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line p-6 text-center text-muted">Nothing on file for {decider.name} yet.</p>
+        <p className="rounded-lg border border-line p-6 text-center text-muted">Nothing on file for {decider.name} yet.</p>
       ) : (
         <ol className="space-y-3">
           {shownActs.map(({ act, entries }) => (

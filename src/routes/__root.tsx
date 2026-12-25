@@ -79,8 +79,8 @@ function Header() {
       </div>
       {menuOpen && (
         <nav id="menu" className="flex flex-col pb-3 text-lg font-bold lg:hidden">
-          <NavLinks className="flex min-h-11 items-center border-t-2 border-dashed border-line [&.active]:text-accent" onNavigate={() => setMenuOpen(false)} />
-          <div className="flex min-h-11 items-center border-t-2 border-dashed border-line">
+          <NavLinks className="flex min-h-11 items-center border-t border-line [&.active]:text-accent" onNavigate={() => setMenuOpen(false)} />
+          <div className="flex min-h-11 items-center border-t border-line">
             <SignIn className="font-bold" />
           </div>
         </nav>

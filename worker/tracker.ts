@@ -23,7 +23,7 @@ import {
   type Source,
 } from '../shared/schema.ts'
 import { roleOf } from '../shared/account-roles.ts'
-import { auth, isBanned } from './auth.ts'
+import { auth, carriesKey, isBanned } from './auth.ts'
 import { alreadyProposed, isAutomated, type Proposed } from './leads.ts'
 import { currentTracker, type RecordTracker } from './record.ts'
 import { SignedWrites } from './signed-writes.ts'
@@ -66,8 +66,10 @@ function refusalOf(tracker: RecordTracker, item: Pick<ProposalItem, 'question_id
 export class Tracker extends PartyDbServer<Env> {
   collections = [...allCollections]
 
-  // Everyone signed in has a uid here, and their role. A deactivated person has no session, and a deactivated agent's key is read as nobody.
+  // Everyone signed in has a uid here, and their role. A deactivated person has no session.
+  // An API key is nobody here, whoever it belongs to: agents come in through /mcp and the Worker's routes, which call the room themselves.
   auth = async (req: Request) => {
+    if (carriesKey(req.headers)) return null
     const session = await auth(this.env).api.getSession({ headers: req.headers, request: req, asResponse: false })
     return session && !isBanned(session.user) ? { claims: { sub: session.user.id, roles: [roleOf(session.user)] } } : null
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inputOf, newQuestionRows, questionEdits, questionInserts, questionProblems, readQuestionForm, relatedQuestionRows, type QuestionInput } from './question-form.ts'
+import { LIMITS, inputOf, newQuestionRows, questionEdits, questionInserts, questionProblems, readQuestionForm, relatedQuestionRows, type QuestionInput } from './question-form.ts'
 import { link, question, relation } from './fixtures.ts'
 
 const ids = () => {
@@ -95,6 +95,27 @@ describe('questionProblems', () => {
     expect(questionProblems(filled({ office_ids: ['chair'] }), true)).toEqual([])
     const twice = [{ decider_id: 'ann', role_label: null }, { decider_id: 'ann', role_label: 'Chair' }]
     expect(questionProblems(filled({ deciders: twice }), true)).toEqual([expect.stringContaining('twice')])
+  })
+})
+
+describe('the names for the two directions', () => {
+  const both = { support_label: 'Keep the pier', oppose_label: 'Close the pier' }
+
+  it('are given together, differ and are short', () => {
+    expect(questionProblems(filled(both), false)).toEqual([])
+    expect(questionProblems(filled({ support_label: 'Keep the pier' }), false)).toEqual([expect.stringContaining('both directions')])
+    expect(questionProblems(filled({ ...both, oppose_label: 'keep the pier' }), false)).toEqual([expect.stringContaining('same name')])
+    expect(questionProblems(filled({ ...both, oppose_label: 'x'.repeat(LIMITS.direction_label + 1) }), false)).toEqual([expect.stringContaining('longer than')])
+  })
+
+  it('are saved on a question about a position, and cleared when it becomes one about a formal act', () => {
+    const stored = question('pier', both)
+    expect(newQuestionRows(filled(both), { kind: 'question', body_id: 'congress' }, { questions: [], questionRelations: [] }, ids()).question).toMatchObject(both)
+    const links = { bodies: [], deciders: [], offices: [] }
+    expect(questionEdits(stored, inputOf(stored, links), links)).toEqual([])
+    expect(questionEdits(stored, { ...inputOf(stored, links), kind: 'formal_act' }, links)).toEqual([
+      { on: 'questions', type: 'update', id: 'pier', changes: { kind: 'formal_act', support_label: null, oppose_label: null } },
+    ])
   })
 })
 

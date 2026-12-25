@@ -184,7 +184,7 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
       channel: 'proposal_items',
       ops: [item(`i-claim-${stamp}`, `p-claim-${stamp}`, `act-claim-${stamp}`), item(`i-rej-${stamp}`, `p-rej-${stamp}`, `act-rej-${stamp}`), item(`i-lead-${stamp}`, `p-lead-${stamp}`, null, lead)],
     },
-    { channel: 'proposal_notes', ops: [{ type: 'insert', value: { id: `note-${stamp}`, proposal_id: `p-claim-${stamp}`, proposal_item_id: null, kind: 'submitter', body: 'Only editors read this note.', created_at: now } }] },
+    { channel: 'proposal_notes', ops: [{ type: 'insert', value: { id: `note-${stamp}`, proposal_id: `p-claim-${stamp}`, proposal_item_id: null, kind: 'submitter', body: 'Only signed-in people are sent this note.', created_at: now } }] },
   ])
   expect(write.ok()).toBe(true)
   // Only a review's author writes it through the room, so the news reader's are put in directly.
@@ -243,11 +243,13 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
   await expect(entry.getByText(claimed)).toBeVisible()
   await expect(entry).toContainText(/Claimed:\s*Supports\s*a fare-free harbor ferry/)
   await expect(entry.getByText('Can you review this?')).toBeVisible()
+  // The act has no date.
+  await expect(entry).toContainText('does not count toward positions until it has a date')
   await expect(entry.getByRole('link', { name: 'Read the source ↗' })).toHaveAttribute('href', `https://example.com/claim-${stamp}`)
   await expect(entry.getByRole('link', { name: 'Discuss Bartholomew Sato' })).toHaveAttribute('href', '/q/free-ferry/bartholomew-sato#discussion')
   await expect(page.getByText(rejected)).toHaveCount(0)
   await expect(page.getByText(lead)).toHaveCount(0)
-  await expect(page.getByText('Only editors read this note.')).toHaveCount(0)
+  await expect(page.getByText('Only signed-in people are sent this note.')).toHaveCount(0)
   expect(frames.subscribedTo('proposal_items')).toBe(true)
   expect(frames.rowsOn('proposal_items').map((i) => i.act_id)).toContain(`act-claim-${stamp}`)
   expect(frames.rowsOn('proposal_notes')).toEqual([])

@@ -22,6 +22,8 @@ export const question = (id: string, over: Partial<FramedQuestion> = {}): Framed
   sort: 0,
   threshold: null,
   act_label: null,
+  support_label: null,
+  oppose_label: null,
   status: 'open',
   closed_on: null,
   closed_note: null,

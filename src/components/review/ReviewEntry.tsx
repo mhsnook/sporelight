@@ -8,13 +8,14 @@ import { cameInOf } from '../../lib/claims.ts'
 import { commit } from '../../lib/review.ts'
 import { DIRECTION_HINT, TITLE_HINT, LIMITS, questionInserts, questionProblems, readQuestionForm, relatedQuestionRows } from '../../lib/question-form.ts'
 import { aboutPerson, dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
-import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, WEIGHT_HINT, WEIGHT_LABEL, actDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
+import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, STANDING_COLOR, WEIGHT_HINT, WEIGHT_LABEL, actDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
 import { AskStatus } from '../Asks.tsx'
 import type { PersonOption } from '../../lib/person-search.ts'
 import { Token } from '../bits.tsx'
 import { PersonPicker } from '../PersonPicker.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
 import { Reveal } from './Reveal.tsx'
+import { StopSlider } from './StopSlider.tsx'
 
 const PICKED: Record<Direction, string> = {
   aligned: 'bg-support/20',
@@ -22,6 +23,8 @@ const PICKED: Record<Direction, string> = {
   mixed: 'bg-mixed/30',
   against: 'bg-oppose/15',
 }
+
+const WEIGHT_STOPS = WEIGHTS.map((value) => ({ value, label: WEIGHT_LABEL[value] }))
 
 // What the editor is told about words that did not come with a passage.
 const WORDS_LABEL: Record<Proposal['origin'], string> = {
@@ -51,24 +54,11 @@ const LINK = `${LINK_BASE} text-sm`
 const LINK_SMALL = `${LINK_BASE} text-[13px]`
 const TAG = 'tag text-faint'
 
-function DirectionButtons({
-  value,
-  onPick,
-  small = false,
-  withNone = false,
-  label,
-  question,
-}: {
-  question: FramedQuestion
-  value: Direction | null
-  onPick: (d: Direction | null) => void
-  small?: boolean
-  withNone?: boolean
-  label: string
-}) {
-  const options: (Direction | null)[] = withNone ? [null, ...DIRECTIONS] : [...DIRECTIONS]
+// Which way an entry points on a related question, where most say nothing.
+function RelatedButtons({ value, onPick, question }: { question: FramedQuestion; value: Direction | null; onPick: (d: Direction | null) => void }) {
+  const options: (Direction | null)[] = [null, ...DIRECTIONS]
   return (
-    <div role="radiogroup" aria-label={label} className={small ? 'grid grid-cols-[repeat(auto-fit,minmax(64px,1fr))] gap-[5px]' : 'grid grid-cols-4 gap-1.5'}>
+    <div role="radiogroup" aria-label={`${question.short_title}: which way it points`} className="grid grid-cols-[repeat(auto-fit,minmax(64px,1fr))] gap-[5px]">
       {options.map((d) => {
         const on = d === value
         return (
@@ -78,11 +68,9 @@ function DirectionButtons({
             role="radio"
             aria-checked={on}
             onClick={() => onPick(d)}
-            className={`flex cursor-pointer flex-col items-center justify-center border-2 text-center leading-tight border-ink font-bold transition-[transform,background-color,box-shadow] duration-150 ${
-              small ? 'min-h-11 gap-[3px] rounded-[10px] px-0.5 py-1 text-xs' : 'min-h-[58px] gap-[5px] rounded-xl px-0.5 py-1.5 text-[13px]'
-            } ${on ? `${d ? PICKED[d] : 'bg-paper'} ${small ? '-translate-y-0.5 shadow-hard-sm' : '-translate-y-[3px] shadow-hard-md'}` : 'bg-surface'}`}
+            className={`flex min-h-11 cursor-pointer flex-col items-center justify-center gap-[3px] rounded-[10px] border-2 border-ink px-0.5 py-1 text-center text-xs leading-tight font-bold transition-[transform,background-color,box-shadow] duration-150 ${on ? `${d ? PICKED[d] : 'bg-paper'} -translate-y-0.5 shadow-hard-sm` : 'bg-surface'}`}
           >
-            {d && <Token standing={d} className={small ? 'size-[11px]' : 'size-4'} />}
+            {d && <Token standing={d} className="size-[11px]" />}
             {d ? stanceLabel(d, question) : 'None'}
           </button>
         )
@@ -103,7 +91,7 @@ function thenNote(entry: EntryDraft, view: Outlook, question: FramedQuestion, wh
 function ResultLine({ lead, standing, question, note }: { lead: string; standing: Standing | null; question: FramedQuestion; note: string }) {
   return (
     <p className="flex items-center gap-2 text-[15px]">
-      <span className={`size-3.5 shrink-0 rounded-full border-2 border-ink transition-colors duration-300 ${standing && standing !== 'unknown' ? STANDING_BG[standing] : 'border-dashed bg-surface'}`} />
+      <span className={`size-3.5 shrink-0 rounded-full border-2 border-ink transition-colors duration-300 ${standing && standing !== 'unknown' ? STANDING_BG[standing] : 'bg-surface'}`} />
       <span>
         {lead} <b>{standing ? standingLabel(standing, question) : 'not decided yet'}</b> {titleAfter(standing ?? 'unknown', question)} <span className="text-faint">· {note}</span>
       </span>
@@ -185,7 +173,7 @@ export function ReviewEntry({
     return q && !offered.has(id) ? [{ question: q, kind: 'related' as const }] : []
   })
   const solid = choices.filter((c) => c.kind !== 'related')
-  const dashed = [...choices.filter((c) => c.kind === 'related'), ...strays]
+  const quiet = [...choices.filter((c) => c.kind === 'related'), ...strays]
   const chosen = [...choices, ...strays].filter((c) => entry.related[c.question.id])
   const decisionDates = [question, ...choices.map((c) => c.question).filter(tracker.isOpen)].filter((q) => q.decides_on).map((q) => `${q.short_title} decision ${formatDate(q.decides_on!)}`)
 
@@ -208,10 +196,10 @@ export function ReviewEntry({
 
   const setRelated = (questionId: string, reading: Direction | null) => onChange({ related: { ...entry.related, [questionId]: reading } })
 
-  const relatedRow = (choice: NearbyQuestion, looks: 'solid' | 'dashed') => {
+  const relatedRow = (choice: NearbyQuestion, looks: 'solid' | 'quiet') => {
     const value = entry.related[choice.question.id] ?? null
     const picking = looks === 'solid' || value !== null || choice.question.id in entry.related
-    const buttons = <DirectionButtons question={choice.question} small withNone value={value} onPick={(d) => setRelated(choice.question.id, d)} label={`${choice.question.short_title}: which way it points`} />
+    const buttons = <RelatedButtons question={choice.question} value={value} onPick={(d) => setRelated(choice.question.id, d)} />
     return looks === 'solid' ? (
       <div key={choice.question.id} className="flex flex-col gap-3 rounded-xl border-2 border-ink bg-surface p-[15px] shadow-hard-sm">
         <div className="flex items-start justify-between gap-2">
@@ -226,7 +214,7 @@ export function ReviewEntry({
         {buttons}
       </div>
     ) : (
-      <div key={choice.question.id} className="flex flex-col rounded-xl border-2 border-dashed border-line px-[15px] py-[13px]">
+      <div key={choice.question.id} className="flex flex-col rounded-xl border-2 border-line px-[15px] py-[13px]">
         <div className="flex items-center justify-between gap-2">
           <span className="min-w-0">
             <span className="block text-[15px] font-semibold">
@@ -235,10 +223,10 @@ export function ReviewEntry({
             <span className="mt-0.5 block text-[13px] text-muted">{framedText(choice.question)}</span>
           </span>
           <span className="flex shrink-0 flex-col items-end gap-1.5">
-            <span className="tag rounded-full border-2 border-dashed border-faint px-2 py-px text-[11px] text-muted">{RELATED_BADGE[choice.kind]}</span>
+            <span className="tag rounded-full border-2 border-line px-2 py-px text-[11px] text-muted">{RELATED_BADGE[choice.kind]}</span>
             <button
               type="button"
-              className="min-h-9 cursor-pointer rounded-full border-2 border-dashed border-ink bg-surface px-3 text-[13px] font-semibold"
+              className="min-h-9 cursor-pointer rounded-full border-2 border-ink bg-surface px-3 text-[13px] font-semibold"
               onClick={() => {
                 const { [choice.question.id]: _, ...rest } = entry.related
                 onChange({ related: picking ? rest : { ...entry.related, [choice.question.id]: null } })
@@ -255,6 +243,8 @@ export function ReviewEntry({
     )
   }
 
+  const direction = entry.mainSkipped ? null : entry.reading
+
   const standings = decisionStandings(entry, view)
   const says = (standing: Standing) => standingLabel(standing, question)
   const decisionChoices: { action: EntryDraft['decision']['action']; title: string; body: string }[] = [
@@ -268,7 +258,7 @@ export function ReviewEntry({
       aria-label={name}
       // Room for the passage dialog, which covers this entry and may be taller than it.
       style={{ minHeight: open.passage ? dialogHeight : undefined }}
-      className="relative -mx-3 rounded border-t-2 border-dashed border-line transition-[min-height] duration-300"
+      className="relative -mx-3 border-t border-line transition-[min-height] duration-300"
     >
       <Reveal open={entry.dismissed}>
         <div className="flex items-center gap-3 px-3 py-[18px]">
@@ -417,7 +407,7 @@ export function ReviewEntry({
                   <label className="label" htmlFor={`${entry.key}:kind`}>
                     Kind
                   </label>
-                  <select id={`${entry.key}:kind`} value={entry.kind} disabled={onFile} onChange={(e) => onChange({ kind: e.target.value as EntryDraft['kind'] })} className="field">
+                  <select id={`${entry.key}:kind`} value={entry.kind} disabled={onFile} onChange={(e) => onChange({ kind: e.target.value as EntryDraft['kind'], wasWords: false })} className="field">
                     {ACT_KINDS.map((k) => (
                       <option key={k} value={k}>
                         {KIND_CHOICE[k]}
@@ -438,16 +428,20 @@ export function ReviewEntry({
           <div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-5">
               <div>
-                <p className="mb-2 text-sm font-bold">{framedText(question)}</p>
-                <DirectionButtons
-                  question={question}
-                  label={`Which way it points on ${question.short_title}`}
-                  value={entry.mainSkipped ? null : entry.reading}
-                  onPick={(d) => onChange({ reading: d, mainSkipped: false })}
-                />
+                <StopSlider
+                  label="Which way does it point?"
+                  stops={DIRECTIONS.map((d) => ({ value: d, label: stanceLabel(d, question) }))}
+                  value={direction}
+                  empty={entry.mainSkipped ? 'Left out' : 'Not chosen'}
+                  onPick={(reading) => onChange({ reading, mainSkipped: false })}
+                  color={STANDING_COLOR[direction ?? 'unknown']}
+                  chipClassName={direction ? STANDING_BG[direction] : ''}
+                >
+                  {framedText(question)}
+                </StopSlider>
                 {!readOnly && (entry.mainSkipped || chosen.length > 0) && (
                   <p className="mt-2.5 text-[13px] text-muted">
-                    {entry.mainSkipped ? `Left out: this says nothing on ${question.short_title} itself. Pick an answer above to bring it back.` : `Only about ${chosen.map((c) => c.question.short_title).join(' and ')}? `}
+                    {entry.mainSkipped ? `Left out: this says nothing on ${question.short_title} itself. Choose an answer above to bring it back.` : `Only about ${chosen.map((c) => c.question.short_title).join(' and ')}? `}
                     {!entry.mainSkipped && (
                       <button type="button" onClick={() => onChange({ mainSkipped: true })} className={LINK_SMALL}>
                         Leave {question.short_title} out
@@ -471,25 +465,18 @@ export function ReviewEntry({
                 )}
               </div>
               <div>
-                <p className="mb-2 text-sm font-bold">How much it counts</p>
-                <div role="radiogroup" aria-label="How much it counts" className="grid grid-cols-4 gap-1.5">
-                  {WEIGHTS.map((w) => {
-                    const on = entry.weight === w
-                    return (
-                      <button
-                        key={w}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        onClick={() => onChange(withWeight(entry, w))}
-                        className={`min-h-[58px] cursor-pointer rounded-xl border-2 border-ink px-0.5 py-1.5 text-[13px] font-bold transition-[transform,background-color,color] duration-150 ${on ? '-translate-y-[3px] bg-ink text-paper shadow-hard-go' : 'bg-surface'}`}
-                      >
-                        {WEIGHT_LABEL[w]}
-                      </button>
-                    )
-                  })}
-                </div>
-                <p className="mt-2 text-[13px] leading-[1.4] text-muted">{entry.weight ? WEIGHT_HINT[entry.weight] : 'Nothing is filled in. Pick how much it counts.'}</p>
+                <StopSlider
+                  label="How much does it count?"
+                  stops={WEIGHT_STOPS}
+                  value={entry.weight}
+                  empty="Not chosen"
+                  onPick={(weight) => onChange(withWeight(entry, weight))}
+                  color="var(--color-muted)"
+                  chipClassName="bg-muted text-paper"
+                  filled
+                >
+                  {entry.weight ? WEIGHT_HINT[entry.weight] : 'Nothing is filled in. Pick how much it counts.'}
+                </StopSlider>
               </div>
             </div>
 
@@ -500,8 +487,8 @@ export function ReviewEntry({
                   {decisionDates.length > 0 && <span className="tag text-muted">{decisionDates.join(' · ')}</span>}
                 </div>
                 {solid.map((c) => relatedRow(c, 'solid'))}
-                {dashed.map((c) => relatedRow(c, 'dashed'))}
-                {solid.length + dashed.length === 0 && <p className="text-sm text-muted">Nothing is linked to {root.short_title} yet.</p>}
+                {quiet.map((c) => relatedRow(c, 'quiet'))}
+                {solid.length + quiet.length === 0 && <p className="text-sm text-muted">Nothing is linked to {root.short_title} yet.</p>}
                 {!readOnly && (
                   <div>
                     <button type="button" aria-expanded={!!open.addQuestion} onClick={() => toggle('addQuestion')} className={LINK}>
@@ -563,7 +550,7 @@ export function ReviewEntry({
                   <span className="text-sm text-muted">Set by editors on {formatDate(across.set_at)}</span>
                   <p className="border-l-2 border-accent pl-3 text-[15px] leading-[1.45]">{across.reason}</p>
                 </div>
-                <div className="flex flex-col gap-2 rounded-[14px] border-2 border-dashed border-ink bg-paper px-4 py-3.5">
+                <div className="flex flex-col gap-2 rounded-[14px] border-2 border-line bg-paper px-4 py-3.5">
                   <span className={TAG}>Calculated from the record</span>
                   <span className="flex items-center gap-2.5">
                     <Token standing={view.then?.calculated ?? 'unknown'} className="size-7" />
@@ -616,7 +603,7 @@ export function ReviewEntry({
               </Reveal>
               <div>
                 <label className="label" htmlFor={`${entry.key}:decision-reason`}>
-                  {entry.decision.action === 'lift' ? 'Note on lifting it (only editors see this)' : entry.decision.action === 'keep' ? `Why we keep it (shown on ${name}’s page)` : `Why (shown on ${name}’s page)`}
+                  {entry.decision.action === 'lift' ? 'Note on lifting it (anyone signed in can read this)' : entry.decision.action === 'keep' ? `Why we keep it (shown on ${name}’s page)` : `Why (shown on ${name}’s page)`}
                 </label>
                 <input
                   id={`${entry.key}:decision-reason`}
@@ -656,7 +643,7 @@ export function ReviewEntry({
             <Reveal open={!!open.note}>
               <div className="pt-[13px] pb-1">
                 <label className="label" htmlFor={`${entry.key}:note`}>
-                  Note on {name} <span className="font-normal text-faint">(only editors see this)</span>
+                  Note on {name} <span className="font-normal text-faint">(anyone signed in can read this)</span>
                 </label>
                 <input id={`${entry.key}:note`} value={entry.note} onChange={(e) => onChange({ note: e.target.value })} placeholder="Add a note…" className="field" />
               </div>

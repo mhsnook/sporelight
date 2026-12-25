@@ -130,7 +130,7 @@ describe('reading articles', () => {
     }
   })
 
-  it('keeps the text either side of each passage, and the people only named, in tables only editors are sent', async () => {
+  it('keeps the text either side of each passage, and the people only named, in tables only signed-in people are sent', async () => {
     const url = 'https://news.example/read-context-and-mentions'
     const s = stubbed({
       hits: [hit(url, 'Ann Alpha and Bob Beta on the plan')],

@@ -4,7 +4,7 @@ import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Decider, Position, Proposal, SetPosition } from '../../shared/schema.ts'
 import { useIsEditor } from '../lib/auth.ts'
 import type { Story, WaitingStory } from '../lib/feed.ts'
-import { SPECTRUM, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
+import { SPECTRUM, publishedLine, sourceLabel, standingAfterName, standingSentence, titleAfter } from '../lib/position.ts'
 import { queueCardLink } from '../lib/queue-link.ts'
 import { useDates, useTracker } from '../lib/tracker.tsx'
 import { Token } from './bits.tsx'
@@ -132,6 +132,11 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
   const editor = useIsEditor()
   const { tracker } = useTracker()
   const title = story.source ? sourceLabel(story.source) : 'a proposal'
+  const undated = story.items.filter(({ claims }) => claims[0].claim.occurred_on === null).length
+  const countsNow =
+    undated === story.items.length
+      ? 'It is on the record, marked as not checked, and does not count toward positions until it has a date.'
+      : `It counts toward positions now, as the reading of whoever sent it, marked as not checked.${undated > 0 ? ' What has no date does not count until it has one.' : ''}`
   const claims = story.items.flatMap(({ decider, claims }) => claims.map((claim) => ({ decider, claim })))
   return (
     <article ref={card} className="scroll-mt-4 rounded-2xl border-2 border-line bg-surface text-sm" aria-label={`Not checked yet: ${title}`} data-waiting>
@@ -169,10 +174,10 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
               <li key={claim.item.id} className="flex items-baseline gap-x-1.5">
                 <Token standing={claim.reading} className="mt-[3px] size-3 self-start" />
                 <span className="min-w-0">
-                  <span className="font-semibold">{decider.name}</span> {standingLabel(claim.reading, claim.question).toLowerCase()}{' '}
+                  <span className="font-semibold">{decider.name}</span> {standingAfterName(claim.reading, claim.question)}{' '}
                   <span className="text-muted">
                     {titleAfter(claim.reading, claim.question)} · without this report: {claim.before === claim.reading && 'also '}
-                    {standingLabel(claim.before, claim.question).toLowerCase()}
+                    {standingAfterName(claim.before, claim.question)}
                   </span>
                 </span>
               </li>
@@ -214,8 +219,7 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
             <p className="font-bold">Can you review this?</p>
             <p>
               {story.source && `${publishedLine(story.source, formatDate)}. `}
-              {ORIGIN[story.proposal.origin]} on {formatDate(story.proposal.created_at)}. No editor has checked it yet. It counts toward positions now, as the reading
-              of whoever sent it, marked as not checked. Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.
+              {ORIGIN[story.proposal.origin]} on {formatDate(story.proposal.created_at)}. No editor has checked it yet. {countsNow} Read the source: are these the words, and do they show what is claimed? If something is wrong or missing, say so in the discussion on that person’s page.
             </p>
             <p className="flex flex-wrap gap-x-4 gap-y-1">
               {story.source?.url && (

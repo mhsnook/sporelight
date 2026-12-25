@@ -56,11 +56,11 @@ function Profile() {
         <div className="space-y-6">
           <section>
             <h2 className="mb-3 text-xl font-extrabold">Your reviews</h2>
-            <p className="rounded-xl border-2 border-dashed border-line p-5 text-center text-muted">This page does not list your reviews. While an act is on the record, its reviews are listed under it.</p>
+            <p className="rounded-xl border-2 border-line p-5 text-center text-muted">This page does not list your reviews. While an act is on the record, its reviews are listed under it.</p>
           </section>
           <section>
             <h2 className="mb-3 text-xl font-extrabold">Your proposals</h2>
-            <p className="rounded-xl border-2 border-dashed border-line p-5 text-center text-muted">This page does not list what you send in. It goes on the person’s record at once, marked as not checked, and stays there if an editor accepts it.</p>
+            <p className="rounded-xl border-2 border-line p-5 text-center text-muted">This page does not list what you send in. It goes on the person’s record at once, marked as not checked, and stays there if an editor accepts it.</p>
           </section>
         </div>
       </div>

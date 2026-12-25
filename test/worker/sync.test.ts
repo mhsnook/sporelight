@@ -479,7 +479,7 @@ describe('decisions in the sync room', () => {
     expect((await write('insert', decision('by-member', member.personId), member.cookie)).status).toBe(403)
     const agent = (await (await mcpClient()).callTool({ name: 'sign_up', arguments: { name: 'Deciding agent' } })).structuredContent as { id: string; api_key: string }
     const asAgent = await exports.default.fetch(PARTY, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': agent.api_key }, body: JSON.stringify(batch('insert', decision('by-agent', agent.id))) })
-    expect(asAgent.status).toBe(403)
+    expect(asAgent.status).toBe(401)
     expect(await onFile()).toEqual([])
   })
 
