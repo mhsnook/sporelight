@@ -967,8 +967,11 @@ test('names an editor gives a question’s two directions are used on its review
 
   const quote = `The reeds are where the herons nest. (${stamp})`
   const { proposal } = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'against', weight: 'clear', kind: 'says', question_id: id }, `Reeds ${stamp}`)
-  await page.goto('/news')
-  await expect(page.getByRole('article', { name: `Not checked yet: Reeds ${stamp}` })).toContainText('Bartholomew Sato at “Clear the reeds” · the reed bed')
+  await page.goto(`/news?proposal=${proposal}`)
+  const waiting = page.getByRole('article', { name: `Not checked yet: Reeds ${stamp}` })
+  await expect(waiting.getByRole('listitem').filter({ hasText: 'Claimed:' }).last()).toContainText('Clear the reeds·the reed bed')
+  await waiting.getByRole('button', { name: 'Hide' }).click()
+  await expect(waiting).toContainText('Bartholomew Sato at “Clear the reeds” · the reed bed')
   await page.goto(`/q/${id}/review`)
   const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
   const direction = entry.getByRole('slider', { name: 'Which way does it point?' })
