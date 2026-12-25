@@ -1300,3 +1300,27 @@ describe('0034_question_direction_labels', () => {
     ])
   })
 })
+
+describe('0037_day_first_dates', () => {
+  const siteAfter = (before: string) => {
+    const db = database('0037')
+    db.exec(`UPDATE site SET time_zone = 'Asia/Kolkata', date_style = '${before}'`)
+    apply(db, '0037_day_first_dates.sql')
+    return db
+  }
+
+  it('sets a site on month first to day first, and keeps its time zone', () => {
+    expect(all(siteAfter('month_first'), `SELECT id, time_zone, date_style FROM site`)).toEqual([{ id: 'site', time_zone: 'Asia/Kolkata', date_style: 'day_first' }])
+  })
+
+  it('leaves a site on year first as it is', () => {
+    expect(all(siteAfter('year_first'), `SELECT date_style FROM site`)).toEqual([{ date_style: 'year_first' }])
+  })
+
+  it('gives a new row day first and still allows only the one row', () => {
+    const db = siteAfter('month_first')
+    expect(() => db.exec(`INSERT INTO site (id) VALUES ('other')`)).toThrow(/CHECK/)
+    db.exec(`DELETE FROM site; INSERT INTO site (id) VALUES ('site')`)
+    expect(all(db, `SELECT time_zone, date_style FROM site`)).toEqual([{ time_zone: 'UTC', date_style: 'day_first' }])
+  })
+})
