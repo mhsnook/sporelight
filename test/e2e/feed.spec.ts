@@ -243,6 +243,8 @@ test('what is waiting shows in the feed as a short unchecked line that opens to 
   await expect(entry.getByText(claimed)).toBeVisible()
   await expect(entry).toContainText(/Claimed:\s*Supports\s*a fare-free harbor ferry/)
   await expect(entry.getByText('Can you review this?')).toBeVisible()
+  // The act has no date.
+  await expect(entry).toContainText('does not count toward positions until it has a date')
   await expect(entry.getByRole('link', { name: 'Read the source ↗' })).toHaveAttribute('href', `https://example.com/claim-${stamp}`)
   await expect(entry.getByRole('link', { name: 'Discuss Bartholomew Sato' })).toHaveAttribute('href', '/q/free-ferry/bartholomew-sato#discussion')
   await expect(page.getByText(rejected)).toHaveCount(0)

@@ -165,7 +165,7 @@ const MARK: Record<'search' | 'stopped_reading' | 'stopped' | 'reading' | ReadOu
   search: { glyph: '⌕', className: 'border-ink bg-surface' },
   reading: { glyph: '', className: 'border-ink border-t-transparent bg-surface animate-spin' },
   queued: { glyph: '✓', className: 'border-ink bg-support text-white' },
-  lead: { glyph: '~', className: 'border-ink border-dashed bg-surface' },
+  lead: { glyph: '~', className: 'border-ink bg-surface' },
   nothing: { glyph: '–', className: 'border-line bg-surface text-faint' },
   failed: { glyph: '✕', className: 'border-ink bg-oppose text-white' },
   stopped_reading: { glyph: '!', className: 'border-ink bg-mixed' },

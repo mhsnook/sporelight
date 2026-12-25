@@ -119,7 +119,7 @@ function Feed({ feed, before, linked, linkedNote }: { feed: FeedStory[]; before:
         </p>
       )}
       {page.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line p-6 text-center text-muted">Nothing here yet.</p>
+        <p className="rounded-lg border border-line p-6 text-center text-muted">Nothing here yet.</p>
       ) : (
         <div className="space-y-5">
           {page.map((f) => (f.kind === 'published' ? <StoryCard key={f.story.key} story={f.story} /> : <WaitingStoryCard key={f.story.key} story={f.story} linked={f.story.proposal.id === linked} />))}
