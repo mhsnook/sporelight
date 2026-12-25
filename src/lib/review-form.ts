@@ -27,7 +27,7 @@ export type EntryDraft = {
   quote: string
   passage: string | null
   // The passage the entry came with and the paragraphs either side of it, in
-  // the article's order, when the article was read. Only editors are sent it.
+  // the article's order, when the article was read. Only signed-in people are sent it.
   wider: string[] | null
   reading: Direction | null
   // The act says nothing on the entry's own question, only on the related ones it is read on.

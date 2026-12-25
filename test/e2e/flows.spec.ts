@@ -576,7 +576,7 @@ test('a card whose publish fails comes back as the editor left it', async ({ pag
   const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
   await entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Mixed' }).click()
   await entry.getByRole('button', { name: 'Add a note' }).click()
-  await entry.getByLabel(/Note on Bartholomew Sato/).fill('Checked against the recording.')
+  await entry.getByLabel('Note on Bartholomew Sato (anyone signed in can read this)').fill('Checked against the recording.')
 
   // The editor's writes go by POST to the party endpoint.
   await page.route('**/parties/tracker/**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()))
@@ -629,7 +629,7 @@ test('a card published just before the editor goes to another page is saved, and
     await route.continue()
   })
   // The browser asks only on a page someone has clicked on.
-  await page.getByLabel(/^Article review note/).click()
+  await page.getByLabel('Article review note (anyone signed in can read this)').click()
   // Both clicks in one go, so the card has no time to leave.
   await page.evaluate(`
     document.getElementById('approve').click()

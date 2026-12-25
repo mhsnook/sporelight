@@ -83,7 +83,7 @@ export type Published = {
 
 // What an editor decided about the position set by hand for one person on one
 // question, alongside publishing an act. `keep` may reword the reason. A note
-// on lifting is for editors only.
+// on lifting is sent only to signed-in people.
 export type PositionDecision =
   | { question_id: string; action: 'set'; alignment: Position; reason: string }
   | { question_id: string; action: 'keep'; reason: string | null }

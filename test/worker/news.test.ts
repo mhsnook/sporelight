@@ -97,7 +97,7 @@ describe('searchNews', () => {
     }
   })
 
-  it('marks every lead as an unchecked excerpt in a note only editors read', async () => {
+  it('marks every lead as an unchecked excerpt in a note only signed-in people are sent', async () => {
     const leadsWithNotes = await rows<{ notes: number; body: string | null }>(
       `SELECT COUNT(n.id) AS notes, MAX(n.body) AS body FROM proposals p LEFT JOIN proposal_notes n ON n.proposal_id = p.id GROUP BY p.id`,
     )

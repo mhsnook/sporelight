@@ -304,7 +304,7 @@ export function ReviewCard({
 
           <div className="py-[18px]">
             <label className="label" htmlFor="review_note">
-              Article review note <span className="font-normal text-faint">(only editors see this)</span>
+              Article review note <span className="font-normal text-faint">(anyone signed in can read this)</span>
             </label>
             <input id="review_note" value={reviewNote} disabled={readOnly} onChange={(e) => setReviewNote(e.target.value)} placeholder="Add a note on the whole article review…" className="field" />
             {error && <p className="mt-2 text-sm font-semibold text-oppose">Not saved: {error}</p>}
