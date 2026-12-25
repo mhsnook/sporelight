@@ -2,9 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Decider, Position, Proposal, SetPosition } from '../../shared/schema.ts'
-import { useIsEditor } from '../lib/auth.ts'
+import { useSession } from '../lib/auth.ts'
 import type { Story, WaitingStory } from '../lib/feed.ts'
 import { SPECTRUM, publishedLine, sourceLabel, standingAfterName, standingSentence, titleAfter } from '../lib/position.ts'
+import { askedOf, progressOn } from '../lib/member-review.ts'
 import { queueCardLink } from '../lib/queue-link.ts'
 import { useDates, useTracker } from '../lib/tracker.tsx'
 import { Token } from './bits.tsx'
@@ -129,8 +130,9 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
   useEffect(() => {
     if (linked) card.current?.scrollIntoView({ block: 'start' })
   }, [linked])
-  const editor = useIsEditor()
+  const { id, role } = useSession()
   const { tracker } = useTracker()
+  const hasCard = role === 'editor' || (id !== undefined && progressOn(askedOf(tracker, story.proposed, id)).left > 0)
   const title = story.source ? sourceLabel(story.source) : 'a proposal'
   const undated = story.items.filter(({ claims }) => claims[0].claim.occurred_on === null).length
   const countsNow =
@@ -143,13 +145,13 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
       <div className="px-4 py-3.5 sm:px-6">
         <div className="flow-root">
           <div className="float-right mb-1 ml-3 flex flex-col items-center gap-2 sm:flex-row-reverse sm:gap-4">
-            {editor && (
+            {hasCard && (
               <Link {...queueCardLink(tracker, story)} className="btn btn-sm">
                 Review<span className="sr-only"> {title}</span>
               </Link>
             )}
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={editor ? 'link cursor-pointer font-semibold' : 'btn btn-sm'}>
-              {open ? 'Hide' : editor ? 'Details' : 'Review'}
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={hasCard ? 'link cursor-pointer font-semibold' : 'btn btn-sm'}>
+              {open ? 'Hide' : hasCard ? 'Details' : 'Review'}
             </button>
           </div>
           {story.source ? (

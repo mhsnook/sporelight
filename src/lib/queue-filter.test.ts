@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProposalItem } from '../../shared/schema.ts'
-import { narrowQueue, narrowToUnlisted, reviewedLately, tallyQueue } from './queue-filter.ts'
+import { editorsQueue, narrowQueue, narrowToUnlisted, reviewedLately, tallyQueue } from './queue-filter.ts'
 import { item, proposal, question, track } from './fixtures.ts'
 
 const NOW = new Date('2026-11-17T12:00:00.000Z')
@@ -101,7 +101,7 @@ describe('reviewedLately', () => {
   it('counts what this person reviewed in the last seven days', () => {
     const by = (id: string, reviewed_by: string | null, hours: number | null) => proposal(id, 's', { status: 'reviewed', reviewed_by, reviewed_at: hours === null ? null : hoursAgo(hours) })
     const reviewed = [by('today', 'me', 1), by('edge', 'me', 7 * 24), by('older', 'me', 7 * 24 + 1), by('theirs', 'them', 1), by('undated', 'me', null)]
-    expect(reviewedLately(reviewed, 'me', NOW).map((p) => p.id)).toEqual(['today', 'edge'])
+    expect(reviewedLately(reviewed, editorsQueue(reviewed, [], 'me').reviewedAt, NOW).map((p) => p.id)).toEqual(['today', 'edge'])
   })
 })
 

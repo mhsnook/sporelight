@@ -7,6 +7,7 @@ import { useQueue } from '../lib/queue.ts'
 import { trialView, type TrialResponse, type TrialView } from '../lib/reader-trial.ts'
 import { useDates, useTracker } from '../lib/tracker.tsx'
 import { Marked, splitPassage } from '../components/RecordItem.tsx'
+import { EditorOnly } from '../components/EditorOnly.tsx'
 import { NewsSearch } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { QuestionList } from '../components/review/QuestionList.tsx'
@@ -15,7 +16,7 @@ import { headTitle } from '../components/PageTitle.tsx'
 
 type ReviewSearch = { question?: string }
 
-export const Route = createFileRoute('/_editor/news/review')({
+export const Route = createFileRoute('/_reviewer/news/review')({
   component: QuestionsToReview,
   head: () => headTitle('Review queue'),
   // The address a question's queue had before it had a page of its own.
@@ -27,31 +28,40 @@ export const Route = createFileRoute('/_editor/news/review')({
 
 function QuestionsToReview() {
   const queue = useQueue()
-  const { isReady, pending, tallies } = queue
+  const { isReady, isEditor, pending, tallies } = queue
   if (!isReady) return <Syncing />
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
         <h1 className="h-page">Review queue</h1>
-        <p className="flex-1 tabular-nums">{pending.length ? `${plural(pending.length, 'proposal', 'proposals')} waiting` : ''}</p>
-        <NewsSearch />
+        <p className="flex-1 tabular-nums">{pending.length ? `${plural(pending.length, 'proposal', 'proposals')} waiting${isEditor ? '' : ' for you'}` : ''}</p>
+        <EditorOnly>
+          <NewsSearch />
+        </EditorOnly>
       </div>
+      {!isEditor && (
+        <p className="mt-3 max-w-2xl text-muted">
+          Read what came in and say what it shows. Your reading counts at once where no editor has decided, and is public under your name. Editors check every report themselves.
+        </p>
+      )}
       <UnsavedCards queue={queue} />
 
       <div className="mt-8 max-w-3xl">
         {pending.length === 0 && (
           <div className="card card-lg mb-6 bg-mint px-5 py-7 text-center">
-            <h2 className="text-2xl font-black">Nothing is waiting on any question.</h2>
-            <p className="mt-2">Every proposal has been reviewed. The news search runs once a day.</p>
+            <h2 className="text-2xl font-black">{isEditor ? 'Nothing is waiting on any question.' : 'Nothing is waiting for you.'}</h2>
+            <p className="mt-2">{isEditor ? 'Every proposal has been reviewed.' : 'You have given a reading on every report you can review.'} The news search runs once a day.</p>
           </div>
         )}
         <QuestionList queue={queue} tallies={tallies} label="Questions to review" />
       </div>
 
       <div className="mt-10 border-t-2 border-line pt-5">
-        <Link to="/news/reader" className="link text-sm font-semibold">
-          How the news search is set up
-        </Link>
+        <EditorOnly>
+          <Link to="/news/reader" className="link text-sm font-semibold">
+            How the news search is set up
+          </Link>
+        </EditorOnly>
         <ReadArticleTrial />
       </div>
     </div>

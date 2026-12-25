@@ -108,7 +108,7 @@ function ViewedDay({ day }: { day: string }) {
 }
 
 // Always as of today: what an editor publishes goes on the record now, and the stages of /start are what is to do now.
-const TODAYS_PAGES = new Set<string>(['/_editor/news/review', '/_editor/news/review_/other', '/_editor/q/$slug/review', '/start'])
+const TODAYS_PAGES = new Set<string>(['/_reviewer/news/review', '/_reviewer/news/review_/other', '/_reviewer/q/$slug/review', '/start'])
 
 function Root() {
   const { as: asked } = Route.useSearch()

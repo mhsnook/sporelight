@@ -495,7 +495,12 @@ function WhatAnAccountIsFor() {
             Sign in
           </button>
         )}
-        <Link to="/questions" className={id ? 'btn' : more}>
+        {id && (
+          <Link to="/news/review" className="btn btn-primary">
+            Review what came in
+          </Link>
+        )}
+        <Link to="/questions" className={more}>
           Browse the questions
         </Link>
         <Link to="/about" hash="contribute" className={more}>
