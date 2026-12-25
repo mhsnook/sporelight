@@ -7,6 +7,7 @@ const EMAIL = 'first-editor@example.org'
 
 const stage = (page: Page, name: string) => page.getByRole('main').getByRole('region', { name, exact: true })
 const tile = (page: Page, name: string) => page.getByRole('navigation', { name: 'Stages' }).getByRole('link', { name })
+const backLink = (page: Page) => page.getByRole('main').getByRole('link', { name: 'Back to getting started' })
 const headerLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: 'Getting started' })
 
 test('the first editor of an empty site sets it up, and /start follows what is on file until the site is set up', async ({ page }) => {
@@ -47,9 +48,9 @@ test('the first editor of an empty site sets it up, and /start follows what is o
   await test.step('the question comes next, and starts with the body', async () => {
     await expect(tile(page, 'Your name')).toContainText('Done')
     await expect(tile(page, 'Question desk')).toContainText('Next')
-    for (const name of ['Roster desk', 'News reader', 'People and trust']) await expect(tile(page, name)).toContainText('To do')
+    for (const name of ['Roster desk', 'News reader']) await expect(tile(page, name)).toContainText('To do')
     await expect(tile(page, 'Partners')).toContainText('Not available yet')
-    await expect(tile(page, 'First reviews')).toContainText('Nothing to do now')
+    for (const name of ['People and trust', 'First reviews']) await expect(tile(page, name)).toContainText('Nothing to do now')
     await expect(headerLink(page)).toBeVisible()
 
     await page.goto('/questions/new')
@@ -60,15 +61,16 @@ test('the first editor of an empty site sets it up, and /start follows what is o
     await page.getByLabel('Name', { exact: true }).fill('Lakeview Council')
     await page.getByRole('button', { name: 'Add the body' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Lakeview Council' })).toBeVisible()
+    // Saving went on to another page, which still has the link.
+    await backLink(page).click()
   })
 
   await test.step('either desk can come first: the roster is filled before there is a question', async () => {
-    await headerLink(page).click()
     await expect(stage(page, 'Roster desk')).toContainText('Lakeview Council has no voting seats on file.')
     await stage(page, 'Roster desk').getByRole('link', { name: 'Add seats' }).click()
     await page.getByRole('textbox', { name: 'Seats', exact: true }).fill('Ward 1\nWard 2')
     await page.getByRole('button', { name: 'Add the seats' }).click()
-    await headerLink(page).click()
+    await backLink(page).click()
     await expect(stage(page, 'Roster desk')).toContainText('0 of 2 voting seats')
 
     const seats = query<{ id: string }>(`SELECT id FROM seats ORDER BY label`, EMPTY_STATE)
@@ -95,7 +97,7 @@ test('the first editor of an empty site sets it up, and /start follows what is o
     await page.getByLabel('Short name').fill('Boardwalk')
     await page.getByRole('button', { name: 'Add the question' }).click()
     await expect(page.getByRole('heading', { name: 'Edit this question' })).toBeVisible()
-    await headerLink(page).click()
+    await backLink(page).click()
     await expect(tile(page, 'News reader')).toContainText('Next')
   })
 
@@ -115,21 +117,28 @@ test('the first editor of an empty site sets it up, and /start follows what is o
     runs = [run('searched', { questions: [{ question: 'Boardwalk', hits: 0, read: 0, queued: 0, failed: 0 }] }), ...runs]
     await page.reload()
     await expect(tile(page, 'News reader')).toContainText('Done')
-    await expect(tile(page, 'People and trust')).toContainText('Next')
   })
 
-  await test.step('with someone else here, every stage is met: a summary, and no header link', async () => {
-    const now = new Date().toISOString()
-    query(`INSERT INTO auth_users (id, name, email, emailVerified, createdAt, updatedAt, role) VALUES ('second', '', 'second@example.org', 1, '${now}', '${now}', 'member');
-      INSERT INTO people (id, kind, display_name, role, created_at) VALUES ('second', 'person', 'Second Person', 'member', '${now}')`, EMPTY_STATE)
-    await page.reload()
-    await expect(page.getByRole('heading', { level: 1, name: 'This site is set up' })).toBeVisible()
+  const setUp = page.getByRole('heading', { level: 1, name: 'This site is set up' })
+  await test.step('with no stage to do there is a summary and no header link, also for someone who is the only one here', async () => {
+    await expect(setUp).toBeVisible()
     await expect(page.getByRole('main')).toContainText('2 of 2 voting seats in Lakeview Council have a holder on file.')
+    await expect(tile(page, 'People and trust')).toContainText('Nothing to do now')
+    await expect(page.getByRole('main')).toContainText('Nobody else has an account with a name, so there is nothing to do here now.')
     await expect(headerLink(page)).toHaveCount(0)
     await page.goto('/profile')
     await expect(headerLink(page)).toHaveCount(0)
     await page.getByRole('main').getByRole('link', { name: 'Getting started' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'This site is set up' })).toBeVisible()
+    await expect(setUp).toBeVisible()
+  })
+
+  await test.step('someone else with an account counts', async () => {
+    const now = new Date().toISOString()
+    query(`INSERT INTO auth_users (id, name, email, emailVerified, createdAt, updatedAt, role) VALUES ('second', '', 'second@example.org', 1, '${now}', '${now}', 'member');
+      INSERT INTO people (id, kind, display_name, role, created_at) VALUES ('second', 'person', 'Second Person', 'member', '${now}')`, EMPTY_STATE)
+    await page.reload()
+    await expect(tile(page, 'People and trust')).toContainText('Done')
+    await expect(page.getByRole('main')).toContainText('1 other person has an account with a name.')
   })
 
   await test.step('archiving the only question brings its stage and the header link back', async () => {

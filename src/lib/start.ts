@@ -32,7 +32,7 @@ export type Start = {
   states: Record<Stage, StageState | undefined>
   // The first stage that is to do.
   next: Stage | undefined
-  // Nothing is left to do or under way.
+  // Every stage is known and none is to do. One under way can stay so: a body can have a vacant seat for years.
   finished: boolean
   // The open questions to choose from, and the one the stages are about.
   open: FramedQuestion[]
@@ -86,14 +86,14 @@ export function startOf({ tracker, me, people, proposals, news, asked }: StartRo
     question: question ? 'done' : 'to_do',
     roster: seats.held === 0 ? 'to_do' : seats.held < seats.voting || unseated.length > 0 ? 'under_way' : 'done',
     news: news === undefined ? undefined : anyInNews && news.searched ? 'done' : news.searched || news.searching ? 'under_way' : 'to_do',
-    people: others.length > 0 ? 'done' : 'to_do',
+    people: others.length > 0 ? 'done' : 'nothing_now',
     partners: 'not_available',
     reviews: decided ? 'done' : proposals === undefined ? undefined : reviewed ? 'done' : pending.length > 0 ? 'to_do' : 'nothing_now',
   }
   return {
     states,
     next: STAGES.find((s) => states[s] === 'to_do'),
-    finished: STAGES.every((s) => states[s] === 'done' || states[s] === 'nothing_now' || states[s] === 'not_available'),
+    finished: STAGES.every((s) => states[s] !== undefined && states[s] !== 'to_do'),
     open,
     question,
     bodies,

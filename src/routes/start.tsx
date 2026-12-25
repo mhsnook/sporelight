@@ -123,7 +123,7 @@ const TILE: Record<StageState, string> = {
   under_way: 'border-ink bg-surface',
   done: 'border-ink bg-surface',
   nothing_now: 'border-transparent bg-ink/[0.07]',
-  not_available: 'border-dashed border-line',
+  not_available: 'border-transparent bg-ink/[0.07]',
 }
 
 // Every stage in a row, each a link to its card. The icon of one not begun is faded.
@@ -162,7 +162,7 @@ const STATE_STYLE: Record<StageState, string> = {
   under_way: 'border-ink bg-mixed',
   done: 'border-ink bg-lean-support',
   nothing_now: 'border-line text-muted',
-  not_available: 'border-dashed border-ink text-muted',
+  not_available: 'border-transparent bg-ink/10 text-muted',
 }
 
 const StateTag = ({ state }: { state: StageState | undefined }) => (
@@ -203,7 +203,7 @@ function StageCard({ stage, state, text, isNext = false }: { stage: Stage; state
 
 function Summary({ start, text }: { start: Start; text: Record<Stage, StageText> }) {
   return (
-    <ul className="card divide-y-2 divide-dashed divide-line">
+    <ul className="card divide-y-2 divide-line">
       {STAGES.map((stage) => (
         <li key={stage} id={stage} className="flex scroll-mt-6 gap-4 p-4 sm:px-6">
           <RoundIcon stage={stage} className="size-11" iconClassName="size-6" />
@@ -235,6 +235,8 @@ function HeaderLinkChoice() {
 }
 
 const more = 'link font-semibold'
+// Put in the address of the editors' pages, whose link back here reads it.
+const backTo = (question: FramedQuestion | undefined) => ({ start: question?.slug ?? '' })
 
 const nameText = (name: string | null): StageText => ({
   fact: <p>{name ? `You are shown as ${name}.` : 'You have not chosen a name yet.'}</p>,
@@ -276,20 +278,20 @@ function questionText({ question, open, bodies }: Start): StageText {
     ),
     actions:
       bodies.length === 0 ? (
-        <Link to="/admin/bodies/new" className="btn">
+        <Link to="/admin/bodies/new" search={backTo(question)} className="btn">
           Add the body that decides
         </Link>
       ) : question ? (
         <>
-          <Link to="/q/$slug/edit" params={{ slug: question.slug }} className={more}>
+          <Link to="/q/$slug/edit" params={{ slug: question.slug }} search={backTo(question)} className={more}>
             Edit this question
           </Link>
-          <Link to="/questions/new" search={{ in: bodies[0].slug }} className={more}>
+          <Link to="/questions/new" search={{ ...backTo(question), in: bodies[0].slug }} className={more}>
             Add another question
           </Link>
         </>
       ) : (
-        <Link to="/questions/new" search={{ in: bodies[0].slug }} className="btn">
+        <Link to="/questions/new" search={{ ...backTo(question), in: bodies[0].slug }} className="btn">
           Write the question
         </Link>
       ),
@@ -319,13 +321,13 @@ function ChooseQuestion({ open, question }: { open: FramedQuestion[]; question: 
   )
 }
 
-function rosterText({ bodies, seats, unseated }: Start): StageText {
+function rosterText({ question, bodies, seats, unseated }: Start): StageText {
   if (bodies.length === 0) {
     return {
       fact: <p>No body is on file, so there are no seats to fill.</p>,
       about: 'A roster is the list of seats in the body that decides, and who holds each one.',
       actions: (
-        <Link to="/admin/bodies/new" className="btn">
+        <Link to="/admin/bodies/new" search={backTo(question)} className="btn">
           Add the body that decides
         </Link>
       ),
@@ -352,16 +354,16 @@ function rosterText({ bodies, seats, unseated }: Start): StageText {
     actions: (
       <>
         {unseated.map((b) => (
-          <Link key={b.id} to="/admin/bodies/$slug/seats/new" params={{ slug: b.slug }} className="btn">
+          <Link key={b.id} to="/admin/bodies/$slug/seats/new" params={{ slug: b.slug }} search={backTo(question)} className="btn">
             {bodies.length > 1 ? `Add seats to ${b.name}` : 'Add seats'}
           </Link>
         ))}
         {bodies.map((b) => (
-          <Link key={b.id} to="/admin/bodies/$slug" params={{ slug: b.slug }} className={unseated.length === 0 && seats.held === 0 ? 'btn' : more}>
+          <Link key={b.id} to="/admin/bodies/$slug" params={{ slug: b.slug }} search={backTo(question)} className={unseated.length === 0 && seats.held === 0 ? 'btn' : more}>
             {bodies.length > 1 ? `Seats in ${b.name}` : 'Seats and their holders'}
           </Link>
         ))}
-        <Link to="/admin/people/new" className={more}>
+        <Link to="/admin/people/new" search={backTo(question)} className={more}>
           Add a person
         </Link>
       </>
@@ -408,24 +410,24 @@ function NewsActions({ start: { question }, onMark }: { start: Start; onMark: (q
         </button>
       )}
       {question?.is_hot && (
-        <Link to="/news/review" className="btn">
+        <Link to="/news/review" search={backTo(question)} className="btn">
           Search now, from the review queue
         </Link>
       )}
       {question && (
-        <Link to="/q/$slug/past" params={{ slug: question.slug }} className={more}>
+        <Link to="/q/$slug/past" params={{ slug: question.slug }} search={backTo(question)} className={more}>
           Search past coverage
         </Link>
       )}
-      <Link to="/news/reader" className={more}>
+      <Link to="/news/reader" search={backTo(question)} className={more}>
         How the reader is set up
       </Link>
     </>
   )
 }
 
-const peopleText = ({ others }: Start): StageText => ({
-  fact: <p>{others.length > 0 ? `${plural(others.length, 'other person has', 'other people have')} an account with a name.` : 'Nobody else has an account with a name yet.'}</p>,
+const peopleText = ({ others, question }: Start): StageText => ({
+  fact: <p>{others.length > 0 ? `${plural(others.length, 'other person has', 'other people have')} an account with a name.` : 'Nobody else has an account with a name, so there is nothing to do here now.'}</p>,
   about: (
     <>
       <p>
@@ -439,7 +441,7 @@ const peopleText = ({ others }: Start): StageText => ({
   ),
   actions: (
     <>
-      <Link to="/admin" className={more}>
+      <Link to="/admin" search={backTo(question)} className={more}>
         Accounts, on the admin page
       </Link>
       <Link to="/about" hash="positions" className={more}>
@@ -466,11 +468,11 @@ const reviewsText = ({ states, waiting, question }: Start): StageText => {
     actions: (
       <>
         {question && waiting.onQuestion > 0 && (
-          <Link to="/q/$slug/review" params={{ slug: question.slug }} className="btn">
+          <Link to="/q/$slug/review" params={{ slug: question.slug }} search={backTo(question)} className="btn">
             Review the {waiting.onQuestion} on this question
           </Link>
         )}
-        <Link to="/news/review" className={waiting.all > 0 && waiting.onQuestion === 0 ? 'btn' : more}>
+        <Link to="/news/review" search={backTo(question)} className={waiting.all > 0 && waiting.onQuestion === 0 ? 'btn' : more}>
           The review queue
         </Link>
       </>

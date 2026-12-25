@@ -120,6 +120,7 @@ function Setup() {
 
 const TITLE_SEATS = 180
 const TITLE_LAYOUT = hemicycleLayout(TITLE_SEATS)
+const TITLE_COLOURS = SPECTRUM.filter((standing) => standing !== 'unknown')
 
 // The first thing shown on a site with no editor.
 function TitleScreen({ onBegin }: { onBegin: () => void }) {
@@ -130,7 +131,7 @@ function TitleScreen({ onBegin }: { onBegin: () => void }) {
       <div className="relative w-full">
         <svg viewBox={`${-edge} ${-edge} ${edge * 2} ${edge + r * 1.5}`} aria-hidden className="block w-full">
           {TITLE_LAYOUT.dots.map((dot, i) => (
-            <SeatToken key={i} cx={dot.x * 100} cy={dot.y * 100} r={r} standing={SPECTRUM[Math.floor((i * SPECTRUM.length) / TITLE_SEATS)]} />
+            <SeatToken key={i} cx={dot.x * 100} cy={dot.y * 100} r={r} standing={TITLE_COLOURS[Math.floor((i * TITLE_COLOURS.length) / TITLE_SEATS)]} />
           ))}
         </svg>
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-1.5 sm:gap-3">

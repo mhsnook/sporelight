@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EDITORS_ID, type Person } from '../../shared/schema.ts'
 import type { TrackerData } from './build-tracker.ts'
 import { decider, decision, item, proposal, question, review, role, seat, track } from './fixtures.ts'
-import { STAGES, startOf, type StartRows } from './start.ts'
+import { startOf, type StartRows } from './start.ts'
 
 const ME = 'me'
 
@@ -20,7 +20,7 @@ describe('a site with nothing on file', () => {
   const empty = start({ bodies: [] }, { people: [person(ME, { display_name: null })] })
 
   it('has every stage to do that an editor can act on, and starts with the name', () => {
-    expect(empty.states).toEqual({ name: 'to_do', question: 'to_do', roster: 'to_do', news: 'to_do', people: 'to_do', partners: 'not_available', reviews: 'nothing_now' })
+    expect(empty.states).toEqual({ name: 'to_do', question: 'to_do', roster: 'to_do', news: 'to_do', people: 'nothing_now', partners: 'not_available', reviews: 'nothing_now' })
     expect(empty.next).toBe('name')
     expect(empty.finished).toBe(false)
     expect([empty.question, empty.bodies]).toEqual([undefined, []])
@@ -99,10 +99,10 @@ describe('the news reader stage', () => {
 })
 
 describe('the people stage', () => {
-  it('needs someone else with a name and an active account, and not an agent', () => {
+  it('has nothing to do until there is someone else with a name and an active account, and not an agent', () => {
     const people = (...others: Person[]) => start({}, { people: [person(ME), ...others] }).states.people
     expect(people(person('other'))).toBe('done')
-    expect(people(person('unnamed', { display_name: null }), person('gone', { deactivated_at: '2026-01-01T00:00:00Z' }), person('bot', { kind: 'agent' }), person(EDITORS_ID))).toBe('to_do')
+    expect(people(person('unnamed', { display_name: null }), person('gone', { deactivated_at: '2026-01-01T00:00:00Z' }), person('bot', { kind: 'agent' }), person(EDITORS_ID))).toBe('nothing_now')
   })
 })
 
@@ -164,7 +164,7 @@ describe('the whole list', () => {
   const rows: Partial<TrackerData> = { questions: [question('ferry', { is_hot: true })], deciders: [decider('x')], seats: [seat('a')], roles: [role('a', 'x')] }
   const met: Partial<StartRows> = { people: [person(ME), person('other')], news: SEARCHED }
 
-  it('is finished when every stage is done, has nothing to do now or is not available yet', () => {
+  it('is finished when no stage is to do', () => {
     const all = start(rows, met)
     expect(all.next).toBeUndefined()
     expect(all.finished).toBe(true)
@@ -176,10 +176,11 @@ describe('the whole list', () => {
     expect(partly.next).toBe('news')
   })
 
-  it('is not finished while a stage is under way, though none is to do', () => {
-    const partly = start({ ...rows, seats: twoSeats }, met)
-    expect(STAGES.filter((s) => partly.states[s] === 'to_do')).toEqual([])
-    expect([partly.next, partly.finished]).toEqual([undefined, false])
+  it('is finished with a vacant seat and nobody else on the site, and says how many seats are held', () => {
+    const partly = start({ ...rows, seats: twoSeats }, { ...met, people: [person(ME)] })
+    expect(partly.states).toMatchObject({ roster: 'under_way', people: 'nothing_now' })
+    expect(partly.seats).toEqual({ held: 1, voting: 2 })
+    expect([partly.next, partly.finished]).toEqual([undefined, true])
   })
 
   it('goes back to to do when what met it is undone', () => {

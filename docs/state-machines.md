@@ -1719,7 +1719,6 @@ Governs which question an editor is reviewing, which card of it they have open a
 - Card phase: arriving, in, publishing, dismissing (`src/components/review/ReviewCard.tsx`). In `ReviewCard`, `asking`: whether the card is asking the editor to confirm dismissing all of it (`src/components/review/ReviewCard.tsx`).
 - In `Desk` (`src/components/review/CardStack.tsx`): `drafts`, `reviewNote`, `publishedOn` (untouched, a day, or "not known"), `error`, and a flag, `touched`. The desk is read-only when the proposal is not pending.
 - `proposal` in the address of a review page, from an editor's link on a waiting story in `/news` (`queueCardLink`): the card `CardStack` opens first. It leaves the address when that card is sent. When that proposal is not waiting on the page, the page says so above the first card.
-- Router state `setUpBy` still shows a banner on `/news/review` (`QuestionsToReview`), but `/setup` now hands over to `/start` and nothing sends it there.
 
 **Transitions.**
 
@@ -1845,7 +1844,7 @@ Governs the steps by which a new deployment gets its first editor.
 - A tab that stays in view does not ask again. If someone else becomes the editor meanwhile, the post fails and the page shows the reason.
 - A signed-out visitor is marked confirmed as soon as the session is read (`src/routes/setup.tsx`). If the session then appears without a sign-in on this page, such as a sign-in in another tab that Better Auth's client picks up, the post is sent without the "use this account?" step. Suspected: Better Auth's refresh across tabs was not read.
 
-**Interactions.** Sections 24, 25 and 27. Hands over to `/start` with the `setUpBy` banner (`src/routes/start.tsx`), whose stages are worked out by `startOf` (`src/lib/start.ts`) and not stored.
+**Interactions.** Sections 24, 25 and 27. Hands over to `/start` with the `setUpBy` banner (`src/routes/start.tsx`), whose stages are worked out by `startOf` (`src/lib/start.ts`) and not stored. The editors' pages opened from there carry `start` in the address, the slug of the question chosen or nothing, and show a link back until the editor leaves those pages (`BackToStart`, `src/routes/_editor.tsx`).
 
 ## 34. Small component flows
 
