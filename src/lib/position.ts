@@ -14,10 +14,35 @@ const STANCE_LABEL: Record<Verb | 'mixed', [string, string]> = {
 
 export const isLean = (alignment: Position) => alignment === 'lean_aligned' || alignment === 'lean_against'
 
+// What the wording of a position on a question is worked out from.
+export type Worded = Pick<FramedQuestion, 'verb' | 'support_label' | 'oppose_label'>
+
+// What editors call this side of the question, such as "Keep the buffer", or null where they gave no name.
+function directionLabel(alignment: Position, question: Worded): string | null {
+  const stance = stanceOf(alignment, question.verb)
+  return stance === 'mixed' ? null : stance === 'support' ? question.support_label : question.oppose_label
+}
+
+// A label after another word. A first word in capitals, such as a name in initials, stays as it is.
+const afterWord = (label: string) => label.replace(/^\p{Lu}(?=\p{Ll}|\s)/u, (first) => first.toLowerCase())
+
 // One scale for where someone stands and for what one act shows. It names what
 // they think of the thing the question is about, so the same alignment reads
-// "Supports" on one question and "Opposes" on another.
-export const stanceLabel = (alignment: Position, question: Pick<FramedQuestion, 'verb'>) => STANCE_LABEL[stanceOf(alignment, question.verb)][Number(isLean(alignment))]
+// "Supports" on one question and "Opposes" on another, or as editors named it.
+export function stanceLabel(alignment: Position, question: Worded): string {
+  const named = directionLabel(alignment, question)
+  if (named) return isLean(alignment) ? `Probably ${afterWord(named)}` : named
+  return STANCE_LABEL[stanceOf(alignment, question.verb)][Number(isLean(alignment))]
+}
+
+// The same for a position presumed from who speaks for someone: "Presumed to probably oppose", "Presumed: keep the buffer".
+export function presumedStance(alignment: Position, question: Worded): string {
+  const stance = stanceOf(alignment, question.verb)
+  if (stance === 'mixed') return 'Presumed mixed'
+  const named = directionLabel(alignment, question)
+  const probably = isLean(alignment) ? 'probably ' : ''
+  return named ? `Presumed: ${probably}${afterWord(named)}` : `Presumed to ${probably}${stance}`
+}
 
 export const WEIGHT_LABEL: Record<Weight, string> = {
   presumed: 'Presumed',
@@ -52,15 +77,27 @@ export const UNREAD_TEXT: Record<UnreadReason, string> = {
 export const DID_IT: Record<Verb, string> = { support: 'Signed on', oppose: 'Came out against it' }
 
 // On a formal-act question the record says whether they did it, so its absence is a known "no".
-export type Labelled = Pick<FramedQuestion, 'kind' | 'act_label' | 'verb'>
+export type Labelled = Worded & Pick<FramedQuestion, 'kind' | 'act_label'>
 export function standingLabel(standing: Standing, question: Labelled): string {
   if (standing === 'unknown') return question.kind === 'formal_act' ? 'Has not' : 'No record yet'
   if (question.kind === 'formal_act' && standing === 'aligned') return question.act_label ?? DID_IT[question.verb]
   return stanceLabel(standing, question)
 }
 
-// What goes between the label and the question's title: "Opposes the amendment", "Mixed on the amendment", "Ratified · the amendment".
-export const beforeTitle = (standing: Standing, question: Labelled) => (standing === 'unknown' || standing === 'mixed' ? 'on' : standing === 'aligned' && question.kind === 'formal_act' ? '·' : '')
+// Whether the label is one editors gave the direction.
+const isNamed = (standing: Standing, question: Labelled) => standing !== 'unknown' && !(standing === 'aligned' && question.kind === 'formal_act') && directionLabel(standing, question) !== null
+
+// The label after a person's name: "supports", "mixed", or a name editors gave as it is written, "at “Keep the buffer”".
+export function standingAfterName(standing: Standing, question: Labelled): string {
+  const label = standingLabel(standing, question)
+  return isNamed(standing, question) ? `at “${label}”` : label.toLowerCase()
+}
+
+// What goes between the label and the question's title: "Opposes the amendment", "Mixed on the amendment", "Ratified · the amendment", "Keep the buffer · the buffer".
+export function beforeTitle(standing: Standing, question: Labelled): string {
+  if (standing === 'unknown' || standing === 'mixed') return 'on'
+  return (standing === 'aligned' && question.kind === 'formal_act') || isNamed(standing, question) ? '·' : ''
+}
 
 type Titled = Labelled & Pick<FramedQuestion, 'title'>
 // What follows the label in `standingSentence`, for a line that styles the two apart.

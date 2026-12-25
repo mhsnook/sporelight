@@ -175,7 +175,7 @@ export function Hemicycle({
         </svg>
         <p className="pointer-events-none absolute inset-x-0 bottom-0 text-center leading-none">
           <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{alignedSeats}</span>
-          <span className="text-[11px] text-muted sm:text-xs">{question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : question.verb}</span>
+          <span className="text-[11px] text-muted sm:text-xs">{question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : (question[`${question.verb}_label`] ?? question.verb)}</span>
           {presumedAligned > 0 && <span className="block text-[11px] text-muted tabular-nums sm:text-xs">+{presumedAligned} presumed</span>}
         </p>
 

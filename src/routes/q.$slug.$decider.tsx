@@ -96,7 +96,7 @@ function DeciderOnQuestion() {
               )
             })}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <StandingPill standing={me.standing} presumed={me.presumed} question={question} />
             <FootingTag footing={me.footing} />
           </div>
@@ -167,7 +167,7 @@ function DeciderOnQuestion() {
             )}
           </div>
           {me.record.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-line p-6 text-center text-muted">
+            <p className="rounded-lg border border-line p-6 text-center text-muted">
               Nothing on file.{takesEvidence && ` If ${decider.name} has spoken about this, add it to the record.`}
             </p>
           ) : (
@@ -228,7 +228,7 @@ function DeciderOnQuestion() {
                       params={{ slug: question.slug, decider: r.decider.slug }}
                       className="block rounded-xl border-2 border-ink bg-surface p-3 transition-transform hover:-translate-y-0.5"
                     >
-                      <span className="flex items-center justify-between gap-2">
+                      <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                         <span className="font-medium">{r.decider.name}</span>
                         <StandingPill standing={r.standing} presumed={r.presumed} question={question} />
                       </span>

@@ -48,7 +48,7 @@ export function SubmitEvidence({ question, decider, onDone }: { question: Framed
     const across = tracker.acrossFor(question, decider.id, state.reading)
     const link = state.proposalId ? `${window.location.origin}/news?proposal=${state.proposalId}` : null
     return (
-      <div className="flex flex-col gap-3.5 rounded-2xl border-2 border-dashed border-ink bg-paper p-4 text-sm">
+      <div className="flex flex-col gap-3.5 rounded-2xl border-2 border-line bg-paper p-4 text-sm">
         <div>
           <p className="tag text-muted">{state.duplicate ? 'Already in the queue' : 'Sent · not checked yet'}</p>
           <p className="mt-1 font-display text-[22px] leading-[1.15] font-black">{state.duplicate ? 'We already have that source in the queue.' : 'Thank you. It is on the record as your reading, and an editor will check it.'}</p>

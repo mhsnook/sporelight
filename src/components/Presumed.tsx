@@ -27,7 +27,7 @@ export const notSaidBy = (name: string) => `${name} has not said so themselves: 
 // The same, with what each speaker did or said, for the person's own page on the question.
 export function PresumedNote({ presumed, question, name }: { presumed: Presumption; question: FramedQuestion; name: string }) {
   return (
-    <section aria-label="Presumed position" className="mt-4 space-y-3 rounded-xl border-2 border-dashed border-line p-4">
+    <section aria-label="Presumed position" className="mt-4 space-y-3 rounded-xl border-2 border-line p-4">
       <p className="text-sm">
         {notSaidBy(name)}
         {!presumed.alignment && ' The people who speak for them disagree.'}

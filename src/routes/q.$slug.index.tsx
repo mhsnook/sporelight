@@ -183,6 +183,11 @@ function Board() {
               />
             ))}
           </div>
+          {!question.parent_id && (
+            <Link to="/q/$slug/landscape" params={{ slug: question.slug }} className="link inline-block font-semibold">
+              See the landscape: every question and step together →
+            </Link>
+          )}
 
           <div className="flex flex-wrap gap-2">
             {SPECTRUM.filter((s) => counts.some((c) => c.standing === s)).map((s) => {
@@ -358,7 +363,7 @@ function Ask({ question, bodyId }: { question: FramedQuestion; bodyId: string })
               params={{ slug: question.slug, decider: contender.decider.slug }}
               className="block rounded-xl border-2 border-ink bg-surface p-3 transition-transform hover:-translate-y-0.5"
             >
-              <span className="flex items-start justify-between gap-2">
+              <span className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
                 <span className="leading-snug font-medium">{contender.decider.name}</span>
                 <StandingPill standing={contender.standing} question={question} />
               </span>

@@ -106,14 +106,17 @@ export type ReviewerTier = (typeof REVIEWER_TIERS)[number]
 // means the reviewer says the act says nothing on the question.
 export type ReviewOf = { tier: ReviewerTier; alignment: Direction | null; weight: Weight | null }
 
-// What several answers come to: the alignments averaged on a scale from against
-// (-2) to aligned (+2), with halves going toward mixed, and the weights averaged
-// and rounded down. A mixed and an against average to lean_against, which no
-// single answer can say.
+// Alignments averaged on a scale from against (-2) to aligned (+2).
+export const averageScore = (alignments: readonly Position[]) => alignments.reduce((sum, a) => sum + 2 - POSITIONS.indexOf(a), 0) / alignments.length
+// The position a score falls on, with halves going toward mixed.
+export const positionAt = (score: number): Position => POSITIONS[2 - Math.sign(score) * Math.ceil(Math.abs(score) - 0.5)]
+
+// What several answers come to: the alignments averaged, with halves going
+// toward mixed, and the weights averaged and rounded down. A mixed and an
+// against average to lean_against, which no single answer can say.
 export function average(given: readonly { alignment: Direction; weight: Weight }[]): { alignment: Position; weight: Weight } {
-  const score = given.reduce((sum, r) => sum + 2 - POSITIONS.indexOf(r.alignment), 0) / given.length
   const rank = given.reduce((sum, r) => sum + WEIGHTS.indexOf(r.weight), 0) / given.length
-  return { alignment: POSITIONS[2 - Math.sign(score) * Math.ceil(Math.abs(score) - 0.5)], weight: WEIGHTS[Math.floor(rank)] }
+  return { alignment: positionAt(averageScore(given.map((r) => r.alignment))), weight: WEIGHTS[Math.floor(rank)] }
 }
 
 // What the reviews of the first tier that has any come to: people's, then

@@ -315,7 +315,7 @@ describe('planReview with a decision about a set position', () => {
     }
   })
 
-  it('deletes a lifted position and says so in a note only editors read', () => {
+  it('deletes a lifted position and says so in a note only signed-in people are sent', () => {
     const writes = decide({ question_id: 'policy', action: 'lift', note: 'The vote settles it.' })
     expect(writesOn(writes, 'set_positions')).toEqual([{ on: 'set_positions', type: 'delete', id: 'policy:ann' }])
     expect(rowsOf<{ proposal_id: string; proposal_item_id: string | null; kind: string; body: string }>(writes, 'proposal_notes')).toMatchObject([

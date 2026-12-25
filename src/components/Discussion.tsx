@@ -73,7 +73,7 @@ export function Discussion({ question, decider }: { question: Question; decider:
         Talk about {decider.name} and this question. To add something to the record itself, use “Add to the record” so an editor can check it.
       </p>
 
-      {isReady && data.length === 0 && <p className="mb-4 rounded-lg border border-dashed border-line p-4 text-center text-sm text-muted">No comments yet.</p>}
+      {isReady && data.length === 0 && <p className="mb-4 rounded-lg border border-line p-4 text-center text-sm text-muted">No comments yet.</p>}
       <ol className="mb-5 space-y-3">
         {data.map((c) => (
           <li key={c.id} className="rounded-xl border-2 border-ink bg-surface p-3">
