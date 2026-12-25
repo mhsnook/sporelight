@@ -366,16 +366,31 @@ export async function runScheduledSearch(env: Env, tracker: Submitter, now: Date
 
 // Runs the news search and records it in `news_runs`, with each step in `news_run_steps` as it goes.
 export async function runNewsSearch(env: Env, tracker: Submitter, startedBy: RunStarter, now: Date = new Date(), runId: string = crypto.randomUUID()): Promise<NewsReport | { skipped: string }> {
-  const log = runLog(env.DB, runId, now, startedBy)
   if (startedBy === 'cron') {
     const queue = await queueState(env.DB, now)
     if (!queue.attended) {
       const skipped = `${queue.waiting} automated ${queue.waiting === 1 ? 'proposal is' : 'proposals are'} waiting, and ${queue.reviewedAt ? `the last was reviewed at ${queue.reviewedAt}` : 'none has been reviewed'}.`
-      await log.finish('skipped', skipped)
+      await recordSkip(env.DB, runId, now, skipped)
       return { skipped }
     }
   }
-  return recorded(log, (onStep) => searchNews(env, tracker, now, onStep))
+  return recorded(runLog(env.DB, runId, now, startedBy), (onStep) => searchNews(env, tracker, now, onStep))
+}
+
+// One row stands for all the skips of a pause: a skip that follows another moves
+// that row to now. Its time is still the last scheduled run's, so whether the
+// next search is due is worked out as if each skip had a row.
+async function recordSkip(db: D1Database, runId: string, now: Date, why: string) {
+  const at = now.toISOString()
+  const moved = await db
+    .prepare(
+      `UPDATE news_runs SET started_at = ?1, finished_at = ?1, detail = ?2
+       WHERE outcome = 'skipped' AND id = (SELECT id FROM news_runs WHERE started_by = 'cron' ORDER BY started_at DESC LIMIT 1)`,
+    )
+    .bind(at, why)
+    .run()
+  if (moved.meta.changes > 0) return
+  await db.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome, finished_at, detail) VALUES (?1, ?2, 'cron', 'skipped', ?2, ?3)`).bind(runId, at, why).run()
 }
 
 // Runs a search of past coverage and records it like any other run. Only an editor starts one.
@@ -407,7 +422,7 @@ function runLog(db: D1Database, runId: string, now: Date, startedBy: RunStarter)
   write(db.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome) VALUES (?, ?, ?, 'running')`).bind(runId, now.toISOString(), startedBy))
   return {
     step: (step: NewsStep) => write(db.prepare(`INSERT INTO news_run_steps (run_id, seq, at, step) VALUES (?, ?, ?, ?)`).bind(runId, seq++, new Date().toISOString(), JSON.stringify(step))),
-    finish: async (outcome: Exclude<RunOutcome, 'running'>, detail: string) => {
+    finish: async (outcome: Exclude<RunOutcome, 'running' | 'skipped'>, detail: string) => {
       write(db.prepare(`UPDATE news_runs SET outcome = ?, finished_at = ?, detail = ? WHERE id = ?`).bind(outcome, new Date().toISOString(), detail, runId))
       await writes
     },

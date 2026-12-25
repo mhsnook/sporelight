@@ -44,7 +44,7 @@ function QuestionsToReview() {
         {pending.length === 0 && (
           <div className="card card-lg mb-6 bg-mint px-5 py-7 text-center">
             <h2 className="text-2xl font-black">Nothing is waiting on any question.</h2>
-            <p className="mt-2">Every proposal has been reviewed. The news search runs once a day.</p>
+            <p className="mt-2">Every proposal has been reviewed.</p>
           </div>
         )}
         <QuestionList queue={queue} tallies={tallies} label="Questions to review" />

@@ -594,13 +594,26 @@ describe('how often the scheduled run searches', () => {
     expect(env.AI.websearch).not.toHaveBeenCalled()
   })
 
-  it('is still skipped while the queue is unattended, once for each time it is due', async () => {
-    await setFrequency('twice_daily')
+  it('is still skipped while the queue is unattended, with one record for the pause, and starts again at the next time due after a review', async () => {
+    await setFrequency('six_hourly')
     await ranAt('2026-11-18T14:17:00.000Z', 'cron')
     await (await tracker()).propose({ source: { url: 'https://news.example/often-waiting', title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'ann', kind: 'says', occurred_on: null, quote: 'A lead nobody has looked at.', reading: null }] }, 'news_search')
-    await fireEveryHour('2026-11-19', 24)
-    expect((await runs()).slice(1)).toEqual([expect.objectContaining({ outcome: 'skipped' }), expect.objectContaining({ outcome: 'skipped' })])
+    // Moved to the latest of the four times it was due.
+    expect(await fireEveryHour('2026-11-19', 24)).toEqual(['11-18T14', '11-19T20'])
+    expect((await runs()).map((r) => r.outcome)).toEqual(['searched', 'skipped'])
     expect(env.AI.websearch).not.toHaveBeenCalled()
+
+    await env.DB.prepare(`UPDATE proposals SET status = 'reviewed', reviewed_at = '2026-11-19T22:00:00Z' WHERE status = 'pending'`).run()
+    expect(await fireEveryHour('2026-11-20', 3)).toEqual(['11-18T14', '11-19T20', '11-20T02'])
+    expect((await runs()).map((r) => r.outcome)).toEqual(['searched', 'skipped', 'searched'])
+  })
+
+  it('keeps a new record for a pause that follows a search', async () => {
+    await setFrequency('hourly')
+    await env.DB.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome) VALUES ('earlier-pause', '2026-11-18T14:17:00.000Z', 'cron', 'skipped')`).run()
+    await ranAt('2026-11-18T15:17:00.000Z', 'cron')
+    await (await tracker()).propose({ source: { url: 'https://news.example/next-pause', title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'ann', kind: 'says', occurred_on: null, quote: 'A lead nobody has looked at.', reading: null }] }, 'news_search')
+    expect(await fireEveryHour('2026-11-19', 3)).toEqual(['11-18T14', '11-18T15', '11-19T02'])
   })
 })
 

@@ -1225,7 +1225,7 @@ Governs one run of the news search: scheduled, started by an editor for every qu
 | Transition | When |
 | --- | --- |
 | → running | the row is written first, in the background (`worker/news.ts`) |
-| running → skipped | a scheduled run that is due, and the queue is not attended (`worker/news.ts`). An editor's run of either kind is never skipped. |
+| → skipped, or skipped again | a scheduled run that is due, and the queue is not attended (`recordSkip`, `worker/news.ts`). If the last scheduled run was skipped too, its row is moved to now and no row is added. An editor's run of either kind is never skipped. |
 | running → searched | every query ran and the report has no error |
 | running → stopped | a search call failed, the queue was full (429 from `propose`), or a model call failed |
 | running → failed | the run threw |
@@ -1250,7 +1250,7 @@ Per search hit that names one to three people on the roster (`peopleInHit`, `wor
 - The skip rule compares `reviewed_at`, which the reviewing editor's browser stamps (`src/components/review/CardStack.tsx`), with the Worker's clock. A browser clock a day or more out moves the rule by as much. Confirmed.
 - A skipped scheduled run needs an editor's review of an automated proposal to resume. If the only waiting automated proposals are ones no editor will review, the search stays off; an editor's manual run still works. What a past-coverage search queues counts too (`README.md`).
 - If the plan step is not written, a past-coverage run reads as a plain editor's run and is left off its question's list. Steps are written best-effort.
-- Nothing deletes old runs or steps. The list shows the latest 60 (`worker/news.ts`). Searching every hour with an unattended queue records 24 skipped runs a day, which push other runs off the list in under three days.
+- Nothing deletes old runs or steps. The list shows the latest 60 (`worker/news.ts`).
 
 **Interactions.** Reads section 6 (eligibility), section 16 (the skip rule). Writes sections 16, 18, 18a and 21. The browser's following of a run is in section 34.
 
