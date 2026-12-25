@@ -114,6 +114,7 @@ function Choices({ reader, onSaved }: { reader: NewsReader; onSaved: (reader: Ne
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { frequency, name_near_quote } = reader.settings
+  const most = dailyMost(frequency, reader)
 
   async function save(change: Partial<ReaderSettings>) {
     setSaving(true)
@@ -138,13 +139,16 @@ function Choices({ reader, onSaved }: { reader: NewsReader; onSaved: (reader: Ne
               return (
                 <option key={choice} value={choice}>
                   {FREQUENCY_NAMES[choice]}
-                  {choice !== 'asked' && `: ${plural(searches, 'search', 'searches')}, up to ${plural(modelCalls, 'model call', 'model calls')} a day`}
+                  {choice !== 'asked' && `: ${plural(searches, 'search', 'searches')}, ${plural(modelCalls, 'model call', 'model calls')}`}
                 </option>
               )
             })}
           </select>
         </Field>
-        <p className="text-sm">{scheduleText(frequency, reader.schedule)}</p>
+        <p className="text-sm">
+          {scheduleText(frequency, reader.schedule)}
+          {frequency !== 'asked' && ` At most ${plural(most.searches, 'search', 'searches')} and ${plural(most.modelCalls, 'model call', 'model calls')} a day, for the questions in the news now.`}
+        </p>
         <p className="text-sm text-muted">
           One run makes {plural(reader.searches_per_question, 'search', 'searches')} for each question in the news and reads at most {plural(reader.max_reads, 'article', 'articles')}, each with one model call. The rest wait for the
           next run. After a change to a more frequent choice, the first search can start within the hour.
