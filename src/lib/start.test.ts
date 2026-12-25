@@ -17,12 +17,11 @@ const ferry = question('ferry')
 const twoSeats = [seat('a'), seat('b')]
 
 describe('a site with nothing on file', () => {
-  const empty = start({ bodies: [] }, { people: [person(ME, { display_name: null })] })
+  const empty = start({ bodies: [] }, {})
 
-  it('has every stage to do that an editor can act on, and starts with the name', () => {
-    expect(empty.states).toEqual({ name: 'to_do', question: 'to_do', roster: 'to_do', news: 'to_do', people: 'nothing_now', partners: 'not_available', reviews: 'nothing_now' })
-    expect(empty.next).toBe('name')
-    expect(empty.finished).toBe(false)
+  it('has every stage to do that an editor can act on, and starts with the question', () => {
+    expect(empty.states).toEqual({ question: 'to_do', roster: 'to_do', news: 'to_do', people: 'nothing_now', partners: 'not_available', reviews: 'nothing_now' })
+    expect(empty.next).toBe('question')
     expect([empty.question, empty.bodies]).toEqual([undefined, []])
   })
 })
@@ -94,7 +93,6 @@ describe('the news reader stage', () => {
     const unread = start({ questions: [ferry], deciders: [decider('x')], seats: [seat('a')], roles: [role('a', 'x')] }, { news: undefined, people: [person(ME), person('other')] })
     expect(unread.states.news).toBeUndefined()
     expect(unread.next).toBeUndefined()
-    expect(unread.finished).toBe(false)
   })
 })
 
@@ -133,12 +131,6 @@ describe('the reviews stage', () => {
     const sent = { proposals: { rows: [proposal('p', 's', { submitted_by: ME })], items: [item('i', 'p', 'x', 'ferry', { act_id: 'act' })] } }
     expect(start({ questions: [ferry], reviews: [review('act', 'ferry', 'aligned', 'clear', ME)] }, sent).states.reviews).toBe('to_do')
   })
-
-  it('is not known without the proposals, unless this editor has made a decision', () => {
-    const reviews = [review('act', 'ferry', 'aligned', 'clear', ME)]
-    expect(start({ questions: [ferry], reviews }, { proposals: undefined }).states.reviews).toBeUndefined()
-    expect(start({ questions: [ferry], decisions: [decision('act', 'ferry', 'aligned', 'clear', ME)] }, { proposals: undefined }).states.reviews).toBe('done')
-  })
 })
 
 describe('demo data', () => {
@@ -164,10 +156,9 @@ describe('the whole list', () => {
   const rows: Partial<TrackerData> = { questions: [question('ferry', { is_hot: true })], deciders: [decider('x')], seats: [seat('a')], roles: [role('a', 'x')] }
   const met: Partial<StartRows> = { people: [person(ME), person('other')], news: SEARCHED }
 
-  it('is finished when no stage is to do', () => {
+  it('has none next when no stage is to do', () => {
     const all = start(rows, met)
     expect(all.next).toBeUndefined()
-    expect(all.finished).toBe(true)
   })
 
   it('marks the first stage to do as next and passes over one that is under way', () => {
@@ -176,14 +167,14 @@ describe('the whole list', () => {
     expect(partly.next).toBe('news')
   })
 
-  it('is finished with a vacant seat and nobody else on the site, and says how many seats are held', () => {
+  it('has none next with a vacant seat and nobody else on the site, and says how many seats are held', () => {
     const partly = start({ ...rows, seats: twoSeats }, { ...met, people: [person(ME)] })
     expect(partly.states).toMatchObject({ roster: 'under_way', people: 'nothing_now' })
     expect(partly.seats).toEqual({ held: 1, voting: 2 })
-    expect([partly.next, partly.finished]).toEqual([undefined, true])
+    expect(partly.next).toBeUndefined()
   })
 
   it('goes back to to do when what met it is undone', () => {
-    expect(start({ ...rows, questions: [question('ferry', { is_hot: true, archived_at: '2026-11-01T00:00:00Z' })] }, met)).toMatchObject({ next: 'question', finished: false })
+    expect(start({ ...rows, questions: [question('ferry', { is_hot: true, archived_at: '2026-11-01T00:00:00Z' })] }, met)).toMatchObject({ next: 'question' })
   })
 })

@@ -1,7 +1,6 @@
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
-import { Link } from '@tanstack/react-router'
 import { SIGN_IN_CODE_MINUTES } from '../../shared/schema.ts'
-import { authClient, signOut, useSession, useSignedIn } from '../lib/auth.ts'
+import { authClient, useSession } from '../lib/auth.ts'
 import { Modal } from './Modal.tsx'
 
 type Step = { at: 'email' } | { at: 'code'; email: string }
@@ -18,29 +17,6 @@ function setAsked(next: Asked | null) {
 }
 export const openSignIn = (title = 'Sign in', then?: () => void) => setAsked({ title, then })
 const subscribe = (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener))
-
-// The header's sign-in button, or who is signed in.
-export function SignIn({ className }: { className: string }) {
-  const { signedIn, person, isPending } = useSignedIn()
-  if (isPending) return null
-  if (signedIn) {
-    return (
-      <span className="flex items-center gap-3 text-sm font-semibold lg:ml-3">
-        <Link to="/profile" className="hover:text-accent [&.active]:underline">
-          {person?.display_name ?? 'Signed in'}
-        </Link>
-        <button type="button" className="underline underline-offset-2 hover:text-accent" onClick={() => void signOut()}>
-          Sign out
-        </button>
-      </span>
-    )
-  }
-  return (
-    <button type="button" className={className} onClick={() => openSignIn()}>
-      Sign in
-    </button>
-  )
-}
 
 // A form only a signed-in person can use, with a line and a button to sign in in its place.
 export function SignedInOnly({ lead, detail, action, then, children }: { lead: string; detail: string; action: string; then?: () => void; children: ReactNode }) {

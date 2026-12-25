@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { query } from './db.ts'
-import { editorPage, signInWithCode } from './fixtures.ts'
+import { editorPage, signInWithCode, openAccountMenu } from './fixtures.ts'
 
 const person = '/q/free-ferry/bartholomew-sato'
 
@@ -23,8 +23,7 @@ test('a signed-out reader is asked to sign in instead of commenting, signs in wi
   // A first sign-in asks for a name. Not now leaves the person unnamed, shown as "Signed in", with the comment box ready.
   const naming = page.getByRole('dialog').filter({ hasText: 'Pick a display name' })
   await naming.getByRole('button', { name: 'Not now' }).click()
-  await expect(header.getByRole('button', { name: 'Sign out' })).toBeVisible()
-  await expect(header.getByRole('link', { name: 'Signed in' })).toHaveAttribute('href', '/profile')
+  await expect(header.getByRole('button', { name: 'Account: Signed in' })).toBeVisible()
   await expect(page.getByLabel('Comment')).toBeFocused()
 
   // Posting without a name asks for one first, then posts.
@@ -58,7 +57,7 @@ test('a signed-out reader is asked to sign in instead of commenting, signs in wi
   await editor.getByRole('listitem').filter({ hasText: body }).getByRole('button', { name: 'Remove' }).click()
   await expect(reader.getByText(body)).toHaveCount(0)
 
-  await header.getByRole('button', { name: 'Sign out' }).click()
+  await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(header.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(discussion.getByText('Sign in to join the discussion.')).toBeVisible()
 })

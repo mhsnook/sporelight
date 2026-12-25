@@ -14,7 +14,7 @@ const ROLE_NOTE = {
 
 function Profile() {
   const { formatDate } = useDates()
-  const { signedIn, role, person, joined, isPending } = useSignedIn()
+  const { signedIn, role, person, peopleReady, joined, isPending } = useSignedIn()
   if (isPending) return null
   if (!signedIn) {
     return (
@@ -31,27 +31,34 @@ function Profile() {
     <div className="space-y-6">
       <h1 className="h-page">Your profile</h1>
       <div className="grid items-start gap-8 md:grid-cols-[minmax(0,26rem)_1fr]">
-        <div className="card space-y-5 p-5">
-          <DisplayName name={person?.display_name ?? null} />
-          <div>
-            <p className="label">Role</p>
-            {role === 'editor' ? <span className="editor-tag">Editor</span> : <span className="tag rounded-full border-2 border-ink px-2.5 py-0.5">Member</span>}
-            <p className="mt-2 text-sm text-muted">{ROLE_NOTE[role ?? 'member']}</p>
-          </div>
-          {joined && (
+        <div className="space-y-6">
+          <section className="card space-y-3 p-5">
+            <h2 className="text-xl font-extrabold">Your set-up</h2>
+            <DisplayName name={person?.display_name ?? null} />
+            <p className="text-sm text-muted">{peopleReady && !person?.display_name && 'You have not chosen a name yet. '}Your name shows next to your reviews and comments. Your email address is never shown.</p>
+          </section>
+          <section className="card space-y-5 p-5">
+            <h2 className="text-xl font-extrabold">Your account</h2>
             <div>
-              <p className="label">Joined</p>
-              <p>{formatDate(joined)}</p>
+              <p className="label">Role</p>
+              {role === 'editor' ? <span className="editor-tag">Editor</span> : <span className="tag rounded-full border-2 border-ink px-2.5 py-0.5">Member</span>}
+              <p className="mt-2 text-sm text-muted">{ROLE_NOTE[role ?? 'member']}</p>
             </div>
-          )}
-          <p>
-            <Link to="/start" className="link font-semibold">
-              {role === 'editor' ? 'Getting started' : 'What an account is for'}
-            </Link>
-          </p>
-          <button type="button" className="btn" onClick={() => void signOut()}>
-            Sign out
-          </button>
+            {joined && (
+              <div>
+                <p className="label">Joined</p>
+                <p>{formatDate(joined)}</p>
+              </div>
+            )}
+            <p>
+              <Link to="/start" className="link font-semibold">
+                {role === 'editor' ? 'Getting started' : 'What an account is for'}
+              </Link>
+            </p>
+            <button type="button" className="btn" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </section>
         </div>
         <div className="space-y-6">
           <section>
