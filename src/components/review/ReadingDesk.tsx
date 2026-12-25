@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { Proposal, ProposalContext, ProposalItem, ProposalNote, Source } from '../../../shared/schema.ts'
 import { groupBy } from '../../lib/build-tracker.ts'
+import { claimOf } from '../../lib/claims.ts'
 import { askedOf, draftFor, planReadings, readingsIn, type AnswerDraft, type Asked } from '../../lib/member-review.ts'
 import { KIND_LABEL, actDate, plural, sourceLabel } from '../../lib/position.ts'
 import type { ReadingWork } from '../../lib/review-sender.ts'
@@ -78,9 +79,9 @@ function ReadingCard({ proposal, source, items, notes, contexts, behind, leaving
           <ActToRead
             key={actId}
             asked={onAct}
+            proposal={proposal}
             draftOn={draftOn}
             onChange={change}
-            passage={tracker.reportIn(source.id, onAct[0].item.act_id!)?.passage ?? null}
             context={contexts.find((c) => onAct.some((a) => a.item.id === c.proposal_item_id))}
             notes={notes.filter((n) => n.kind === 'submitter' && onAct.some((a) => a.item.id === n.proposal_item_id)).map((n) => n.body)}
           />
@@ -101,30 +102,34 @@ function ReadingCard({ proposal, source, items, notes, contexts, behind, leaving
 
 function ActToRead({
   asked,
+  proposal,
   draftOn,
   onChange,
-  passage,
   context,
   notes,
 }: {
   // The questions this act is read on.
   asked: Asked[]
+  proposal: Proposal
   draftOn: (a: Asked) => AnswerDraft
   onChange: (some: Asked[], patch: Partial<AnswerDraft>) => void
-  passage: string | null
   context: ProposalContext | undefined
   notes: string[]
 }) {
   const { formatDate } = useDates()
   const { tracker } = useTracker()
-  const { act, question } = asked[0]
+  const { act, question, item } = asked[0]
+  // The words are this source's, also where the act is shown as another one.
+  const { kind, occurred_on, quote, passage } = claimOf(tracker, proposal, item)
   const decider = tracker.deciderById.get(act.decider_id)
   const name = decider?.name ?? 'Someone'
   const role = tracker.roleIn(question, act.decider_id)
   const about = [role && tracker.seatById.get(role.seat_id)?.label, role?.affiliation].filter(Boolean).join(' · ')
   const first = draftOn(asked[0])
   const isLeftOut = asked.every((a) => draftOn(a).leftOut)
-  const canLeaveOut = asked.every((a) => !a.given)
+  const unanswered = asked.filter((a) => !a.given)
+  const isRestOut = unanswered.every((a) => draftOn(a).leftOut)
+  const what = unanswered.length < asked.length ? ' the rest' : ''
   return (
     <section aria-label={name} className="-mx-5 border-t border-line px-5 py-6">
       <div className="flex flex-wrap items-start gap-3">
@@ -133,9 +138,10 @@ function ActToRead({
           <h3 className="text-[22px] leading-[1.1] font-black">{name}</h3>
           {about && <p className="mt-1 text-sm text-muted">{about}</p>}
         </div>
-        {canLeaveOut && (
-          <button type="button" aria-pressed={isLeftOut} onClick={() => onChange(asked, { leftOut: !isLeftOut })} className="ml-auto inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-full border-2 border-ink bg-surface px-3.5 py-1 text-sm font-semibold">
-            {isLeftOut ? 'Put back' : 'Leave out'}
+        {unanswered.length > 0 && (
+          <button type="button" aria-pressed={isRestOut} onClick={() => onChange(unanswered, { leftOut: !isRestOut })} className="ml-auto inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-full border-2 border-ink bg-surface px-3.5 py-1 text-sm font-semibold">
+            {isRestOut ? 'Put back' : 'Leave out'}
+            {what}
           </button>
         )}
       </div>
@@ -143,9 +149,9 @@ function ActToRead({
         <div className="space-y-4 pt-4.5">
           <div className="space-y-2">
             <p className={CARD_TAG}>
-              {KIND_LABEL[act.kind]} · {actDate(act.occurred_on, formatDate)}
+              {KIND_LABEL[kind]} · {actDate(occurred_on, formatDate)}
             </p>
-            <ActWords kind={act.kind} words={act.body} passage={passage} />
+            <ActWords kind={kind} words={quote} passage={passage} />
             {context && (context.before || context.after) && (
               <details className="text-[15px]">
                 <summary className="link cursor-pointer text-[13px] font-bold">Read the wider passage</summary>
@@ -162,7 +168,7 @@ function ActToRead({
               {n}
             </p>
           ))}
-          {asked.map((a) => (
+          {(isLeftOut ? asked : asked.filter((a) => !draftOn(a).leftOut)).map((a) => (
             <QuestionToAnswer key={a.key} asked={a} draft={draftOn(a)} titled={asked.length > 1} onChange={(patch) => onChange([a], patch)} />
           ))}
         </div>

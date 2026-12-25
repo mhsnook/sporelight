@@ -143,6 +143,49 @@ test('a member leaves out a person they cannot judge, whose card waits for them 
   await expect(page.getByRole('region', { name: 'Bartholomew Sato' }).getByRole('button', { name: 'Leave out' })).toHaveCount(0)
 })
 
+test('a reading the room saved without answering is not shown as unsaved, and one it will not take says why', async ({ page, request }) => {
+  const stamp = Date.now()
+  const name = `Buoy lights ${stamp}`
+  const question = await newQuestion(request, name)
+  const queue = (n: number) => {
+    const quote = `The buoys need lights, said ${n} times. (${stamp})`
+    return queueModelRead(request, { decider_id: SATO, quote, passage: quote, reading: 'aligned', weight: 'clear', kind: 'says', question_id: question }, `Buoys ${stamp} no. ${n}`)
+  }
+  const { act } = await queue(1)
+  await queue(2)
+  await page.goto(`/q/${question}/review`)
+  const memberId = await signInFromGate(page, stamp, `Kim ${stamp}`)
+  const record = page.getByRole('button', { name: 'Record your reading' })
+  await expect(page.getByRole('heading', { name: `Buoys ${stamp} no. 1` })).toBeVisible()
+
+  // The room stores this one, and its answer is replaced by a failure.
+  const posts = '**/parties/**'
+  await page.route(posts, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await route.fetch()
+    return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'No answer.' }) })
+  })
+  await record.click()
+  await expect(page.getByRole('heading', { name: `Buoys ${stamp} no. 2` })).toBeVisible()
+  await expect(page.getByRole('button', { name: '1 reviewed' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(query(`SELECT alignment FROM reviews WHERE reviewer_id = '${memberId}' AND act_id = '${act}'`)).toEqual([{ alignment: 'aligned' }])
+  await page.unroute(posts)
+
+  // The question is archived while the last card is on its way.
+  await page.route(posts, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const archived = await partyWrite(request, [{ channel: 'questions', ops: [{ type: 'update', value: { id: question, archived_at: TODAY.toISOString() } }] }])
+    expect(archived.ok(), await archived.text()).toBe(true)
+    return route.continue()
+  })
+  await record.click()
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText(`Not saved: “Buoys ${stamp} no. 2”`)
+  await alert.getByRole('button', { name: 'Close' }).click()
+  await expect(alert).toHaveCount(0)
+})
+
 test('a waiting report in the news links a member to its card until they have reviewed it', async ({ page, request }) => {
   const stamp = Date.now()
   const quote = `The slipway should stay open. (${stamp})`

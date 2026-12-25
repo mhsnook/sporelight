@@ -38,7 +38,17 @@ describe('askedOf', () => {
   it('asks about the act one was found to be the same as, and finds the review given on either', () => {
     const marked = { act_id: 'a1', same_as_id: 'a4', marked_by: EDITORS_ID, marked_at: 't' }
     const tracker = track({ ...rows, acts: [...rows.acts, act('a4', 'ann')], sameActs: [marked], reviews: [mine('a1', 'mixed')] })
-    expect(askedOf(tracker, [onAnn], 'me')).toMatchObject([{ key: 'a4 policy', given: { alignment: 'mixed' }, onFile: { id: mine('a1', 'mixed').id } }])
+    // The key does not change, so an answer begun before the mark is kept.
+    expect(askedOf(tracker, [onAnn], 'me')).toMatchObject([{ key: 'a1 policy', act: { id: 'a4' }, given: { alignment: 'mixed' }, onFile: { id: mine('a1', 'mixed').id } }])
+  })
+
+  it('asks again for a review that was stopped, and changes that row', () => {
+    const stopped = rows.people.map((p) => (p.id === 'me' ? { ...p, reviews_stopped_at: '2026-11-12T00:00:00.000Z' } : p))
+    const tracker = track({ ...rows, people: stopped, reviews: [mine('a1', 'mixed')] })
+    const asked = askedOf(tracker, [onAnn], 'me')
+    expect(asked).toMatchObject([{ given: undefined, onFile: { id: mine('a1', 'mixed').id } }])
+    const { readings } = readingsIn(tracker, asked, { 'a1 policy': draft({ alignment: 'mixed', weight: 'clear' }) }, 'me')
+    expect(planReadings(readings, 'me', 't')).toMatchObject([{ on: 'reviews', type: 'update', id: mine('a1', 'mixed').id }])
   })
 })
 

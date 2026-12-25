@@ -7,11 +7,12 @@ import type { Write } from './review-plan.ts'
 
 // One thing a card asks a member: what one act shows on one question.
 export type Asked = {
+  // Names the act as it came in, so an answer begun on the card is still found once the act is shown as another.
   key: string
   item: ProposalItem
   act: Act
   question: FramedQuestion
-  // Their review as it counts now, when they have given one.
+  // Their review, when they have given one that has not been stopped.
   given: Review | undefined
   // Their row, which can be on file and not count (see `reviewBy`). A second one would be refused, so it is changed.
   onFile: Review | undefined
@@ -21,18 +22,20 @@ export type AskedOn = Pick<Tracker, 'actById' | 'shownAs' | 'reviewsOn' | 'revie
 
 // What a member can answer on a proposal's items, or has answered. A lead names no act, so it asks them nothing.
 export function askedOf(tracker: AskedOn, items: ProposalItem[], reviewerId: string): Asked[] {
-  const asked = new Map<string, Asked>()
+  const asked: Asked[] = []
+  const pairs = new Set<string>()
   for (const item of items) {
     const act = item.act_id ? tracker.actById.get(tracker.shownAs(item.act_id)) : undefined
     const question = tracker.questionById.get(item.question_id)
     if (!act || !question) continue
-    const key = `${act.id} ${question.id}`
-    if (asked.has(key)) continue
-    const given = tracker.reviewsOn(act.id, question.id).find((r) => r.review.reviewer_id === reviewerId)?.review
+    const pair = `${act.id} ${question.id}`
+    if (pairs.has(pair)) continue
+    const given = tracker.reviewsOn(act.id, question.id).find((r) => r.review.reviewer_id === reviewerId && !r.stopped)?.review
     if (!given && evidenceRefusal(tracker, item)) continue
-    asked.set(key, { key, item, act, question, given, onFile: given ?? tracker.reviewBy(reviewerId, act.id, question.id) })
+    pairs.add(pair)
+    asked.push({ key: `${item.act_id} ${question.id}`, item, act, question, given, onFile: given ?? tracker.reviewBy(reviewerId, act.id, question.id) })
   }
-  return [...asked.values()]
+  return asked
 }
 
 // Where a member stands with a card: how many answers it still wants of them, and when they last gave one on it.

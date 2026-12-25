@@ -57,8 +57,8 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
   const [sent, setSent] = useState<{ proposal: Proposal; how: Finish['how'] } | null>(null)
   const [toast, setToast] = useState<{ text: string; shown: boolean; proposalId?: string }>({ text: '', shown: false })
   const allStarted = useStartedWork(personId)
-  // On a card someone has since reviewed, what was published is shown and not what this editor had begun.
-  const startedWork = (p: Proposal) => (p.status === 'pending' ? allStarted(p.id) : undefined)
+  // On a card another editor has since reviewed, what was published is shown and not what this editor had begun.
+  const startedWork = (p: Proposal) => (!isEditor || p.status === 'pending' ? allStarted(p.id) : undefined)
   const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(
