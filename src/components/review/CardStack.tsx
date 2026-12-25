@@ -221,7 +221,7 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
                         type="button"
                         onClick={() => setSelectedId(p.id)}
                         aria-current={p.id === selected.id ? 'true' : undefined}
-                        className={`flex w-full cursor-pointer items-start gap-3 rounded-[14px] border-ink px-3.5 py-3 text-left hover:shadow-hard-md ${p.id === selected.id ? 'bg-mint shadow-hard-md' : 'bg-surface'} ${across ? 'border-[3px]' : unread ? 'border-2 border-dashed' : 'border-2'}`}
+                        className={`flex w-full cursor-pointer items-start gap-3 rounded-[14px] border-ink px-3.5 py-3 text-left hover:shadow-hard-md ${p.id === selected.id ? 'bg-mint shadow-hard-md' : 'bg-surface'} ${across ? 'border-[3px]' : 'border-2'}`}
                       >
                         <Token standing={claims.find((c) => c.reading)?.reading ?? 'unknown'} className="mt-0.5 size-[22px]" />
                         <span className="min-w-0 flex-1">

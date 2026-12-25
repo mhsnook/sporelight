@@ -290,7 +290,7 @@ test('an entry read by a model shows its words marked in the passage, opens the 
   await expect(entry.getByText('Sato was plain about it.').first()).toBeVisible()
   await expect(entry.getByText("Model's reason: He says how he will vote.")).toBeVisible()
 
-  // The dialog belongs to the entry, and holds the text either side that only editors are sent.
+  // The dialog belongs to the entry, and holds the text either side that only signed-in people are sent.
   await entry.getByText('Read the wider passage').click()
   const dialog = entry.getByRole('dialog', { name: 'The passage, for Bartholomew Sato' })
   await expect(dialog.getByText('The council takes up the amendment on December 2.')).toBeVisible()
@@ -349,6 +349,7 @@ test('an old article leads with its publish date on the card, in the queue and o
   const waiting = page.getByRole('article', { name: `Not checked yet: ${sourceTitle}` })
   await expect(waiting.getByTestId('published')).toHaveText('Published Jul 19, 2018 · 8 years ago')
   await expect(waiting.getByText('Published Jul 19, 2018. Read from the article by a model on Nov 19, 2026.')).toBeVisible()
+  await expect(waiting).toContainText('It counts toward positions now')
   await page.goto(`/news?proposal=${undated.proposal}`)
   const undatedStory = page.getByRole('article', { name: `Not checked yet: ${other}` })
   await expect(undatedStory.getByTestId('published')).toHaveText('Publish date not known')

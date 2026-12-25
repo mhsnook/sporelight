@@ -143,7 +143,7 @@ function Posts({ title, count, empty, children }: { title: string; count: number
       <h2 className="mb-3 text-2xl font-extrabold">
         {title} <span className="text-faint">{count}</span>
       </h2>
-      {count === 0 ? <p className="text-muted">{empty}</p> : <ul className="card divide-y-2 divide-dashed divide-line overflow-hidden">{children}</ul>}
+      {count === 0 ? <p className="text-muted">{empty}</p> : <ul className="card divide-y divide-line overflow-hidden">{children}</ul>}
     </section>
   )
 }

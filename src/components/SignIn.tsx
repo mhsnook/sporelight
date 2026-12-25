@@ -48,7 +48,7 @@ export function SignedInOnly({ lead, detail, action, then, children }: { lead: s
   if (isPending) return null
   if (id !== undefined) return children
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border-2 border-dashed border-ink p-4">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border-2 border-line p-4">
       <p className="min-w-0 flex-1 basis-60">
         <span className="font-bold">{lead}</span> <span className="text-muted">{detail}</span>
       </p>

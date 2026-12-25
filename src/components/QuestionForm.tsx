@@ -294,7 +294,7 @@ function AskedAs(props: { parent: FramedQuestion | undefined; title: string; ver
         </label>
       )}
       {props.children}
-      <div className="rounded-xl border-2 border-dashed border-line px-3.5 py-2.5 text-sm">
+      <div className="rounded-xl border-2 border-line px-3.5 py-2.5 text-sm">
         <p>
           <span className="font-bold">The page will ask:</span> {framedText({ title: midSentence(title.trim()) || '…', verb })}
         </p>
