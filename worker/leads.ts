@@ -32,8 +32,13 @@ const COMMON_WORDS = new Set([
   'king', 'queen', 'prince', 'bishop', 'major', 'general', 'labor', 'labour', 'liberal', 'conservative', 'democrat', 'republican', 'independent', 'union',
   ...TITLES,
 ]) // prettier-ignore
-// Before a last name alone, these do not make it someone else's name.
-const HONORIFICS = new Set(['mr', 'mrs', 'ms', 'mx', 'dr', 'shri', 'smt'])
+// Capitalised before a last name alone, these do not make it someone else's
+// name: honorifics, offices that are not in TITLES, and words that open a sentence.
+const NOT_A_FIRST_NAME = new Set([
+  ...TITLES, ...NOT_A_MIDDLE_NAME, 'mr', 'mrs', 'ms', 'mx', 'dr', 'shri', 'smt',
+  'president', 'chair', 'chairman', 'chairwoman', 'chairperson', 'speaker', 'commissioner', 'supervisor', 'member', 'delegate', 'secretary', 'leader', 'whip', 'alderman', 'alderwoman', 'assemblymember',
+  'but', 'when', 'while', 'after', 'before', 'however', 'although', 'though', 'if', 'then', 'so', 'because', 'since', 'yet', 'still', 'meanwhile', 'also', 'asked', 'that', 'this', 'where', 'what', 'why', 'how', 'did', 'does', 'has', 'is', 'was', 'can', 'should',
+]) // prettier-ignore
 const MAX_MIDDLE_NAMES = 2
 // Two capital letters are more often an abbreviation (US, PM) than a name.
 const MIN_ONE_WORD = 3
@@ -135,7 +140,8 @@ export type NameFinder = (text: string) => NameAt[]
 // those rules somewhere, when nobody else on the roster has that last name. It
 // has to be capitalised and, for a single word, pass what a one-word name does.
 // Directly beside another capitalised word it is taken for part of another
-// name: "Tom Alpha" and "Alpha Street" are not Ann Alpha.
+// name, unless that word is in NOT_A_FIRST_NAME or, after it, in brackets:
+// "Tom Alpha" and "Alpha Street" are not Ann Alpha; "But Alpha" is.
 export function nameFinder(roster: RosterEntry[], { lastNames = false }: { lastNames?: boolean } = {}): NameFinder {
   const ways = roster.flatMap(waysToWrite)
   const lastNameHolders = new Map<string, Set<string>>()
@@ -189,13 +195,15 @@ export function nameFinder(roster: RosterEntry[], { lastNames = false }: { lastN
     let named = settle(found)
     if (lastNames) {
       const known = new Set(named.map((f) => f.id))
-      const beginsOrEndsAName = (w: Word | undefined) => w?.capital && !NOT_A_MIDDLE_NAME.has(w.word) && !TITLES.has(w.word) && !HONORIFICS.has(w.word)
+      const partOfAName = (w: Word) => w.capital && !NOT_A_FIRST_NAME.has(w.word)
+      // The party in "Alpha (D-Ohio)" is joined to the name, and is not part of it.
+      const runsOn = (last: Word, next: Word | undefined) => next?.joined && !text.slice(last.end, next.start).includes('(') && partOfAName(next)
       words.forEach(({ word, joined }, i) => {
         for (const way of byTitledLast.get(word) ?? []) {
           const to = i + way.last.length
           if (!known.has(way.id) || !follows(i + 1, way.last.slice(1)) || !words.slice(i, to).some((w) => w.capital)) continue
           if (way.last.length === 1 && !isDistinct(word)) continue
-          if ((joined && beginsOrEndsAName(words[i - 1])) || (words[to]?.joined && beginsOrEndsAName(words[to]))) continue
+          if ((joined && partOfAName(words[i - 1])) || runsOn(words[to - 1], words[to])) continue
           found.push({ id: way.id, from: i, to, oneWord: way.last.length === 1 ? word : null })
         }
       })

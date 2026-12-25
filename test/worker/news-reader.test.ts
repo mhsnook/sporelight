@@ -101,12 +101,12 @@ describe(`a change to ${PATH}`, () => {
     expect((await setup()).settings.frequency).toBe('daily')
   })
 
-  it('drops finished reader trials when the rule for quotes changes, and not when only the frequency does', async () => {
+  it('drops reader trials, finished or going, when the rule for quotes changes, and not when only the frequency does', async () => {
     const trials = () => rows<{ target: string }>(`SELECT target FROM tool_runs WHERE tool = 'read_article' ORDER BY target`)
     await env.DB.prepare(`INSERT INTO tool_runs (tool, target, started_at, finished_at, result) VALUES ('read_article', 'done', 't', 't', '{}'), ('read_article', 'going', 't', NULL, NULL)`).run()
     await change({ frequency: 'hourly' }, editorCookie)
     expect(await trials()).toEqual([{ target: 'done' }, { target: 'going' }])
     await change({ name_near_quote: true }, editorCookie)
-    expect(await trials()).toEqual([{ target: 'going' }])
+    expect(await trials()).toEqual([])
   })
 })

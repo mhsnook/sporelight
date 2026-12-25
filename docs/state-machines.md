@@ -1340,7 +1340,7 @@ Governs the claim a signed-in person's request takes while it runs, and the reus
 
 **States.** Per tool and target, derived from the row and the clock: free (no row, or a running row older than five minutes, or a finished row with no result, or a reader-trial result older than a day); running; finished with a reusable result (reader trial only). A trial's target is the question id and the page's normalised address as given (`worker/index.ts`); an archive request's is the source id.
 
-**Transitions.** Claim (one statement, so two requests cannot both claim, `worker/tool-runs.ts`); finish with a result or with none; drop. An archive request always drops its row when it ends (`worker/index.ts`). A change of the news reader's quote rule drops every finished reader trial (`saveReaderSettings`, `worker/reader-settings.ts`), since its answer was given under the other rule. A reader trial keeps its result unless it returned an error, and drops the row if it threw (`worker/index.ts`).
+**Transitions.** Claim (one statement, so two requests cannot both claim, `worker/tool-runs.ts`); finish with a result or with none; drop. An archive request always drops its row when it ends (`worker/index.ts`). A change of the news reader's quote rule drops every reader trial's row, so one still running stores no answer (`saveReaderSettings`, `worker/reader-settings.ts`), since its answer was given under the other rule. A reader trial keeps its result unless it returned an error, and drops the row if it threw (`worker/index.ts`).
 
 **Who.** Any signed-in person. Members are limited to five a minute across both tools; editors are not (`worker/index.ts`).
 

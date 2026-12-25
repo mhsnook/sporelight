@@ -255,6 +255,6 @@ describe('nameFinder', () => {
 
   it('does not take a last name that is part of another name', () => {
     for (const other of ['Tom Alpha', 'Alpha Street', 'T. Alpha', 'Beta-Alpha', 'alpha']) expect(wordsFound(`Ann Alpha spoke. Then ${other} was named.`)).toEqual([['ann', 'Ann Alpha']])
-    for (const hers of ['Ms Alpha', 'Dr. Alpha', 'as Alpha', 'by Alpha']) expect(wordsFound(`Ann Alpha spoke. Then ${hers} was named.`)).toHaveLength(2)
+    for (const hers of ['Ms Alpha', 'Dr. Alpha', 'as Alpha', 'But Alpha', 'President Alpha', 'Alpha (D-Ohio)']) expect(wordsFound(`Ann Alpha spoke. Then ${hers} was named.`)).toHaveLength(2)
   })
 })

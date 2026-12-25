@@ -366,7 +366,7 @@ export async function readArticle(
   for (const act of parsed.data.acts) {
     const pair = `${act.person_id} ${act.question_id}`
     const places = placesInArticle(act.quote, article.text, folded)
-    const named = names ? places.find((place) => isNamedNear(names, act.person_id, act.kind, place)) : places[0]
+    const named = names ? places.find((place) => isNamedNear(article.text, names, act.person_id, act.kind, place)) : places[0]
     const found = named ?? places[0]
     const why = !allowed.has(act.person_id)
       ? 'names someone the article was not read for'

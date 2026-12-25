@@ -11,6 +11,7 @@ export async function saveReaderSettings(db: D1Database, { frequency, name_near_
     .prepare(`UPDATE reader_settings SET frequency = COALESCE(?, frequency), name_near_quote = COALESCE(?, name_near_quote) WHERE id = 'reader'`)
     .bind(frequency ?? null, name_near_quote === undefined ? null : Number(name_near_quote))
   // A reader trial's answer is reused for a day, and one given under the other rule would no longer say what the reader keeps.
-  const forgetTrials = db.prepare(`DELETE FROM tool_runs WHERE tool = 'read_article' AND finished_at IS NOT NULL`)
+  // Without its row, a trial still running stores nothing when it ends.
+  const forgetTrials = db.prepare(`DELETE FROM tool_runs WHERE tool = 'read_article'`)
   await db.batch(name_near_quote === undefined ? [saved] : [saved, forgetTrials])
 }

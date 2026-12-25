@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { FREQUENCIES, NAME_NEAR_CHARS, frequencyOf, providerName, type NewsReader, type ReaderSettings } from '../../shared/news-run.ts'
-import { RunLine, useEditorJson, useRunList } from '../components/NewsSearch.tsx'
+import { RunLine, refusalIn, useEditorJson, useRunList } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { Field } from '../components/form.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
@@ -120,9 +120,8 @@ function Choices({ reader, onSaved }: { reader: NewsReader; onSaved: (reader: Ne
     setError(null)
     try {
       const res = await postAsReader(READER_PATH, change)
-      const answer = (await res.json().catch(() => null)) as NewsReader | { error: string } | null
-      if (!res.ok || !answer || 'error' in answer) throw new Error(answer && 'error' in answer ? answer.error : `The site answered ${res.status}.`)
-      onSaved(answer)
+      if (!res.ok) throw new Error(String((await refusalIn(res)) ?? `The site answered ${res.status}.`))
+      onSaved((await res.json()) as NewsReader)
     } catch (err) {
       setError(`Not saved: ${errorText(err)}`)
     }
@@ -163,7 +162,8 @@ function Choices({ reader, onSaved }: { reader: NewsReader; onSaved: (reader: Ne
           <span className="font-bold">Also require that the article names the speaker within {NAME_NEAR_CHARS} characters of the quote</span>
         </label>
         <p className="mt-1 pl-6 text-sm text-muted">
-          A last name alone counts if the article gives the full name elsewhere. For a statement, the name has to be outside the quoted words. For a vote, a signature or another act, it can be inside them. A change applies to articles read from then on.
+          A last name alone counts if the article gives the full name elsewhere, unless it is also a common word, such as Green. For a statement, the name has to be outside the quote marks. For a vote, a signature or another act,
+          it can be in the quoted sentence. A change applies to articles read from then on.
         </p>
       </div>
       {error && (
