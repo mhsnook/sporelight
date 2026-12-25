@@ -21,7 +21,7 @@ export function AccountMenu() {
   if (isPending) return null
   if (!signedIn) {
     return (
-      <button type="button" className="btn btn-sm shadow-none" onClick={() => openSignIn()}>
+      <button type="button" className="btn btn-sm shrink-0 shadow-none" onClick={() => openSignIn()}>
         Sign in
       </button>
     )
@@ -29,7 +29,7 @@ export function AccountMenu() {
   return (
     // Not modal: locking the page's scroll would take its scrollbar away and move everything.
     <Menu.Root modal={false}>
-      <Menu.Trigger className="btn btn-sm max-w-44 pr-3 shadow-none data-popup-open:bg-ink data-popup-open:text-paper sm:max-w-64">
+      <Menu.Trigger className="btn btn-sm max-w-64 min-w-0 pr-3 shadow-none data-popup-open:bg-ink data-popup-open:text-paper">
         <span className="sr-only">Account: </span>
         <span className="truncate">{person?.display_name ?? 'Signed in'}</span>
         <DownIcon className="size-4 shrink-0" />

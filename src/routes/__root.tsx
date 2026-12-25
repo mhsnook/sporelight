@@ -31,14 +31,14 @@ function Header() {
   const settingUp = useLocation({ select: (l) => l.pathname === '/setup' })
   return (
     <header className="-mx-5 border-b-2 border-ink px-5 sm:-mx-8 sm:px-8">
-      <div className="flex flex-wrap items-center gap-x-8 pt-4 pb-2 sm:py-5">
+      <div className="flex flex-wrap items-center gap-x-4 pt-4 pb-2 md:gap-x-8 md:py-5">
         <Link to="/" className="flex min-h-11 items-center gap-2.5 sm:gap-3">
           <Logo />
           <span className="font-display text-xl font-black sm:text-2xl">Sporelight</span>
         </Link>
         {!settingUp && (
           <>
-            <nav aria-label="Site" className="order-last -mx-3.5 mt-1 flex w-full gap-1 text-[15px] font-semibold sm:order-none sm:mx-0 sm:mt-0 sm:w-auto">
+            <nav aria-label="Site" className="order-last -mx-3.5 mt-1 flex w-full gap-1 text-[15px] font-semibold md:order-none md:mx-0 md:mt-0 md:w-auto">
               <Link to="/questions" className={SITE_LINK}>
                 Questions
               </Link>
@@ -49,7 +49,8 @@ function Header() {
                 About
               </Link>
             </nav>
-            <div className="ml-auto">
+            {/* Takes what is left of the row, so a long name is cut short and does not start a row of its own. */}
+            <div className="flex min-w-0 flex-1 justify-end">
               <AccountMenu />
             </div>
           </>
@@ -103,10 +104,10 @@ function Root() {
             <Link to="/about" hash="privacy" className="link" onClick={scrollToStart}>
               Privacy
             </Link>
-            <Link to="/" hash="how" className="link">
+            <Link to="/" hash="how" className="link" onClick={scrollToStart}>
               How it works
             </Link>
-            <Link to="/" hash="own" className="link">
+            <Link to="/" hash="own" className="link" onClick={scrollToStart}>
               Run your own
             </Link>
           </span>

@@ -73,24 +73,32 @@ test('an editor finds /start in their account menu, by keyboard too', async ({ b
   await page.context().close()
 })
 
-test('the header has the same links in the same places for a signed-out reader and an editor, at desktop and phone widths', async ({ page, browser }) => {
+test('the header has the same links in the same places for everyone, however long their name, at every width', async ({ page, browser }) => {
   const editor = await editorPage(browser)
+  const member = await (await browser.newContext()).newPage()
+  await member.goto('/start')
+  await member.getByRole('main').getByRole('button', { name: 'Sign in' }).click()
+  await signInWithCode(member, `long-name-${Date.now()}@example.org`, { name: 'Longname '.repeat(7).slice(0, 60) })
   const places = async (on: Page) => {
     const links = on.getByRole('navigation', { name: 'Site' }).getByRole('link')
     await expect(links).toHaveText(['Questions', 'News', 'About'])
     return Promise.all((await links.all()).map((link) => link.boundingBox()))
   }
-  for (const width of [1280, 390, 320]) {
-    for (const on of [page, editor]) {
+  for (const width of [1280, 768, 640, 390, 320]) {
+    for (const on of [page, editor, member]) {
       await on.setViewportSize({ width, height: 800 })
       await on.goto('/questions')
     }
     await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeVisible()
     await expect(editor.getByRole('banner').getByRole('button', { name: /^Account/ })).toBeVisible()
-    expect(await places(editor)).toEqual(await places(page))
-    expect(await editor.getByRole('banner').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await expect(member.getByRole('banner').getByRole('button', { name: /Longname/ })).toBeVisible()
+    const signedOut = await places(page)
+    expect(await places(editor)).toEqual(signedOut)
+    expect(await places(member)).toEqual(signedOut)
+    expect(await member.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   }
   await editor.context().close()
+  await member.context().close()
 })
 
 test('when the news reader cannot be asked, its stage says so and the others still show', async ({ browser }) => {
@@ -117,7 +125,7 @@ test('someone signed out, and then a member, is told what an account is for and 
 
 test('a question that could not be marked as in the news is said to be unmarked', async ({ browser }) => {
   const page = await editorPage(browser)
-  await page.goto('/start?question=ka-commons')
+  await page.goto('/start?question=ka-commons&stage=news')
   await page.route('**/parties/**', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, body: '' }) : route.continue()))
   await stage(page, 'News reader').getByRole('button', { name: 'Mark it as in the news' }).click()
   await expect(page.getByRole('alert')).toContainText('was not marked as in the news')
