@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PartyColor } from '../../shared/schema.ts'
 import { decider, partyColor, role, seat, track } from './fixtures.ts'
-import { PARTY_FILLS, bodyParties, partyColorWrites, partyCounts, partyGroups } from './parties.ts'
+import { PARTY_FILLS, bodyParties, lookalikes, partyColorWrites, partyCounts, partyGroups } from './parties.ts'
 
 // One seat for each affiliation, held from `starts_on`.
 const chamber = (held: [affiliation: string | null, starts_on?: string][], day = '2026-11-01') => partyGroups(rowsOf(held), 'body', day)
@@ -59,6 +59,27 @@ describe('a colour an editor chose', () => {
     expect(third).toBe(PARTY_FILLS[2])
     expect(PARTY_FILLS.slice(1)).toContain(first)
     expect(first).not.toBe(third)
+  })
+
+  it('leaves the smallest parties grey, not the largest, when it takes a fixed colour out of use', () => {
+    const names = PARTY_FILLS.map((_, i) => `Party ${i}`)
+    const rows = rowsOf([...names.map((n): [string] => [n]), ['Party 9']], [partyColor('Party 9', PARTY_FILLS[0])])
+    const fills = bodyParties(rows, 'body', '2026-11-01').map((p) => p.fill)
+    expect(fills[0]).toBe(PARTY_FILLS[5])
+    expect(fills.slice(1, 5)).toEqual(PARTY_FILLS.slice(1, 5))
+    expect(PARTY_FILLS).not.toContain(fills[5])
+  })
+
+  it('keeps a fixed colour that some colour-blind readers would take for it from the other parties', () => {
+    // With deuteranopia this pink and the third fixed colour look the same.
+    const [, , third] = fills([partyColor('Highland', '#ee7fac')])
+    expect(third).not.toBe(PARTY_FILLS[2])
+  })
+
+  it('is pointed out where it looks like another party’s or the colour of independents', () => {
+    const parties = bodyParties(rowsOf(held, [partyColor('Highland', '#101010'), partyColor('Dockside', '#101012')]), 'body', '2026-11-01')
+    expect(lookalikes(parties[1], parties)).toEqual(['Dockside', 'Independent'])
+    expect(lookalikes(parties[0], parties)).toEqual([])
   })
 
   it('is listed for a party nobody has a seat for any more, so it can be taken away', () => {

@@ -136,6 +136,7 @@ test('an editor chooses a party’s colour on the body’s page, and readers see
   await row.getByRole('button', { name: `Red for ${party.name}` }).click()
   await expect(row.getByRole('button', { name: `Red for ${party.name}` })).toHaveAttribute('aria-pressed', 'true')
   await row.getByLabel(`Colour of ${party.name}`).fill('#0a7f3c')
+  await row.getByRole('button', { name: `Save the colour of ${party.name}` }).click()
   const stored = () => query<{ color: string }>(`SELECT color FROM party_colors WHERE affiliation = '${party.name}'`)
   await expect.poll(stored).toEqual([{ color: '#0a7f3c' }])
 

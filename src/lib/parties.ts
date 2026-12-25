@@ -8,8 +8,8 @@ export type PartyGroup = { name: string; fill: string; rank: number }
 // the greys below, by readers with protanopia, deuteranopia or tritanopia.
 export const PARTY_FILLS = ['#6145d6', '#ee7d2c', '#00cdb1', '#c52688', '#6f6900', '#c09bfc']
 const SMALLER_PARTY_FILL = '#979797'
-const INDEPENDENT: PartyGroup = { name: 'Independent', fill: 'var(--color-ink)', rank: 1000 }
-const NOT_RECORDED: PartyGroup = { name: 'No party recorded', fill: 'var(--color-surface)', rank: 1001 }
+const INDEPENDENT: PartyGroup = { name: 'Independent', fill: '#1b1b1b', rank: 1000 }
+const NOT_RECORDED: PartyGroup = { name: 'No party recorded', fill: '#ffffff', rank: 1001 }
 
 export const byParty = (a: PartyGroup, b: PartyGroup) => a.rank - b.rank || a.name.localeCompare(b.name)
 
@@ -32,12 +32,26 @@ export function bodyParties({ everyRoleByDecider, seatById, partyColors }: Party
   }
   const ranked = [...seatsOf].sort(([a, x], [b, y]) => y.held.size - x.held.size || y.ever.size - x.ever.size || a.localeCompare(b))
 
-  // A party keeps the fixed colour of its rank, unless that looks like one an editor chose for another party.
+  // A party keeps the fixed colour of its rank, unless that looks like one an editor chose for another party. It then
+  // takes one nobody has, or else the one the smallest party has, so that the smallest are the ones left grey.
   const free = PARTY_FILLS.filter((fill) => ![...chosen.values()].some((c) => looksLike(c, fill)))
-  const ownFill = (rank: number) => free.find((fill) => fill === PARTY_FILLS[rank])
-  const spare = free.filter((fill) => !ranked.some(([name], rank) => !chosen.has(name) && ownFill(rank) === fill))
-  return ranked.map(([name, { held }], rank) => ({ name, rank, seats: held.size, chosen: chosen.has(name), fill: chosen.get(name) ?? ownFill(rank) ?? spare.shift() ?? SMALLER_PARTY_FILL }))
+  const given = new Map(ranked.flatMap(([name], rank) => (!chosen.has(name) && free.includes(PARTY_FILLS[rank]) ? [[name, PARTY_FILLS[rank]] as const] : [])))
+  const spare = free.filter((fill) => ![...given.values()].includes(fill))
+  const unchosen = ranked.map(([name]) => name).filter((name) => !chosen.has(name))
+  unchosen.forEach((name, at) => {
+    if (given.has(name)) return
+    const smaller = unchosen.slice(at + 1).findLast((n) => given.has(n))
+    const fill = spare.shift() ?? given.get(smaller ?? '')
+    if (!fill) return
+    if (smaller && given.get(smaller) === fill) given.delete(smaller)
+    given.set(name, fill)
+  })
+  return ranked.map(([name, { held }], rank) => ({ name, rank, seats: held.size, chosen: chosen.has(name), fill: chosen.get(name) ?? given.get(name) ?? SMALLER_PARTY_FILL }))
 }
+
+// The other groups on a body's charts that some readers may not tell from this party by colour.
+export const lookalikes = (party: BodyParty, parties: readonly BodyParty[]): string[] =>
+  [...parties, INDEPENDENT, NOT_RECORDED].filter((other) => other.name !== party.name && looksLike(party.fill, other.fill)).map((other) => other.name)
 
 // Which party group each affiliation in a body falls in.
 export function partyGroups(rows: PartyRows, bodyId: string, day: string): (affiliation: string | null) => PartyGroup {
@@ -57,14 +71,29 @@ export function partyColorWrites(bodyId: string, affiliation: string, color: str
   return stored.color === row.color ? [] : [{ on: 'party_colors', type: 'update', id: stored.id, changes: { color: row.color } }]
 }
 
-// Whether two #rrggbb colours are too close to tell two parties apart by: their distance in OKLab, where 0.15 is easily seen.
+// Protanopia, deuteranopia and tritanopia, as Machado, Oliveira and Fernandes (2009) simulate them on linear RGB.
+const COLOR_BLINDNESS = [
+  [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+]
+
+// Whether two #rrggbb colours are too close to tell two parties apart by, with full colour vision or without:
+// their distance in OKLab, where people with full colour vision are asked for more.
 function looksLike(a: string, b: string): boolean {
-  const [x, y] = [a, b].map(oklab)
-  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 0.15
+  const [x, y] = [a, b].map(linearRgb)
+  const seenBy = (blindness: number[][]) => [x, y].map((rgb) => blindness.map((row) => Math.min(1, Math.max(0, row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2]))))
+  return distance(x, y) < 0.15 || COLOR_BLINDNESS.map(seenBy).some(([p, q]) => distance(p, q) < 0.08)
 }
 
-function oklab(hex: string): [number, number, number] {
-  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+const linearRgb = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+
+function distance(p: number[], q: number[]): number {
+  const [x, y] = [p, q].map(oklab)
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2])
+}
+
+function oklab([r, g, b]: number[]): number[] {
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)

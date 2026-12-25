@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Body } from '../../shared/schema.ts'
-import { bodyParties, partyColorWrites, type BodyParty } from '../lib/parties.ts'
+import { bodyParties, lookalikes, partyColorWrites, type BodyParty } from '../lib/parties.ts'
 import { plural } from '../lib/position.ts'
 import { commit } from '../lib/review.ts'
 import { today, useTracker } from '../lib/tracker.tsx'
@@ -31,7 +31,7 @@ export function PartyColors({ body }: { body: Body }) {
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {parties.map((party) => (
-            <PartyColorItem key={party.name} body={body} party={party} />
+            <PartyColorItem key={party.name} body={body} party={party} alike={party.chosen ? lookalikes(party, parties) : []} />
           ))}
         </ul>
       )}
@@ -39,7 +39,7 @@ export function PartyColors({ body }: { body: Body }) {
   )
 }
 
-function PartyColorItem({ body, party }: { body: Body; party: BodyParty }) {
+function PartyColorItem({ body, party, alike }: { body: Body; party: BodyParty; alike: string[] }) {
   const { tracker } = useTracker()
   const [picking, setPicking] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -67,13 +67,12 @@ function PartyColorItem({ body, party }: { body: Body; party: BodyParty }) {
           className="h-9 w-14 cursor-pointer rounded-lg border-2 border-ink bg-surface p-1"
           value={picking ?? party.fill}
           onChange={(e) => setPicking(e.target.value)}
-          // React's onChange runs at every move inside the picker. The browser's own change event comes once, when a colour is settled on.
-          ref={(input) => {
-            const settle = () => input && choose(input.value)
-            input?.addEventListener('change', settle)
-            return () => input?.removeEventListener('change', settle)
-          }}
         />
+        {picking !== null && picking !== party.fill && (
+          <button type="button" className="btn btn-sm" onClick={() => choose(picking)}>
+            Save<span className="sr-only"> the colour of {party.name}</span>
+          </button>
+        )}
         {SUGGESTED.map(({ name, color }) => (
           <button
             key={color}
@@ -92,6 +91,7 @@ function PartyColorItem({ body, party }: { body: Body; party: BodyParty }) {
           </button>
         )}
       </div>
+      {alike.length > 0 && <p className="text-muted">Some readers may not tell this colour from the one for {alike.join(' or ')}.</p>}
       {error && <p className="text-sm text-oppose">{error}</p>}
     </li>
   )
