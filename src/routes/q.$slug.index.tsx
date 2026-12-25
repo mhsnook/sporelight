@@ -66,6 +66,7 @@ function Board() {
   useEffect(() => {
     if (hasCharts) settledFor.current = question?.id
   }, [hasCharts, question?.id])
+  const isEditor = useIsEditor()
   const day = today()
   const hasParties = useMemo(() => rows.some((r) => r.seat.is_voting && isParty(r.incumbent.role.affiliation)), [rows])
   const partyOf = useMemo(() => {
@@ -187,6 +188,11 @@ function Board() {
                 chosen={partyOf && 'party'}
                 onChoose={(view) => set({ view })}
               />
+              {partyOf && isEditor && (
+                <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="party-colors" className="link text-sm">
+                  Choose these colours on the body’s page
+                </Link>
+              )}
             </div>
           )}
           <div className={`grid gap-4 ${charts.length > 1 ? 'lg:grid-cols-2' : ''}`}>
@@ -278,7 +284,7 @@ function Board() {
               <h2 className="mb-3 text-lg font-semibold">Not decided yet</h2>
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {undecided.map((row) => (
-                  <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                  <li key={row.seat.id} className="rounded-xl border-2 border-line bg-surface py-2 pr-3 pl-4">
                     <span className="block text-xs text-muted">{row.seat.label}</span>
                     {row.alternates.map((a, i) => (
                       <span key={a.decider.id}>
@@ -299,7 +305,7 @@ function Board() {
               <h2 className="mb-3 text-lg font-semibold">Vacant</h2>
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {vacant.map((row) => (
-                  <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                  <li key={row.seat.id} className="rounded-xl border-2 border-line bg-surface py-2 pr-3 pl-4">
                     <span className="block text-xs text-muted">{row.seat.label}</span>
                     {row.upcoming.length === 0 && <span className="text-sm text-muted">Nobody holds this seat.</span>}
                     {row.upcoming.map((c) => (

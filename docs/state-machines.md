@@ -199,6 +199,7 @@ Governs the bodies questions are put to, the one future changeover each can name
 **States.**
 - Stored per body: `name`, `slug`, `jurisdiction`, `description`, `sort`, `is_demo`, `next_term_on`, `next_term_label`.
 - Derived per body: whether anything hangs from it (`bodyDependents`, `src/lib/body-form.ts`); whether its next term is still ahead of the site's day, which is when pages offer the next-term view (section 4).
+- Stored per party of a body: the colour an editor chose (`party_colors`, `migrations/0036_party_colors.sql`), as no row or one row. An editor adds, changes or removes it on the body's page (`partyColorWrites`, `src/lib/parties.ts`); with no row, `bodyParties` gives the party a colour by its rank. The database refuses text that is not `#rrggbb`. A row outlives the last role with that party name and stays listed until it is removed; while it exists the body cannot be removed.
 - Derived per chamber: it exists while a seat, a question listed under the body, or an office of the body names it.
 
 **Transitions.**
@@ -1596,7 +1597,7 @@ Governs what each connection may read, what each write may change, and when a br
 
 | Collections | Read | Insert, update, delete |
 | --- | --- | --- |
-| the 16 public tables other than reviews | everyone | editors |
+| the public tables other than reviews and decisions | everyone | editors |
 | reviews | everyone | the row's `reviewer_id` only |
 | decisions (section 10a) | everyone | insert: editors; no update or delete |
 | proposals, proposal_items (sliced) | everyone | editors |

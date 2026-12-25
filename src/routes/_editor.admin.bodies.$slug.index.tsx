@@ -14,6 +14,7 @@ import { NotFound, Syncing } from '../components/bits.tsx'
 import { BodyForm } from '../components/BodyForm.tsx'
 import { Blocs, Parties } from '../components/GroupForm.tsx'
 import { OfficeList } from '../components/OfficeForm.tsx'
+import { PartyColors } from '../components/PartyColors.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
 import { Columns, Field, Problems, Section, notSaved, useSave } from '../components/form.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
@@ -50,6 +51,7 @@ function EditBody() {
             <Seats body={body} />
             <Offices body={body} />
             <Parties body={body} />
+            <PartyColors body={body} />
             <Blocs body={body} />
             <Questions body={body} />
           </>

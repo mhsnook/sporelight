@@ -140,6 +140,15 @@ export const groupSpeakerSchema = z.object({
 })
 export type GroupSpeaker = z.infer<typeof groupSpeakerSchema>
 
+// The colour an editor chose for a party in a body, spelled as `roles.affiliation` has it.
+export const partyColorSchema = z.object({
+  id: z.string(),
+  body_id: z.string(),
+  affiliation: z.string(),
+  color: z.string().regex(/^#[0-9a-f]{6}$/),
+})
+export type PartyColor = z.infer<typeof partyColorSchema>
+
 // Whether a dated row holds on a day. A null start is "since before we kept
 // track" and a null end is "no end known". The end day itself is excluded, so
 // one holder can end on the day the next starts.
@@ -729,6 +738,7 @@ export const publicCollections = [
   definePartyCollection({ name: 'bloc_members', key: 'id', schema: blocMemberSchema, access: editorWrites }),
   definePartyCollection({ name: 'bloc_questions', key: 'id', schema: blocQuestionSchema, access: editorWrites }),
   definePartyCollection({ name: 'group_speakers', key: 'id', schema: groupSpeakerSchema, access: editorWrites }),
+  definePartyCollection({ name: 'party_colors', key: 'id', schema: partyColorSchema, access: editorWrites }),
 ] as const
 
 // Unreviewed proposals are public. Add no column here that only an editor

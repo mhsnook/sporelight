@@ -180,9 +180,9 @@ export function Hemicycle({
           {canReach && <path d={linePath} fill="none" stroke="var(--color-ink)" strokeWidth={0.5} strokeLinejoin="round" strokeLinecap="round" />}
         </svg>
         <p className="pointer-events-none absolute inset-x-0 bottom-0 text-center leading-none">
-          <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{alignedSeats}</span>
-          <span className="text-[11px] text-muted sm:text-xs">{question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : question.verb}</span>
-          {presumedAligned > 0 && <span className="block text-[11px] text-muted tabular-nums sm:text-xs">+{presumedAligned} presumed</span>}
+          <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{parties ? seats.length : alignedSeats}</span>
+          <span className="text-[11px] text-muted sm:text-xs">{parties ? (seats.length === 1 ? 'seat held' : 'seats held') : question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : question.verb}</span>
+          {!parties && presumedAligned > 0 && <span className="block text-[11px] text-muted tabular-nums sm:text-xs">+{presumedAligned} presumed</span>}
         </p>
 
         {shown && tip && (

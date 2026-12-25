@@ -1,0 +1,98 @@
+import { useState } from 'react'
+import type { Body } from '../../shared/schema.ts'
+import { bodyParties, partyColorWrites, type BodyParty } from '../lib/parties.ts'
+import { plural } from '../lib/position.ts'
+import { commit } from '../lib/review.ts'
+import { today, useTracker } from '../lib/tracker.tsx'
+import { Section, notSaved } from './form.tsx'
+
+const SUGGESTED = [
+  { name: 'Red', color: '#e02b35' },
+  { name: 'Orange', color: '#f47230' },
+  { name: 'Yellow', color: '#f2c200' },
+  { name: 'Green', color: '#17803d' },
+  { name: 'Light blue', color: '#4fa8e8' },
+  { name: 'Blue', color: '#1f5fd0' },
+  { name: 'Purple', color: '#7b3fb5' },
+  { name: 'Pink', color: '#ee7fac' },
+]
+
+export function PartyColors({ body }: { body: Body }) {
+  const { tracker } = useTracker()
+  const parties = bodyParties(tracker, body.id, today())
+  return (
+    <Section
+      id="party-colors"
+      title="Party colours"
+      hint="A question’s seat chart can be coloured by party. A party with no colour chosen here is given one, which can change as the number of seats it holds does."
+    >
+      {parties.length === 0 ? (
+        <p className="text-sm">No voting seat here has had a holder with a party.</p>
+      ) : (
+        <ul className="divide-y divide-line border-y border-line">
+          {parties.map((party) => (
+            <PartyColorItem key={party.name} body={body} party={party} />
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+function PartyColorItem({ body, party }: { body: Body; party: BodyParty }) {
+  const { tracker } = useTracker()
+  const [picking, setPicking] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  function choose(color: string | null) {
+    setPicking(null)
+    setError(null)
+    const writes = partyColorWrites(body.id, party.name, color, tracker.partyColors)
+    if (writes.length > 0) commit(writes).catch((err: unknown) => setError(notSaved(err)))
+  }
+
+  return (
+    <li className="space-y-2 py-3 text-sm">
+      <p>
+        <span className="font-medium">{party.name}</span>
+        <span className="text-muted">
+          {' '}
+          · {plural(party.seats, 'seat', 'seats')} today · {party.chosen ? 'colour chosen' : 'colour given automatically'}
+        </span>
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="color"
+          aria-label={`Colour of ${party.name}`}
+          className="h-9 w-14 cursor-pointer rounded-lg border-2 border-ink bg-surface p-1"
+          value={picking ?? party.fill}
+          onChange={(e) => setPicking(e.target.value)}
+          // React's onChange runs at every move inside the picker. The browser's own change event comes once, when a colour is settled on.
+          ref={(input) => {
+            const settle = () => input && choose(input.value)
+            input?.addEventListener('change', settle)
+            return () => input?.removeEventListener('change', settle)
+          }}
+        />
+        {SUGGESTED.map(({ name, color }) => (
+          <button
+            key={color}
+            type="button"
+            title={name}
+            aria-label={`${name} for ${party.name}`}
+            aria-pressed={party.chosen && party.fill === color}
+            onClick={() => choose(color)}
+            className="size-7 cursor-pointer rounded-full border-2 border-ink aria-pressed:ring-2 aria-pressed:ring-ink aria-pressed:ring-offset-2"
+            style={{ background: color }}
+          />
+        ))}
+        {party.chosen && (
+          <button type="button" className="link" onClick={() => choose(null)}>
+            Remove<span className="sr-only"> the colour chosen for {party.name}</span>
+          </button>
+        )}
+      </div>
+      {error && <p className="text-sm text-oppose">{error}</p>}
+    </li>
+  )
+}

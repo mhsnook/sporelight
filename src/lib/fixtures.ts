@@ -1,4 +1,4 @@
-import type { Act, Bloc, BlocMember, BlocQuestion, Decider, Decision, GroupSpeaker, Office, OfficeHolder, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
+import type { Act, Bloc, BlocMember, BlocQuestion, Decider, Decision, GroupSpeaker, Office, OfficeHolder, PartyColor, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
 import { EDITORS_ID, NEWS_READER_ID, pairId } from '../../shared/schema.ts'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { buildTracker, type Reviewer, type TrackerData } from './build-tracker.ts'
@@ -66,6 +66,7 @@ export const bloc = (id: string, over: Partial<Bloc> = {}): Bloc => ({ id, body_
 export const blocMember = (blocId: string, deciderId: string): BlocMember => ({ id: `${blocId}:${deciderId}`, bloc_id: blocId, decider_id: deciderId })
 export const blocQuestion = (blocId: string, questionId: string): BlocQuestion => ({ id: `${blocId}:${questionId}`, bloc_id: blocId, question_id: questionId })
 export const partySpeaker = (affiliation: string, deciderId: string, bodyId = 'body'): GroupSpeaker => ({ id: `${bodyId}:${affiliation}:${deciderId}`, decider_id: deciderId, bloc_id: null, body_id: bodyId, affiliation })
+export const partyColor = (affiliation: string, color: string, bodyId = 'body'): PartyColor => ({ id: `${bodyId}:${affiliation}`, body_id: bodyId, affiliation, color })
 export const blocSpeaker = (blocId: string, deciderId: string): GroupSpeaker => ({ id: `${blocId}:${deciderId}`, decider_id: deciderId, bloc_id: blocId, body_id: null, affiliation: null })
 export const proposal = (id: string, sourceId: string, over: Partial<Proposal> = {}): Proposal => ({ id, source_id: sourceId, origin: 'reader', submitted_by: null, status: 'pending', unread: null, created_at: '2026-01-01T00:00:00.000Z', reviewed_at: null, reviewed_by: null, ...over })
 export const item = (id: string, proposalId: string, deciderId: string, questionId: string, over: Partial<ProposalItem> = {}): ProposalItem => ({
@@ -104,6 +105,7 @@ export const data = (over: Partial<TrackerData>): TrackerData => ({
   blocMembers: [],
   blocQuestions: [],
   groupSpeakers: [],
+  partyColors: [],
   people: [reviewer(EDITORS_ID)],
   ...over,
 })

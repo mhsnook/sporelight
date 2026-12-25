@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { query } from './db.ts'
-import { TODAY, editorId, insert, partyWrite } from './fixtures.ts'
+import { TODAY, editorId, insert, partyWrite, signInAsEditor } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -114,6 +114,39 @@ test('a reader colours the seats by party, with each party named and counted, an
   await view.getByRole('button', { name: 'Standing' }).click()
   await expect(page).not.toHaveURL(/view=/)
   await expect(page.locator('figure').first().getByRole('img')).toHaveAttribute('aria-label', /Supports: \d+/)
+})
+
+test('an editor chooses a party’s colour on the body’s page, and readers see it in the party view', async ({ page }) => {
+  const [party] = query<{ name: string; slug: string }>(`SELECT r.affiliation AS name, b.slug FROM roles r JOIN seats s ON s.id = r.seat_id JOIN bodies b ON b.id = s.body_id JOIN questions q ON q.body_id = b.id WHERE q.id = 'free-ferry' AND r.affiliation <> 'Independent' ORDER BY r.affiliation LIMIT 1`)
+  const fillOf = () => chart(page).getByRole('list', { name: /^Parties in/ }).getByRole('listitem').filter({ hasText: party.name }).locator('span').first()
+  const partyView = `${main}?view=party`
+
+  await page.goto(partyView)
+  await expect(fillOf()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Choose these colours on the body’s page' })).toHaveCount(0)
+  // The middle of the chart counts its seats, not those who support the question.
+  await expect(chart(page)).toContainText(`${await chart(page).locator('svg[role="img"] > g').count()}seats held`)
+
+  await signInAsEditor(page)
+  await page.goto(partyView)
+  await page.getByRole('link', { name: 'Choose these colours on the body’s page' }).click()
+  await expect(page).toHaveURL(new RegExp(`/admin/bodies/${party.slug}`))
+  const row = page.getByRole('region', { name: 'Party colours' }).getByRole('listitem').filter({ hasText: party.name })
+  await expect(row).toContainText('colour given automatically')
+  await row.getByRole('button', { name: `Red for ${party.name}` }).click()
+  await expect(row.getByRole('button', { name: `Red for ${party.name}` })).toHaveAttribute('aria-pressed', 'true')
+  await row.getByLabel(`Colour of ${party.name}`).fill('#0a7f3c')
+  const stored = () => query<{ color: string }>(`SELECT color FROM party_colors WHERE affiliation = '${party.name}'`)
+  await expect.poll(stored).toEqual([{ color: '#0a7f3c' }])
+
+  await page.goto(partyView)
+  await expect(fillOf()).toHaveCSS('background-color', 'rgb(10, 127, 60)')
+  await expect(chart(page).locator('svg[role="img"] > g > circle[fill="#0a7f3c"]').first()).toBeVisible()
+
+  await page.goto(`/admin/bodies/${party.slug}`)
+  await row.getByRole('button', { name: `Remove the colour chosen for ${party.name}` }).click()
+  await expect(row).toContainText('colour given automatically')
+  await expect.poll(stored).toEqual([])
 })
 
 test('a body with no parties on record has no party view, even by its link', async ({ page }) => {

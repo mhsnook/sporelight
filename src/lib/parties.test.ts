@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { decider, role, seat, track } from './fixtures.ts'
-import { PARTY_FILLS, partyCounts, partyGroups } from './parties.ts'
+import type { PartyColor } from '../../shared/schema.ts'
+import { decider, partyColor, role, seat, track } from './fixtures.ts'
+import { PARTY_FILLS, bodyParties, partyColorWrites, partyCounts, partyGroups } from './parties.ts'
 
 // One seat for each affiliation, held from `starts_on`.
-const chamber = (held: [affiliation: string | null, starts_on?: string][], day = '2026-11-01') => {
+const chamber = (held: [affiliation: string | null, starts_on?: string][], day = '2026-11-01') => partyGroups(rowsOf(held), 'body', day)
+const rowsOf = (held: [affiliation: string | null, starts_on?: string][], partyColors: PartyColor[] = []) => {
   const ids = held.map((_, i) => `p${i}`)
-  const t = track({
+  return track({
+    partyColors,
     deciders: ids.map(decider),
     seats: [...ids.map((id) => seat(id)), seat('elsewhere', { body_id: 'other' })],
     roles: [...held.map(([affiliation, starts_on = null], i) => role(ids[i], ids[i], { affiliation, starts_on })), role('elsewhere', 'p0', { affiliation: 'Highland' })],
   })
-  return partyGroups(t, 'body', day)
 }
 
 describe('partyGroups', () => {
@@ -39,6 +41,50 @@ describe('partyGroups', () => {
     expect(new Set(fills.slice(0, PARTY_FILLS.length)).size).toBe(PARTY_FILLS.length)
     expect(fills.at(-1)).toBe(fills.at(-2))
     expect(PARTY_FILLS).not.toContain(fills.at(-1))
+  })
+})
+
+describe('a colour an editor chose', () => {
+  const held: [string][] = [['Tidewater'], ['Tidewater'], ['Tidewater'], ['Highland'], ['Highland'], ['Dockside']]
+  const fills = (partyColors: PartyColor[]) => bodyParties(rowsOf(held, partyColors), 'body', '2026-11-01').map((p) => p.fill)
+
+  it('is the party’s on that body, whatever its rank, and leaves the others as they were', () => {
+    expect(fills([partyColor('Highland', '#101010'), partyColor('Tidewater', '#202020', 'other')])).toEqual([PARTY_FILLS[0], '#101010', PARTY_FILLS[2]])
+  })
+
+  it('moves a party that was given nearly the same colour to one nobody has', () => {
+    const near = PARTY_FILLS[0].replace(/.$/, '0')
+    const [first, second, third] = fills([partyColor('Highland', near)])
+    expect(second).toBe(near)
+    expect(third).toBe(PARTY_FILLS[2])
+    expect(PARTY_FILLS.slice(1)).toContain(first)
+    expect(first).not.toBe(third)
+  })
+
+  it('is listed for a party nobody has a seat for any more, so it can be taken away', () => {
+    const parties = bodyParties(rowsOf(held, [partyColor('Orchard', '#101010')]), 'body', '2026-11-01')
+    expect(parties.map((p) => [p.name, p.seats, p.chosen])).toEqual([
+      ['Tidewater', 3, false],
+      ['Highland', 2, false],
+      ['Dockside', 1, false],
+      ['Orchard', 0, true],
+    ])
+  })
+})
+
+describe('partyColorWrites', () => {
+  const stored = [partyColor('Tidewater', '#102030'), partyColor('Tidewater', '#405060', 'other')]
+
+  it('adds, changes or removes the one row for the party on that body', () => {
+    expect(partyColorWrites('body', 'Highland', '#ABCDEF', stored)).toEqual([{ on: 'party_colors', type: 'insert', row: partyColor('Highland', '#abcdef') }])
+    expect(partyColorWrites('other', 'Tidewater', '#abcdef', stored)).toEqual([{ on: 'party_colors', type: 'update', id: 'other:Tidewater', changes: { color: '#abcdef' } }])
+    expect(partyColorWrites('body', 'Tidewater', null, stored)).toEqual([{ on: 'party_colors', type: 'delete', id: 'body:Tidewater' }])
+  })
+
+  it('writes nothing when nothing changes, and refuses what is not a colour', () => {
+    expect(partyColorWrites('body', 'Tidewater', '#102030', stored)).toEqual([])
+    expect(partyColorWrites('body', 'Highland', null, stored)).toEqual([])
+    expect(() => partyColorWrites('body', 'Highland', 'red', stored)).toThrow()
   })
 })
 
