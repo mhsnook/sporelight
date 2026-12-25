@@ -991,7 +991,7 @@ test('names an editor gives a question’s two directions are used on its review
   await expect(page.getByRole('button', { name: /^Keep the reeds\s*1$/ })).toBeVisible()
   await expect(page.locator('figure').getByText('Keep the reeds', { exact: true })).toBeVisible()
   await page.goto('/p/bartholomew-sato')
-  await expect(page.getByRole('listitem').filter({ hasText: quote }).last()).toContainText('Keep the reeds·the reed bed')
+  await expect(page.getByRole('listitem').filter({ has: page.getByRole('link', { name: `Reed bed ${stamp}`, exact: true }) })).toContainText('Keep the reeds')
   await page.goto(`/q/${id}/bartholomew-sato`)
   await expect(page.getByText('Keep the reeds', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('Supports', { exact: true })).toHaveCount(0)
