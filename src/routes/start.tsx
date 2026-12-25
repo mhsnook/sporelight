@@ -9,10 +9,9 @@ import { errorText } from '../lib/errors.ts'
 import { queueReason, runStatus, runSummary } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
 import { STAGES, type Stage, type StageState, type Start } from '../lib/start.ts'
-import { hideStartLink, useProposals, useStart, useStartLinkHidden } from '../lib/start-rows.ts'
+import { useProposals, useStart } from '../lib/start-rows.ts'
 import { useDates } from '../lib/tracker.tsx'
 import { Syncing } from '../components/bits.tsx'
-import { askForName } from '../components/NameDialog.tsx'
 import { useEditorJson, useRunList } from '../components/NewsSearch.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 import { openSignIn } from '../components/SignIn.tsx'
@@ -21,9 +20,14 @@ import { StageIcon } from '../components/StageIcon.tsx'
 export const Route = createFileRoute('/start')({
   component: StartPage,
   head: () => headTitle('Getting started'),
-  // The question the stages are about, by its slug.
-  validateSearch: (s: Record<string, unknown>): { question?: string } => ({ question: typeof s.question === 'string' && s.question ? s.question : undefined }),
+  // The question the stages are about, by its slug, and the stage shown, or `all` for a list of them.
+  validateSearch: (s: Record<string, unknown>): { question?: string; stage?: Shown } => ({
+    question: typeof s.question === 'string' && s.question ? s.question : undefined,
+    stage: ([...STAGES, 'all'] as const).find((stage) => stage === s.stage),
+  }),
 })
+
+type Shown = Stage | 'all'
 
 function StartPage() {
   const { role, isPending } = useSession()
@@ -33,7 +37,6 @@ function StartPage() {
 }
 
 const TITLE: Record<Stage, string> = {
-  name: 'Your name',
   question: 'Question desk',
   roster: 'Roster desk',
   news: 'News reader',
@@ -65,17 +68,16 @@ function EditorStart() {
   const start = useStart({ news, proposals, asked })
   const [notSaved, setNotSaved] = useState<string | null>(null)
   const reader: Reader = { settings: settings.data, runs: list.data?.runs, failure: settings.failure ?? list.failure }
-  // Held until the reader has answered or failed, so the stage marked as next does not change under the reader's eyes.
-  if (!start || !proposals || ((!reader.settings || !reader.runs) && !reader.failure)) return <Syncing />
+  // Held until the reader has answered or failed, since the stage shown on arrival depends on it.
+  if (!start || ((!reader.settings || !reader.runs) && !reader.failure)) return <Syncing />
 
-  // The mark shows at once and can meet the last stage, which swaps the cards for the summary. So a failure is said by the page.
+  // Another stage can be chosen before the write fails, so the page says so and not the stage.
   function markInNews(question: FramedQuestion) {
     setNotSaved(null)
     db.questions.update(question.id, (q) => void (q.is_hot = true)).isPersisted.promise.catch((err: unknown) => setNotSaved(`“${question.short_title}” was not marked as in the news: ${errorText(err)}`))
   }
 
   const text: Record<Stage, StageText> = {
-    name: nameText(person?.display_name ?? null),
     question: questionText(start),
     roster: rosterText(start),
     news: { fact: <NewsFact reader={reader} start={start} />, about: 'It searches the news once a day for the questions marked as in the news, and reads what it finds for the people on their rosters.', actions: <NewsActions start={start} onMark={markInNews} /> },
@@ -83,7 +85,6 @@ function EditorStart() {
     partners: PARTNERS,
     reviews: reviewsText(start),
   }
-  const { next, finished } = start
   return (
     <div className="space-y-8">
       {setUpBy === id && <p className="rounded-xl border-2 border-ink bg-mint px-4 py-2.5 font-semibold">You are this site’s first editor.</p>}
@@ -93,28 +94,45 @@ function EditorStart() {
         </p>
       )}
       <header className="space-y-2 md:text-center">
-        <h1 className="h-section">{finished ? 'This site is set up' : 'Getting started'}</h1>
-        <p className="mx-auto max-w-2xl text-muted sm:text-lg">
-          {finished ? 'What is on file now, and where to change it.' : 'What this site needs before it can follow a question. The stages can be done in any order.'}
-        </p>
+        <h1 className="h-section">Getting started</h1>
+        <p className="mx-auto max-w-2xl text-balance text-muted sm:text-lg">What this site needs before it can follow a question. The stages can be done in any order.</p>
+        {!person?.display_name && (
+          <p className="text-sm text-muted">
+            You have not chosen a name yet.{' '}
+            <Link to="/profile" className="link">
+              Choose one on your profile
+            </Link>
+          </p>
+        )}
       </header>
-      <Tiles start={start} />
-      {finished ? (
-        <Summary start={start} text={text} />
-      ) : (
-        <>
-          {next && <StageCard stage={next} state="to_do" text={text[next]} isNext />}
-          <ol className="grid gap-6 lg:grid-cols-2">
-            {STAGES.filter((s) => s !== next).map((stage) => (
-              <li key={stage} className="grid">
-                <StageCard stage={stage} state={start.states[stage]} text={text[stage]} />
-              </li>
-            ))}
-          </ol>
-          <HeaderLinkChoice />
-        </>
-      )}
+      <Stages start={start} text={text} />
     </div>
+  )
+}
+
+// The row of stages, and under it the one chosen or the list of them all.
+function Stages({ start, text }: { start: Start; text: Record<Stage, StageText> }) {
+  const { stage: chosen } = Route.useSearch()
+  // With none chosen, the first stage to do on arrival stays in view when it is done, so its result can be read.
+  const [arrival, setArrival] = useState({ chosen, shown: start.next ?? ('all' as const) })
+  if (arrival.chosen !== chosen) setArrival({ chosen, shown: start.next ?? 'all' })
+  const shown: Shown = chosen ?? arrival.shown
+  return (
+    <>
+      <Tiles start={start} shown={shown} />
+      {shown === 'all' ? (
+        <StageList start={start} text={text} />
+      ) : (
+        <div className="space-y-5">
+          <StageCard stage={shown} state={start.states[shown]} text={text[shown]} />
+          <p>
+            <Link to="/start" search={(prev) => ({ ...prev, stage: 'all' })} replace resetScroll={false} className="link text-sm font-semibold">
+              Every stage in a list
+            </Link>
+          </p>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -126,29 +144,32 @@ const TILE: Record<StageState, string> = {
   not_available: 'border-transparent bg-ink/[0.07]',
 }
 
-// Every stage in a row, each a link to its card. The icon of one not begun is faded.
-function Tiles({ start }: { start: Start }) {
+// Every stage in a row, each a link that shows it below. The icon of one not begun is faded.
+function Tiles({ start, shown }: { start: Start; shown: Shown }) {
   return (
     <nav aria-label="Stages">
-      <ol className="mx-auto grid max-w-4xl grid-cols-4 gap-2 sm:grid-cols-7 sm:gap-2.5">
+      <ol className="mx-auto grid max-w-4xl grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-2.5">
         {STAGES.map((stage) => {
           const state = start.states[stage]
-          const isNext = stage === start.next
-          const begun = isNext || state === 'done' || state === 'under_way'
+          const isShown = stage === shown
+          const begun = state === 'done' || state === 'under_way'
           return (
             <li key={stage} className="grid">
-              {/* Not a router link, which would drop the chosen question from the address. */}
-              <a
-                href={`#${stage}`}
-                className={`flex flex-col items-center gap-1 rounded-xl border-2 px-1 py-3 text-center hover:border-ink ${isNext ? 'border-ink bg-surface shadow-hard-go' : TILE[state ?? 'to_do']}`}
+              <Link
+                to="/start"
+                search={(prev) => ({ ...prev, stage })}
+                replace
+                resetScroll={false}
+                aria-current={isShown ? 'page' : undefined}
+                className={`flex flex-col items-center gap-1 rounded-xl border-2 px-1 py-3 text-center hover:border-ink ${isShown ? 'border-ink bg-surface shadow-hard-go' : TILE[state ?? 'to_do']}`}
               >
-                <StageIcon stage={stage} className={`size-8 ${begun ? '' : 'opacity-40'}`} />
-                <span className="text-[13px] leading-tight font-bold">{TITLE[stage]}</span>
-                <span className="mt-auto text-[11px] leading-tight font-semibold text-muted">
+                <StageIcon stage={stage} className={`size-8 ${begun || isShown ? '' : 'opacity-40'}`} />
+                <span className="text-[13px] leading-tight font-bold sm:text-sm">{TITLE[stage]}</span>
+                <span className="mt-auto text-xs leading-tight font-semibold text-muted">
                   {state === 'done' && <span aria-hidden>✓ </span>}
-                  {isNext ? 'Next' : stateLabel(state)}
+                  {stateLabel(state)}
                 </span>
-              </a>
+              </Link>
             </li>
           )
         })}
@@ -169,44 +190,43 @@ const StateTag = ({ state }: { state: StageState | undefined }) => (
   <span className={`tag rounded-full border-2 px-2.5 py-0.5 whitespace-nowrap ${state ? STATE_STYLE[state] : 'border-line text-muted'}`}>{stateLabel(state)}</span>
 )
 
-const ICON_FILL: Record<Stage, string> = { name: 'bg-surface', question: 'bg-surface', roster: 'bg-mint', news: 'bg-mixed', people: 'bg-lean-support', partners: 'bg-mint', reviews: 'bg-surface' }
+const ICON_FILL: Record<Stage, string> = { question: 'bg-surface', roster: 'bg-mint', news: 'bg-mixed', people: 'bg-lean-support', partners: 'bg-mint', reviews: 'bg-surface' }
 
 function RoundIcon({ stage, className, iconClassName }: { stage: Stage; className: string; iconClassName: string }) {
   return (
-    <span className={`grid shrink-0 place-items-center rounded-full border-2 border-ink ${ICON_FILL[stage]} ${className}`}>
+    <span className={`shrink-0 place-items-center rounded-full border-2 border-ink ${ICON_FILL[stage]} ${className}`}>
       <StageIcon stage={stage} className={iconClassName} />
     </span>
   )
 }
 
-function StageCard({ stage, state, text, isNext = false }: { stage: Stage; state: StageState | undefined; text: StageText; isNext?: boolean }) {
+function StageCard({ stage, state, text }: { stage: Stage; state: StageState | undefined; text: StageText }) {
   return (
-    <section id={stage} aria-labelledby={`${stage}-heading`} className={`card scroll-mt-6 p-5 sm:p-6 ${isNext ? 'shadow-[0_6px_0_var(--color-support)]' : ''}`}>
-      <div className="flex gap-4 sm:gap-5">
-        <RoundIcon stage={stage} className={isNext ? 'size-14 sm:size-[72px]' : 'size-12 sm:size-14'} iconClassName={isNext ? 'size-8 sm:size-10' : 'size-7 sm:size-8'} />
+    <section aria-labelledby={`${stage}-heading`} className="card p-5 sm:p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:gap-5">
+        <RoundIcon stage={stage} className="hidden size-[72px] sm:grid" iconClassName="size-10" />
         <div className="min-w-0 flex-1 space-y-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h2 id={`${stage}-heading`} className={isNext ? 'text-2xl font-black sm:text-[28px]' : 'text-xl font-extrabold'}>
+            <h2 id={`${stage}-heading`} className="text-2xl font-black sm:text-[28px]">
               {TITLE[stage]}
             </h2>
-            {isNext && <span className="tag rounded-full border-2 border-ink bg-ink px-2.5 py-0.5 text-paper">Next</span>}
             <StateTag state={state} />
           </div>
           <div className="space-y-2 font-semibold">{text.fact}</div>
           {text.about && <div className="max-w-2xl space-y-2 text-muted">{text.about}</div>}
-          {text.actions && <div className={`flex flex-wrap items-center gap-x-4 gap-y-3 pt-1 ${isNext ? '[&>.btn:first-child]:bg-ink [&>.btn:first-child]:text-paper [&>.btn:first-child]:shadow-hard-go' : ''}`}>{text.actions}</div>}
+          {text.actions && <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-1 [&>.btn:first-child]:bg-ink [&>.btn:first-child]:text-paper [&>.btn:first-child]:shadow-hard-go">{text.actions}</div>}
         </div>
       </div>
     </section>
   )
 }
 
-function Summary({ start, text }: { start: Start; text: Record<Stage, StageText> }) {
+function StageList({ start, text }: { start: Start; text: Record<Stage, StageText> }) {
   return (
-    <ul className="card divide-y-2 divide-line">
+    <ul aria-label="Every stage" className="card divide-y-2 divide-line">
       {STAGES.map((stage) => (
-        <li key={stage} id={stage} className="flex scroll-mt-6 gap-4 p-4 sm:px-6">
-          <RoundIcon stage={stage} className="size-11" iconClassName="size-6" />
+        <li key={stage} className="flex gap-4 p-4 sm:px-6">
+          <RoundIcon stage={stage} className="grid size-11" iconClassName="size-6" />
           <div className="grid min-w-0 flex-1 gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-center">
             <div className="space-y-1">
               <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg font-extrabold">
@@ -222,35 +242,9 @@ function Summary({ start, text }: { start: Start; text: Record<Stage, StageText>
   )
 }
 
-function HeaderLinkChoice() {
-  const hidden = useStartLinkHidden()
-  return (
-    <p className="text-sm text-muted">
-      {hidden ? 'The link to this page is hidden from the header in this browser. Your profile links here too. ' : 'The header links here while a stage is to do. Your profile always does. '}
-      <button type="button" className="link cursor-pointer font-semibold" onClick={() => hideStartLink(!hidden)}>
-        {hidden ? 'Show the link in the header' : 'Hide the link in the header'}
-      </button>
-    </p>
-  )
-}
-
 const more = 'link font-semibold'
 // Put in the address of the editors' pages, whose link back here reads it.
 const backTo = (question: FramedQuestion | undefined) => ({ start: question?.slug ?? '' })
-
-const nameText = (name: string | null): StageText => ({
-  fact: <p>{name ? `You are shown as ${name}.` : 'You have not chosen a name yet.'}</p>,
-  about: 'Your name shows next to your reviews and comments. Your email address is never shown.',
-  actions: name ? (
-    <Link to="/profile" className={more}>
-      Your profile
-    </Link>
-  ) : (
-    <button type="button" className="btn" onClick={() => askForName()}>
-      Choose a name
-    </button>
-  ),
-})
 
 function questionText({ question, open, bodies }: Start): StageText {
   return {
@@ -301,7 +295,7 @@ function questionText({ question, open, bodies }: Start): StageText {
 function ChooseQuestion({ open, question }: { open: FramedQuestion[]; question: FramedQuestion }) {
   const navigate = Route.useNavigate()
   return (
-    <div>
+    <div className="max-w-md">
       <label className="label" htmlFor="start-question">
         The question these stages are about
       </label>
@@ -309,7 +303,7 @@ function ChooseQuestion({ open, question }: { open: FramedQuestion[]; question: 
         id="start-question"
         className="field font-normal"
         value={question.slug}
-        onChange={(e) => void navigate({ search: { question: e.target.value }, replace: true, resetScroll: false })}
+        onChange={(e) => void navigate({ search: (prev) => ({ ...prev, question: e.target.value }), replace: true, resetScroll: false })}
       >
         {open.map((q) => (
           <option key={q.id} value={q.slug}>

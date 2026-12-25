@@ -39,6 +39,12 @@ export const insert = (channel: string, rows: Record<string, unknown>[]) => ({ c
 // Better Auth keeps it: `<code>:<attempts>`, under the address it was sent to.
 export const codeFor = (email: string, state?: string) => query<{ value: string }>(`SELECT value FROM auth_verifications WHERE identifier = 'sign-in-otp-${email}'`, state)[0].value.split(':')[0]
 
+// The header's menu of what is the signed-in person's, opened.
+export async function openAccountMenu(page: Page) {
+  await page.getByRole('banner').getByRole('button', { name: /^Account/ }).click()
+  return page.getByRole('menu')
+}
+
 // Asks for a code in the open sign-in dialog and sends it back. Returns the dialog, which closes only if the code is taken.
 export async function sendCodeBack(page: Page, email: string) {
   const signIn = page.getByRole('dialog').filter({ hasText: 'We email you a code' })

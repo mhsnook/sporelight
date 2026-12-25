@@ -1,14 +1,21 @@
 import { expect, test, type Page } from '@playwright/test'
 import { query } from './db.ts'
-import { TODAY, editorPage, signInWithCode } from './fixtures.ts'
+import { TODAY, editorPage, openAccountMenu, signInWithCode } from './fixtures.ts'
 
 const stage = (page: Page, name: string) => page.getByRole('main').getByRole('region', { name, exact: true })
-const headerLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: 'Getting started' })
+const tile = (page: Page, name: string) => page.getByRole('navigation', { name: 'Stages' }).getByRole('link', { name })
 
 test('on a site with data, /start shows what is on file for the chosen question, and leaves the demo body out', async ({ browser }) => {
   const page = await editorPage(browser)
   await page.clock.setFixedTime(TODAY)
   await page.goto('/start')
+  // No search has run on the seeded site, so that is the first stage to do. It is shown alone.
+  await expect(stage(page, 'News reader')).toBeVisible()
+  await expect(tile(page, 'News reader')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('main').getByRole('region')).toHaveCount(1)
+  await tile(page, 'Question desk').click()
+  await expect(page).toHaveURL(/\/start\?stage=question$/)
+  await expect(page.getByRole('main').getByRole('region')).toHaveCount(1)
   const desk = stage(page, 'Question desk')
   await expect(desk.getByText('Done')).toBeVisible()
 
@@ -21,48 +28,78 @@ test('on a site with data, /start shows what is on file for the chosen question,
   // The Karnataka seats are seeded with nobody in them.
   const [empty] = query<{ slug: string; body: string; seats: number }>(`SELECT q.slug, b.name AS body, (SELECT COUNT(*) FROM seats s WHERE s.body_id = b.id AND s.is_voting) AS seats FROM questions q JOIN bodies b ON b.id = q.body_id WHERE q.slug = 'ka-commons'`)
   await choice.selectOption(empty.slug)
-  await expect(page).toHaveURL(new RegExp(`/start\\?question=${empty.slug}$`))
+  await expect(page).toHaveURL(new RegExp(`[?&]question=${empty.slug}(&|$)`))
+  await tile(page, 'Roster desk').click()
   await expect(stage(page, 'Roster desk')).toContainText(`0 of ${empty.seats} voting seats in ${empty.body}`)
   await page.reload()
-  await expect(choice).toHaveValue(empty.slug)
+  await expect(stage(page, 'Roster desk')).toContainText(`in ${empty.body}`)
   await stage(page, 'Roster desk').getByRole('link', { name: 'Seats and their holders' }).click()
   await page.getByRole('main').getByRole('link', { name: 'Back to getting started' }).click()
-  await expect(choice).toHaveValue(empty.slug)
-  await page.getByRole('navigation', { name: 'Stages' }).getByRole('link', { name: 'Partners' }).click()
-  await expect(page).toHaveURL(new RegExp(`\\?question=${empty.slug}#partners$`))
+  // Without a stage in the address it is the first to do again, for the question still chosen.
+  await expect(stage(page, 'Roster desk')).toContainText(`in ${empty.body}`)
+
+  await page.getByRole('link', { name: 'Every stage in a list' }).click()
+  await expect(page.getByRole('list', { name: 'Every stage' }).getByRole('heading', { level: 2 })).toHaveCount(6)
+  await expect(page.getByRole('main').getByRole('region')).toHaveCount(0)
   await page.context().close()
 })
 
 test('/start is about today, whatever day the address asks to view', async ({ browser }) => {
   const page = await editorPage(browser)
-  await page.goto('/start?as=1900-01-01')
+  await page.goto('/start?as=1900-01-01&stage=roster')
   await expect(page.getByRole('heading', { level: 1, name: 'Getting started' })).toBeVisible()
   await expect(page.getByText(/^Viewing /)).toHaveCount(0)
   await expect(stage(page, 'Roster desk')).not.toContainText('0 of')
   await page.context().close()
 })
 
-test('an editor hides the header’s link in this browser, still finds the page from their profile, and brings the link back', async ({ browser }) => {
+test('an editor finds /start in their account menu, by keyboard too', async ({ browser }) => {
   const page = await editorPage(browser)
   await page.goto('/questions')
-  await headerLink(page).click()
-  await page.getByRole('button', { name: 'Hide the link in the header' }).click()
-  await expect(headerLink(page)).toHaveCount(0)
-  await page.goto('/profile')
-  await page.getByRole('main').getByRole('link', { name: 'Getting started' }).click()
-  await expect(headerLink(page)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Show the link in the header' }).click()
-  await expect(headerLink(page)).toBeVisible()
+  const account = page.getByRole('banner').getByRole('button', { name: /^Account/ })
+  await account.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Your profile' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(account).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Your profile' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitem', { name: 'Getting started' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Getting started' })).toBeVisible()
+  await expect(page.getByRole('menu')).toHaveCount(0)
   await page.context().close()
+})
+
+test('the header has the same links in the same places for a signed-out reader and an editor, at desktop and phone widths', async ({ page, browser }) => {
+  const editor = await editorPage(browser)
+  const places = async (on: Page) => {
+    const links = on.getByRole('navigation', { name: 'Site' }).getByRole('link')
+    await expect(links).toHaveText(['Questions', 'News', 'About'])
+    return Promise.all((await links.all()).map((link) => link.boundingBox()))
+  }
+  for (const width of [1280, 390, 320]) {
+    for (const on of [page, editor]) {
+      await on.setViewportSize({ width, height: 800 })
+      await on.goto('/questions')
+    }
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeVisible()
+    await expect(editor.getByRole('banner').getByRole('button', { name: /^Account/ })).toBeVisible()
+    expect(await places(editor)).toEqual(await places(page))
+    expect(await editor.getByRole('banner').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await editor.context().close()
 })
 
 test('when the news reader cannot be asked, its stage says so and the others still show', async ({ browser }) => {
   const page = await editorPage(browser)
   await page.route('**/api/editor/news-*', (route) => route.fulfill({ status: 500, body: '' }))
-  await page.goto('/start')
+  await page.goto('/start?stage=news')
   await expect(stage(page, 'News reader')).toContainText('could not be checked')
   await expect(stage(page, 'News reader').getByText('Not known')).toBeVisible()
-  await expect(stage(page, 'Question desk').getByText('Done')).toBeVisible()
+  await expect(tile(page, 'Question desk')).toContainText('Done')
   await page.context().close()
 })
 
@@ -75,7 +112,7 @@ test('someone signed out, and then a member, is told what an account is for and 
   await expect(main).toContainText('You are signed in as a member')
   await expect(main.getByRole('button', { name: 'Sign in' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'Stages' })).toHaveCount(0)
-  await expect(headerLink(page)).toHaveCount(0)
+  await expect((await openAccountMenu(page)).getByRole('menuitem', { name: 'Getting started' })).toHaveCount(0)
 })
 
 test('a question that could not be marked as in the news is said to be unmarked', async ({ browser }) => {
