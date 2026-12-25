@@ -79,7 +79,8 @@ export function RunLine({ run }: { run: NewsRun }) {
   )
 }
 
-const refusalIn = async (res: Response) => ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error
+// The reason the Worker gave for refusing, if it gave one.
+export const refusalIn = async (res: Response) => ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error
 
 // `answered`: the request that started the run has ended, and the run with it, whatever its record says.
 type Started = { runId: string | null; startFailure: string | null; answered: boolean }

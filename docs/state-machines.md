@@ -408,7 +408,7 @@ Governs what "today" is everywhere, in every browser and in the Worker, and how 
 
 ## 5. Question status and closing
 
-Governs whether a question is open on a day. Closing stops the daily news search and changes where the question is listed and how commitments on it are read. It does not stop evidence: a closed question takes proposals and reviews as an open one does (`shared/schema.ts`).
+Governs whether a question is open on a day. Closing stops the scheduled news search and changes where the question is listed and how commitments on it are read. It does not stop evidence: a closed question takes proposals and reviews as an open one does (`shared/schema.ts`).
 
 **Where.** `questions.status`, `closed_on`, `closed_note` (`migrations/0004_evidence_model.sql`), schema `shared/schema.ts`. The rule is `isOpenOn` (`shared/schema.ts`).
 
@@ -428,7 +428,7 @@ What each effective state does:
 | | Open, or closing ahead | Closed |
 | --- | --- | --- |
 | Proposals and reviews | taken | taken (`refusalOf`, `worker/tracker.ts`, does not read `status`) |
-| Daily news search, if in the news (section 6) | searched | not searched (`worker/news.ts`) |
+| Scheduled news search, if in the news (section 6) | searched | not searched (`worker/news.ts`) |
 | Past-coverage search | allowed | allowed (`worker/news.ts`) |
 | MCP `list_questions` | listed | left out; a closed top-level question is left out with everything under it (`worker/mcp.ts`) |
 | A person's page | under "Questions" | under "Past questions", or not at all if it closed on or before the day their role started (`src/lib/build-tracker.ts`) |
@@ -466,7 +466,7 @@ There is no control to change a closing date or note in place: the editor reopen
 - The open rule is written four times: `isOpenOn` and three SQL copies (`worker/news.ts`, `worker/reader.ts`, `worker/reader.ts`). They agree at this commit, including on a null date, where `closed_on > ?` is not true.
 - Running a seed file again restores the file's `status`, `closed_on` and `closed_note` on each question it holds, because the seed replaces whole rows (`scripts/build-seed.ts`, `scripts/build-seed.ts`). A close or reopen made on the site is lost for those rows. Confirmed for the row it writes; the seed script was not read in full.
 
-**Interactions.** Decides a commitment's "closed" lapse on the parent (section 8). Decides the daily search with section 6; section 6's "takes evidence" does not read it. Time-shifted by section 4.
+**Interactions.** Decides a commitment's "closed" lapse on the parent (section 8). Decides the scheduled search with section 6; section 6's "takes evidence" does not read it. Time-shifted by section 4.
 
 ## 6. Question archiving, and news-search eligibility
 
@@ -478,9 +478,9 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 - The evidence rule: `takesEvidenceOn` and its refusal text (`shared/schema.ts`). Callers: `refusalOf` in `propose` (`worker/tracker.ts`), `planPastSearch` (`worker/news.ts`), the person's page (`src/routes/q.$slug.$decider.tsx`), the edit page (`src/routes/_editor.q.$slug.edit.tsx`), the past-coverage page (`src/routes/_editor.q.$slug.past.tsx`, `src/routes/_editor.q.$slug.past.tsx`).
 - Lists that read the evidence rule, all through `isListed` (`src/lib/build-tracker.ts`): the home page's questions, the review card's "Related proposals", a person's questions (`questionsOf`), `nearbyStandings`, the `/news` filter's sub-questions, and MCP `list_questions` with its sub-questions. The admin page's two lists put what is under an archived question with it, and leave what is under a closed one beside it.
 - Lists that read `archived_at` directly, on top-level questions only: `questionsIn`, `questionsOf`. A body's page for editors reads it on each sub-question, so an editor still finds the ones under a closed question there.
-- The rule in SQL: `takesEvidenceSql` and `openSql` (`worker/question-rules.ts`), used by the daily query (`worker/news.ts`) and the reader's context (`worker/reader.ts`). `planPastSearch` reads the two rows in SQL and calls `takesEvidenceOn`.
-- Searches: the daily query (`worker/news.ts`), `planPastSearch` (`worker/news.ts`) behind `POST /api/editor/past-search` (`worker/index.ts`, `worker/index.ts`), `dryRunArticle` (`worker/news.ts`), and the sub-questions and linked questions the reader is given (`worker/reader.ts`, `worker/reader.ts`).
-- Readers of `is_hot` besides the daily query: the home page's order (`src/routes/index.tsx`), the review queue's list of questions (`src/lib/queue-filter.ts`), the reader trial's choice of question (`src/routes/_editor.news.review.tsx`), the admin list (`src/routes/_editor.admin.index.tsx`).
+- The rule in SQL: `takesEvidenceSql` and `openSql` (`worker/question-rules.ts`), used by the scheduled query (`worker/news.ts`) and the reader's context (`worker/reader.ts`). `planPastSearch` reads the two rows in SQL and calls `takesEvidenceOn`.
+- Searches: the scheduled query (`worker/news.ts`), `planPastSearch` (`worker/news.ts`) behind `POST /api/editor/past-search` (`worker/index.ts`, `worker/index.ts`), `dryRunArticle` (`worker/news.ts`), and the sub-questions and linked questions the reader is given (`worker/reader.ts`, `worker/reader.ts`).
+- Readers of `is_hot` besides the scheduled query: the home page's order (`src/routes/index.tsx`), the review queue's list of questions (`src/lib/queue-filter.ts`), the reader trial's choice of question (`src/routes/_editor.news.review.tsx`), the admin list (`src/routes/_editor.admin.index.tsx`).
 
 **States.**
 - Stored: archived or not. `archived_at` is a time from the editor's browser clock, or null; only whether it is null is read. In the news or not.
@@ -490,7 +490,7 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 
 | Search | Started by | The question must be | Sub-questions and linked questions given to the model |
 | --- | --- | --- | --- |
-| Daily news search | the Worker on a schedule, or an editor | in the news, not archived, in a body that is not a demo, open today, and not under a question that is closed or archived. | those that take evidence and are open today |
+| Scheduled news search | the Worker on a schedule, or an editor | in the news, not archived, in a body that is not a demo, open today, and not under a question that is closed or archived. | those that take evidence and are open today |
 | Past coverage | an editor, from the question's edit page (`src/routes/_editor.q.$slug.edit.tsx`) | one that takes evidence (`worker/news.ts`). Open or closed, in the news or not, demo body or not. | those that take evidence, open or closed |
 | Reader trial | anyone signed in (`worker/index.ts`) | on file (`worker/news.ts`). Nothing is written. | those open today |
 
@@ -500,7 +500,7 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 | --- | --- | --- | --- |
 | not archived ↔ archived | Archive / Unarchive on `/admin`, on any row: the list holds measures and asks as well as top-level questions (`src/routes/_editor.admin.index.tsx`) | editor | sync room |
 | in the news ↔ not | the question form's box, on any question | editor | sync room |
-| searched daily ↔ not | either of the above, closing or reopening (section 5), the body's demo flag, or a closing date passing | editor, or time | derived |
+| searched on schedule ↔ not | either of the above, closing or reopening (section 5), the body's demo flag, or a closing date passing | editor, or time | derived |
 | any → not archived, and the file's `is_hot` | running a seed file | whoever runs it | none |
 
 **Invariants.**
@@ -511,16 +511,16 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 - A question that is archived, or is under one that is closed or archived, takes no new proposal and is not searched, given to the model, offered on a review card or listed. Enforced by the Worker in `propose` for every origin (`refusalOf`, `worker/tracker.ts`): a person or agent is told why, and an automated item is left out. `planPastSearch` refuses the search before anything is fetched. The pages hide their controls with the same function. Tested in `test/worker/proposals.test.ts`, `news.test.ts`, `past-search.test.ts`, `mcp.test.ts` and `src/lib/build-tracker.test.ts`.
 - Archiving a question that has others under it asks the editor to confirm, and says how many stop taking evidence. Tested in `test/e2e/admin.spec.ts`.
 - Archiving removes nothing. The record, the standings, proposals already waiting and comments stay and still count; unarchiving brings back every list entry.
-- "In the news" is the stored flag, not the derived "searched daily". It stays set on a closed or archived question, and the admin list prints it as "In the news" for a question the search no longer reads (`src/routes/_editor.admin.index.tsx`).
+- "In the news" is the stored flag, not the derived "searched on schedule". It stays set on a closed or archived question, and the admin list prints it as "In the news" for a question the search no longer reads (`src/routes/_editor.admin.index.tsx`).
 
 **Gaps.**
 - The evidence rule binds proposals only. A review is written through the sync room, whose rule checks the author and nothing about the question (`shared/schema.ts`). On an archived question's record each act still shows the member's own-review control (`src/routes/q.$slug.$decider.tsx`). A proposal that was waiting when its question was archived can still be published. Confirmed that the control is offered; `src/components/OwnReview.tsx` and `src/lib/review-plan.ts` were searched for a check and not read in full, so the write itself is suspected.
 - An archived measure or ask keeps its tab (`src/components/QuestionHeader.tsx`) and its key-people cards, dimmed and tagged. The form for a party's or bloc's position lists measures without reading the rule (`src/lib/group-form.ts`).
-- The daily query has no `parent_id` filter and the form offers "In the news" on any question (`src/components/QuestionForm.tsx`), so a measure or ask marked as in the news is searched as a question of its own (section 20). `alreadyHandled` counts a proposal on a sub-question of the searched question as handled, and not one on its parent (`worker/news.ts`), so one article can be read for a question and again for its sub-question. The queue's list of questions shows only top-level ones marked as in the news (`src/lib/queue-filter.ts`), and shows them when archived or closed. Confirmed.
+- The scheduled query has no `parent_id` filter and the form offers "In the news" on any question (`src/components/QuestionForm.tsx`), so a measure or ask marked as in the news is searched as a question of its own (section 20). `alreadyHandled` counts a proposal on a sub-question of the searched question as handled, and not one on its parent (`worker/news.ts`), so one article can be read for a question and again for its sub-question. The queue's list of questions shows only top-level ones marked as in the news (`src/lib/queue-filter.ts`), and shows them when archived or closed. Confirmed.
 - The home page orders questions by in the news, then demo, then `sort` (`src/routes/index.tsx`). `sort` is numbered within a body (`src/lib/question-form.ts`), so with more than one real body, questions of different bodies tie and the two shown depend on the order the rows arrive in. Confirmed.
 - Running a seed file again clears `archived_at` and restores the file's `is_hot` on each question it holds (`scripts/build-seed.ts`). Confirmed for the row it writes.
 
-**Interactions.** Section 20 reads the daily and past-coverage rules and section 22 the trial. Section 16 applies "takes evidence". Section 5 supplies "open". Section 7a reads "takes evidence" for what the review card offers.
+**Interactions.** Section 20 reads the scheduled and past-coverage rules and section 22 the trial. Section 16 applies "takes evidence". Section 5 supplies "open". Section 7a reads "takes evidence" for what the review card offers.
 
 ## 7. What kind of question a row is
 
@@ -587,7 +587,7 @@ Governs which other questions an act on one question may also be read on, and wh
 - Stored, per row: `question_id`, `related_id`, `kind` in smaller_step, related (CHECK at `migrations/0012_review_model.sql`), `sort`. For a smaller step, `question_id` is the fuller proposal and `related_id` the step.
 - Derived, per question (`relatedTo`): its smaller steps; the fuller proposal it is a step of; its related questions, from rows in either direction. In that order, then by `sort`.
 - Derived, per question and person (`nearbyFor`): the question's family (the main question, the measures under it in the person's chamber, the asks put to them on the viewed day), then the links of the main question, then the links of the question itself. The question itself is left out, and so is an ask not put to them.
-- A linked question is a top-level question: no parent, the same body and chamber as the question it was linked to when made (`src/lib/question-form.ts`, `src/lib/question-form.ts`), and the same `sort` (`src/lib/question-form.ts`). It has its own page, its own card on `/questions`, and its own daily search if marked as in the news.
+- A linked question is a top-level question: no parent, the same body and chamber as the question it was linked to when made (`src/lib/question-form.ts`, `src/lib/question-form.ts`), and the same `sort` (`src/lib/question-form.ts`). It has its own page, its own card on `/questions`, and its own scheduled search if marked as in the news.
 - A relation carries no reading. Nothing counts from one end to the other, unlike a sub-question and its parent (section 11). What a relation does: the review card offers the other question for the same act; the board shows a person's standing there as a hint; the model is given the other question and told that support for a smaller step is not support for the main question; the landscape page averages a person's positions on a question and on its smaller steps, which changes neither.
 
 The four readers apply different filters:
@@ -1218,23 +1218,26 @@ Governs one run of the news search: scheduled, started by an editor for every qu
 - Derived, whether the queue is attended (`queueState`): nothing automated is pending, or an automated proposal was reviewed in the last day. Automated means origin `news_search` or `model`, whichever kind of run queued it.
 - Inside a run, in memory (`RunSoFar`, `worker/news.ts`): `reads` (up to 15), `modelDown`, `tried`, `deferred`. One per run, shared by every question the run searches.
 
+- Stored settings, one row of `reader_settings` (`migrations/0035_reader_settings.sql`): `frequency` in hourly, six_hourly, twice_daily, daily, asked, starting as daily, where any other value reads as daily (`frequencyOf`, `shared/news-run.ts`); and `name_near_quote` (section 21), off at the start. Read by `readerSettings` and written by `saveReaderSettings` (`worker/reader-settings.ts`), behind `POST /api/editor/news-reader`. An editor changes them on `/news/reader`.
+- Derived, whether a scheduled search is due (`searchIsDue`, `shared/news-run.ts`): one of the frequency's hours has begun since the last run started by the cron, whatever came of it, or there has been none. Never for `asked`. The cron fires every hour. A firing that is not due writes no run.
+
 **Transitions.**
 
 | Transition | When |
 | --- | --- |
 | → running | the row is written first, in the background (`worker/news.ts`) |
-| running → skipped | a scheduled run, and the queue is not attended (`worker/news.ts`). An editor's run of either kind is never skipped. |
+| → skipped, or skipped again | a scheduled run that is due, and the queue is not attended (`recordSkip`, `worker/news.ts`). If the last scheduled run was skipped too, its row is moved to now and no row is added. An editor's run of either kind is never skipped. |
 | running → searched | every query ran and the report has no error |
 | running → stopped | a search call failed, the queue was full (429 from `propose`), or a model call failed |
 | running → failed | the run threw |
 
-The scheduled run first moves source addresses (section 18a), whether or not it then skips. It searches each question that is in the news, not archived, not in a demo body, and open or closing after the site's day, with four queries naming the month in the site's time zone (`worker/news.ts`).
+Each firing of the cron first moves source addresses (section 18a), whether or not a search is due. A run searches each question that is in the news, not archived, not in a demo body, and open or closing after the site's day, with four queries naming the month in the site's time zone (`worker/news.ts`).
 
 Per search hit that names one to three people on the roster (`peopleInHit`, `worker/leads.ts`; a person is found by their name, their sort name or one of their other names, `rosterMatcher`, `worker/leads.ts`): skip if tried this run or already handled (section 21); defer if 15 articles were read or the model is down; else read it and record a step.
 
 **Invariants.**
 - Steps are written in order, one at a time (`worker/news.ts`).
-- A run that cannot be recorded still runs (`worker/news.ts`).
+- An editor's run that cannot be recorded still runs. A scheduled one does not, since without its row it would be due again every hour (`worker/news.ts`).
 - Only an editor starts a run by hand: both endpoints sit behind the `/api/editor/` role check, read from the session (`worker/index.ts`).
 - A scheduled run is awaited by the handler; an editor's run is awaited by its request, which stays open until the run ends (`answerWhenRun`, `worker/index.ts`).
 
@@ -1299,7 +1302,7 @@ Governs whether an article has been looked at for a question, and what came of i
 - In memory, the outcome of one read (`ArticleOutcome`, `worker/news.ts`): `acts`, `no_acts`, `not_read` (with an `unread` reason, and whether the model call itself failed).
 - Stored per source and question: `queued`, `no_acts`, `not_read`.
 - Step outcomes shown to the editor (`shared/news-run.ts`): queued, lead, nothing, failed.
-- Per act the model returns: kept, or dropped for one of five reasons, checked in this order (`worker/reader.ts`): a person the article was not read for; a question not put to that person; words not in the article; a repeat of a person and question; past eight acts. A kept act's date after the last day an act can have is dropped and the act kept undated (`worker/reader.ts`).
+- Per act the model returns: kept, or dropped for one of six reasons, checked in this order (`worker/reader.ts`): a person the article was not read for; a question not put to that person; words not in the article; when editors ask for it, the person not named within 300 characters of the words (`isNamedNear`, `worker/quote-rules.ts`); a repeat of a person and question; past eight acts. A kept act's date after the last day an act can have is dropped and the act kept undated (`worker/reader.ts`).
 
 **Transitions.**
 
@@ -1314,7 +1317,7 @@ Governs whether an article has been looked at for a question, and what came of i
 
 **Invariants.**
 - Each article is read once per question. `alreadyHandled` looks the hit's normalised address up as a source's address or one remembered for a source (section 18a), then checks the read log and any earlier proposal item, from anyone, on the question or one directly under it. The outcome column is not read: any row counts.
-- A kept act's words are in the fetched text. Checked after folding case, spaces, quote marks and dashes, and needing ten characters (`worker/reader.ts`).
+- A kept act's words are in the fetched text. Checked after folding case, spaces, quote marks and dashes, and needing ten characters (`worker/reader.ts`). No setting turns this off.
 - A kept act is on a question the context lists for its person (`worker/reader.ts`), and `propose` checks again against the built record (section 16).
 - A read counts toward the run's 15 as soon as it starts, whether or not the page could be fetched (`worker/news.ts`).
 
@@ -1338,7 +1341,7 @@ Governs the claim a signed-in person's request takes while it runs, and the reus
 
 **States.** Per tool and target, derived from the row and the clock: free (no row, or a running row older than five minutes, or a finished row with no result, or a reader-trial result older than a day); running; finished with a reusable result (reader trial only). A trial's target is the question id and the page's normalised address as given (`worker/index.ts`); an archive request's is the source id.
 
-**Transitions.** Claim (one statement, so two requests cannot both claim, `worker/tool-runs.ts`); finish with a result or with none; drop. An archive request always drops its row when it ends (`worker/index.ts`). A reader trial keeps its result unless it returned an error, and drops the row if it threw (`worker/index.ts`).
+**Transitions.** Claim (one statement, so two requests cannot both claim, `worker/tool-runs.ts`); finish with a result or with none; drop. An archive request always drops its row when it ends (`worker/index.ts`). A change of the news reader's quote rule drops every reader trial's row, so one still running stores no answer (`saveReaderSettings`, `worker/reader-settings.ts`), since its answer was given under the other rule. A reader trial keeps its result unless it returned an error, and drops the row if it threw (`worker/index.ts`).
 
 **Who.** Any signed-in person. Members are limited to five a minute across both tools; editors are not (`worker/index.ts`).
 
@@ -1882,6 +1885,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 | Archive or unarchive a question | `QuestionRow`, `src/routes/_editor.admin.index.tsx` | idle; error | one click, with a dialog first when questions under it would stop taking evidence | nothing | a refusal moves the row back and shows why. Section 6 |
 | The site's time zone | `SiteTimeZone`, `src/routes/_editor.admin.index.tsx` | not shown until the site's row arrives; idle; error | choosing a zone writes it at once; the select shows the stored zone | nothing | a refusal moves the select back and shows why. Every page's "today" follows the stored zone (section 1) |
 | The site's date style | `SiteDateStyle`, `src/routes/_editor.admin.index.tsx` | disabled until the site's row arrives; idle; error | choosing a style writes it at once; the select shows the stored style | nothing | a refusal moves the select back and shows why. Section 4a |
+| The news reader's settings | `Choices`, `src/routes/_editor.news.reader.tsx` | idle; saving, with both controls disabled; error | choosing how often, or ticking the rule, posts it to the Worker at once; the controls show the stored settings | nothing | the answer holds the settings as stored, and replaces what the page shows; a refusal leaves the controls as they were and shows why. Section 20 |
 | Withdraw a commitment | `WithdrawAct`, `src/components/MergeAct.tsx` | idle; error | a date and Save, or "Undo the withdrawal" | the date typed | a refusal is shown. Section 8 |
 | Mark as the same act, separate | `MergeAct`, `src/components/MergeAct.tsx` | idle; error | choosing an act, with a confirm, writes the mark; "Separate" deletes it with no confirm | nothing | the error is component state. Section 9 |
 | Archived copy of a source | `ArchiveControls`, `src/components/ArchiveControls.tsx` | idle; busy; note; error | "Archive now" posts to the Worker (anyone signed in); "Save" writes the address (editors) | the address typed | the address input is remounted when the stored address changes, which drops a half-typed one (`src/components/ArchiveControls.tsx`). Section 19 |
@@ -1995,7 +1999,7 @@ Governs which database, scheduled work and sign-in hosts a deployed build has.
 | | Production | A Preview |
 | --- | --- | --- |
 | Database | `sporelight` (`wrangler.jsonc`) | `sporelight-preview`, one for all Previews (`wrangler.jsonc`) |
-| Scheduled passes | the news search daily and the archiving pass every six hours (`wrangler.jsonc`), each after clearing old sign-in details (section 25) | none declared: the `previews` block has no `triggers` |
+| Scheduled passes | the news search, whose cron fires every hour and searches when due (section 20), and the archiving pass every six hours (`wrangler.jsonc`), each after clearing old sign-in details (section 25) | none declared: the `previews` block has no `triggers` |
 | Sign-in hosts | `sporelight.emju.in` (`wrangler.jsonc`) | `*.sporelight.emju.in` (`wrangler.jsonc`) |
 | Rate-limit counters | namespaces 1001 and 1003 | namespaces 1002 and 1004, shared by all Previews |
 | AI Gateway | `sporelight` | the same gateway, so the same spending limits |
@@ -2007,7 +2011,7 @@ Governs which database, scheduled work and sign-in hosts a deployed build has.
 - All Previews read and write one database, whatever their branch's code expects of it.
 
 **Gaps.**
-- The daily pass that moves stored source addresses to the form `sourceAddress` gives, `readdressSources`, is called only from the scheduled handler (`worker/index.ts`). With no cron on a Preview it never runs there. Intake looks a source up by the normalised address only (`sourceAt`, `worker/tracker.ts`), so it does not find a row stored in the old form: it files a second row for the same page beside it, and nothing on a Preview moves or pairs the two (section 18a). Confirmed that there is one caller and that the lookup is by the normalised address; that Cloudflare runs no cron for a Preview is not verified.
+- The hourly pass that moves stored source addresses to the form `sourceAddress` gives, `readdressSources`, is called only from the scheduled handler (`worker/index.ts`). With no cron on a Preview it never runs there. Intake looks a source up by the normalised address only (`sourceAt`, `worker/tracker.ts`), so it does not find a row stored in the old form: it files a second row for the same page beside it, and nothing on a Preview moves or pairs the two (section 18a). Confirmed that there is one caller and that the lookup is by the normalised address; that Cloudflare runs no cron for a Preview is not verified.
 - Each room deletes, on start, every change-log entry for a table its build does not serve (`worker/tracker.ts`). The Previews share one database and so one `_oplog`. A Preview built from a branch without a new table deletes the log entries a newer branch's Preview wrote for that table. Confirmed for the delete. The effect is suspected: party-db sends a reconnecting client the log entries after its cursor (`node_modules/party-db/src/server/core.ts`), so that client would miss the deleted changes until it loads a full snapshot. Whether two Previews run separate rooms was not verified.
 - Two Previews with separate rooms each order their own intake (`inTurn`, `worker/tracker.ts`) and neither sees the other's writes until a client reconnects. Suspected, for the same reason.
 - The Worker's kept record is keyed on the highest `_oplog` sequence number (`worker/record.ts`). `_oplog.seq` is `AUTOINCREMENT` (`node_modules/party-db/src/server/d1-adapter.ts`), so a pruned entry's number is not reused and the key cannot repeat for different contents. Confirmed.
@@ -2192,7 +2196,7 @@ All of these depend on time only through a day or a clock passed as an argument.
 | --- | --- |
 | 2d The seed | a second writer that replaces whole rows and writes past the change log |
 | 16 Proposal intake | read and then commit, run one at a time per room by `inTurn`; an editor's room write can still land between; one retry on an address clash; a pending cap |
-| 18a Source address | a daily pass of 200 moves, each its own commit; a clash that nothing merges |
+| 18a Source address | an hourly pass of 200 moves, each its own commit; a clash that nothing merges |
 | 19 Archive attempt | outside requests, back-off with doubling, a 90-second wait, a job polled across runs, a scheduled pass and manual requests on the same rows |
 | 20, 20a News run and past-coverage search | a long run with a background log, a read cap, a model-down flag, three ways to start one and no lock between them |
 | 21 Article read | fetch timeouts, a model call, "read once" recorded after the write |
@@ -2207,4 +2211,4 @@ All of these depend on time only through a day or a clock passed as an argument.
 | 33, 34 The other UI flows | each waits on a server answer |
 | 35, 36 Migrations and Previews | builds from several branches applying to one database; rooms from different builds sharing one change log |
 
-The stored status columns that do have a database CHECK are: `questions.status`, `roles.certainty`, `roles.contest`, `acts.kind`, `reviews.position`, `reviews.alignment`, `reviews.weight`, `proposals.status`, `proposals.origin`, `sources.published_on_from`, `sources.kind`, `people.kind`, `people.role`, `article_reads.outcome`, `archive_attempts.outcome`, `news_runs.outcome`, `news_runs.started_by`, `tool_runs.tool`, `question_relations.kind`, `set_positions.position`, `questions.kind`, `questions.implies_on_parent`, `office_holders.certainty`. Each check covers one column's set of values. None covers a pair of columns or a transition, apart from `same_acts` (an act is not itself), the single-row check on `site`, and the two keep-one-editor triggers.
+The stored status columns that do have a database CHECK are: `questions.status`, `roles.certainty`, `roles.contest`, `acts.kind`, `reviews.position`, `reviews.alignment`, `reviews.weight`, `proposals.status`, `proposals.origin`, `sources.published_on_from`, `sources.kind`, `people.kind`, `people.role`, `article_reads.outcome`, `archive_attempts.outcome`, `news_runs.outcome`, `news_runs.started_by`, `tool_runs.tool`, `question_relations.kind`, `set_positions.position`, `questions.kind`, `questions.implies_on_parent`, `office_holders.certainty`. Each check covers one column's set of values. None covers a pair of columns or a transition, apart from `same_acts` (an act is not itself), the single-row checks on `site` and `reader_settings`, and the two keep-one-editor triggers.

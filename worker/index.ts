@@ -2,7 +2,8 @@ import { getServerByName, routePartykitRequest } from 'partyserver'
 import { ARCHIVE_CRON, archiveNow, archiveSources, type Archiver } from './archive.ts'
 import { commentInputSchema, displayNameSchema, issueText, latestDayAnywhere, proposalInputSchema, sourceAddress, type AccountDates, type AccountRole, type Person } from '../shared/schema.ts'
 import { contactInputSchema } from '../shared/instance.ts'
-import { RUN_ID } from '../shared/news-run.ts'
+import { readerSettingsChangeSchema, RUN_ID } from '../shared/news-run.ts'
+import { saveReaderSettings } from './reader-settings.ts'
 import { siteDay } from './record.ts'
 import { fetchPageFacts } from './article.ts'
 import { hasMailbox, sendToMaintainers } from './contact.ts'
@@ -12,7 +13,7 @@ import { describeInstance } from './instance.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
 import { atomResponse } from './feed.ts'
 import { clearSignInDetails } from './sign-in-details.ts'
-import { dryRunArticle, listRuns, NEWS_CRON, newsReader, planPastSearch, runNewsSearch, runPastSearch, runWithSteps, type Submitter } from './news.ts'
+import { dryRunArticle, listRuns, NEWS_CRON, newsReader, planPastSearch, runNewsSearch, runPastSearch, runScheduledSearch, runWithSteps, type Submitter } from './news.ts'
 import type { Tracker } from './tracker.ts'
 
 export { Tracker } from './tracker.ts'
@@ -61,6 +62,13 @@ async function startPastSearch(req: Request, env: Env, ctx: ExecutionContext): P
   const planned = await planPastSearch(env.DB, sent.asked, await siteDay(env.DB, now)).catch((e: unknown) => ({ ok: false as const, status: 503, error: `The search could not be checked: ${String(e).slice(0, 200)}` }))
   if (!planned.ok) return Response.json({ error: planned.error }, { status: planned.status })
   return answerWhenRun(runPastSearch(env, roomForLongRun(env), planned.question, planned.search, now, sent.runId), ctx)
+}
+
+// Answers with what the change itself returned: another read that failed would say a saved change was not saved.
+async function changeReaderSettings(req: Request, env: Env): Promise<Response> {
+  const parsed = readerSettingsChangeSchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return Response.json({ error: issueText(parsed.error) }, { status: 400 })
+  return Response.json({ settings: await saveReaderSettings(env.DB, parsed.data) })
 }
 
 async function handleSetup(req: Request, env: Env): Promise<Response> {
@@ -221,6 +229,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (url.pathname === '/api/editor/past-search' && req.method === 'POST') return startPastSearch(req, env, ctx)
     if (url.pathname === '/api/editor/news-runs' && req.method === 'GET') return Response.json({ runs: await listRuns(env.DB, url.searchParams.get('past_of')) })
     if (url.pathname === '/api/editor/news-reader' && req.method === 'GET') return Response.json(await newsReader(env))
+    if (url.pathname === '/api/editor/news-reader' && req.method === 'POST') return changeReaderSettings(req, env)
     // For /admin: when each account was made, which is not public, and when its latest session was last used. A session ends when its person signs out, so the second can be missing.
     if (url.pathname === '/api/editor/account-dates' && req.method === 'GET') {
       const dates = await env.DB.prepare(
@@ -261,6 +270,6 @@ export default {
     if (controller.cron !== NEWS_CRON) return console.error(`no pass runs on the cron "${controller.cron}"`)
     // Before the search, so its duplicate checks meet stored addresses in the form they look up.
     console.log('source addresses', await (await tracker(env)).readdressSources().catch((e: unknown) => ({ error: String(e).slice(0, 200) })))
-    console.log('news search', await runNewsSearch(env, roomForLongRun(env), 'cron', now))
+    console.log('news search', await runScheduledSearch(env, roomForLongRun(env), now))
   },
 } satisfies ExportedHandler<Env>

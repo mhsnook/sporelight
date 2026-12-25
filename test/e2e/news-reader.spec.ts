@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
 })
 
-test('an editor opens the news reader’s page from the admin page and reads its settings, with nothing to change', async ({ page }) => {
+test('an editor opens the news reader’s page from the admin page and reads how it is set up', async ({ page }) => {
   await signInAsEditor(page)
   await page.goto('/admin')
   await page.getByRole('main').getByRole('link', { name: 'How the search is set up' }).click()
@@ -19,10 +19,45 @@ test('an editor opens the news reader’s page from the admin page and reads its
   await expect(connections).toContainText(reader.gateway)
   await expect(connections).toContainText(reader.model)
   await expect(main.getByRole('region', { name: 'Rules' })).toContainText('Its words are found in the article')
-  await expect(main.getByRole('region', { name: 'Daily search' })).toContainText(/The daily search is (on|paused)\./)
+  await expect(main.getByRole('region', { name: 'Scheduled search' })).toContainText(/The scheduled search is (on|paused)\./)
   expect(reader.questions.length).toBeGreaterThan(0)
   for (const q of reader.questions) await expect(main.getByRole('link', { name: q.short_title, exact: true })).toBeVisible()
-  await expect(main.locator('input, select, textarea, button')).toHaveCount(0)
+  // How often it searches and the rule for quotes are all there is to change.
+  await expect(main.locator('input, select, textarea, button')).toHaveCount(2)
+})
+
+test('an editor changes how often the reader searches and turns on the rule for quotes, and a refusal leaves them as they were', async ({ page }) => {
+  const onFile = () => query<{ frequency: string; name_near_quote: number }>(`SELECT frequency, name_near_quote FROM reader_settings`)[0]
+  try {
+    await signInAsEditor(page)
+    await page.goto('/news/reader')
+    const main = page.getByRole('main')
+    const often = main.getByLabel('Searches the news')
+    const rule = main.getByRole('checkbox', { name: /names the speaker within 300 characters/ })
+    await expect(often).toHaveValue('daily')
+    await expect(rule).not.toBeChecked()
+
+    await often.selectOption('six_hourly')
+    await expect(main.getByText('Searches at 02:17, 08:17, 14:17 and 20:17 UTC.')).toBeVisible()
+    await rule.click()
+    await expect(rule).toBeChecked()
+    expect(onFile()).toEqual({ frequency: 'six_hourly', name_near_quote: 1 })
+
+    await often.selectOption('asked')
+    await expect(main.getByText('The scheduled search is off.')).toBeVisible()
+
+    await page.route('**/api/editor/news-reader', (route) => route.fulfill({ status: 403, json: { error: 'Only editors can do this.' } }))
+    await often.selectOption('hourly')
+    await expect(main.getByRole('alert')).toHaveText('Not saved: Only editors can do this.')
+    await expect(often).toHaveValue('asked')
+    await page.unroute('**/api/editor/news-reader')
+
+    await page.reload()
+    await expect(often).toHaveValue('asked')
+    await expect(rule).toBeChecked()
+  } finally {
+    query(`UPDATE reader_settings SET frequency = 'daily', name_near_quote = 0`)
+  }
 })
 
 test('the news reader’s page lists the latest runs, each linked to its steps', async ({ page }) => {

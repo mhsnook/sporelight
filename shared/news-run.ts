@@ -32,19 +32,60 @@ export type NewsStep =
   | { kind: 'stopped_reading'; reason: string }
   | { kind: 'stopped'; reason: string }
 
-// How the news reader is set up, for the page editors read it on.
+// How often the scheduled search runs. `asked` is only when an editor starts one.
+export const FREQUENCIES = ['hourly', 'six_hourly', 'twice_daily', 'daily', 'asked'] as const
+export type Frequency = (typeof FREQUENCIES)[number]
+export const DEFAULT_FREQUENCY: Frequency = 'daily'
+// The frequency on file, or the default for one this code does not know.
+export const frequencyOf = (stored: unknown): Frequency => FREQUENCIES.find((frequency) => frequency === stored) ?? DEFAULT_FREQUENCY
+
+const HOUR_MS = 60 * 60 * 1000
+const HOURS_BETWEEN: Record<Exclude<Frequency, 'asked'>, number> = { hourly: 1, six_hourly: 6, twice_daily: 12, daily: 24 }
+// The hour, in UTC, a daily search is due. The other frequencies count from it.
+const DAILY_HOUR = 14
+
+// The hours of the day, in UTC, a search is due.
+export const searchHours = (frequency: Frequency): number[] =>
+  frequency === 'asked' ? [] : Array.from({ length: 24 }, (_, hour) => hour).filter((hour) => (hour - DAILY_HOUR) % HOURS_BETWEEN[frequency] === 0)
+
+// Whether a scheduled search is due: one of its hours has begun since the last
+// scheduled run, whatever came of that run. An hour the schedule missed is made
+// up at the next firing, once however many were missed.
+export function searchIsDue(frequency: Frequency, lastRunAt: string | null, now: Date): boolean {
+  if (frequency === 'asked') return false
+  if (lastRunAt === null) return true
+  const hour = Math.floor(now.getTime() / HOUR_MS)
+  const latestDue = hour - ((hour - DAILY_HOUR) % HOURS_BETWEEN[frequency])
+  return Date.parse(lastRunAt) < latestDue * HOUR_MS
+}
+
+// How far from a quote its speaker's name may be, in characters of the article's text, when editors ask for it to be near.
+export const NAME_NEAR_CHARS = 300
+
+// What editors choose about the news reader.
+const readerSettingsSchema = z.strictObject({
+  frequency: z.enum(FREQUENCIES),
+  // Keep a quote only if the person it is given to is named within NAME_NEAR_CHARS of it.
+  name_near_quote: z.boolean(),
+})
+export type ReaderSettings = z.infer<typeof readerSettingsSchema>
+export const readerSettingsChangeSchema = readerSettingsSchema.partial().refine((change) => Object.keys(change).length > 0, 'Give at least one setting to change.')
+
+// How the news reader is set up, for the page editors read and change it on.
 export type NewsReader = {
   gateway: string
   model: string
   search_provider: string
-  // A cron expression, in UTC.
+  // A cron expression, in UTC: when the Worker looks at whether a search is due.
   schedule: string
   max_reads: number
-  // The questions the daily search covers today.
+  searches_per_question: number
+  settings: ReaderSettings
+  // The questions the scheduled search covers today.
   questions: { slug: string; short_title: string; body_name: string }[]
-  // `paused` is whether the daily search would be skipped if it were due now. With proposals waiting,
+  // `paused` is whether a scheduled search would be skipped if it were due now. With proposals waiting,
   // a review keeps it going for `review_lasts_hours`, which can end before the next run.
-  // `waiting` and `reviewed_at` count only proposals from a news search, daily or started by an editor.
+  // `waiting` and `reviewed_at` count only proposals from a news search, scheduled or started by an editor.
   queue: { paused: boolean; waiting: number; reviewed_at: string | null; review_lasts_hours: number }
 }
 

@@ -1,4 +1,4 @@
-import type { NewsReader, NewsReport, NewsRun, NewsStep, PastSearch, ReadOutcome } from '../../shared/news-run.ts'
+import { searchHours, type Frequency, type NewsReader, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome } from '../../shared/news-run.ts'
 import type { Dates } from '../../shared/dates.ts'
 import { plural } from './position.ts'
 
@@ -84,13 +84,24 @@ export function runSummary(run: NewsRun, now: Date): string {
   return `${sum('read')} read · ${sum('queued')} queued${failed ? ` · ${failed} not queued` : ''}${deferred ? ` · ${deferred} left to read` : ''}${error ? ' · stopped early' : ''}`
 }
 
-// A cron expression in words. Only a time of day is put into words; any other is given as it is written.
-export function scheduleText(cron: string): string {
-  const [, minute, hour] = /^(\d+) (\d+) \* \* \*$/.exec(cron) ?? []
-  return hour ? `Once a day, at ${hour.padStart(2, '0')}:${minute.padStart(2, '0')} UTC` : `On the cron schedule ${cron}, in UTC`
+export const FREQUENCY_NAMES: Record<Frequency, string> = { hourly: 'Every hour', six_hourly: 'Every 6 hours', twice_daily: 'Twice a day', daily: 'Once a day', asked: 'Only when asked' }
+
+// The most a day of scheduled searches makes, with the questions in the news now. Reading one article is one model call.
+export function dailyMost(frequency: Frequency, { questions, searches_per_question, max_reads }: Pick<NewsReader, 'questions' | 'searches_per_question' | 'max_reads'>) {
+  const runs = questions.length > 0 ? searchHours(frequency).length : 0
+  return { searches: runs * questions.length * searches_per_question, modelCalls: runs * max_reads }
 }
 
-// Why the daily search is paused, or why it is not.
+// The times of day searches are due, for a cron that fires every hour at one minute.
+export function scheduleText(frequency: Frequency, cron: string): string {
+  const minute = cron.split(' ')[0].padStart(2, '0')
+  if (frequency === 'asked') return 'No search runs until an editor starts one from the review queue.'
+  if (frequency === 'hourly') return `Searches at ${minute} minutes past every hour.`
+  const times = searchHours(frequency).map((hour) => `${String(hour).padStart(2, '0')}:${minute}`)
+  return `Searches at ${times.join(', ').replace(/, ([^,]+)$/, ' and $1')} UTC.`
+}
+
+// Why the scheduled search is paused, or why it is not.
 export function queueReason({ paused, waiting, reviewed_at, review_lasts_hours }: NewsReader['queue'], formatTime: Dates['formatTime']): string {
   if (waiting === 0) return 'No automated proposal is waiting for review.'
   const waits = plural(waiting, 'automated proposal is', 'automated proposals are')

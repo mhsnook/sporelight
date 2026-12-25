@@ -1,10 +1,11 @@
 import { fetchArticle } from './article.ts'
-import { hitPublished, leadFromHit, peopleInHit, rosterMatcher, type RosterEntry, type SearchHit } from './leads.ts'
-import { draftFromReading, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
+import { hitPublished, leadFromHit, nameFinder, peopleInHit, rosterMatcher, type NameFinder, type RosterEntry, type SearchHit } from './leads.ts'
+import { draftFromReading, listDropped, MODEL, readArticle, readingContext, type ArticleRef, type Dropped, type ModelAct, type ReadingContext } from './reader.ts'
 import type { Dates } from '../shared/dates.ts'
 import { dayIn, issueText, latestDayAnywhere, sourceAddress, takesEvidenceOn, takesNoEvidence, type FoundPublishedOn, type Proposal, type ProposalDraft, type Question, type UnreadReason } from '../shared/schema.ts'
-import { isOnSite, pastMonths, pastSearchSchema, type NewsReader, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
+import { isOnSite, pastMonths, pastSearchSchema, searchIsDue, type Frequency, type NewsReader, type NewsReport, type NewsRun, type NewsStep, type PastSearch, type ReadOutcome, type RunOutcome, type RunStarter } from '../shared/news-run.ts'
 import { openSql, takesEvidenceSql } from './question-rules.ts'
+import { readerSettings } from './reader-settings.ts'
 import { siteDay, siteSettings } from './record.ts'
 import type { SubmitResult } from './tracker.ts'
 
@@ -16,8 +17,8 @@ const RESULTS_PER_QUERY = 10
 // rest too. Each read is one outside fetch (plus any redirects), one conversion and
 // one model call. On the Workers Free plan a run may make 50 outside requests.
 export const MAX_READS_PER_RUN = 15
-// Must match an entry in wrangler.jsonc.
-export const NEWS_CRON = '17 14 * * *'
+// Must match an entry in wrangler.jsonc. It fires as often as the most frequent setting asks for, and `searchIsDue` decides which firings search.
+export const NEWS_CRON = '17 * * * *'
 
 export type SearchedQuestion = { id: string; short_title: string; body_id: string }
 type HotQuestion = SearchedQuestion & { slug: string; body_name: string }
@@ -27,10 +28,9 @@ export type Submitter = {
   catalogue(source: ProposalDraft['source']): Promise<string>
 }
 
-function queriesFor(question: HotQuestion, month: string): string[] {
-  const topic = `"${question.short_title}" ${question.body_name}`
-  return [`${topic} statement ${month}`, `${topic} announces support`, `${topic} opposes`, `${topic} cosponsor OR endorses OR votes`]
-}
+const QUERY_ENDINGS = [(month: string) => `statement ${month}`, () => 'announces support', () => 'opposes', () => 'cosponsor OR endorses OR votes']
+
+const queriesFor = (question: HotQuestion, month: string) => QUERY_ENDINGS.map((ending) => `"${question.short_title}" ${question.body_name} ${ending(month)}`)
 
 // Everyone who can be read on a question: those with a seat, at any time, in a body it is put to.
 // For an ask, only those it is put to by name or through an office, as the tracker takes evidence.
@@ -52,6 +52,10 @@ async function roster(db: D1Database, question: { id: string; body_id: string })
   return rows.results.map((row) => ({ ...row, other_names: (JSON.parse(row.other_names) as unknown[]).filter((n) => typeof n === 'string') }))
 }
 
+// Finds the names a quote has to be near, when editors ask for that. Everyone on the roster counts, not only
+// those the article is read for: a last name alone is one person's only if nobody else on the roster has it.
+const speakerFinder = async (db: D1Database, members: RosterEntry[]) => ((await readerSettings(db)).name_near_quote ? nameFinder(members, { lastNames: true }) : null)
+
 export type ArticleOutcome =
   | { outcome: 'acts'; context: ReadingContext; acts: ModelAct[]; dropped: Dropped[]; draft: ProposalDraft }
   | { outcome: 'no_acts'; context: ReadingContext; dropped: Dropped[]; published: FoundPublishedOn | null; canonical: string | null }
@@ -70,7 +74,7 @@ export async function readOneArticle(
   today: string,
   latestDay: string,
   query: string | null,
-  { articleText, pastCoverage = false }: { articleText?: string; pastCoverage?: boolean } = {},
+  { articleText, pastCoverage = false, findNames }: { articleText?: string; pastCoverage?: boolean; findNames: NameFinder | null },
 ): Promise<ArticleOutcome> {
   let body = articleText
   let pageDated: FoundPublishedOn | null = null
@@ -85,7 +89,7 @@ export async function readOneArticle(
   const article = { ...given, published: pageDated ?? given.published, canonical }
   const context = await readingContext(env.DB, questionId, people, today, pastCoverage)
   if (!context) return { outcome: 'not_read', reason: 'The question no longer exists.', unread: 'model_failed', published: pageDated, canonical }
-  const reading = await readArticle(env, context, { ...article, text: body }, today)
+  const reading = await readArticle(env, context, { ...article, text: body }, today, findNames)
   if (!reading.ok) return { outcome: 'not_read', reason: reading.reason, unread: 'model_failed', modelCallFailed: reading.callFailed, published: pageDated, canonical }
   if (reading.acts.length === 0) return { outcome: 'no_acts', context, dropped: reading.dropped, published: article.published, canonical }
   return { outcome: 'acts', context, acts: reading.acts, dropped: reading.dropped, draft: draftFromReading(article, reading.acts, reading.dropped, query, reading.mentions) }
@@ -155,6 +159,7 @@ async function searchQuestion(
   const members = await roster(env.DB, question)
   const byId = new Map(members.map((m) => [m.id, m]))
   const match = rosterMatcher(members)
+  const findNames = await speakerFinder(env.DB, members)
   const tally = { question: question.short_title, hits: 0, read: 0, queued: 0, failed: 0 }
   const stop = (error: string) => {
     report.error = error
@@ -192,7 +197,7 @@ async function searchQuestion(
       const finished = (outcome: ReadOutcome, queued: number, detail: string | null) =>
         onStep({ kind: 'read', question: question.short_title, url, title: article.title, outcome, queued, detail })
       onStep({ kind: 'reading', question: question.short_title, url, title: article.title })
-      const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, latestDay, query, { pastCoverage: past !== null })
+      const result = await readOneArticle(env, article, question.id, people.map((id) => byId.get(id)!), today, latestDay, query, { pastCoverage: past !== null, findNames })
       let draft: ProposalDraft | null
       let origin: Proposal['origin']
       if (result.outcome === 'acts') {
@@ -207,7 +212,7 @@ async function searchQuestion(
           continue
         }
         await recordRead(env.DB, catalogued, question.id, now, 'no_acts', MODEL, droppedDetail(result.dropped))
-        finished('nothing', 0, null)
+        finished('nothing', 0, result.dropped.length ? `Left out: ${listDropped(result.dropped)}` : null)
         continue
       } else {
         if (result.modelCallFailed) {
@@ -271,7 +276,7 @@ export async function searchNews(env: Env, tracker: Submitter, now: Date = new D
   const hot = await questionsInTheNews(env.DB, today)
 
   const run = newRun()
-  onStep({ kind: 'plan', questions: hot.map((q) => q.short_title), queriesPerQuestion: hot.length ? queriesFor(hot[0], month).length : 0, maxReads: MAX_READS_PER_RUN })
+  onStep({ kind: 'plan', questions: hot.map((q) => q.short_title), queriesPerQuestion: hot.length ? QUERY_ENDINGS.length : 0, maxReads: MAX_READS_PER_RUN })
   for (const question of hot) {
     if (!(await searchQuestion(env, tracker, now, onStep, run, question, queriesFor(question, month)))) break
   }
@@ -345,22 +350,50 @@ export async function dryRunArticle(env: Env, url: string, questionId: string, n
     .map((id) => byId.get(id)!)
   const article = { chars: fetched.text.length, truncated: fetched.truncated, opening: fetched.text.slice(0, 600) }
   if (people.length === 0) return { outcome: 'no_people' as const, model: MODEL, article }
-  const result = await readOneArticle(env, { url: sourceAddress(url), title: null, published: fetched.published, canonical: fetched.canonical }, question.id, people, today, latestDay, null, { articleText: fetched.text })
+  const result = await readOneArticle(env, { url: sourceAddress(url), title: null, published: fetched.published, canonical: fetched.canonical }, question.id, people, today, latestDay, null, { articleText: fetched.text, findNames: await speakerFinder(env.DB, members) })
   return { ...result, model: MODEL, article, people: people.map((p) => p.name) }
+}
+
+// An editor's run does not put off the next scheduled one.
+const lastScheduledRun = (db: D1Database) => db.prepare(`SELECT started_at FROM news_runs WHERE started_by = 'cron' ORDER BY started_at DESC LIMIT 1`).first<string>('started_at')
+
+// Runs the news search if editors' choice of how often makes one due at this
+// firing of the cron. A firing that is not due records nothing.
+export async function runScheduledSearch(env: Env, tracker: Submitter, now: Date): Promise<NewsReport | { skipped: string } | { not_due: Frequency }> {
+  const [{ frequency }, lastRunAt] = await Promise.all([readerSettings(env.DB), lastScheduledRun(env.DB)])
+  return searchIsDue(frequency, lastRunAt, now) ? runNewsSearch(env, tracker, 'cron', now) : { not_due: frequency }
 }
 
 // Runs the news search and records it in `news_runs`, with each step in `news_run_steps` as it goes.
 export async function runNewsSearch(env: Env, tracker: Submitter, startedBy: RunStarter, now: Date = new Date(), runId: string = crypto.randomUUID()): Promise<NewsReport | { skipped: string }> {
-  const log = runLog(env.DB, runId, now, startedBy)
   if (startedBy === 'cron') {
     const queue = await queueState(env.DB, now)
     if (!queue.attended) {
       const skipped = `${queue.waiting} automated ${queue.waiting === 1 ? 'proposal is' : 'proposals are'} waiting, and ${queue.reviewedAt ? `the last was reviewed at ${queue.reviewedAt}` : 'none has been reviewed'}.`
-      await log.finish('skipped', skipped)
+      await recordSkip(env.DB, runId, now, skipped)
       return { skipped }
     }
   }
+  const log = runLog(env.DB, runId, now, startedBy)
+  // Without its row this run would still be due an hour from now, and at every hour after that.
+  if (startedBy === 'cron' && !(await log.begun)) throw new Error('The scheduled search could not be recorded, so it did not run.')
   return recorded(log, (onStep) => searchNews(env, tracker, now, onStep))
+}
+
+// One row stands for all the skips of a pause: a skip that follows another moves
+// that row to now. Its time is still the last scheduled run's, so whether the
+// next search is due is worked out as if each skip had a row.
+async function recordSkip(db: D1Database, runId: string, now: Date, why: string) {
+  const at = now.toISOString()
+  const moved = await db
+    .prepare(
+      `UPDATE news_runs SET started_at = ?1, finished_at = ?1, detail = ?2
+       WHERE outcome = 'skipped' AND id = (SELECT id FROM news_runs WHERE started_by = 'cron' ORDER BY started_at DESC LIMIT 1)`,
+    )
+    .bind(at, why)
+    .run()
+  if (moved.meta.changes > 0) return
+  await db.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome, finished_at, detail) VALUES (?1, ?2, 'cron', 'skipped', ?2, ?3)`).bind(runId, at, why).run()
 }
 
 // Runs a search of past coverage and records it like any other run. Only an editor starts one.
@@ -381,18 +414,23 @@ async function recorded(log: ReturnType<typeof runLog>, search: (onStep: (step: 
 
 // Writes the run's row when it starts, each step as it comes, and the outcome
 // at the end. The writes go one after another in the background, so a step
-// never waits on the database. A run that cannot be recorded still runs: the
-// log has the same report.
+// never waits on the database. An editor's run that cannot be recorded still
+// runs: the log has the same report. `begun` is whether the run has its row.
 function runLog(db: D1Database, runId: string, now: Date, startedBy: RunStarter) {
   let seq = 0
-  let writes: Promise<unknown> = Promise.resolve()
+  let writes: Promise<boolean> = Promise.resolve(true)
   const write = (statement: D1PreparedStatement) => {
-    writes = writes.then(() => statement.run()).catch((e: unknown) => console.error('could not record the news run', String(e)))
+    writes = writes
+      .then(() => statement.run())
+      .then(() => true)
+      .catch((e: unknown) => (console.error('could not record the news run', String(e)), false))
+    return writes
   }
-  write(db.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome) VALUES (?, ?, ?, 'running')`).bind(runId, now.toISOString(), startedBy))
+  const begun = write(db.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome) VALUES (?, ?, ?, 'running')`).bind(runId, now.toISOString(), startedBy))
   return {
+    begun,
     step: (step: NewsStep) => write(db.prepare(`INSERT INTO news_run_steps (run_id, seq, at, step) VALUES (?, ?, ?, ?)`).bind(runId, seq++, new Date().toISOString(), JSON.stringify(step))),
-    finish: async (outcome: Exclude<RunOutcome, 'running'>, detail: string) => {
+    finish: async (outcome: Exclude<RunOutcome, 'running' | 'skipped'>, detail: string) => {
       write(db.prepare(`UPDATE news_runs SET outcome = ?, finished_at = ?, detail = ? WHERE id = ?`).bind(outcome, new Date().toISOString(), detail, runId))
       await writes
     },
@@ -425,7 +463,7 @@ export async function runWithSteps(db: D1Database, runId: string): Promise<{ run
 
 const REVIEW_LASTS_HOURS = 24
 
-// Whether the scheduled search should run today: when nothing it queued earlier
+// Whether a scheduled search that is due should run: when nothing it queued earlier
 // is waiting, or when an editor has reviewed something it queued in the last
 // day. An unattended queue stops filling, and the first review starts it again
 // at the next run.
@@ -443,15 +481,17 @@ async function queueState(db: D1Database, now: Date): Promise<{ attended: boolea
 
 export const queueIsAttended = async (db: D1Database, now: Date) => (await queueState(db, now)).attended
 
-// The settings the news search and the article reader run with, and whether the daily search is paused.
+// The settings the news search and the article reader run with, and whether the scheduled search is paused.
 export async function newsReader(env: Env, now: Date = new Date()): Promise<NewsReader> {
-  const [questions, queue] = await Promise.all([siteDay(env.DB, now).then((today) => questionsInTheNews(env.DB, today)), queueState(env.DB, now)])
+  const [questions, queue, settings] = await Promise.all([siteDay(env.DB, now).then((today) => questionsInTheNews(env.DB, today)), queueState(env.DB, now), readerSettings(env.DB)])
   return {
     gateway: env.AI_GATEWAY,
     model: MODEL,
     search_provider: PROVIDER,
     schedule: NEWS_CRON,
     max_reads: MAX_READS_PER_RUN,
+    searches_per_question: QUERY_ENDINGS.length,
+    settings,
     questions: questions.map(({ slug, short_title, body_name }) => ({ slug, short_title, body_name })),
     queue: { paused: !queue.attended, waiting: queue.waiting, reviewed_at: queue.reviewedAt, review_lasts_hours: REVIEW_LASTS_HOURS },
   }
