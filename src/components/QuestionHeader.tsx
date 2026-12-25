@@ -13,6 +13,10 @@ export function QuestionHeader({ question, deciderSlug }: { question: FramedQues
   const deciderId = deciderSlug ? tracker.deciderBySlug.get(deciderSlug)?.id : undefined
   const { body, choices } = useViewedBody(question, deciderId)
   const asks = (tracker.asksOf.get(root.id) ?? []).filter((a) => a.id === question.id || (deciderId && tracker.appliesTo(a, deciderId)))
+  // On a main question's own page the cards of `QuestionSteps` lead to the rest of the family.
+  const showsFamily = deciderSlug !== undefined || question.id !== root.id
+  // Any other question's page lists its latest reports, with a link to the rest.
+  const linksToLatest = deciderSlug !== undefined || tracker.isAsk(question)
   const family = [root, ...(body ? tracker.measuresIn(root, body.id) : []), ...asks]
 
   return (
@@ -23,19 +27,21 @@ export function QuestionHeader({ question, deciderSlug }: { question: FramedQues
       </p>
       <h1 className="h-section max-w-3xl">{framedText(question)}</h1>
       {question.description && <p className="max-w-2xl text-muted">{question.description}</p>}
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm empty:hidden">
         {question.reference_url && (
           <a href={question.reference_url} target="_blank" rel="noreferrer" className="link">
             Read the measure ↗
           </a>
         )}
-        <Link to="/news" search={{ question: question.slug }} className="link">
-          Latest on this question
-        </Link>
+        {linksToLatest && (
+          <Link to="/news" search={{ question: question.slug }} className="link">
+            Latest on this question
+          </Link>
+        )}
       </p>
       {body && choices.length > 1 && <BodySwitch body={body} choices={choices} home={question.body_id} />}
       {body && <TermToggle body={body} />}
-      {family.length > 1 && (
+      {showsFamily && family.length > 1 && (
         <nav className="flex flex-wrap gap-2 pt-1" aria-label="Related questions">
           {family.map((q) => {
             const className = `rounded-full border px-3 py-1 text-sm ${q.id === question.id ? 'border-ink bg-ink text-paper' : 'border-line bg-surface hover:border-ink'}`

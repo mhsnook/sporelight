@@ -300,6 +300,7 @@ test('an editor gives a body an office and a holder, puts an ask to it, and the 
   await expect(keyPeople.getByRole('link')).toHaveCount(1)
   await expect(keyPeople.getByRole('link')).toContainText(next)
   await keyPeople.getByRole('link').click()
+  await expect(page).toHaveTitle(new RegExp(`^${next} on `))
   await expect(page.getByRole('link', { name: /Council president/ })).toHaveAttribute('href', `https://example.org/cedar-falls/${stamp}`)
 
   // The office has holders and an ask, so it stays.

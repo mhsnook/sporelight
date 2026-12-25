@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { hemicycleLayout, thresholdPath } from '../lib/hemicycle.ts'
@@ -11,12 +11,17 @@ const UNIT = 100
 // Room above the outer arc for the threshold line to stand clear of the seats.
 const HEADROOM = 7
 
+// Seats take their colour one after another, left to right: this far apart, or closer where there are many.
+const SETTLE = { gapMs: 60, spreadMs: 1300 }
+
 export function Hemicycle({
   title,
   rows,
   votingSeats,
   question,
   isLit,
+  keyPeople,
+  settles = false,
 }: {
   title: string
   rows: HeldSeat[]
@@ -24,12 +29,17 @@ export function Hemicycle({
   votingSeats: number
   question: FramedQuestion
   isLit: (row: HeldSeat) => boolean
+  // The people whose seats are ringed, by decider id, each with why in a few words.
+  keyPeople?: ReadonlyMap<string, string>
+  // Whether the seats take their colours one by one as the chart first shows. Only its value on mounting counts.
+  settles?: boolean
 }) {
   const navigate = useNavigate()
   const patternId = useId()
   const lastPointer = useRef('mouse')
   const [hovered, setHovered] = useState<string | null>(null)
   const [pinned, setPinned] = useState<string | null>(null)
+  const [settling, setSettling] = useState(settles)
 
   const seats = useMemo(
     () =>
@@ -43,6 +53,13 @@ export function Hemicycle({
     [rows],
   )
   const layout = useMemo(() => hemicycleLayout(seats.length), [seats.length])
+  const settleMs = Math.min(SETTLE.gapMs * seats.length, SETTLE.spreadMs)
+  const settleAfter = (share: number) => (settling ? ({ '--settle-after': `${Math.round(share * settleMs)}ms` } as CSSProperties) : undefined)
+  useEffect(() => {
+    if (!settling) return
+    const settled = setTimeout(() => setSettling(false), settleMs + 1000)
+    return () => clearTimeout(settled)
+  }, [settling, settleMs])
   if (seats.length === 0) return null
 
   const nonVoting = rows.length - seats.length
@@ -73,6 +90,11 @@ export function Hemicycle({
     `Q${point(lineEnd)} ${point({ x: lineEnd.x, y: lineEnd.y - bend })}`,
     `V${view.y.toFixed(2)}`,
   ].join(' ')
+
+  const ringed = seats.flatMap((row, i) => {
+    const why = keyPeople?.get(row.incumbent.decider.id)
+    return why === undefined ? [] : [{ row, dot: layout.dots[i], why }]
+  })
 
   const shownIndex = seats.findIndex((s) => s.seat.id === (hovered ?? pinned))
   const shown = seats[shownIndex]
@@ -137,10 +159,17 @@ export function Hemicycle({
             const { standing, presumed } = placementOf(row.incumbent)
             const active = shown?.seat.id === row.seat.id
             return (
-              <g key={row.seat.id} opacity={active || isLit(row) ? 1 : 0.18}>
+              <g key={row.seat.id} opacity={active || isLit(row) ? 1 : 0.18} className={settling ? 'seat-settles' : undefined} style={settleAfter(i / seats.length)}>
                 <SeatToken cx={layout.dots[i].x * UNIT} cy={layout.dots[i].y * UNIT} r={r * 0.9} standing={standing} presumedFill={presumed ? patternId : undefined} stroke={active ? 0.3 : 0.12} dashed={!active} />
               </g>
             )
+          })}
+          {ringed.map(({ row, dot }) => {
+            const ring = { cx: dot.x * UNIT, cy: dot.y * UNIT, fill: 'none', opacity: shown?.seat.id === row.seat.id || isLit(row) ? 1 : 0.18, className: settling ? 'ring-settles' : undefined, style: settleAfter(1) }
+            return [
+              <circle key={`${row.seat.id} gap`} {...ring} r={r * 1.24} stroke="var(--color-surface)" strokeWidth={r * 0.4} />,
+              <circle key={`${row.seat.id} ring`} {...ring} r={r * 1.54} stroke="var(--color-ink)" strokeWidth={r * 0.3} data-ring />,
+            ]
           })}
           {canReach && <path d={linePath} fill="none" stroke="var(--color-ink)" strokeWidth={0.5} strokeLinejoin="round" strokeLinecap="round" />}
         </svg>
@@ -166,11 +195,18 @@ export function Hemicycle({
               {placementLabel(placementOf(shown.incumbent), question)}
               {shown.incumbent.footing !== 'unknown' && <FootingTag footing={shown.incumbent.footing} />}
             </p>
+            {keyPeople?.has(shown.incumbent.decider.id) && <p className="mt-1">Key person: {keyPeople.get(shown.incumbent.decider.id)}</p>}
             {shown.incumbent.presumed && <p className="mt-1 text-muted">From {shown.incumbent.presumed.from.map((f) => `${f.speaker.name}, ${f.group.name}`).join('; ')}</p>}
             {!hovered && <p className="mt-1 text-muted">Tap again to open</p>}
           </div>
         )}
       </div>
+      {ringed.length > 0 && (
+        <p className="mt-4 text-center text-xs text-muted">
+          {ringed.length === 1 ? 'The ringed seat is a key person: ' : 'The ringed seats are key people: '}
+          {ringed.map(({ row, why }) => `${row.incumbent.decider.name} (${why})`).join('; ')}.
+        </p>
+      )}
       {anyPresumed && <p className="mt-4 text-center text-xs text-muted">Striped seats are presumed from someone who speaks for the member’s party or bloc. The member has not said so.</p>}
     </figure>
   )
