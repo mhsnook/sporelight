@@ -384,9 +384,9 @@ Governs what "today" is everywhere, in every browser and in the Worker, and how 
 
 ### The site's date style
 
-**Where.** `site.date_style` (`migrations/0033_site_date_style.sql`). `DATE_STYLES`, `DEFAULT_DATE_STYLE`, `dateStyleOf` (`shared/schema.ts`, beside `siteSchema`). `datesIn(style)` in `shared/dates.ts` writes and reads every date. Browser: `useDates` (`src/lib/tracker.tsx`), the field `DayInput` (`src/components/DayInput.tsx`), the setting `SiteDateStyle` on `/admin` (`src/routes/_editor.admin.index.tsx`). Worker: `siteSettings` (`worker/record.ts`), for the Atom feed's text (`worker/atom.ts`) and the month in a news search (`worker/news.ts`). Tests: `shared/dates.test.ts`, `test/worker/dates.test.ts`, `test/e2e/dates.spec.ts`.
+**Where.** `site.date_style` (`migrations/0033_site_date_style.sql`, default changed in `migrations/0037_day_first_dates.sql`). `DATE_STYLES`, `DEFAULT_DATE_STYLE`, `dateStyleOf` (`shared/schema.ts`, beside `siteSchema`). `datesIn(style)` in `shared/dates.ts` writes and reads every date. Browser: `useDates` (`src/lib/tracker.tsx`), the field `DayInput` (`src/components/DayInput.tsx`), the setting `SiteDateStyle` on `/admin` (`src/routes/_editor.admin.index.tsx`). Worker: `siteSettings` (`worker/record.ts`), for the Atom feed's text (`worker/atom.ts`) and the month in a news search (`worker/news.ts`). Tests: `shared/dates.test.ts`, `test/worker/dates.test.ts`, `test/e2e/dates.spec.ts`.
 
-**States.** Stored: `day_first` (31-08-2025, 31 Aug 2025), `month_first` (08/31/2025, Aug 31, 2025), `year_first` (2025-08-31, 2025 Aug 31). It starts as `month_first`. Any other value reads as `month_first`, in each runtime, through `dateStyleOf`.
+**States.** Stored: `day_first` (31-08-2025, 31 Aug 2025), `month_first` (08/31/2025, Aug 31, 2025), `year_first` (2025-08-31, 2025 Aug 31). It starts as `day_first`. Any other value reads as `day_first`, in each runtime, through `dateStyleOf`.
 
 **Transitions.**
 

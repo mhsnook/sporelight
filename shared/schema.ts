@@ -548,7 +548,7 @@ export function isTimeZone(zone: string): boolean {
 // How the site writes dates. `shared/dates.ts` does the writing.
 export const DATE_STYLES = ['day_first', 'month_first', 'year_first'] as const
 export type DateStyle = (typeof DATE_STYLES)[number]
-export const DEFAULT_DATE_STYLE: DateStyle = 'month_first'
+export const DEFAULT_DATE_STYLE: DateStyle = 'day_first'
 // The style on file, or the default for one this code does not know.
 export const dateStyleOf = (stored: unknown): DateStyle => DATE_STYLES.find((style) => style === stored) ?? DEFAULT_DATE_STYLE
 

@@ -42,7 +42,7 @@ test('an editor searches past coverage for a closed question from its edit page,
   const form = page.getByRole('form', { name: 'Search past coverage' })
   await expect(form.getByLabel('Search for')).toHaveValue('"Fiscal note" Harbor City Council')
   // The range ends on the day the question closed.
-  await expect(form.getByLabel('To')).toHaveValue('10/30/2026')
+  await expect(form.getByLabel('To')).toHaveValue('30-10-2026')
   await form.getByLabel('Search for').fill(past.terms)
   await form.getByLabel('From').fill('2026-11-02')
   await form.getByRole('button', { name: 'Search past coverage' }).click()
@@ -57,7 +57,7 @@ test('an editor searches past coverage for a closed question from its edit page,
   const run = page.getByRole('region', { name: 'News search' })
   await expect(run.getByRole('heading', { name: 'The news search finished' })).toBeVisible()
   expect(posted).toEqual([{ ...past, run_id: expect.stringMatching(/^[0-9a-f-]{36}$/) }])
-  await expect(run).toContainText('Past coverage: Harbor Council ferry fiscal note, Aug 15, 2026 to Oct 30, 2026, on harborcourier.example')
+  await expect(run).toContainText('Past coverage: Harbor Council ferry fiscal note, 15 Aug 2026 to 30 Oct 2026, on harborcourier.example')
   await expect(run).toContainText('3 of 3 searches · 1 article read, at most 15 a run · 1 queued · 2 left for the next run')
   const rows = run.getByRole('list', { name: 'Steps' }).getByRole('listitem')
   await expect(rows).toHaveCount(4)
@@ -65,7 +65,7 @@ test('an editor searches past coverage for a closed question from its edit page,
 
   const made = page.getByRole('region', { name: 'Searches made for this question' }).getByRole('listitem')
   await expect(made).toHaveCount(1)
-  await expect(made).toContainText('Harbor Council ferry fiscal note, Aug 15, 2026 to Oct 30, 2026, on harborcourier.example')
+  await expect(made).toContainText('Harbor Council ferry fiscal note, 15 Aug 2026 to 30 Oct 2026, on harborcourier.example')
   await expect(made).toContainText('1 read · 1 queued · 2 left to read')
 
   await form.getByLabel('Search for').fill('something else')
@@ -96,5 +96,5 @@ test('a search of past coverage is recorded as an editor’s run with what it se
   await made.first().getByRole('link', { name: 'Steps' }).click()
   await expect(page).toHaveURL(new RegExp(`/news/runs\\?run=${recorded.id}$`))
   await expect(page.getByRole('list', { name: 'Runs' }).getByRole('link').first()).toContainText('editor · past coverage')
-  await expect(page.getByRole('region', { name: 'News search' })).toContainText('Past coverage: "Fiscal note" Harbor City Council, Sep 1, 2026 to Oct 30, 2026')
+  await expect(page.getByRole('region', { name: 'News search' })).toContainText('Past coverage: "Fiscal note" Harbor City Council, 1 Sep 2026 to 30 Oct 2026')
 })

@@ -21,7 +21,7 @@ test("a reader opens a Halifax councillor's page from their name on a question, 
   await expect(fares).toContainText('Opposes')
   await expect(fares).toContainText('On the record')
   const latest = page.getByRole('region', { name: 'Latest on the record' })
-  await expect(latest.getByRole('listitem').first()).toContainText('May 26, 2026')
+  await expect(latest.getByRole('listitem').first()).toContainText('26 May 2026')
 
   await fares.getByRole('link', { name: 'Alderney ferry fares', exact: true }).click()
   await expect(page).toHaveURL(/\/q\/halifax-ferry-fares\/cathy-deagle-gammon$/)
@@ -40,7 +40,7 @@ test("a member of Congress's page lists Medicare for All with the bill under it,
   await expect(page).toHaveURL(/as=2027-01-03/)
   const past = page.getByRole('region', { name: 'Past questions' })
   await expect(past.getByRole('link', { name: /Whether to support S\. 1506/ })).toBeVisible()
-  await expect(past).toContainText('Lapsed Jan 3, 2027')
+  await expect(past).toContainText('Lapsed 3 Jan 2027')
   await expect(questionCard(page, 'Medicare for All').getByRole('link', { name: /S\. 1506/ })).toHaveCount(0)
 
   await questionCard(page, 'Medicare for All').getByRole('link', { name: 'Medicare for All', exact: true }).click()
