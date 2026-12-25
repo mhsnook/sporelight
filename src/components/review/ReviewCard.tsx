@@ -225,7 +225,7 @@ export function ReviewCard({
         <div className="px-5">
           {isLead && (
             <>
-              <div className="my-[18px] flex flex-col gap-2.5 rounded-[14px] border-2 border-dashed border-ink bg-paper p-4">
+              <div className="my-[18px] flex flex-col gap-2.5 rounded-[14px] border-2 border-line bg-paper p-4">
                 <p className="text-[19px] font-extrabold">We could not read this article.</p>
                 <p className="leading-normal">
                   {proposal.unread ? `${UNREAD_TEXT[proposal.unread]}, so` : 'The article was not read, so'} nothing on this card is filled in. Open the source, then say what each person said or did.
@@ -267,7 +267,7 @@ export function ReviewCard({
           </fieldset>
 
           {mentions.length > 0 && (
-            <div className="border-t-2 border-dashed border-line pt-3 pb-3.5 text-sm text-muted">
+            <div className="border-t border-line pt-3 pb-3.5 text-sm text-muted">
               <p className="mb-1.5 font-bold text-ink">Named here, with nothing of their own to record</p>
               {mentions.map((m) => (
                 <p key={m.id} className="my-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">

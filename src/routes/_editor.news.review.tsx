@@ -152,7 +152,7 @@ function TrialResult({ view }: { view: TrialView }) {
   )
   if (view.kind === 'message') {
     return (
-      <div className="flex flex-col gap-2 rounded-[14px] border-2 border-dashed border-line bg-paper p-4" role="status">
+      <div className="flex flex-col gap-2 rounded-[14px] border-2 border-line bg-paper p-4" role="status">
         <p className="font-bold">{view.headline}</p>
         <p className="text-sm text-muted">{view.detail}</p>
         {readFor}

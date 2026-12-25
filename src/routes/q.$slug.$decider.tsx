@@ -167,7 +167,7 @@ function DeciderOnQuestion() {
             )}
           </div>
           {me.record.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-line p-6 text-center text-muted">
+            <p className="rounded-lg border border-line p-6 text-center text-muted">
               Nothing on file.{takesEvidence && ` If ${decider.name} has spoken about this, add it to the record.`}
             </p>
           ) : (

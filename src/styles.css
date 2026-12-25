@@ -114,7 +114,7 @@ html:has(dialog[open]) {
     @apply font-mono text-xs font-semibold uppercase;
   }
   .tag-pill {
-    @apply rounded-full border-2 border-dashed border-ink px-2.5 py-1 font-mono text-xs font-semibold uppercase;
+    @apply rounded-full border-2 border-ink px-2.5 py-1 font-mono text-xs font-semibold uppercase;
   }
   .link {
     @apply underline decoration-2 underline-offset-[3px] hover:text-accent;
@@ -162,7 +162,7 @@ html:has(dialog[open]) {
     @apply hidden gap-x-4 border-b-2 border-ink px-4 py-2 font-mono text-xs font-semibold uppercase md:grid;
   }
   .list-row {
-    @apply grid items-center gap-x-4 gap-y-2 border-t-2 border-dashed border-line p-4 first:border-t-0;
+    @apply grid items-center gap-x-4 gap-y-2 border-t border-line p-4 first:border-t-0;
   }
   .field-pair {
     @apply grid grid-cols-1 items-start gap-4 @2xl:grid-cols-2;

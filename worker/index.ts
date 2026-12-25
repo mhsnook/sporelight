@@ -7,7 +7,7 @@ import { saveReaderSettings } from './reader-settings.ts'
 import { siteDay } from './record.ts'
 import { fetchPageFacts } from './article.ts'
 import { hasMailbox, sendToMaintainers } from './contact.ts'
-import { auth, grantFirstEditor, hasActiveEditor, KeyRefused, signedInAccount, signedInPerson } from './auth.ts'
+import { auth, carriesKey, grantFirstEditor, hasActiveEditor, KeyRefused, signedInAccount, signedInPerson } from './auth.ts'
 import { handleMcp } from './mcp.ts'
 import { describeInstance } from './instance.ts'
 import { claimRun, dropRun, finishRun } from './tool-runs.ts'
@@ -75,7 +75,7 @@ async function changeReaderSettings(req: Request, env: Env): Promise<Response> {
 async function handleSetup(req: Request, env: Env): Promise<Response> {
   const person = await signedInPerson(req, env)
   if (!person) return new Response('unauthorized', { status: 401 })
-  if (person.kind !== 'person') return Response.json({ error: 'An agent cannot be an editor.' }, { status: 403 })
+  if (person.kind !== 'person' || carriesKey(req.headers)) return Response.json({ error: 'An agent cannot be an editor.' }, { status: 403 })
   if (!(await grantFirstEditor(env, person.id))) {
     return (await hasActiveEditor(env))
       ? Response.json({ error: 'This site already has an editor.' }, { status: 409 })
@@ -210,7 +210,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     // Each code sent is an email from our domain, so sending one counts as a post.
     if (url.pathname === '/api/auth/email-otp/send-verification-otp' && (await overLimit(req, env))) return tooMany()
     // Better Auth's own routes would act for a deactivated agent's key; this throws KeyRefused for one.
-    if (req.headers.has('x-api-key')) await signedInAccount(req, env)
+    if (carriesKey(req.headers)) await signedInAccount(req, env)
     return auth(env).handler(req)
   }
   if (url.pathname === '/api/me/name' && req.method === 'POST') return handleDisplayName(req, env)

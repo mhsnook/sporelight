@@ -18,7 +18,7 @@ export function AskStatus({ ask }: { ask: FramedQuestion }) {
   const closed = ask.status !== 'open' && !tracker.isOpen(ask)
   if (!closed && tracker.isListed(ask)) return null
   return (
-    <span className="rounded border-2 border-dashed border-line px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-muted">
+    <span className="rounded border-2 border-line px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-muted">
       {closed ? `${CLOSED_LABEL[ask.status as keyof typeof CLOSED_LABEL]}${ask.closed_on ? ` ${formatDate(ask.closed_on)}` : ''}` : 'Archived'}
     </span>
   )
@@ -69,7 +69,7 @@ export function StopsUnder({ question, noun, by }: { question: FramedQuestion; n
   const count = takingUnder(tracker, question).length
   if (count === 0) return null
   return (
-    <p className="rounded-xl border-2 border-dashed border-line bg-paper p-3 text-sm">
+    <p className="rounded-xl border-2 border-line bg-paper p-3 text-sm">
       <span className="font-semibold">{count === 1 ? '1 question under this one stops' : `${count} questions under this one stop`} taking evidence{by === 'closing' && ' from the closing date'}.</span>{' '}
       {by === 'closing' ? 'Reopening' : 'Unarchiving'} this {noun} brings {count === 1 ? 'it' : 'them'} back unchanged.
     </p>
@@ -167,13 +167,13 @@ export function ClosedNote({ question }: { question: FramedQuestion }) {
   if (question.status === 'open') return null
   if (tracker.isOpen(question)) {
     return (
-      <p className="rounded-xl border-2 border-dashed border-line bg-paper p-3 text-sm">
+      <p className="rounded-xl border-2 border-line bg-paper p-3 text-sm">
         <span className="font-semibold">Closes {question.closed_on && formatDate(question.closed_on)}.</span> {question.closed_note}
       </p>
     )
   }
   return (
-    <p className="rounded-xl border-2 border-dashed border-line bg-paper p-3 text-sm">
+    <p className="rounded-xl border-2 border-line bg-paper p-3 text-sm">
       <span className="font-semibold">
         {CLOSED_LABEL[question.status]}
         {question.closed_on && ` ${formatDate(question.closed_on)}`}.

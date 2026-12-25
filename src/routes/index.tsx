@@ -4,7 +4,7 @@ import { useTracker } from '../lib/tracker.tsx'
 import { hemicycleLayout } from '../lib/hemicycle.ts'
 import { SPECTRUM, STANDING_BG, standingLabel, type Standing } from '../lib/position.ts'
 import { DIRECTIONS } from '../../shared/schema.ts'
-import { SeatToken, Star, Syncing, Token } from '../components/bits.tsx'
+import { SeatToken, Star, Syncing, TallyBar, Token } from '../components/bits.tsx'
 import { QuestionCard } from '../components/QuestionCard.tsx'
 
 export const Route = createFileRoute('/')({ component: Home })
@@ -17,18 +17,7 @@ const EXAMPLE_KEY_FIGURES = new Set([2, 17, 36])
 const EXAMPLE_MAJORITY = Math.floor(EXAMPLE_SEATS.length / 2) + 1
 const EXAMPLE_LAYOUT = hemicycleLayout(EXAMPLE_SEATS.length)
 const EXAMPLE_ALIGNED = EXAMPLE.aligned + EXAMPLE.lean_aligned
-const EXAMPLE_TIMELINE = [
-  [2, 1],
-  [4, 2],
-  [5, 4],
-  [7, 5],
-  [9, 6],
-  [11, 8],
-  [13, 9],
-  [15, 10],
-  [17, 11],
-  [19, 12],
-]
+const EXAMPLE_COUNTS = SPECTRUM.map((standing) => ({ standing, presumed: false, count: EXAMPLE[standing] }))
 
 function Home() {
   return (
@@ -104,10 +93,10 @@ function ExampleChart() {
         <dl className="order-3 flex flex-col gap-2 border-t-2 border-ink pt-3.5 text-sm font-semibold sm:text-base lg:order-2 lg:border-t-0 lg:pt-0">
           {SPECTRUM.map((s) => (
             <div key={s} className="grid grid-cols-[18px_9.75rem_1fr_1.5rem] items-center gap-2.5">
-              <Token standing={s} className="size-[18px]" />
+              <Token standing={s} dashed className="size-[18px]" />
               <dt>{label(s)}</dt>
               <span
-                className={`h-2.5 rounded-full ${s === 'unknown' ? 'border-2 border-dashed border-line' : STANDING_BG[s]}`}
+                className={`h-2.5 rounded-full ${s === 'unknown' ? 'border-2 border-line' : STANDING_BG[s]}`}
                 style={{ width: `${(EXAMPLE[s] / most) * 100}%` }}
               />
               <dd className="text-right tabular-nums">{EXAMPLE[s]}</dd>
@@ -174,7 +163,7 @@ function HowItWorks() {
           <Step n={1} numberClass="bg-mixed" title="Find news reports">
             For questions marked as in the news, a regular web search looks for reports of decision-makers taking a stance, and a model reads them for what they record.
           </Step>
-          <div className="flex-1 rounded-2xl border-2 border-dashed border-ink bg-surface p-4 sm:p-5">
+          <div className="flex-1 rounded-2xl border-2 border-line bg-surface p-4 sm:p-5">
             <p className="tag text-faint">Found by news search · 15 Nov</p>
             <p className="mt-2 mb-1.5 font-display text-[17px] font-extrabold sm:text-[19px]">Priya Nair</p>
             <p className="text-[15px] leading-normal text-muted">“…we have the votes to try this for two years and I intend to…”</p>
@@ -213,22 +202,9 @@ function HowItWorks() {
                 Priya Nair: {label('aligned')}. Now {EXAMPLE_ALIGNED} of {EXAMPLE_SEATS.length}.
               </span>
             </p>
-            <div className="relative mt-[18px] flex h-24 gap-[5px] border-t-2 border-dashed border-ink" aria-hidden="true">
-              <span className="tag absolute -top-2.5 right-0 bg-mint px-1 text-[11px] font-bold">{EXAMPLE_MAJORITY}</span>
-              {EXAMPLE_TIMELINE.map(([up, down], i) => (
-                <div key={i} className="flex flex-1 flex-col">
-                  <div className="flex h-12 items-end">
-                    <span className="w-full rounded-t-[3px] bg-support" style={{ height: up * 2.2 }} />
-                  </div>
-                  <div className="h-0.5 bg-ink" />
-                  <span className="w-full rounded-b-[3px] bg-oppose" style={{ height: down * 2.2 }} />
-                </div>
-              ))}
+            <div className="mt-[18px]">
+              <TallyBar counts={EXAMPLE_COUNTS} question={EXAMPLE_QUESTION} />
             </div>
-            <p className="tag mt-1.5 flex justify-between text-[11px]">
-              <span>Aug</span>
-              <span>Nov</span>
-            </p>
           </div>
         </div>
       </div>

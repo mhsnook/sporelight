@@ -103,7 +103,7 @@ function thenNote(entry: EntryDraft, view: Outlook, question: FramedQuestion, wh
 function ResultLine({ lead, standing, question, note }: { lead: string; standing: Standing | null; question: FramedQuestion; note: string }) {
   return (
     <p className="flex items-center gap-2 text-[15px]">
-      <span className={`size-3.5 shrink-0 rounded-full border-2 border-ink transition-colors duration-300 ${standing && standing !== 'unknown' ? STANDING_BG[standing] : 'border-dashed bg-surface'}`} />
+      <span className={`size-3.5 shrink-0 rounded-full border-2 border-ink transition-colors duration-300 ${standing && standing !== 'unknown' ? STANDING_BG[standing] : 'bg-surface'}`} />
       <span>
         {lead} <b>{standing ? standingLabel(standing, question) : 'not decided yet'}</b> {titleAfter(standing ?? 'unknown', question)} <span className="text-faint">· {note}</span>
       </span>
@@ -185,7 +185,7 @@ export function ReviewEntry({
     return q && !offered.has(id) ? [{ question: q, kind: 'related' as const }] : []
   })
   const solid = choices.filter((c) => c.kind !== 'related')
-  const dashed = [...choices.filter((c) => c.kind === 'related'), ...strays]
+  const quiet = [...choices.filter((c) => c.kind === 'related'), ...strays]
   const chosen = [...choices, ...strays].filter((c) => entry.related[c.question.id])
   const decisionDates = [question, ...choices.map((c) => c.question).filter(tracker.isOpen)].filter((q) => q.decides_on).map((q) => `${q.short_title} decision ${formatDate(q.decides_on!)}`)
 
@@ -208,7 +208,7 @@ export function ReviewEntry({
 
   const setRelated = (questionId: string, reading: Direction | null) => onChange({ related: { ...entry.related, [questionId]: reading } })
 
-  const relatedRow = (choice: NearbyQuestion, looks: 'solid' | 'dashed') => {
+  const relatedRow = (choice: NearbyQuestion, looks: 'solid' | 'quiet') => {
     const value = entry.related[choice.question.id] ?? null
     const picking = looks === 'solid' || value !== null || choice.question.id in entry.related
     const buttons = <DirectionButtons question={choice.question} small withNone value={value} onPick={(d) => setRelated(choice.question.id, d)} label={`${choice.question.short_title}: which way it points`} />
@@ -226,7 +226,7 @@ export function ReviewEntry({
         {buttons}
       </div>
     ) : (
-      <div key={choice.question.id} className="flex flex-col rounded-xl border-2 border-dashed border-line px-[15px] py-[13px]">
+      <div key={choice.question.id} className="flex flex-col rounded-xl border-2 border-line px-[15px] py-[13px]">
         <div className="flex items-center justify-between gap-2">
           <span className="min-w-0">
             <span className="block text-[15px] font-semibold">
@@ -235,10 +235,10 @@ export function ReviewEntry({
             <span className="mt-0.5 block text-[13px] text-muted">{framedText(choice.question)}</span>
           </span>
           <span className="flex shrink-0 flex-col items-end gap-1.5">
-            <span className="tag rounded-full border-2 border-dashed border-faint px-2 py-px text-[11px] text-muted">{RELATED_BADGE[choice.kind]}</span>
+            <span className="tag rounded-full border-2 border-line px-2 py-px text-[11px] text-muted">{RELATED_BADGE[choice.kind]}</span>
             <button
               type="button"
-              className="min-h-9 cursor-pointer rounded-full border-2 border-dashed border-ink bg-surface px-3 text-[13px] font-semibold"
+              className="min-h-9 cursor-pointer rounded-full border-2 border-ink bg-surface px-3 text-[13px] font-semibold"
               onClick={() => {
                 const { [choice.question.id]: _, ...rest } = entry.related
                 onChange({ related: picking ? rest : { ...entry.related, [choice.question.id]: null } })
@@ -268,7 +268,7 @@ export function ReviewEntry({
       aria-label={name}
       // Room for the passage dialog, which covers this entry and may be taller than it.
       style={{ minHeight: open.passage ? dialogHeight : undefined }}
-      className="relative -mx-3 rounded border-t-2 border-dashed border-line transition-[min-height] duration-300"
+      className="relative -mx-3 border-t border-line transition-[min-height] duration-300"
     >
       <Reveal open={entry.dismissed}>
         <div className="flex items-center gap-3 px-3 py-[18px]">
@@ -500,8 +500,8 @@ export function ReviewEntry({
                   {decisionDates.length > 0 && <span className="tag text-muted">{decisionDates.join(' · ')}</span>}
                 </div>
                 {solid.map((c) => relatedRow(c, 'solid'))}
-                {dashed.map((c) => relatedRow(c, 'dashed'))}
-                {solid.length + dashed.length === 0 && <p className="text-sm text-muted">Nothing is linked to {root.short_title} yet.</p>}
+                {quiet.map((c) => relatedRow(c, 'quiet'))}
+                {solid.length + quiet.length === 0 && <p className="text-sm text-muted">Nothing is linked to {root.short_title} yet.</p>}
                 {!readOnly && (
                   <div>
                     <button type="button" aria-expanded={!!open.addQuestion} onClick={() => toggle('addQuestion')} className={LINK}>
@@ -563,7 +563,7 @@ export function ReviewEntry({
                   <span className="text-sm text-muted">Set by editors on {formatDate(across.set_at)}</span>
                   <p className="border-l-2 border-accent pl-3 text-[15px] leading-[1.45]">{across.reason}</p>
                 </div>
-                <div className="flex flex-col gap-2 rounded-[14px] border-2 border-dashed border-ink bg-paper px-4 py-3.5">
+                <div className="flex flex-col gap-2 rounded-[14px] border-2 border-line bg-paper px-4 py-3.5">
                   <span className={TAG}>Calculated from the record</span>
                   <span className="flex items-center gap-2.5">
                     <Token standing={view.then?.calculated ?? 'unknown'} className="size-7" />
