@@ -3,12 +3,11 @@ import type { FramedQuestion } from '../../shared/framing.ts'
 import { DIRECTIONS, WEIGHTS, type Act, type Direction, type Review, type Weight } from '../../shared/schema.ts'
 import { useSession } from '../lib/auth.ts'
 import { db } from '../lib/db.ts'
-import { newReview, reviewToConfirm, type Answers } from '../lib/own-review.ts'
+import { evidenceRefusal } from '../lib/evidence.ts'
+import { newReview, readingToConfirm, sameAnswers, type Answers } from '../lib/own-review.ts'
 import { WEIGHT_HINT, WEIGHT_LABEL, stanceLabel } from '../lib/position.ts'
 import { answersLabel } from '../lib/reviewers.ts'
 import { useTracker } from '../lib/tracker.tsx'
-
-const sameAnswers = (r: Pick<Review, 'alignment' | 'weight'>, a: Answers) => r.alignment === a.alignment && r.weight === a.weight
 
 // Saving can move the act between the record and the list of acts said to say
 // nothing, which remounts this component, so a failed save's message is kept
@@ -35,14 +34,12 @@ export function OwnReview({ act, question }: { act: Act; question: FramedQuestio
   const key = `${reviewerId} ${act.id} ${question.id}`
   const error = useSyncExternalStore(subscribe, () => failures.get(key) ?? null)
   if (!reviewerId || role === 'editor') return null
-  const reviews = tracker.reviewsOn(act.id, question.id)
-  const mine = reviews.find((r) => r.review.reviewer_id === reviewerId)?.review
+  const mine = tracker.reviewsOn(act.id, question.id).find((r) => r.review.reviewer_id === reviewerId)?.review
   // A review of theirs that the migration to decisions copied is not shown as theirs, but its row is on file and a second one would be refused.
   const onFile = mine ?? tracker.reviewBy(reviewerId, act.id, question.id)
-  // Confirm copies the reading shown: an editor's decision where one stands, else a review from the group that counts.
-  const decided = tracker.decidedAs(act.id, question.id)
-  const reviewToCopy = decided ? null : reviewToConfirm(reviews, reviewerId)
-  const toConfirm = decided ?? reviewToCopy
+  // The room refuses a first review where nothing more is taken, and takes a change to one on file.
+  if (!mine && evidenceRefusal(tracker, { question_id: question.id, decider_id: act.decider_id })) return null
+  const { answers: toConfirm, confirms: reviewToCopy } = readingToConfirm(tracker, act.id, question.id, reviewerId)
   const on = ` on ${question.short_title}`
 
   const failed = (err: unknown) => setFailure(key, err instanceof Error ? err.message : String(err))

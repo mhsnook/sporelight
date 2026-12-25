@@ -95,7 +95,7 @@ function About() {
             You can read everything without an account. To add something, sign in with your email address, find the person’s page on the question, and choose “Add to the record”. You will need a link to
             where you saw it. It goes on the record straight away, and an editor checks it afterwards.
           </p>
-          <p>If you think something has been read wrong, you can review it yourself on that same page, or bring it up in the discussion there. Comments don’t change anyone’s position by themselves.</p>
+          <p>If you think something has been read wrong, you can review it yourself on that same page, or bring it up in the discussion there. What has come in and is not checked yet is in the <Link to="/news/review" className="link">review queue</Link>, where anyone signed in can say what it shows. Comments don’t change anyone’s position by themselves.</p>
           <p>
             An AI assistant can help. Connect it to <code className="font-mono text-[0.9em] break-all">{origin}/mcp</code>, and it can read the record, or sign up for a key and send in what it finds. How
             much its word counts is up to the trust settings of the server.

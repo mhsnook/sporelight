@@ -38,7 +38,8 @@ export const reviewSender = createReviewSender(commitFromQueue)
 // Closing or reloading the tab can cancel a request on its way, and loses the work on a card
 // that was not saved, so the browser asks first. A write reported as failed may have been
 // saved after all, or another editor may have reviewed the card: then there is nothing to lose.
+// A member's readings are their own, so they are still to save after an editor has reviewed the card.
 window.addEventListener('beforeunload', (e) => {
-  const stillToSave = reviewSender.unsaved().some((c) => (db.proposals.get(c.proposalId)?.status ?? 'pending') === 'pending')
+  const stillToSave = reviewSender.unsaved().some((c) => 'answers' in c.work || (db.proposals.get(c.proposalId)?.status ?? 'pending') === 'pending')
   if (reviewSender.isWaiting() || stillToSave) e.preventDefault()
 })

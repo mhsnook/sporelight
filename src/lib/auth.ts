@@ -8,11 +8,13 @@ import { db, onReset, resetSync } from './db.ts'
 
 export const authClient = createAuthClient({ basePath: '/api/auth', plugins: [emailOTPClient(), adminClient({ roles: ROLE_RIGHTS })] })
 
+export const rereadSession = () => authClient.$store.notify('$sessionSignal')
+
 // The room resets this browser's sync when the person's role changes or they
 // are deactivated, and then the session has to be read again too. A reset this
 // browser asked for follows a session change it has already read.
 onReset((reason) => {
-  if (reason === 'identity-changed') authClient.$store.notify('$sessionSignal')
+  if (reason === 'identity-changed') rereadSession()
 })
 
 // When the person signed in here changes, by signing in, signing out or a
@@ -64,7 +66,7 @@ export function useSignedIn() {
 // sign-in prompt.
 export async function postAsReader(path: string, body: unknown): Promise<Response> {
   const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-  if (res.status === 401) authClient.$store.notify('$sessionSignal')
+  if (res.status === 401) rereadSession()
   return res
 }
 

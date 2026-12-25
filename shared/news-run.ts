@@ -40,6 +40,8 @@ export type NewsReader = {
   // A cron expression, in UTC.
   schedule: string
   max_reads: number
+  // Whether any search, of the news or of past coverage, has ever finished. A run with no question to search for does not count.
+  has_searched: boolean
   // The questions the daily search covers today.
   questions: { slug: string; short_title: string; body_name: string }[]
   // `paused` is whether the daily search would be skipped if it were due now. With proposals waiting,

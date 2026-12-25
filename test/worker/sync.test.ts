@@ -3,6 +3,7 @@ import { getServerByName } from 'partyserver'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { DEFAULT_DATE_STYLE, EDITORS_ID, type ProposalDraft } from '../../shared/schema.ts'
 import { inSmallBatches } from '../../src/lib/small-batches.ts'
+import { MAX_REVIEWS_AN_HOUR } from '../../worker/signed-writes.ts'
 import type { Tracker } from '../../worker/tracker.ts'
 import { PARTY, editor, type Frame, mailbox, mcpClient, nextIp, partySocket, partyWrite, proposal, reader, rows, seed, setZone, until, noOutsidePages } from './helpers.ts'
 
@@ -455,6 +456,54 @@ describe('reviews in the sync room', () => {
     expect(await rows(`SELECT id, reviewer_id, alignment, based_on FROM reviews WHERE act_id = 'act-confirmed'`)).toEqual([{ id: 'confirmed', reviewer_id: member.personId, alignment: 'aligned', based_on: null }])
   })
 
+  it('refuses a first review where a report would be refused, whoever writes it, and takes a change to one on file', async () => {
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO questions (id, slug, body_id, kind, title, short_title, is_hot, status) VALUES ('shelved', 'shelved', 'congress', 'position', 'the shelved plan', 'Shelved Topic', 0, 'open')`),
+      env.DB.prepare(`INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES ('act-unseated', 'dan', 'says', '2026-11-20', 'I am for it.', '2026-11-20T00:00:00Z')`),
+    ])
+    expect((await write('insert', { ...review('before-shelving', member.personId), question_id: 'shelved' }, member.cookie)).status).toBe(200)
+    expect((await partyWrite([{ channel: 'questions', ops: [{ type: 'update', value: { id: 'shelved', archived_at: '2026-11-24T00:00:00.000Z' } }] }], undefined, editorOne.cookie)).status).toBe(200)
+
+    for (const { personId, cookie } of [member, editorOne]) {
+      const onArchived = await write('insert', { ...review(`shelved-${personId}`, personId), act_id: 'act-confirmed', question_id: 'shelved' }, cookie)
+      expect([onArchived.status, ((await onArchived.json()) as { error: string }).error]).toEqual([400, '"Shelved Topic" is archived, so nothing more is added to its record.'])
+      const onUnseated = await write('insert', { ...review(`unseated-${personId}`, personId), act_id: 'act-unseated' }, cookie)
+      expect([onUnseated.status, ((await onUnseated.json()) as { error: string }).error]).toEqual([400, '"Hot Topic" is not put to Dan Delta.'])
+      expect((await write('insert', { ...review(`no-act-${personId}`, personId), act_id: 'no-such-act' }, cookie)).status).toBe(400)
+    }
+    expect(await rows(`SELECT id FROM reviews WHERE act_id = 'act-unseated' OR (question_id = 'shelved' AND id <> 'before-shelving')`)).toEqual([])
+
+    expect((await write('update', { id: 'before-shelving', alignment: 'against' }, member.cookie)).status).toBe(200)
+    expect((await write('delete', { id: 'before-shelving' }, member.cookie)).status).toBe(200)
+  })
+
+  it('refuses the whole write when one review in it is refused', async () => {
+    const values = [{ ...review('would-do', member.personId), act_id: 'act-reviewed', question_id: 'cold' }, { ...review('would-not', member.personId), act_id: 'act-unseated' }]
+    expect((await partyWrite([{ channel: 'reviews', ops: values.map((value) => ({ type: 'insert', value })) }], undefined, member.cookie)).status).toBe(400)
+    expect(await rows(`SELECT id FROM reviews WHERE id IN ('would-do', 'would-not')`)).toEqual([])
+  })
+
+  it('takes no more than so many new reviews an hour from one person, and goes on taking changes and other people’s', async () => {
+    const quick = await reader('quick@reader.test', 'Quick Reader')
+    const acts = Array.from({ length: MAX_REVIEWS_AN_HOUR + 1 }, (_, i) => `quick-${i}`)
+    const now = new Date().toISOString()
+    for (let i = 0; i < acts.length; i += 50) {
+      const some = acts.slice(i, i + 50)
+      await env.DB.batch([
+        ...some.map((id) => env.DB.prepare(`INSERT INTO acts (id, decider_id, kind, occurred_on, body, created_at) VALUES (?, 'ann', 'says', '2026-11-20', 'Words.', '2026-11-20T00:00:00Z')`).bind(id)),
+        ...some.filter((id) => id !== acts.at(-1)).map((id) => env.DB.prepare(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, created_at, updated_at) VALUES (?1, ?2, ?1, 'hot', 'aligned', 'clear', ?3, ?3)`).bind(id, quick.personId, now)),
+      ])
+    }
+    const last = { ...review('one-too-many', quick.personId), act_id: acts.at(-1) }
+    const refused = await write('insert', last, quick.cookie)
+    expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([429, `One person can add ${MAX_REVIEWS_AN_HOUR} reviews in an hour. Try again later.`])
+    expect((await write('update', { id: 'quick-0', alignment: 'mixed' }, quick.cookie)).status).toBe(200)
+    expect((await write('insert', { ...last, id: 'someone-else', reviewer_id: member.personId }, member.cookie)).status).toBe(200)
+
+    await env.DB.prepare(`UPDATE reviews SET created_at = ? WHERE id = 'quick-1'`).bind(new Date(Date.now() - 61 * 60 * 1000).toISOString()).run()
+    expect((await write('insert', last, quick.cookie)).status).toBe(200)
+  })
+
   it('sends every review to a signed-out reader', async () => {
     const socket = await partySocket()
     await until(() => rowsOn(socket.frames, 'reviews').some((r) => r.id === 'by-member'))
@@ -638,5 +687,36 @@ describe('who reviewed a proposal, in the sync room', () => {
     expect(await reviewer()).toEqual([{ status: 'reviewed', reviewed_by: editorOne.personId }])
     for (const reviewed_by of [null, member.personId]) expect((await update({ reviewed_by })).status).toBe(200)
     expect(await reviewer()).toEqual([{ status: 'reviewed', reviewed_by: editorOne.personId }])
+  })
+})
+
+describe('what a member can write from a review card', () => {
+  it('takes their review and refuses every write that settles or edits the card, which stays waiting', async () => {
+    await send('/api/proposals', proposal({ quote: 'I will be voting for it.', source_url: 'https://news.example/for-members' }))
+    const [sent] = await rows<{ proposal_id: string; item_id: string; act_id: string; report_id: string; source_id: string }>(
+      `SELECT i.proposal_id, i.id AS item_id, i.act_id, r.id AS report_id, r.source_id FROM proposal_items i JOIN acts a ON a.id = i.act_id JOIN reports r ON r.act_id = a.id WHERE a.body = 'I will be voting for it.'`,
+    )
+    const at = '2026-11-24T00:00:00.000Z'
+    const write = (channel: string, type: string, value: Record<string, unknown>) => partyWrite([{ channel, ops: [{ type, value }] }], undefined, member.cookie)
+    const settling: [string, string, Record<string, unknown>][] = [
+      ['decisions', 'insert', { id: 'members-decision', act_id: sent.act_id, question_id: 'hot', alignment: 'aligned', weight: 'clear', decided_by: member.personId, decided_at: at }],
+      ['proposals', 'update', { id: sent.proposal_id, status: 'reviewed', reviewed_at: at, reviewed_by: member.personId }],
+      ['same_acts', 'insert', { act_id: sent.act_id, same_as_id: 'act-reviewed', marked_by: member.personId, marked_at: at }],
+      ['acts', 'update', { id: sent.act_id, body: 'Other words.' }],
+      ['reports', 'update', { id: sent.report_id, passage: 'Another passage.' }],
+      ['sources', 'update', { id: sent.source_id, published_on: '2026-11-01', published_on_from: 'editor' }],
+      ['proposal_items', 'insert', { id: 'members-item', proposal_id: sent.proposal_id, sort: 9, decider_id: 'ann', question_id: 'cold', act_id: null, excerpt: null }],
+      ['proposal_notes', 'insert', { id: 'members-note', proposal_id: sent.proposal_id, proposal_item_id: null, kind: 'review', body: 'A note.', created_at: at }],
+      ['set_positions', 'insert', { id: 'hot:ann', question_id: 'hot', decider_id: 'ann', alignment: 'aligned', reason: 'Because.', set_at: at }],
+    ]
+    for (const [channel, type, value] of settling) expect([channel, (await write(channel, type, value)).status]).toEqual([channel, 403])
+
+    const given = { id: 'members-reading', reviewer_id: member.personId, act_id: sent.act_id, question_id: 'hot', alignment: 'mixed', weight: 'clear', based_on: null, created_at: at, updated_at: at }
+    // With their review in the same write as something refused, neither is kept.
+    expect((await partyWrite([{ channel: 'reviews', ops: [{ type: 'insert', value: given }] }, { channel: 'proposals', ops: [{ type: 'update', value: settling[1][2] }] }], undefined, member.cookie)).status).toBe(403)
+    expect(await rows(`SELECT id FROM reviews WHERE id = 'members-reading'`)).toEqual([])
+    expect((await write('reviews', 'insert', given)).status).toBe(200)
+    expect(await rows(`SELECT status, reviewed_by FROM proposals WHERE id = ?`, sent.proposal_id)).toEqual([{ status: 'pending', reviewed_by: null }])
+    expect(await rows(`SELECT id FROM decisions WHERE act_id = ?`, sent.act_id)).toEqual([])
   })
 })

@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { openSignIn } from '../components/SignIn.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
@@ -44,6 +44,11 @@ function Profile() {
               <p>{formatDate(joined)}</p>
             </div>
           )}
+          <p>
+            <Link to="/start" className="link font-semibold">
+              {role === 'editor' ? 'Getting started' : 'What an account is for'}
+            </Link>
+          </p>
           <button type="button" className="btn" onClick={() => void signOut()}>
             Sign out
           </button>

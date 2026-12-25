@@ -2,20 +2,21 @@ import { DayInput } from '../DayInput.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { framedText, type FramedQuestion } from '../../../shared/framing.ts'
-import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, WEIGHTS, type Direction, type Position, type Proposal, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
+import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, type Direction, type Position, type Proposal, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
 import { useDates, useTracker, type NearbyQuestion } from '../../lib/tracker.tsx'
 import { cameInOf } from '../../lib/claims.ts'
 import { commit } from '../../lib/review.ts'
 import { DIRECTION_HINT, TITLE_HINT, LIMITS, questionInserts, questionProblems, readQuestionForm, relatedQuestionRows } from '../../lib/question-form.ts'
 import { aboutPerson, dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
-import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, STANDING_COLOR, WEIGHT_HINT, WEIGHT_LABEL, actDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
+import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, actDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
 import { AskStatus } from '../Asks.tsx'
 import type { PersonOption } from '../../lib/person-search.ts'
 import { Token } from '../bits.tsx'
 import { PersonPicker } from '../PersonPicker.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
+import { DirectionSlider, WeightSlider } from './AnswerSliders.tsx'
+import { MembersReadings } from './MembersReadings.tsx'
 import { Reveal } from './Reveal.tsx'
-import { StopSlider } from './StopSlider.tsx'
 
 const PICKED: Record<Direction, string> = {
   aligned: 'bg-support/20',
@@ -23,8 +24,6 @@ const PICKED: Record<Direction, string> = {
   mixed: 'bg-mixed/30',
   against: 'bg-oppose/15',
 }
-
-const WEIGHT_STOPS = WEIGHTS.map((value) => ({ value, label: WEIGHT_LABEL[value] }))
 
 // What the editor is told about words that did not come with a passage.
 const WORDS_LABEL: Record<Proposal['origin'], string> = {
@@ -428,17 +427,7 @@ export function ReviewEntry({
           <div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-5">
               <div>
-                <StopSlider
-                  label="Which way does it point?"
-                  stops={DIRECTIONS.map((d) => ({ value: d, label: stanceLabel(d, question) }))}
-                  value={direction}
-                  empty={entry.mainSkipped ? 'Left out' : 'Not chosen'}
-                  onPick={(reading) => onChange({ reading, mainSkipped: false })}
-                  color={STANDING_COLOR[direction ?? 'unknown']}
-                  chipClassName={direction ? STANDING_BG[direction] : ''}
-                >
-                  {framedText(question)}
-                </StopSlider>
+                <DirectionSlider question={question} value={direction} empty={entry.mainSkipped ? 'Left out' : undefined} onPick={(reading) => onChange({ reading, mainSkipped: false })} />
                 {!readOnly && (entry.mainSkipped || chosen.length > 0) && (
                   <p className="mt-2.5 text-[13px] text-muted">
                     {entry.mainSkipped ? `Left out: this says nothing on ${question.short_title} itself. Choose an answer above to bring it back.` : `Only about ${chosen.map((c) => c.question.short_title).join(' and ')}? `}
@@ -465,18 +454,7 @@ export function ReviewEntry({
                 )}
               </div>
               <div>
-                <StopSlider
-                  label="How much does it count?"
-                  stops={WEIGHT_STOPS}
-                  value={entry.weight}
-                  empty="Not chosen"
-                  onPick={(weight) => onChange(withWeight(entry, weight))}
-                  color="var(--color-muted)"
-                  chipClassName="bg-muted text-paper"
-                  filled
-                >
-                  {entry.weight ? WEIGHT_HINT[entry.weight] : 'Nothing is filled in. Pick how much it counts.'}
-                </StopSlider>
+                <WeightSlider value={entry.weight} onPick={(weight) => onChange(withWeight(entry, weight))} />
               </div>
             </div>
 
@@ -528,6 +506,8 @@ export function ReviewEntry({
               })}
             </div>
           )}
+
+          <MembersReadings items={entry.items} sender={proposal.submitted_by} />
 
           {notes.map((n, i) => (
             <p key={i} className="-mt-2 text-sm text-muted">

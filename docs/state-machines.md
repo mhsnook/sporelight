@@ -1,6 +1,6 @@
 # State machines in Sporelight
 
-An inventory of every state machine, explicit or implicit, found by reading `main` at commit `557baf3` on 24 December 2026. Code is named by function and file, without line numbers. Nothing was run. Sections 7, 11, 12, 13 and 15 were later changed for how a question is asked (`shared/framing.ts`).
+An inventory of every state machine, explicit or implicit, found by reading `main` at commit `557baf3` on 24 December 2026. Code is named by function and file, without line numbers. Nothing was run. Section 33 was later changed for `/start`. Sections 7, 11, 12, 13 and 15 were later changed for how a question is asked (`shared/framing.ts`).
 
 Section 31 was rewritten again when the queue began sending a card at the click, and the lines it names are current for that change.
 
@@ -292,7 +292,7 @@ Governs who holds each key office on a day, and so who an ask of that office is 
 - Succession is two writes, as for seats: nothing ends the sitting holder when the next is added, and an ask is then put to both. Confirmed.
 - Three lists answer "who holds this office" by three rules: the tracker (viewed day, every certainty), `OfficeList` (viewed day, certain and likely only, else "Vacant"), the question form (the site's today, every certainty). An office with only a possible holder reads "Vacant" to an editor while the ask is put to that holder. Confirmed.
 - The news search's `roster` is a second copy of `isPutTo` in SQL, and differs: it does not narrow to the question's chamber, which `claimsOn` does (`src/lib/build-tracker.ts`). For a question narrowed to one chamber the search looks for members of the other; a proposal about one is then refused (`worker/tracker.ts`) and, coming from the search or the model, dropped without a message (`worker/tracker.ts`). Confirmed that the SQL has no chamber test; what a run spends on such people was not traced.
-- An ask whose office has nobody sitting on the viewed day is put to nobody; the page says so. A proposal on that ask is still taken for anyone who has held or will hold the office. A review written through the sync room is not checked against any of this (section 10).
+- An ask whose office has nobody sitting on the viewed day is put to nobody; the page says so. A proposal on that ask is still taken for anyone who has held or will hold the office. A new review written through the sync room is held to the same (section 10).
 
 **Interactions.** Decides `isAsk` (section 7) and who evidence is taken about (16, 17). Time-shifted by section 4. A holding's source is a row of section 18 that no proposal made.
 
@@ -480,7 +480,7 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 - Lists that read `archived_at` directly, on top-level questions only: `questionsIn`, `questionsOf`. A body's page for editors reads it on each sub-question, so an editor still finds the ones under a closed question there.
 - The rule in SQL: `takesEvidenceSql` and `openSql` (`worker/question-rules.ts`), used by the daily query (`worker/news.ts`) and the reader's context (`worker/reader.ts`). `planPastSearch` reads the two rows in SQL and calls `takesEvidenceOn`.
 - Searches: the daily query (`worker/news.ts`), `planPastSearch` (`worker/news.ts`) behind `POST /api/editor/past-search` (`worker/index.ts`, `worker/index.ts`), `dryRunArticle` (`worker/news.ts`), and the sub-questions and linked questions the reader is given (`worker/reader.ts`, `worker/reader.ts`).
-- Readers of `is_hot` besides the daily query: the home page's order (`src/routes/index.tsx`), the review queue's list of questions (`src/lib/queue-filter.ts`), the reader trial's choice of question (`src/routes/_editor.news.review.tsx`), the admin list (`src/routes/_editor.admin.index.tsx`).
+- Readers of `is_hot` besides the daily query: the home page's order (`src/routes/index.tsx`), the review queue's list of questions (`src/lib/queue-filter.ts`), the reader trial's choice of question (`src/routes/_reviewer.news.review.tsx`), the admin list (`src/routes/_editor.admin.index.tsx`).
 
 **States.**
 - Stored: archived or not. `archived_at` is a time from the editor's browser clock, or null; only whether it is null is read. In the news or not.
@@ -508,13 +508,13 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 - Archiving is independent of status: any combination is allowed.
 - The review card offers a related question exactly when it takes evidence, closed or not, and marks a closed one with `AskStatus`. Tested in `src/lib/review-form.test.ts` and `test/e2e/flows.spec.ts`.
 - The home page's "Open questions" holds only top-level questions that are open on the viewed day and not archived. Tested in `test/e2e/home.spec.ts`.
-- A question that is archived, or is under one that is closed or archived, takes no new proposal and is not searched, given to the model, offered on a review card or listed. Enforced by the Worker in `propose` for every origin (`refusalOf`, `worker/tracker.ts`): a person or agent is told why, and an automated item is left out. `planPastSearch` refuses the search before anything is fetched. The pages hide their controls with the same function. Tested in `test/worker/proposals.test.ts`, `news.test.ts`, `past-search.test.ts`, `mcp.test.ts` and `src/lib/build-tracker.test.ts`.
+- A question that is archived, or is under one that is closed or archived, takes no new proposal and is not searched, given to the model, offered on a review card or listed. Enforced by the Worker in `propose` for every origin (`evidenceRefusal`, `src/lib/evidence.ts`): a person or agent is told why, and an automated item is left out. `planPastSearch` refuses the search before anything is fetched. The pages hide their controls with the same function. Tested in `test/worker/proposals.test.ts`, `news.test.ts`, `past-search.test.ts`, `mcp.test.ts` and `src/lib/build-tracker.test.ts`.
 - Archiving a question that has others under it asks the editor to confirm, and says how many stop taking evidence. Tested in `test/e2e/admin.spec.ts`.
 - Archiving removes nothing. The record, the standings, proposals already waiting and comments stay and still count; unarchiving brings back every list entry.
 - "In the news" is the stored flag, not the derived "searched daily". It stays set on a closed or archived question, and the admin list prints it as "In the news" for a question the search no longer reads (`src/routes/_editor.admin.index.tsx`).
 
 **Gaps.**
-- The evidence rule binds proposals only. A review is written through the sync room, whose rule checks the author and nothing about the question (`shared/schema.ts`). On an archived question's record each act still shows the member's own-review control (`src/routes/q.$slug.$decider.tsx`). A proposal that was waiting when its question was archived can still be published. Confirmed that the control is offered; `src/components/OwnReview.tsx` and `src/lib/review-plan.ts` were searched for a check and not read in full, so the write itself is suspected.
+- The evidence rule binds proposals and new reviews. A review already on file can be changed on an archived question (section 10), and a proposal that was waiting when its question was archived can still be published.
 - An archived measure or ask keeps its tab (`src/components/QuestionHeader.tsx`), its card on the question's page, tagged (`src/components/QuestionSteps.tsx`), and its key-people cards, dimmed and tagged. The form for a party's or bloc's position lists measures without reading the rule (`src/lib/group-form.ts`).
 - The daily query has no `parent_id` filter and the form offers "In the news" on any question (`src/components/QuestionForm.tsx`), so a measure or ask marked as in the news is searched as a question of its own (section 20). `alreadyHandled` counts a proposal on a sub-question of the searched question as handled, and not one on its parent (`worker/news.ts`), so one article can be read for a question and again for its sub-question. The queue's list of questions shows only top-level ones marked as in the news (`src/lib/queue-filter.ts`), and shows them when archived or closed. Confirmed.
 - The home page orders questions by in the news, then demo, then `sort` (`src/routes/index.tsx`). `sort` is numbered within a body (`src/lib/question-form.ts`), so with more than one real body, questions of different bodies tie and the two shown depend on the order the rows arrive in. Confirmed.
@@ -646,7 +646,7 @@ Governs what one act is and whether it still binds.
 
 | Transition | Trigger | Who | Enforced |
 | --- | --- | --- | --- |
-| none → act | a proposal with a reading comes in | member, agent, the Worker's news reader | the Worker: the question is not archived and is put to the person (`refusalOf`, `worker/tracker.ts`) |
+| none → act | a proposal with a reading comes in | member, agent, the Worker's news reader | the Worker: the question is not archived and is put to the person (`evidenceRefusal`, `src/lib/evidence.ts`) |
 | none → act | publishing a lead or an added entry | editor | sync room (`src/lib/review-plan.ts`) |
 | facts changed (kind, date, words) | publishing a card whose entry differs from the act that came in | editor | sync room (`src/lib/review-plan.ts`) |
 | in force → withdrawn | "Withdrawn on" with a date | editor | sync room; the control is offered only for a commitment (`src/components/MergeAct.tsx`) |
@@ -676,7 +676,7 @@ No page deletes an act. No page sets `primary_source_id`: `propose` and `planRev
 
 Governs which acts are shown as one.
 
-**Where.** `same_acts` (`migrations/0021_reviews.sql`), schema `shared/schema.ts`, access `shared/schema.ts`. Derivation: `asShown` (`src/lib/build-tracker.ts`). Writes: `MergeAct` (`src/components/MergeAct.tsx`), `planReview` (`src/lib/review-plan.ts`). The review desk starts an entry whose act has since been marked as a report of the act it is shown as (`src/routes/_editor.news.review.tsx`).
+**Where.** `same_acts` (`migrations/0021_reviews.sql`), schema `shared/schema.ts`, access `shared/schema.ts`. Derivation: `asShown` (`src/lib/build-tracker.ts`). Writes: `MergeAct` (`src/components/MergeAct.tsx`), `planReview` (`src/lib/review-plan.ts`). The review desk starts an entry whose act has since been marked as a report of the act it is shown as (`src/routes/_reviewer.news.review.tsx`).
 
 **States.** Stored: a mark from one act to another, or none. Derived: the act an act is shown as (the end of its chain); for a loop, every act in it is shown as itself (`src/lib/build-tracker.ts`).
 
@@ -720,6 +720,7 @@ Derived, per row: copied or not. Migration 0031 copied each review by someone wh
 | --- | --- | --- | --- |
 | none → gives a reading | sending a proposal | member, agent, news reader, or an editor using the same form | the Worker: the question is not archived and is put to the person (`worker/tracker.ts`) |
 | none → gives a reading, `based_on` set | "Confirm" on a record entry | member | sync room: owner only |
+| none → gives a reading or says nothing | a member's card in the review queue (section 31): one row for each act and question answered, with `based_on` set as for "Review it yourself" (`planReadings`, `src/lib/member-review.ts`) | member | sync room: owner only, and the checks on a new review below |
 | none → gives a reading or says nothing | "Review it yourself"; `based_on` is set when the answers saved equal the review offered to confirm (`src/components/OwnReview.tsx`) | member | sync room: owner only |
 | a copied row → their review again | "Review it yourself" or "Confirm" by someone whose review migration 0031 copied; the stored row is changed, not a second one added (`src/components/OwnReview.tsx`, `src/components/OwnReview.tsx`) | the author, now a member | sync room: owner only; a second row would be refused by the UNIQUE index |
 | change, or remove | "Change", "Remove" | the author | sync room: owner only |
@@ -731,23 +732,21 @@ The owner rule was read in `party-db` 0.2.0. An insert or update whose `reviewer
 - One review per reviewer, act and question. Database UNIQUE (`migrations/0021_reviews.sql`), tested (`test/worker/sync.test.ts`).
 - Direction and weight are both set or both null. A zod refinement (`shared/schema.ts`). No database CHECK: each column is independently nullable (`migrations/0022_reviews_come_in.sql`). The sync room does not apply the schema to a write: `handleWrite` checks the channel, the shape of each op, the access rule and the owner, then hands the row to the database (`node_modules/party-db/src/server/core.ts`, read in full; the adapter was read by search only). A trigger refuses a new review with a weight and no direction, which is what a tab opened before `migrations/0030_framed_questions.sql` would leave behind (`reviews_need_a_direction`). Any other row with one of the two is accepted from its author. `summarize` skips it (`shared/standing.ts`).
 - Only the author changes a review. Sync room, tested (`test/worker/sync.test.ts`, `test/worker/sync.test.ts`).
-- The reviewed act is by a person the question is put to, and the question takes evidence. Held for what comes in through `propose`. Not enforced for a review written through the sync room: the foreign keys only require that the act and the question exist. The review card offers related questions put to the person (`src/lib/build-tracker.ts`) and open (`src/lib/review-form.ts`); that is the browser.
-- A review is of an act and a question in the same body. Not enforced; follows from the previous point.
+- When a review is first stored, its act is by a person the question is put to, and the question takes evidence. One rule for both ways in (`evidenceRefusal`, `src/lib/evidence.ts`): `propose` applies it to each item, and the sync room to each new review a session writes, refusing the whole write with 400 (`checkReviews`, `worker/signed-writes.ts`). Tested (`test/worker/sync.test.ts`). A review on file can be changed or removed after the question stops taking evidence. The pages offer no first review where the room would refuse one (`OwnReview`, `askedOf`).
+- One person adds at most 200 reviews an hour through the room (`MAX_REVIEWS_AN_HOUR`, `worker/signed-writes.ts`), answered with 429 past that. Counted from the rows on file, so a review that was removed is not counted. Tested.
 - `based_on` names a review of the same act on the same question. Not enforced: the foreign key accepts any review.
 - A deactivated account writes no review. The room's `auth` refuses a session whose account is banned (`worker/tracker.ts`); a ban also ends the person's sessions (section 24).
 - No review is written through the room with an API key, the agent's own included: the room's `auth` takes no key (section 28). An agent's reviews are the ones `propose` writes. Tested (`test/worker/agent-keys.test.ts`).
 
 **Gaps.**
-- A member can review any act on any question. With no decision standing on that pair and no review from a higher tier, it becomes a reading there (section 11) and so a standing for the act's person on that question (section 13). The page offers the control only on a record entry or a "says nothing" entry (`src/routes/q.$slug.$decider.tsx`, `src/routes/q.$slug.$decider.tsx`), but the access rule is the only server check. Confirmed for `party-db` 0.2.0 by reading the write path named above.
-- The control has no condition on the question. A member can review an act on an archived question, where `propose` refuses evidence (`worker/tracker.ts`). Confirmed by reading the page.
 - A member can choose any weight, including concrete and presumed, for any act kind (`src/components/OwnReview.tsx`). See section 12.
 - "Change" keeps `based_on` (`src/components/OwnReview.tsx`), so a review made by confirming another can later say something else and is still listed as "Made by confirming" that review (section 11a). Confirmed.
 - When a confirmed review is removed, the database clears `based_on` on the copies and the room logs only the delete. A browser that already holds a copy keeps the old id and shows "Made by confirming a review that has since been removed" (`src/lib/reviewers.ts`); a browser that loads afterwards shows no line. Suspected: the client's handling of the delete was not read.
-- An editor has no control to review an act as themselves: `OwnReview` returns nothing for an editor (`src/components/OwnReview.tsx`). Their review is written only when they send a proposal, and it counts as a member's. A member who is made an editor loses the control over the reviews they wrote as a member, which go on counting as a member's (section 11).
+- An editor has no control to review an act as themselves: `OwnReview` returns nothing for an editor (`src/components/OwnReview.tsx`), and their queue gives them the card that publishes. Their review is written only when they send a proposal, and it counts as a member's. A member who is made an editor loses the control over the reviews they wrote as a member, which go on counting as a member's (section 11).
 - The copied rows are still on file. The review a confirmation points at (`reviewById`, `src/lib/build-tracker.ts`) and the reading a proposal's sender gave (`reviewBy`, `src/lib/build-tracker.ts`) are looked up among all stored reviews, copied ones included, so both go on working for a row whose reading is now a decision. Deleting the copied rows needs those two lookups to go to the decision with the same id first. Until they are deleted, the UNIQUE index refuses a current editor a review of their own on an act and question they decided before the migration.
 - Code deployed before migration 0031 writes an editor's verdict as their review: production until its deploy finishes, a Preview of a branch that has not merged `main`, and a browser tab opened before the deploy. Such a row counts as a member's review. Where it changes a copied row, the copied decision still stands and the changed row is listed under it as not counted.
 
-**Interactions.** With section 10a, the input to sections 11 and 11a. Written by section 16's intake. Section 31's publish writes decisions, not reviews.
+**Interactions.** With section 10a, the input to sections 11 and 11a. Written by section 16's intake. In section 31 an editor's publish writes decisions, and a member's card writes reviews.
 
 ## 10a. Decision: an editor's ruling
 
@@ -1029,9 +1028,9 @@ Governs one suggested set of changes from one source, from arrival to an editor'
 
 | Transition | Trigger | Who | Enforced |
 | --- | --- | --- | --- |
-| none → pending | a post to `/api/proposals`, MCP `submit_evidence`, or a news run (scheduled, an editor's, or a past-coverage search) | member, agent, editor, the Worker | the Worker: session required and 6 posts a minute per address (`readerPost`, `worker/index.ts`; `worker/mcp.ts`), input schema (`proposalInputSchema`, `shared/schema.ts`), at most 500 pending (`worker/tracker.ts`), the question not archived and put to the person (`refusalOf`, `worker/tracker.ts`), the repeat rule (section 17) |
+| none → pending | a post to `/api/proposals`, MCP `submit_evidence`, or a news run (scheduled, an editor's, or a past-coverage search) | member, agent, editor, the Worker | the Worker: session required and 6 posts a minute per address (`readerPost`, `worker/index.ts`; `worker/mcp.ts`), input schema (`proposalInputSchema`, `shared/schema.ts`), at most 500 pending (`worker/tracker.ts`), the question not archived and put to the person (`evidenceRefusal`, `src/lib/evidence.ts`), the repeat rule (section 17) |
 | none → nothing, answered as a duplicate | every item was a repeat, or (for the search and the model) refused | same | the Worker: the source is still catalogued and `queued` is 0 (`worker/tracker.ts`) |
-| pending → reviewed | Publish or Dismiss on a card | editor | sync room (editor role). Nothing checks that the status was pending. |
+| pending → reviewed | Publish or Dismiss on an editor's card. A member's card writes reviews and leaves the proposal pending (section 31) | editor | sync room (editor role). Nothing checks that the status was pending. |
 | reviewed → pending | no page does it | — | the sync room would accept it from an editor |
 
 **Invariants.**
@@ -1334,7 +1333,7 @@ Governs whether an article has been looked at for a question, and what came of i
 
 Governs the claim a signed-in person's request takes while it runs, and the reuse of a reader trial's answer.
 
-**Where.** `tool_runs` (`migrations/0023_editor_roles.sql`). `claimRun`, `finishRun`, `dropRun` (`worker/tool-runs.ts`). Callers: `toolUser`, `handleReadArticle`, `handleArchive` (`worker/index.ts`). The trial's form (`ReadArticleTrial`, `src/routes/_editor.news.review.tsx`) and what it shows (`trialView`, `src/lib/reader-trial.ts`).
+**Where.** `tool_runs` (`migrations/0023_editor_roles.sql`). `claimRun`, `finishRun`, `dropRun` (`worker/tool-runs.ts`). Callers: `toolUser`, `handleReadArticle`, `handleArchive` (`worker/index.ts`). The trial's form (`ReadArticleTrial`, `src/routes/_reviewer.news.review.tsx`) and what it shows (`trialView`, `src/lib/reader-trial.ts`).
 
 **States.** Per tool and target, derived from the row and the clock: free (no row, or a running row older than five minutes, or a finished row with no result, or a reader-trial result older than a day); running; finished with a reusable result (reader trial only). A trial's target is the question id and the page's normalised address as given (`worker/index.ts`); an archive request's is the source id.
 
@@ -1549,7 +1548,7 @@ A row in `auth_rate_limits` holds an IP address in its key. Better Auth deletes 
 **Gaps.**
 - A message to the maintainers needs no account, so the count per address is the only limit on it. Someone sending from many addresses can fill the mailbox.
 - `POST /api/me/name` is not counted (`worker/index.ts`). Each rename is a write that every connected browser is sent and that makes the Worker rebuild its record (section 30). Confirmed by reading.
-- Writes through the sync room are not counted: reviews by any signed-in person, and everything an editor writes. One POST is capped at 1 MiB and 1,000 writes (`party-db/src/server/core.ts`).
+- Writes through the sync room are not counted: everything an editor writes, and changes to reviews. New reviews are, at 200 an hour for each person (section 10). One POST is capped at 1 MiB and 1,000 writes (`party-db/src/server/core.ts`).
 - The MCP read tools and `whoami` are not counted, beyond the key's own limit when a key is sent.
 - Whether Better Auth's limiter runs for calls the Worker makes through `auth(env).api` (every session read, and the steps of `sign_up`) was not read; the tests show that reading the session through the Worker's routes is not limited.
 - Cloudflare's rate limit bindings were not read; how exact they are across locations is not verified.
@@ -1587,7 +1586,7 @@ Only the Worker writes the name; the sync room takes no write to `people`.
 
 Governs what each connection may read, what each write may change, and when a browser must reconnect.
 
-**Where.** `Tracker` (`worker/tracker.ts`), the collections and their rules (`shared/schema.ts`), how the Worker reaches the room (`worker/index.ts`, `worker/auth.ts`). Browser: the client (`src/lib/db.ts`), reset handling (`src/lib/auth.ts`), the editor layout's remount (`src/routes/_editor.tsx`). In party-db: the write path (`party-db/src/server/core.ts`), the access rules (`party-db/src/server/access.ts`), the D1 adapter (`party-db/src/server/d1-adapter.ts`), the socket's identity (`party-db/src/server/party-db-server.ts`, `access.ts`), the client's reset (`party-db/src/client/sync-client.ts`).
+**Where.** `Tracker` (`worker/tracker.ts`), the collections and their rules (`shared/schema.ts`), how the Worker reaches the room (`worker/index.ts`, `worker/auth.ts`). Browser: the client (`src/lib/db.ts`), reset handling (`src/lib/auth.ts`), the remount in the editor and reviewer layouts (`src/routes/_editor.tsx`, `src/routes/_reviewer.tsx`). In party-db: the write path (`party-db/src/server/core.ts`), the access rules (`party-db/src/server/access.ts`), the D1 adapter (`party-db/src/server/d1-adapter.ts`), the socket's identity (`party-db/src/server/party-db-server.ts`, `access.ts`), the client's reset (`party-db/src/client/sync-client.ts`).
 
 **States.**
 - Per socket, fixed when it connects and kept across hibernation as tags: anonymous, or signed in as one person. The role is not kept on the socket, because no read rule names a role (`party-db/src/server/core.ts`, `access.ts`).
@@ -1616,7 +1615,7 @@ The browser's collections are given the same zod schemas and validate what a pag
 - Connect: the room reads the Better Auth session from the request and pins the person's id to the socket (`worker/tracker.ts`). A session that cannot be read connects as anonymous (`core.ts`). A reconnecting browser sends the last sequence number it handled and is sent what it missed, or a snapshot when the log no longer reaches back that far (10,000 entries; `party-db-server.ts`, `d1-adapter.ts`).
 - Role change or deactivation: `syncAccount` writes the public row and closes that person's sockets with code 4001 (`worker/tracker.ts`); the browser drops what it holds from the signed-in tables, redials for a snapshot, and re-reads its session (`src/lib/auth.ts`). Tested (`test/worker/roles.test.ts`).
 - Sign-in or sign-out in this browser: the browser resets its own sync (`src/lib/auth.ts`).
-- Any reset: collections everyone reads the same way are kept and refilled in place; the three signed-in tables are replaced by empty ones, and a query built on an old one shows nothing (`sync-client.ts`, `collection.ts`). Only pages under the editor layout read those tables, and the layout remounts them (`src/routes/_editor.tsx`).
+- Any reset: collections everyone reads the same way are kept and refilled in place; the three signed-in tables are replaced by empty ones, and a query built on an old one shows nothing (`sync-client.ts`, `collection.ts`). Only pages under the editor and reviewer layouts read those tables, and each layout remounts them (`src/routes/_editor.tsx`, `src/routes/_reviewer.tsx`).
 - Room start: change-log entries for tables no longer served are deleted before any connection is taken (`worker/tracker.ts`). 0.2.0 still sends an entry for a table it does not serve to everyone (`core.ts`), so the deletion is still needed.
 
 **Invariants.**
@@ -1624,12 +1623,13 @@ The browser's collections are given the same zod schemas and validate what a pag
 - A demoted or deactivated person's next write is refused, whether or not their socket was closed, because each write reads the session again. Tested for a demoted person and for one deactivated whose session is still on file (`test/worker/roles.test.ts`).
 - A slice column never changes on a row (`shared/schema.ts`). The room refuses such an update from a browser.
 - An editor's transaction lists its writes so each table's batch points only at rows an earlier batch wrote (`src/lib/review-plan.ts`, `worker/tracker.ts`). The batch runs its statements in that order.
+- A new review is refused, with the whole write it came in, when its question does not take evidence or is not put to the act's person, or past 200 in an hour from one person (`SignedWrites`, `worker/signed-writes.ts`). Tested (`test/worker/sync.test.ts`). `classifyError` there gives the status and the reason the browser shows.
 - Nobody adds or changes a person through the room (`test/worker/sync.test.ts`), posts or edits a comment through it (`test/worker/sync.test.ts`), or adds or removes a `site` row (`test/worker/sync.test.ts`). Nobody changes or removes a decision through it (`test/worker/sync.test.ts`).
 
 - When a person first signed in is stored in `people.created_at` and sent to nobody. party-db reads a table with `SELECT *`, so leaving a column out of the schema does not withhold it; `PublicRows` (`worker/public-rows.ts`) takes it out of the snapshot, each broadcast and the replayed log. Editors are sent the date from `auth_users` by `/api/editor/account-dates`. Tested (`test/worker/private-details.test.ts`).
 
 **Gaps.**
-- The room checks who may write, not what. Everything in sections 2, 5, 7, 8, 9, 15 and 16 marked "browser only" is open to any editor's direct write, as is any text for the site's time zone (section 4a). Confirmed for 0.2.0 by reading the write path.
+- The room checks who may write, not what, apart from a new review (section 10). Everything in sections 2, 5, 7, 8, 9, 15 and 16 marked "browser only" is open to any editor's direct write, as is any text for the site's time zone (section 4a). Confirmed for 0.2.0 by reading the write path.
 - What a socket may read is fixed when it connects. `syncAccount` returns without closing sockets when the public copy already matches or the person has no public row (`worker/tracker.ts`); a deactivated person's open socket then goes on receiving the signed-in tables until it closes for another reason. Confirmed as a code path.
 - A browser learns that its own role changed from the 4001 close. A tab whose socket was not open at that moment keeps showing the old role until Better Auth's client reads the session again; its writes are judged by the new role either way. Suspected: when Better Auth's client re-reads by itself was not read.
 - A row changed past the room (a migration, a seed, SQL) reaches no connected browser and is in no reconnect's missed entries; only a fresh snapshot carries it (`core.ts`). Part G covers migrations.
@@ -1700,15 +1700,15 @@ A route's component is not remounted when only its address parameters change: th
 
 ## 31. Review queue and desk
 
-Governs which question an editor is reviewing, which card of it they have open and what happens to their work on it.
+Governs which question a person is reviewing, which card of it they have open and what happens to their work on it. Anyone signed in can open these pages. The session's role decides which list and which card they get: an editor's card publishes and dismisses, and a member's records their own reviews.
 
-**Where.** `QuestionsToReview` (`src/routes/_editor.news.review.tsx`), the list of questions; `QuestionReview`, `QuestionCards` and `CaughtUp` (`src/routes/_editor.q.$slug.review.tsx`), one question's cards; `OtherReview` (`src/routes/_editor.news.review_.other.tsx`), what waits on no listed question; `CardStack` and `Desk` (`src/components/review/CardStack.tsx`); `QuestionList` and `UnsavedCards` (`src/components/review/`); `ReviewCard` and `PublishedOnControl` (`src/components/review/ReviewCard.tsx`); `useQueue` (`src/lib/queue.ts`); `tallyQueue`, `narrowQueue`, `narrowToUnlisted` and `reviewedLately` (`src/lib/queue-filter.ts`); `commit` and `reviewSender` (`src/lib/review.ts`); `createReviewSender` (`src/lib/review-sender.ts`); `keepStartedWork` (`src/lib/started-work.ts`); `HeldTracker` (`src/lib/tracker.tsx`).
+**Where.** The layout `Reviewer` (`src/routes/_reviewer.tsx`), which asks a signed-out visitor to sign in and shows the editors' bar to editors only; `EditorOnly` (`src/components/EditorOnly.tsx`), round the parts of these pages that are an editor's; `QuestionsToReview` (`src/routes/_reviewer.news.review.tsx`), the list of questions; `QuestionReview`, `QuestionCards` and `CaughtUp` (`src/routes/_reviewer.q.$slug.review.tsx`), one question's cards; `OtherReview` (`src/routes/_reviewer.news.review_.other.tsx`), what waits on no listed question; `CardStack` and `Desk` (`src/components/review/CardStack.tsx`); `ReadingDesk` (`src/components/review/ReadingDesk.tsx`), a member's card; `CardFrame` (`src/components/review/CardFrame.tsx`), what the two cards share; `MembersReadings` (`src/components/review/MembersReadings.tsx`); `askedOf`, `readingsIn` and `planReadings` (`src/lib/member-review.ts`); `QuestionList` and `UnsavedCards` (`src/components/review/`); `ReviewCard` and `PublishedOnControl` (`src/components/review/ReviewCard.tsx`); `useQueue` (`src/lib/queue.ts`); `editorsQueue`, `membersQueue`, `tallyQueue`, `narrowQueue`, `narrowToUnlisted` and `reviewedLately` (`src/lib/queue-filter.ts`); `commit` and `reviewSender` (`src/lib/review.ts`); `createReviewSender` (`src/lib/review-sender.ts`); `keepStartedWork` (`src/lib/started-work.ts`); `HeldTracker` (`src/lib/tracker.tsx`).
 
 **States.**
 - In the address, which of these the editor is doing:
   - Choosing: `/news/review` lists the questions with something waiting, busiest first, then those marked as in the news with nothing waiting. Only top-level questions that take evidence are listed (`isListed`, `src/lib/build-tracker.ts`).
-  - Reviewing one question: `/q/<slug>/review` holds the proposals with an item on that question or one under it, waiting and reviewed (`narrowQueue`). Both counts and the progress bar are of these alone. "Reviewed" is every reviewed proposal on file, by any editor.
-  - Caught up on it: the same address when nothing waits there. It says how many of its proposals this editor reviewed in the last seven days (`reviewedLately`).
+  - Reviewing one question: `/q/<slug>/review` holds the proposals with an item on that question or one under it, waiting and reviewed (`narrowQueue`). Both counts and the progress bar are of these alone. For an editor, "reviewed" is every reviewed proposal on file, by any editor (`editorsQueue`). For a member, waiting is the pending proposals someone else sent in with an act they can review and have not; reviewed is those they have answered in full, also after an editor has finished them (`membersQueue`). Leads and their own submissions are in neither.
+  - Caught up on it: the same address when nothing waits there. It says how many of its proposals this person reviewed in the last seven days (`reviewedLately`).
   - Reviewing everything else: `/news/review/other` holds the proposals whose items are all on archived questions, or on none on file (`narrowToUnlisted`).
 - A card is open, leaving (sent, and animating out for 470 ms), gone, or failed (open again, with a message naming it).
 - In `reviewSender`, which lives as long as the tab and not the page (`src/lib/review-sender.ts`): the cards whose write failed, each with the work that was on it, who sent it and the reason; and how many writes are not yet confirmed.
@@ -1718,11 +1718,11 @@ Governs which question an editor is reviewing, which card of it they have open a
   - `listPage`: which twelve of the list are shown beside the card.
   - `sent`: none, or the proposal that is leaving, as its row was when it was sent, and whether it was published or dismissed. `leaving` is `sent` unless that card's write has failed (`src/components/review/CardStack.tsx`).
   - `toast`, and the two timers.
-- In `src/lib/started-work.ts`, which lives as long as the tab: what an editor has changed on each card they have not sent (drafts, the article note, the publish date), by person and proposal.
+- In `src/lib/started-work.ts`, which lives as long as the tab: what a person has changed on each card they have not sent (an editor's drafts, article note and publish date; a member's answers), by person and proposal.
 - Card phase: arriving, in, publishing, dismissing (`src/components/review/ReviewCard.tsx`). In `ReviewCard`, `asking`: whether the card is asking the editor to confirm dismissing all of it (`src/components/review/ReviewCard.tsx`).
 - In `Desk` (`src/components/review/CardStack.tsx`): `drafts`, `reviewNote`, `publishedOn` (untouched, a day, or "not known"), `error`, and a flag, `touched`. The desk is read-only when the proposal is not pending.
-- `proposal` in the address of a review page, from an editor's link on a waiting story in `/news` (`queueCardLink`): the card `CardStack` opens first. It leaves the address when that card is sent. When that proposal is not waiting on the page, the page says so above the first card.
-- Router state `setUpBy`, set by /setup to the id of the person who set the site up, shows a banner on `/news/review` while that person is signed in (`QuestionsToReview`). The browser keeps it with the history entry, so it can outlive the visit.
+- In `ReadingDesk`: `changed`, the answers the member has altered, by act and question. The rest are filled in from their own review, or else from the reading they would be confirming, and follow the record.
+- `proposal` in the address of a review page, from the link on a waiting story in `/news` (`queueCardLink`), which editors get on every one and members on those in their waiting list: the card `CardStack` opens first. It leaves the address when that card is sent. When that proposal is not waiting on the page, the page says so above the first card.
 
 **Transitions.**
 
@@ -1733,18 +1733,20 @@ Governs which question an editor is reviewing, which card of it they have open a
 | untouched → touched | any change to a draft, the article note or the publish date. The work is kept at each change (`Desk`, `src/components/review/CardStack.tsx`; `keepStartedWork`) | editor | browser |
 | open → asking → open | `R`, or "Dismiss all" on a card with more than one entry; Cancel or Escape goes back (`src/components/review/ReviewCard.tsx`) | editor | browser. While it asks, `A` does nothing |
 | open → leaving | Publish, by button or `A`; Dismiss on a card with one entry; the answer to the question above. The desk builds the verdict and the plan from the tracker as it is at that moment, and `send` calls `commit` in the same event (`src/components/review/CardStack.tsx`, `src/lib/review-sender.ts`) | editor | the sync room, for the writes of sections 8 to 18. `verdictOf` and `planReview` throw for a missing piece, and the message is shown under the article note (`src/components/review/CardStack.tsx`) |
+| open → leaving, on a member's card | "Record your reading". It inserts or updates one review for each answer that is new or changed, and writes nothing else. An act they leave out gets none (`planReadings`, `src/lib/member-review.ts`) | member | sync room: only their own reviews, and the checks on a new one (section 10). The room refuses a member's decision, proposal change or same-act mark; tested (`test/worker/sync.test.ts`) |
 | leaving → gone | 470 ms later: the next card comes up and a toast shows for 4.2 s (`src/components/review/CardStack.tsx`) | browser | browser. Only what is shown waits on this timer |
 | leaving or gone → failed | `commit` throws, the room refuses the transaction, or it does not arrive: the write is rolled back, `reviewSender` keeps the card's work, and the queue opens the card again with "Not saved", its title and the reason (`src/lib/review-sender.ts`, `src/components/review/CardStack.tsx`) | browser | browser. On any other review page the message is shown with a link to the card (`UnsavedCards`), and the card opens when they follow it. Elsewhere nothing is shown |
 | failed → leaving | the editor publishes or dismisses the card again; its message goes (`src/lib/review-sender.ts`) | editor | as for open → leaving |
+| failed → not asked, on a member's card | the question stopped taking evidence, or is no longer put to the person, so the card is on neither list: the message gives the room's reason, and stays until it is closed (`notAsked`, `src/lib/queue.ts`) | browser | browser |
 | failed → reviewed by another editor | another editor's review of it arrives: the message says so, and stays until it is closed (`src/components/review/CardStack.tsx`) | browser | browser |
 | waiting list ↔ reviewed list | the two counts in the heading (`src/components/review/CardStack.tsx`) | editor | browser |
-| choosing → reviewing a question | a row of the list, or a link from /admin, the question's page or its past-coverage search. The queue's old address for a question, `/news/review?question=<slug>`, redirects, and a sub-question's slug leads to the question it is under (`src/routes/_editor.news.review.tsx`, `QuestionReview`) | editor | browser |
+| choosing → reviewing a question | a row of the list, or a link from /admin, the question's page or its past-coverage search. The queue's old address for a question, `/news/review?question=<slug>`, redirects, and a sub-question's slug leads to the question it is under (`src/routes/_reviewer.news.review.tsx`, `QuestionReview`) | editor | browser |
 | reviewing → caught up | the question's last waiting card is gone, whoever reviewed it (`CardStack`'s `whenDone`) | browser | browser |
 | caught up → reviewing | a proposal on the question arrives, or a failed write returns one | browser | browser. No reload is needed. Tested |
 | caught up → choosing or leaving | links to other questions with something waiting, most waiting first, to the question's page, and to the discussions of the people in the proposals just reviewed (`CaughtUp`) | editor | browser |
 | list page | Previous, Next; it also follows the open card and is clamped as the list shrinks (`src/components/review/CardStack.tsx`) | editor, browser | browser |
 
-Order: waiting proposals across from a set position first, then oldest first; reviewed proposals newest review first (`src/lib/queue.ts`).
+Order: waiting proposals across from a set position first, then oldest first; reviewed proposals newest review first (`src/lib/queue.ts`). In a member's waiting list, a card they have answered in part comes after the others.
 
 **Invariants.**
 - Nothing on a card is stored until it is published or dismissed, with three exceptions that write at once: a related question added from an entry (section 32), and "Archive now" and the archived copy's address in the card's header (`src/components/review/ReviewCard.tsx`, section 34). Held by construction.
@@ -1753,13 +1755,18 @@ Order: waiting proposals across from a set position first, then oldest first; re
 - One card leaves at a time: `finish` returns while a card is leaving (`src/components/review/CardStack.tsx`), and the leaving card takes no clicks (`inert`, `src/components/review/ReviewCard.tsx`). A key held down does not publish the next card (`src/components/review/CardStack.tsx`).
 - The leaving card goes on showing the record as it was when it was sent (`HeldTracker`).
 - A failed write never holds up a later card: `leaving` is worked out from the failures, and `reviewSender` handles a throw and a rejection alike (`src/lib/review-sender.ts`). Unit tested for the throw, tested in the browser for a request that does not arrive.
-- A reviewed card offers no Publish or Dismiss: the buttons are not rendered (`src/components/review/ReviewCard.tsx`), `A` acts only on the waiting tab and `R` only on a card that is not read-only (`src/components/review/CardStack.tsx`, `src/components/review/ReviewCard.tsx`).
+- What a member writes from a card never takes it out of the editors' queue. The editor's card lists what people other than its sender said each act shows (`MembersReadings`). Tested (`test/e2e/members-queue.spec.ts`).
+- `A` and `R` do nothing on a member's card. Tested.
+- A reviewed card offers an editor no Publish or Dismiss: the buttons are not rendered (`src/components/review/ReviewCard.tsx`), `A` acts only on the waiting tab and `R` only on a card that is not read-only (`src/components/review/CardStack.tsx`, `src/components/review/ReviewCard.tsx`).
 - The publish date an editor sets on a card is written with the card, on a publish and on a dismissal alike (`src/lib/review-plan.ts`).
 
 **Gaps.**
 - Kept work is in memory. A reload loses it, and the browser asks first only for a card whose write is on its way or failed. It outlives going to another page, the session ending and a sync reset, for the person whose work it is. Going from one question to another and back is tested.
-- An editor who is on another page when a write fails is not told until they come back to a review page.
-- The room's answer can be lost after it has saved the write, or take longer than the wait for it. The card is then shown as not saved until the room's copy arrives and takes it off the waiting list, which also takes the message away.
+- A member has no way to write a note on a card. `proposal_notes` has no column for who wrote a note and takes inserts from editors only.
+- A member's part-answered card stays in their waiting list until they answer the rest: nothing records that they chose to leave an act out.
+- When an editor reviews a proposal a member has not finished, it leaves the member's waiting list and is on neither of their lists.
+- A person who is on another page when a write fails is not told until they come back to a review page.
+- The room's answer can be lost after it has saved the write, or take longer than the wait for it. The card is then shown as not saved until the room's copy arrives and takes it off the waiting list, which also takes the message away. A member's card stays on their list, so its message goes when nothing on it is left to save (`savedAfterAll`, `src/lib/queue.ts`).
 - Drafts are built from the claims, or from the kept work, when a card opens (`Desk`, `src/components/review/CardStack.tsx`), and an entry naming an act since marked as the same as another becomes a report of that one. Kept work moves only if the mark was made after the editor opened the card, so a choice of the act as it came in stays. If the record changes while the card is open (another editor's same-act mark, a member's review), the draft does not follow; the plan is built from the tracker at the moment of publishing.
 - When another editor's review of the open card arrives, the card leaves the waiting list and the desk unmounts. The reviewed list then shows what was published, and the first editor's unfinished work on it is not shown again, without a message.
 - No page reopens a reviewed proposal (section 16). The key handlers ignore keys typed into an input, a textarea or a select only (`src/components/review/ReviewCard.tsx`). Confirmed.
@@ -1767,7 +1774,7 @@ Order: waiting proposals across from a set position first, then oldest first; re
 - A proposal with items on two questions is counted, and shown, on both. Reviewing it on either finishes it on both.
 - A waiting proposal whose source row is missing shows a message in place of the desk, with no way to dismiss it from the page (`src/components/review/CardStack.tsx`). Whether a source can be removed while a proposal points at it was not verified (section 18).
 
-**Interactions.** Produces the writes of sections 8, 9, 10a, 15, 16, 17 and 18 in one transaction. Holds one section 32 draft per entry.
+**Interactions.** An editor's card produces the writes of sections 8, 9, 10a, 15, 16, 17 and 18 in one transaction; a member's, those of section 10. Holds one section 32 draft per entry.
 
 ## 32. Review entry draft
 
@@ -1822,9 +1829,9 @@ Governs one act by one person while an editor works on it.
 
 Governs the steps by which a new deployment gets its first editor.
 
-**Where.** `Setup`, `UseThisAccount`, `PickName` (`src/routes/setup.tsx`), `useSetupCheck` (`src/lib/setup.ts`), `GET` and `POST /api/setup` (`worker/index.ts`, `handleSetup`, `worker/index.ts`), `hasActiveEditor` and `grantFirstEditor` (`worker/auth.ts`). The link to `/setup` for someone who may not open an editor page (`FirstEditorLink`, `src/routes/_editor.tsx`).
+**Where.** `Setup`, `TitleScreen`, `UseThisAccount`, `PickName` (`src/routes/setup.tsx`), `useSetupCheck` (`src/lib/setup.ts`), `GET` and `POST /api/setup` (`worker/index.ts`, `handleSetup`, `worker/index.ts`), `hasActiveEditor` and `grantFirstEditor` (`worker/auth.ts`). The link to `/setup` for someone who may not open an editor page (`FirstEditorLink`, `src/routes/_editor.tsx`).
 
-**States.** The check: checking, needed, not needed, failed (`src/lib/setup.ts`). Component state: `confirmed`, `arrivedSignedIn`, `granted`, `refusal` (`src/routes/setup.tsx`). With the session and the person's row they give these screens (`src/routes/setup.tsx`): checking; taken (with the server's reason); could not be checked, with "Try again"; sign in (email, then code); "use this account?" for someone who arrived signed in; pick a name; done (go to the queue).
+**States.** The check: checking, needed, not needed, failed (`src/lib/setup.ts`). Component state: `begun`, `confirmed`, `arrivedSignedIn`, `granted`, `refusal`, `backToName` (`src/routes/setup.tsx`). With the session and the person's row they give these screens (`src/routes/setup.tsx`): checking; taken (with the server's reason); could not be checked, with "Try again"; the title screen, while the site needs an editor and nobody has pressed its button on this visit; sign in (email, then code); "use this account?" for someone who arrived signed in; pick a name; done (go to `/start`).
 
 **Transitions.**
 
@@ -1837,19 +1844,19 @@ Governs the steps by which a new deployment gets its first editor.
 | confirmed → taken | the post is refused: the reason is kept in `refusal` (`src/routes/setup.tsx`) | browser | Worker |
 | confirmed → failed | the post does not arrive or the Worker answers with an error; "Try again" checks and posts again (`src/routes/setup.tsx`) | browser | browser |
 | granted → pick a name | the session shows `role === 'editor'` (`src/routes/setup.tsx`) | browser | browser |
-| named → the queue | the name is saved (`src/routes/setup.tsx`), or someone who arrived signed in already had one (`src/routes/setup.tsx`) | editor | Worker for the name (section 27) |
+| an editor with no name opens `/setup` → pick a name | the check answers not needed, the session shows `role === 'editor'`, and their row has no name (`src/routes/setup.tsx`). This is a reload after the grant | editor | browser |
+| named → `/start` | the name is saved (`src/routes/setup.tsx`), or someone who arrived signed in already had one (`src/routes/setup.tsx`) | editor | Worker for the name (section 27) |
 
 **Invariants.**
 - The grant is decided by the server in one statement (section 24). The page only asks.
+- After a grant the page waits for `role === 'editor'` from the session, and asks Better Auth to read the session again itself (`rereadSession`, `src/lib/auth.ts`). The room asks for the same through `syncAccount`, but only of a socket already open under that person.
 - `/setup` and the editor pages offer the first editor's place only while the Worker's latest answer is that there is no editor who can act. Before an answer, and after a failed one, they do not. The sign-in form is hidden then and keeps its step, so someone who leaves to read their code comes back to where they were (`src/routes/setup.tsx`). Tested (`test/e2e/setup.spec.ts`, `test/worker/setup-check.test.ts`).
 
 **Gaps.**
 - A tab that stays in view does not ask again. If someone else becomes the editor meanwhile, the post fails and the page shows the reason.
-- After a grant the page waits for `role === 'editor'` from the session (`src/routes/setup.tsx`). Nothing on the page re-reads the session. The re-read comes from the room: `handleSetup` calls `syncAccount`, which closes the person's sockets with an identity-changed code (`worker/tracker.ts`; `reconnectUser`, `node_modules/party-db/dist/server/party-db-server.js`), the client resets (`node_modules/party-db/dist/client/sync-client.js`), and the reset listener tells Better Auth to fetch the session again (`src/lib/auth.ts`). `reconnectUser` closes only sockets open under that person at that moment. Someone who has just signed in on this page has their socket being redialled then (`src/lib/auth.ts`); if it is not yet open under their id, nothing is closed, the session is not re-read, and the page stays on "Checking this site…". Suspected: the chain was read, the timing was not run.
-- A reload after the grant and before a name is picked shows "This site already has an editor.", since an editor now exists. The name step is not shown again here; the name dialog asks on other pages (section 27). Confirmed by reading.
 - A signed-out visitor is marked confirmed as soon as the session is read (`src/routes/setup.tsx`). If the session then appears without a sign-in on this page, such as a sign-in in another tab that Better Auth's client picks up, the post is sent without the "use this account?" step. Suspected: Better Auth's refresh across tabs was not read.
 
-**Interactions.** Sections 24, 25 and 27. Hands over to section 31 with the `setUpBy` banner.
+**Interactions.** Sections 24, 25 and 27. Hands over to `/start` with the `setUpBy` banner (`src/routes/start.tsx`), whose stages are worked out by `startOf` (`src/lib/start.ts`) and not stored. The editors' pages opened from there carry `start` in the address, the slug of the question chosen or nothing, and show a link back until the editor leaves those pages (`BackToStart`, `src/routes/_editor.tsx`).
 
 ## 34. Small component flows
 
@@ -1897,7 +1904,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 | Following a run the page started | `useStartedRun`, `src/components/NewsSearch.tsx`; `useEditorJson`, `src/components/NewsSearch.tsx`; `NewsSearch`, `src/components/NewsSearch.tsx` | no run; starting (an id chosen, no row yet); running, read every 1.5 s; finished; could not start | the button picks a run id and posts it; the request stays open for the whole run; "Close" puts a finished run away. Finished comes from the run's row (`runStatus`, `src/lib/news-trace.ts`), which includes "an hour old and still running" | which run the page was following; the run is still listed on /news/runs | each fetch belongs to one effect and is dropped once the path changes (`src/components/NewsSearch.tsx`). Section 20 |
 | Search past coverage | `PastSearchPage`, `src/routes/_editor.q.$slug.past.tsx`; `EarlierSearches`, `src/routes/_editor.q.$slug.past.tsx` | the form's four fields; problems; the run being followed, as above; the list of earlier searches, read every 5 s while one is unfinished and again when a run starts or ends (`src/routes/_editor.q.$slug.past.tsx`) | submit checks the fields against the shared schema, then starts a run; the Worker checks again and a refusal shows as "could not be started"; "Fill in the form with this search" copies an earlier search into the fields | the fields and the run being followed | the page is keyed by the question (`src/routes/_editor.q.$slug.past.tsx`). An archived question shows a note in place of the form. Section 20 |
 | The page of runs | `NewsRuns`, `src/routes/_editor.news.runs.tsx` | in the address: `?run=`, else the newest | the list is read every 5 s while a run is unfinished, the chosen run every 1.5 s | nothing | as for a started run |
-| Try the article reader | `ReadArticleTrial`, `src/routes/_editor.news.review.tsx`; `trialView`, `src/lib/reader-trial.ts` | idle; running; a message or a reading | submit posts the address and the question; any input clears the result | the result | the fields are not disabled while it runs, and the answer is shown whatever they hold by then. Sections 21 and 22 |
+| Try the article reader | `ReadArticleTrial`, `src/routes/_reviewer.news.review.tsx`; `trialView`, `src/lib/reader-trial.ts` | idle; running; a message or a reading | submit posts the address and the question; any input clears the result | the result | the fields are not disabled while it runs, and the answer is shown whatever they hold by then. Sections 21 and 22 |
 
 ### Readers' and members' flows
 
@@ -2026,6 +2033,7 @@ Governs what state a test starts from.
 | Suite | Start state | How it gets there | Shared between |
 | --- | --- | --- | --- |
 | Browser flows (`test/e2e/`) | local database wiped, migrated, seeded, plus the made-up council in `test/e2e/fixture.json`, plus one editor | `db:reset` removes `.wrangler/state`; the fixture is loaded; `globalSetup` signs in, sets a name and posts to `/api/setup` | every spec, in order, with one worker |
+| The empty site (`test/e2e/empty-site.spec.ts`) | a local database with every migration applied and nothing else, on a second dev server | `db:reset:empty` removes `.wrangler/empty` | its one flow |
 | Worker tests (`test/worker/`) | an empty database with every migration applied | a setup file run for each test file | the tests in one file (`README.md`) |
 | Unit tests | none | — | — |
 
@@ -2051,7 +2059,7 @@ Stake is what a reader or an editor would be misled about if the machine were wr
 
 | # | Machine | At stake if wrong | Unenforced | Why it ranks here |
 | --- | --- | --- | --- | --- |
-| 10 | Review (with intake, 16) | every standing | high | through the room, any signed-in identity can put a reading on any act and question at any weight; it counts at once |
+| 10 | Review (with intake, 16) | every standing | high | any signed-in person can put a reading at any weight on an act whose person the question is put to, from the queue or the record; it counts at once where no editor has decided |
 | 15 | Position set by hand | the positions editors vouch for by name | high | across check on one question only; no way to lift without a card; id by convention |
 | 8, 12 | Act, and the weight and kind coupling | standing and "on the record" | high | several functions assume a rule no writer is held to |
 | 2, 2d | Role and seat, and the seed as a second writer | who is shown as holding a seat; whether a person's page exists | high | one holder per seat is not enforced; a seed run never ends a role its data file drops, and replaces whole rows editors changed |
@@ -2092,7 +2100,7 @@ Each is a sequence of events. "Confirmed" means every step was read in the code;
 
 2. **One post changes a standing and a seat chart.** Confirmed; this is the documented design, listed because of what it rests on.
    1. An agent calls `sign_up` (no email, limited per address) and gets a key.
-   2. It calls `submit_evidence` with `kind: does`, any quote of ten characters, any URL and today's date, for a person the question is put to, on a question that is not archived (`refusalOf`, `worker/tracker.ts`).
+   2. It calls `submit_evidence` with `kind: does`, any quote of ten characters, any URL and today's date, for a person the question is put to, on a question that is not archived (`evidenceRefusal`, `src/lib/evidence.ts`).
    3. `propose` gives it concrete weight (`worker/tracker.ts`). With no editor or member review of that new act, the agent tier decides its reading. As the most recent concrete act it decides the standing (`shared/standing.ts`); `onRecord` is true, so footing reads "On the record".
    4. It stays so until an editor dismisses the card.
 

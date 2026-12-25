@@ -38,7 +38,13 @@ Deactivating someone asks whether their work keeps counting (#57). When it stops
 
 - Publishing a card in `/q/<slug>/review` writes one decision per act and question. Dismissing an entry writes a decision that the act says nothing on each of its questions. No decision is written where the one that stands is the same editor's and says the same. An editor who agrees with another editor's decision adds their own, so it stands if the other's work is stopped.
 - An editor's own proposal is their review, like anyone's. It is not checked until an editor decides on it.
-- Editors do not have the member's review form yet. That comes with trust factors, when an editor's review gets its own weight.
+- Editors do not have the member's card or review form yet. That comes with trust factors, when an editor's review gets its own weight.
+
+## What members write
+
+- A member reviews waiting reports in `/q/<slug>/review`, or an act on the record from the person's page. Either writes their own reviews and nothing else: the proposal stays waiting, and the editors' card shows what they said. Their review counts at once by rule 2 where no editor has decided.
+- The sync room refuses a new review on a question that does not take evidence or is not put to the act's person, and more than 200 new ones from one person in an hour (`checkReviews` in `worker/signed-writes.ts`). A review on file can still be changed or removed.
+- A report leaves the queue only when an editor publishes or dismisses it.
 
 ## What the migrations did
 
