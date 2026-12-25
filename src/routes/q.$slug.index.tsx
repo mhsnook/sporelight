@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import type { Body, Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
-import { isHeld, useDates, useTracker, useViewedBody, type HeldSeat, type NearbyStanding } from '../lib/tracker.tsx'
+import { groupBy } from '../lib/build-tracker.ts'
+import { isHeld, useDates, useTracker, useViewedBody, type HeldSeat, type KeyPerson, type NearbyStanding } from '../lib/tracker.tsx'
 import { SPECTRUM, STANDINGS, STANDING_BG, claimTag, standingLabel, type Standing } from '../lib/position.ts'
 import { countIn, placementLabel, placementOf, tally, type Placement } from '../lib/presumed.ts'
 import { CertaintyTag, FilterIcon, FootingTag, NotFound, SearchIcon, StandingDot, StandingPill, Syncing, Token, hatched } from '../components/bits.tsx'
@@ -11,13 +12,17 @@ import { PresumedSources } from '../components/Presumed.tsx'
 import { Hemicycle } from '../components/Hemicycle.tsx'
 import { QuestionHeader } from '../components/QuestionHeader.tsx'
 import { AskStatus, CloseQuestion, ClosedNote, KeyPeople } from '../components/Asks.tsx'
+import { LatestReports } from '../components/LatestReports.tsx'
+import { QuestionSteps } from '../components/QuestionSteps.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
+import { latestReports } from '../lib/latest-reports.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { useIsEditor } from '../lib/auth.ts'
 
 // How many of a group to list before a reader has to ask for the rest.
 const PREVIEW = 12
+const LATEST = 3
 
 type BoardSearch = { q?: string; chamber?: string; standing?: Standing; presumed?: boolean; thin?: boolean; contested?: boolean }
 
@@ -33,6 +38,8 @@ export const Route = createFileRoute('/q/$slug/')({
   }),
 })
 
+const whyAsked = ({ ask, roleLabel, certainty }: KeyPerson) => (!roleLabel ? `asked about ${ask.short_title}` : certainty === 'certain' ? roleLabel : `${certainty} ${roleLabel}`)
+
 function Board() {
   const { formatDate } = useDates()
   const { slug } = Route.useParams()
@@ -45,6 +52,18 @@ function Board() {
   const { body } = useViewedBody(question)
   const everySeat = useMemo(() => (question && body ? tracker.board(question, body.id) : []), [tracker, question, body])
   const rows = useMemo(() => everySeat.filter(isHeld), [everySeat])
+  const latest = useMemo(() => latestReports(everySeat, LATEST), [everySeat])
+  const keyPeople = useMemo(() => (question && body ? tracker.keyPeople(question, body.id) : []), [tracker, question, body])
+  const whyKey = useMemo(
+    () => new Map([...groupBy(keyPeople, (k) => k.contender.decider.id)].map(([id, asked]) => [id, [...new Set(asked.map(whyAsked))].join(', ')])),
+    [keyPeople],
+  )
+  // The question whose charts have settled. A chart drawn again by a filter, a body or a day does not settle a second time.
+  const settledFor = useRef<string>(undefined)
+  const hasCharts = isReady && rows.length > 0
+  useEffect(() => {
+    if (hasCharts) settledFor.current = question?.id
+  }, [hasCharts, question?.id])
   // By seat, for holders with no record on this question who have one on a question near it.
   const nearbyBySeat = useMemo(() => {
     if (!question || !body) return new Map<string, NearbyStanding[]>()
@@ -89,7 +108,9 @@ function Board() {
   const counts = tally(scoped.map((r) => r.incumbent))
   const hasPresumed = counts.some((c) => c.presumed)
   // Seats in no chamber are drawn together under the body's name, beside any named chambers.
-  const charts = chamber ? [chamber] : [...chambers, ...(rows.some((r) => r.seat.chamber === null) ? [null] : [])]
+  const everyChart = [...chambers, ...(rows.some((r) => r.seat.chamber === null) ? [null] : [])]
+  const charts = chamber ? [chamber] : everyChart
+  const latestBeside = everyChart.length === 1 && latest.length > 0
   const hasNearby = (r: HeldSeat) => nearbyBySeat.has(r.seat.id)
   const groupsOf = (presumed: boolean) => STANDINGS.map((standing) => ({
     standing,
@@ -144,51 +165,59 @@ function Board() {
       <ClosedNote question={question} />
       <EditorTools question={question} body={body} />
 
-      <KeyPeople people={tracker.keyPeople(question, body.id)} />
+      <QuestionSteps question={question} bodyId={body.id} />
 
-      <div className={`grid gap-4 ${charts.length > 1 ? 'lg:grid-cols-2' : ''}`}>
-        {charts.map((c) => (
-          <Hemicycle
-            key={c ?? 'all'}
-            title={c ?? body?.name ?? 'Seats'}
-            rows={rows.filter((r) => r.seat.chamber === c)}
-            votingSeats={everySeat.filter((r) => r.seat.chamber === c && r.seat.is_voting).length}
-            question={question}
-            isLit={matches}
-          />
-        ))}
-      </div>
-      {!question.parent_id && (
-        <Link to="/q/$slug/landscape" params={{ slug: question.slug }} className="link inline-block font-semibold">
-          See the landscape: every question and step together →
-        </Link>
-      )}
+      <div className={latestBeside ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'space-y-6'}>
+        <div className="space-y-6">
+          <div className={`grid gap-4 ${charts.length > 1 ? 'lg:grid-cols-2' : ''}`}>
+            {charts.map((c) => (
+              <Hemicycle
+                key={`${question.id} ${c ?? 'all'}`}
+                title={c ?? body?.name ?? 'Seats'}
+                rows={rows.filter((r) => r.seat.chamber === c)}
+                votingSeats={everySeat.filter((r) => r.seat.chamber === c && r.seat.is_voting).length}
+                question={question}
+                isLit={matches}
+                keyPeople={whyKey}
+                settles={settledFor.current !== question.id}
+              />
+            ))}
+          </div>
+          {!question.parent_id && (
+            <Link to="/q/$slug/landscape" params={{ slug: question.slug }} className="link inline-block font-semibold">
+              See the landscape: every question and step together →
+            </Link>
+          )}
 
-      <div className="flex flex-wrap gap-2">
-        {SPECTRUM.filter((s) => counts.some((c) => c.standing === s)).map((s) => {
-          const presumed = countIn(counts, s, true)
-          const on = search.standing === s
-          return (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={on}
-              onClick={() => set({ standing: on ? undefined : s })}
-              className={`flex min-w-32 flex-1 flex-col items-start rounded-lg border px-4 py-3 text-left transition-colors ${on ? 'border-ink bg-surface' : 'border-line hover:border-ink'}`}
-            >
-              <span className="flex items-center gap-1.5 text-sm text-muted">
-                <StandingDot standing={s} />
-                {standingLabel(s, question)}
-              </span>
-              <span className="mt-1 block font-display text-3xl leading-none font-semibold tabular-nums">{countIn(counts, s, false)}</span>
-              {presumed > 0 && (
-                <span className="mt-1 flex items-center gap-1.5 text-xs text-muted tabular-nums">
-                  {s !== 'unknown' && <Token standing={s} presumed className="size-2.5" />}+{presumed} {s === 'unknown' ? 'presumed both ways' : 'presumed'}
-                </span>
-              )}
-            </button>
-          )
-        })}
+          <div className="flex flex-wrap gap-2">
+            {SPECTRUM.filter((s) => counts.some((c) => c.standing === s)).map((s) => {
+              const presumed = countIn(counts, s, true)
+              const on = search.standing === s
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => set({ standing: on ? undefined : s })}
+                  className={`flex min-w-32 flex-1 flex-col items-start rounded-lg border px-4 py-3 text-left transition-colors ${on ? 'border-ink bg-surface' : 'border-line hover:border-ink'}`}
+                >
+                  <span className="flex items-center gap-1.5 text-sm text-muted">
+                    <StandingDot standing={s} />
+                    {standingLabel(s, question)}
+                  </span>
+                  <span className="mt-1 block font-display text-3xl leading-none font-semibold tabular-nums">{countIn(counts, s, false)}</span>
+                  {presumed > 0 && (
+                    <span className="mt-1 flex items-center gap-1.5 text-xs text-muted tabular-nums">
+                      {s !== 'unknown' && <Token standing={s} presumed className="size-2.5" />}+{presumed} {s === 'unknown' ? 'presumed both ways' : 'presumed'}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+          <KeyPeople people={keyPeople} />
+        </div>
+        <LatestReports question={question} reports={latest} inRow={!latestBeside} />
       </div>
 
       <div ref={filterBar} className="space-y-3 border-y border-line py-3">
@@ -351,6 +380,7 @@ function Ask({ question, bodyId }: { question: FramedQuestion; bodyId: string })
           </li>
         ))}
       </ul>
+      <QuestionSteps question={question} bodyId={bodyId} />
       <div className="flex flex-wrap items-center gap-4">
         <EditorTools question={question} body={tracker.bodyById.get(bodyId)} />
         {parent && (

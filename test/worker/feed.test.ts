@@ -1,6 +1,6 @@
 import { env, exports } from 'cloudflare:workers'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { EDITORS_ID } from '../../shared/schema.ts'
+import { DEFAULT_DATE_STYLE, EDITORS_ID } from '../../shared/schema.ts'
 import { type Frame, partySocket, postAs, proposal, reader, rows, seed, until, noOutsidePages, claims, editorsSay } from './helpers.ts'
 
 const rowsOn = (frames: Frame[], channel: string) => frames.filter((f) => f.channel === channel).flatMap((f) => f.ops.map((op) => op.value))
@@ -85,7 +85,7 @@ describe('GET /feed.xml', () => {
   it('says who is in each story and what each act shows on each question', async () => {
     const xml = await (await feed()).text()
     expect(xml).toContain('Came out against it · the bill to end the program\nSupports the hot plan (through Bill)\nhttp://sporelight.test/q/hot-bill/ann-alpha')
-    expect(xml).toContain('Bob Beta, statement on Nov 8, 2026:\n“I will vote against it.”\nOpposes the hot plan\n')
+    expect(xml).toContain('Bob Beta, statement on 8 Nov 2026:\n“I will vote against it.”\nOpposes the hot plan\n')
   })
 
   it('marks a passing reading as a signal', async () => {
@@ -109,8 +109,8 @@ describe('GET /feed.xml', () => {
     await env.DB.prepare(`UPDATE sources SET published_on = '2018-07-19', published_on_from = 'page' WHERE id = 'src-1'`).run()
     await caches.default.delete(new Request('http://sporelight.test/feed.xml'))
     const xml = await (await feed()).text()
-    expect(xml).toContain('<title>Ann &lt;signs&gt; on (Published Jul 19, 2018; 2 people)</title>')
-    expect(xml).toContain('Source: Ann &lt;signs&gt; on https://news.example/a?x=1&amp;y=2 (Published Jul 19, 2018)')
+    expect(xml).toContain('<title>Ann &lt;signs&gt; on (Published 19 Jul 2018; 2 people)</title>')
+    expect(xml).toContain('Source: Ann &lt;signs&gt; on https://news.example/a?x=1&amp;y=2 (Published 19 Jul 2018)')
     // The entry's own times stay the day it entered the record.
     expect(xml).toContain('<published>2026-11-10T09:00:00.000Z</published>')
     await env.DB.prepare(`UPDATE sources SET published_on = NULL, published_on_from = NULL WHERE id = 'src-1'`).run()
@@ -123,14 +123,14 @@ describe('GET /feed.xml', () => {
       await caches.default.delete(new Request('http://sporelight.test/feed.xml'))
     }
     try {
-      await setStyle('day_first')
+      await setStyle('month_first')
       const xml = await (await feed()).text()
-      expect(xml).toContain('Bob Beta, statement on 8 Nov 2026:')
+      expect(xml).toContain('Bob Beta, statement on Nov 8, 2026:')
       expect(xml).toContain('<updated>2026-11-11T09:00:00.000Z</updated>')
       await setStyle('week_first')
-      expect(await (await feed()).text()).toContain('Bob Beta, statement on Nov 8, 2026:')
+      expect(await (await feed()).text()).toContain('Bob Beta, statement on 8 Nov 2026:')
     } finally {
-      await setStyle('month_first')
+      await setStyle(DEFAULT_DATE_STYLE)
     }
   })
 

@@ -383,9 +383,9 @@ Governs what "today" is everywhere, in every browser and in the Worker, and how 
 
 ### The site's date style
 
-**Where.** `site.date_style` (`migrations/0033_site_date_style.sql`). `DATE_STYLES`, `DEFAULT_DATE_STYLE`, `dateStyleOf` (`shared/schema.ts`, beside `siteSchema`). `datesIn(style)` in `shared/dates.ts` writes and reads every date. Browser: `useDates` (`src/lib/tracker.tsx`), the field `DayInput` (`src/components/DayInput.tsx`), the setting `SiteDateStyle` on `/admin` (`src/routes/_editor.admin.index.tsx`). Worker: `siteSettings` (`worker/record.ts`), for the Atom feed's text (`worker/atom.ts`) and the month in a news search (`worker/news.ts`). Tests: `shared/dates.test.ts`, `test/worker/dates.test.ts`, `test/e2e/dates.spec.ts`.
+**Where.** `site.date_style` (`migrations/0033_site_date_style.sql`, default changed in `migrations/0037_day_first_dates.sql`). `DATE_STYLES`, `DEFAULT_DATE_STYLE`, `dateStyleOf` (`shared/schema.ts`, beside `siteSchema`). `datesIn(style)` in `shared/dates.ts` writes and reads every date. Browser: `useDates` (`src/lib/tracker.tsx`), the field `DayInput` (`src/components/DayInput.tsx`), the setting `SiteDateStyle` on `/admin` (`src/routes/_editor.admin.index.tsx`). Worker: `siteSettings` (`worker/record.ts`), for the Atom feed's text (`worker/atom.ts`) and the month in a news search (`worker/news.ts`). Tests: `shared/dates.test.ts`, `test/worker/dates.test.ts`, `test/e2e/dates.spec.ts`.
 
-**States.** Stored: `day_first` (31-08-2025, 31 Aug 2025), `month_first` (08/31/2025, Aug 31, 2025), `year_first` (2025-08-31, 2025 Aug 31). It starts as `month_first`. Any other value reads as `month_first`, in each runtime, through `dateStyleOf`.
+**States.** Stored: `day_first` (31-08-2025, 31 Aug 2025), `month_first` (08/31/2025, Aug 31, 2025), `year_first` (2025-08-31, 2025 Aug 31). It starts as `day_first`. Any other value reads as `day_first`, in each runtime, through `dateStyleOf`.
 
 **Transitions.**
 
@@ -514,8 +514,8 @@ Governs whether a question is listed, whether it takes new proposals, and which 
 - "In the news" is the stored flag, not the derived "searched daily". It stays set on a closed or archived question, and the admin list prints it as "In the news" for a question the search no longer reads (`src/routes/_editor.admin.index.tsx`).
 
 **Gaps.**
-- The evidence rule binds proposals and new reviews. A review already on file can be changed on an archived question (section 10).
-- An archived measure or ask keeps its tab (`src/components/QuestionHeader.tsx`) and its key-people cards, dimmed and tagged. The form for a party's or bloc's position lists measures without reading the rule (`src/lib/group-form.ts`).
+- The evidence rule binds proposals and new reviews. A review already on file can be changed on an archived question (section 10), and a proposal that was waiting when its question was archived can still be published.
+- An archived measure or ask keeps its tab (`src/components/QuestionHeader.tsx`), its card on the question's page, tagged (`src/components/QuestionSteps.tsx`), and its key-people cards, dimmed and tagged. The form for a party's or bloc's position lists measures without reading the rule (`src/lib/group-form.ts`).
 - The daily query has no `parent_id` filter and the form offers "In the news" on any question (`src/components/QuestionForm.tsx`), so a measure or ask marked as in the news is searched as a question of its own (section 20). `alreadyHandled` counts a proposal on a sub-question of the searched question as handled, and not one on its parent (`worker/news.ts`), so one article can be read for a question and again for its sub-question. The queue's list of questions shows only top-level ones marked as in the news (`src/lib/queue-filter.ts`), and shows them when archived or closed. Confirmed.
 - The home page orders questions by in the news, then demo, then `sort` (`src/routes/index.tsx`). `sort` is numbered within a body (`src/lib/question-form.ts`), so with more than one real body, questions of different bodies tie and the two shown depend on the order the rows arrive in. Confirmed.
 - Running a seed file again clears `archived_at` and restores the file's `is_hot` on each question it holds (`scripts/build-seed.ts`). Confirmed for the row it writes.
@@ -1927,6 +1927,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 | A waiting story, a folded story | `WaitingStoryCard`, `src/components/Story.tsx`; `Folded`, `src/components/Story.tsx` | closed; open | a linked waiting story starts open and is scrolled to |
 | Who reviewed an act | `ReviewedBy`, `src/components/ReviewedBy.tsx` | closed; open (a native `details`) | no state of its own; what it lists is derived (section 11) |
 | A seat on the chart | `Hemicycle`, `src/components/Hemicycle.tsx`, `src/components/Hemicycle.tsx` | none; hovered; pinned | with a mouse a click opens the seat's page; with a finger the first tap names the seat and a second tap on it opens the page |
+| A chart settling | `Hemicycle`, `src/components/Hemicycle.tsx`; `Board`, `src/routes/q.$slug.index.tsx` | settling; settled | `Board` asks for it the first time it draws a question's charts, and a timer ends it. A filter, a change of body or day, or a synced row does not start it again |
 | Board, seat and people filters | `src/routes/q.$slug.index.tsx`, `src/routes/q.$slug.index.tsx`; `src/routes/_editor.admin.bodies.$slug.index.tsx`, `src/routes/_editor.admin.bodies.$slug.index.tsx`; `src/routes/_editor.admin.index.tsx` | the board's and the seat list's filters are in the address; the people search on /admin is component state | section 4 for `as` and `body` |
 
 **Gaps.**

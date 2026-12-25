@@ -175,7 +175,7 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   await expect(onRecord).toBeVisible()
   await expect(onRecord.getByText('Not checked by an editor')).toBeVisible()
   // The source leads: its headline, its publication and who sent it in, then the words, then the date they were said.
-  await expect(onRecord).toContainText(new RegExp(`^Supports${sourceTitle}\\s*↗\\s*example\\.com · sent in by a member.*Statement on Nov 12, 2026`, 's'))
+  await expect(onRecord).toContainText(new RegExp(`^Supports${sourceTitle}\\s*↗\\s*example\\.com · sent in by a member.*Statement on 12 Nov 2026`, 's'))
 
   // The address the reader was given opens Latest on that report, already opened.
   const friend = await context.newPage()
@@ -286,20 +286,20 @@ test('an old article leads with its publish date on the card, in the queue and o
   // The article's own heading. Entries already on the record, further down the card, show their own dates.
   const heading = card.locator('> header')
   const published = heading.getByTestId('published')
-  await expect(published).toHaveText('Published Jul 19, 2018')
+  await expect(published).toHaveText('Published 19 Jul 2018')
   await expect(heading.getByText('8 years ago', { exact: true })).toBeVisible()
   await expect(card.getByText('from the page', { exact: true })).toBeVisible()
   // The read date is there, below the publish date.
-  const read = card.getByText('Read by a model on Nov 19, 2026')
+  const read = card.getByText('Read by a model on 19 Nov 2026')
   await expect(read).toBeVisible()
   expect((await published.boundingBox())!.y).toBeLessThan((await read.boundingBox())!.y)
-  await expect(page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle })).toContainText('Published Jul 19, 2018 · 8 years ago')
+  await expect(page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle })).toContainText('Published 19 Jul 2018 · 8 years ago')
   await expect(page.getByRole('complementary').getByRole('button').filter({ hasText: other })).toContainText('Publish date not known')
 
   await page.goto(`/news?proposal=${old.proposal}`)
   const waiting = page.getByRole('article', { name: `Not checked yet: ${sourceTitle}` })
-  await expect(waiting.getByTestId('published')).toHaveText('Published Jul 19, 2018 · 8 years ago')
-  await expect(waiting.getByText('Published Jul 19, 2018. Read from the article by a model on Nov 19, 2026.')).toBeVisible()
+  await expect(waiting.getByTestId('published')).toHaveText('Published 19 Jul 2018 · 8 years ago')
+  await expect(waiting.getByText('Published 19 Jul 2018. Read from the article by a model on 19 Nov 2026.')).toBeVisible()
   await expect(waiting).toContainText('It counts toward positions now')
   await page.goto(`/news?proposal=${undated.proposal}`)
   const undatedStory = page.getByRole('article', { name: `Not checked yet: ${other}` })
@@ -333,9 +333,9 @@ test('an editor sets the publish date of an undated article on the card, and it 
   await expect(publishDate).toHaveValue('kjra')
   await expect(heading.getByTestId('published')).toHaveText('Publish date not known')
   await publishDate.fill('')
-  await publishDate.pressSequentially('1/2/2025')
+  await publishDate.pressSequentially('2/1/2025')
   await publishDate.press('Enter')
-  await expect(heading.getByTestId('published')).toHaveText('Published Jan 2, 2025')
+  await expect(heading.getByTestId('published')).toHaveText('Published 2 Jan 2025')
   await expect(card.getByText('set by an editor')).toBeVisible()
   await expect(heading.getByText('1 year ago', { exact: true })).toBeVisible()
   // Not written until the card is.
@@ -344,11 +344,11 @@ test('an editor sets the publish date of an undated article on the card, and it 
   // An act's date that is not a day holds the card back, rather than publishing the act undated.
   const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
   await entry.getByRole('button', { name: 'Change', exact: true }).click()
-  await entry.getByLabel('Date it happened').fill('15/11/2026')
+  await entry.getByLabel('Date it happened').fill('11/15/2026')
   await entry.getByLabel('Kind').focus()
-  await expect(entry.getByText('Not a day. Type it as MM/DD/YYYY.')).toBeVisible()
+  await expect(entry.getByText('Not a day. Type it as DD-MM-YYYY.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Publish needs a valid date' })).toBeDisabled()
-  await entry.getByLabel('Date it happened').fill('11/14/2026')
+  await entry.getByLabel('Date it happened').fill('14-11-2026')
 
   // Later than every other story the flows publish at TODAY, so it is first on Latest.
   await page.clock.setFixedTime(new Date(TODAY.getTime() + 60 * 60 * 1000))
@@ -360,7 +360,7 @@ test('an editor sets the publish date of an undated article on the card, and it 
 
   await page.goto('/news?question=free-ferry')
   const story = page.getByRole('article', { name: sourceTitle })
-  await expect(story.getByTestId('published')).toHaveText('Published Jan 2, 2025 · 1 year ago')
+  await expect(story.getByTestId('published')).toHaveText('Published 2 Jan 2025 · 1 year ago')
 })
 
 test('a reading across from a position editors set makes a decision card, and lifting the position shows what the record works out to', async ({ page, request }) => {
@@ -399,7 +399,7 @@ test('an entry can be published as a report of an act already on the record, rea
   await entry.getByLabel('Which action is this?').selectOption(chosen)
   await expect(entry.getByText('an act already on the record')).toBeVisible()
   await expect(entry.getByLabel('Date it happened')).toBeDisabled()
-  await expect(entry.getByLabel('Date it happened')).toHaveValue('06/09/2026')
+  await expect(entry.getByLabel('Date it happened')).toHaveValue('09-06-2026')
 
   await entry.getByRole('button', { name: 'Related proposals' }).click()
   await entry.getByRole('radiogroup', { name: 'Ordinance 26-114: which way it points' }).getByRole('radio', { name: 'Opposes', exact: true }).click()
@@ -433,7 +433,7 @@ test('a review card offers a closed question beside the open ones, marked as clo
     const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
     await entry.getByRole('button', { name: 'Related proposals' }).click()
     await expect(entry.getByRole('radiogroup', { name: `Closed ${stamp}: which way it points` })).toBeVisible()
-    await expect(entry.getByText(`Closed ${stamp} Lapsed Oct 30, 2026`)).toBeVisible()
+    await expect(entry.getByText(`Closed ${stamp} Lapsed 30 Oct 2026`)).toBeVisible()
     await expect(entry.getByText('Lapsed')).toHaveCount(1)
     await expect(entry.getByText(`Shelved ${stamp}`)).toHaveCount(0)
   } finally {
@@ -1183,9 +1183,9 @@ test('a lead whose article was not read says so, starts empty, and cannot be pub
   await entry.getByRole('button', { name: 'Done' }).click()
   // The lead came with no date, and none is assumed. The search result's date is offered, named as such.
   await expect(publish).toBeEnabled()
-  await expect(page.getByRole('article', { name: sourceTitle }).getByTestId('published')).toHaveText('Search result dated Nov 12, 2026')
-  await entry.getByRole('button', { name: 'Use Nov 12, 2026, the search result’s date' }).click()
-  await expect(entry.getByLabel('Date it happened')).toHaveValue('11/12/2026')
+  await expect(page.getByRole('article', { name: sourceTitle }).getByTestId('published')).toHaveText('Search result dated 12 Nov 2026')
+  await entry.getByRole('button', { name: 'Use 12 Nov 2026, the search result’s date' }).click()
+  await expect(entry.getByLabel('Date it happened')).toHaveValue('12-11-2026')
   await expect(publish).toHaveText(/Publish 1 person/)
 })
 
@@ -1374,7 +1374,7 @@ test('an editor records someone new as running for a seat, sees them beside its 
   await page.getByRole('link', { name: 'Add someone running for Ward 4' }).click()
   await expect(page.getByRole('heading', { name: 'Someone running for Ward 4' })).toBeVisible()
   await expect(page.getByRole('radio', { name: /^Possible/ })).toBeChecked()
-  await expect(page.getByLabel(/^Starts on/)).toHaveValue('05/04/2027')
+  await expect(page.getByLabel(/^Starts on/)).toHaveValue('04-05-2027')
   await page.getByRole('button', { name: 'Add the role' }).click()
   await expect(page.getByRole('alert')).toContainText('Choose who holds the role')
 
@@ -1386,7 +1386,7 @@ test('an editor records someone new as running for a seat, sees them beside its 
 
   // Back on the question, beside the seat's holder.
   await expect(page).toHaveURL(/\/q\/free-ferry\?.*q=Ward/)
-  const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: /Desmond Kowalczyk/ }) })
+  const card = page.locator('ul').getByRole('listitem').filter({ has: page.getByRole('link', { name: /Desmond Kowalczyk/ }) })
   await expect(card).toContainText(name)
   await expect(card).toContainText('general election · No record yet')
   const [made] = query<{ id: string; seat_id: string; certainty: string; contest: string; starts_on: string; affiliation: string; slug: string; decider_id: string }>(
@@ -1409,13 +1409,13 @@ test('an editor records someone new as running for a seat, sees them beside its 
 
   // Ended: they leave the seat's card and their page says so.
   await page.getByRole('button', { name: 'End the role' }).click()
-  await expect(page.getByText('Ends on Nov 19, 2026.')).toBeVisible()
+  await expect(page.getByText('Ends on 19 Nov 2026.')).toBeVisible()
   await expect.poll(() => query(`SELECT ends_on FROM roles WHERE id = '${made.id}'`)).toEqual([{ ends_on: DAY }])
   await page.goto('/q/free-ferry?q=Ward%204')
   await expect(card).toBeVisible()
   await expect(card).not.toContainText(name)
   await page.goto(`/q/free-ferry/${made.slug}`)
-  await expect(page.getByText('no longer in line for the seat since Nov 19, 2026')).toBeVisible()
+  await expect(page.getByText('no longer in line for the seat since 19 Nov 2026')).toBeVisible()
 })
 
 test('a role whose holder has a record on the questions put to its body can be ended but not deleted', async ({ page }) => {

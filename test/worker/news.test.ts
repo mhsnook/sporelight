@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { SearchHit } from '../../worker/leads.ts'
 import { searchNews } from '../../worker/news.ts'
 import type { Tracker } from '../../worker/tracker.ts'
+import { DEFAULT_DATE_STYLE } from '../../shared/schema.ts'
 import { claims, editor, partyWrite, rows, seed } from './helpers.ts'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
@@ -177,7 +178,7 @@ describe('searchNews', () => {
         await setStyle('year_first')
         expect(await monthSearched()).toBe('2026 December')
       } finally {
-        await setStyle('month_first')
+        await setStyle(DEFAULT_DATE_STYLE)
       }
     })
   })
