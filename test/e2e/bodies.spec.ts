@@ -279,7 +279,7 @@ test('an editor gives a body an office and a holder, puts an ask to it, and the 
   await holders.getByRole('link', { name: `Edit the holding of ${first}` }).click()
   await expect(page.getByRole('heading', { level: 1, name: `${first} as Council president` })).toBeVisible()
   await page.getByRole('button', { name: 'End the holding' }).click()
-  await expect(page.getByText('Ends on Nov 19, 2026.')).toBeVisible()
+  await expect(page.getByText('Ends on 19 Nov 2026.')).toBeVisible()
   await page.getByRole('link', { name: '← Council president' }).click()
   await page.getByRole('link', { name: 'Give someone this office' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'A holder for Council president' })).toBeVisible()
