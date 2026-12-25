@@ -67,7 +67,7 @@ describe('draftEntries', () => {
   })
 
   it('starts every entry with no note, no position to set and a set position kept', () => {
-    expect(ready()).toMatchObject({ note: '', copiedFrom: null, setPosition: null, decision: { action: 'keep', alignment: null, reason: '' } })
+    expect(ready()).toMatchObject({ note: '', copiedFrom: null, setPosition: null, decision: { action: 'keep', alignment: null, reason: '', liftNote: '' } })
   })
 })
 
@@ -76,7 +76,7 @@ describe('addedEntry', () => {
     let n = 0
     return () => `new-${++n}`
   }
-  const first = ready({ passage: 'The paragraph.', related: { markup: 'lean_aligned' }, note: 'A note about Ann.', dismissed: true, setPosition: { alignment: 'aligned', reason: 'r' }, decision: { action: 'lift', alignment: null, reason: 'x' } })
+  const first = ready({ passage: 'The paragraph.', related: { markup: 'lean_aligned' }, note: 'A note about Ann.', dismissed: true, setPosition: { alignment: 'aligned', reason: 'r' }, decision: { action: 'lift', alignment: null, reason: 'x', liftNote: 'x' } })
   const added = addedEntry(first, 'Ann', ids())
 
   it('starts from the first entry’s answers, date and passage', () => {
@@ -84,7 +84,7 @@ describe('addedEntry', () => {
   })
 
   it('is a new act by nobody yet, with no words, no items and nothing decided', () => {
-    expect(added).toMatchObject({ decider_id: null, items: [], quote: '', note: '', dismissed: false, setPosition: null, decision: { action: 'keep', alignment: null, reason: '' } })
+    expect(added).toMatchObject({ decider_id: null, items: [], quote: '', note: '', dismissed: false, setPosition: null, decision: { action: 'keep', alignment: null, reason: '', liftNote: '' } })
     expect(added.act_id).not.toBe(first.act_id)
     expect(added.key).not.toBe(first.key)
     expect(added.key).not.toBe(added.act_id)
@@ -116,8 +116,8 @@ describe('aboutPerson', () => {
   })
 
   it('clears a position to set and the decision on a set position, which were for the person before', () => {
-    const decided: EntryDraft = { ...added, decider_id: 'bob', setPosition: { alignment: 'against', reason: 'About Bob.' }, decision: { action: 'set', alignment: 'against', reason: 'About Bob.' } }
-    expect(aboutPerson(decided, 'cy')).toMatchObject({ setPosition: null, decision: { action: 'keep', alignment: null, reason: '' } })
+    const decided: EntryDraft = { ...added, decider_id: 'bob', setPosition: { alignment: 'against', reason: 'About Bob.' }, decision: { action: 'set', alignment: 'against', reason: 'About Bob.', liftNote: 'About Bob.' } }
+    expect(aboutPerson(decided, 'cy')).toMatchObject({ setPosition: null, decision: { action: 'keep', alignment: null, reason: '', liftNote: '' } })
   })
 
   it('changes nothing when the same person is chosen again', () => {
@@ -418,7 +418,8 @@ describe('verdictOf', () => {
 })
 
 describe('decisionOf', () => {
-  const across = (decision: EntryDraft['decision']) => decisionOf(ready({ question_id: 'markup', reading: 'against', decision }))
+  const across = (decision: Partial<EntryDraft['decision']>) =>
+    decisionOf(ready({ question_id: 'markup', reading: 'against', decision: { action: 'keep', alignment: null, reason: '', liftNote: '', ...decision } }))
 
   it('sets the position chosen, or the one the entry points to when none was chosen', () => {
     expect(across({ action: 'set', alignment: 'lean_against', reason: ' Said so twice. ' })).toEqual({ question_id: 'markup', action: 'set', alignment: 'lean_against', reason: 'Said so twice.' })
@@ -431,8 +432,19 @@ describe('decisionOf', () => {
   })
 
   it('lifts the set position, with what was typed as a note', () => {
-    expect(across({ action: 'lift', alignment: null, reason: '  ' })).toEqual({ question_id: 'markup', action: 'lift', note: null })
-    expect(across({ action: 'lift', alignment: null, reason: 'The vote settles it.' })).toEqual({ question_id: 'markup', action: 'lift', note: 'The vote settles it.' })
+    expect(across({ action: 'lift', liftNote: '  ' })).toEqual({ question_id: 'markup', action: 'lift', note: null })
+    expect(across({ action: 'lift', liftNote: ' The vote settles it. ' })).toEqual({ question_id: 'markup', action: 'lift', note: 'The vote settles it.' })
+  })
+
+  it('never makes the note on lifting the public reason, or the reason the note', () => {
+    const typedBoth = { reason: 'Said so twice.', liftNote: 'Ask the others first.' }
+    expect(across({ ...typedBoth, action: 'lift' })).toMatchObject({ note: 'Ask the others first.' })
+    for (const action of ['keep', 'set'] as const) {
+      expect(across({ ...typedBoth, action })).toMatchObject({ reason: 'Said so twice.' })
+      expect(JSON.stringify(across({ ...typedBoth, action }))).not.toContain('Ask the others')
+    }
+    expect(across({ action: 'keep', liftNote: 'Ask the others first.' })).toMatchObject({ reason: null })
+    expect(across({ action: 'set', liftNote: 'Ask the others first.' })).toMatchObject({ reason: '' })
   })
 })
 

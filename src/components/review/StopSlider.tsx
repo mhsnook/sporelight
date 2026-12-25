@@ -1,6 +1,9 @@
 import { useId, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { framedText } from '../../../shared/framing.ts'
+import { DIRECTIONS, WEIGHTS, type Direction, type Weight } from '../../../shared/schema.ts'
+import { STANDING_BG, STANDING_COLOR, WEIGHT_HINT, WEIGHT_LABEL, stanceLabel } from '../../lib/position.ts'
 
-export type Stop<T> = { value: T; label: string }
+type Stop<T> = { value: T; label: string }
 
 const THUMB_PX = 26
 const FIRST_KEYS = ['ArrowRight', 'ArrowUp', 'PageUp', 'Home', 'Enter', ' ']
@@ -10,7 +13,7 @@ const LAST_KEYS = ['ArrowLeft', 'ArrowDown', 'PageDown', 'End']
 const UNDER_STOPS = 'grid-cols-[22fr_22.66fr_10.68fr_22.66fr_22fr] *:text-center [&>:first-child]:text-left [&>:nth-child(3)]:col-start-4 [&>:last-child]:text-right'
 
 // A slider over four named stops, with the chosen one's name in a chip beside the label.
-export function StopSlider<T extends string>({
+function StopSlider<T extends string>({
   label,
   stops,
   value,
@@ -57,13 +60,13 @@ export function StopSlider<T extends string>({
   }
 
   return (
-    <div>
+    <div className="@container">
       <div className="flex min-h-8 items-center justify-between gap-3">
         {/* Not a <label>: a press on one is passed on to the slider, which would pick a stop. */}
         <span id={`${id}-label`} className="text-sm font-bold">
           {label}
         </span>
-        <span aria-hidden="true" className={`rounded-full border-2 px-3 py-0.5 text-center text-sm leading-tight font-bold transition-colors duration-150 ${isEmpty ? 'border-dashed border-faint text-muted' : `border-ink ${chipClassName}`}`}>
+        <span aria-hidden="true" className={`rounded-full border-2 px-3 py-0.5 text-center text-sm leading-tight font-bold transition-colors duration-150 ${isEmpty ? 'border-line text-muted' : `border-ink ${chipClassName}`}`}>
           {shown}
         </span>
       </div>
@@ -87,7 +90,7 @@ export function StopSlider<T extends string>({
         className="stop-slider"
         style={{ '--stop-color': color, '--stop-fill': filled && !isEmpty ? `${(at / (stops.length - 1)) * 100}%` : '0%' } as CSSProperties}
       />
-      <div className={`grid items-start text-center text-[13px] leading-tight ${UNDER_STOPS}`}>
+      <div className={`grid items-start text-center text-[13px] leading-tight @max-[18rem]:text-[11px] ${UNDER_STOPS}`}>
         {stops.map((s, i) => (
           // The slider is what the keyboard reaches; these are for pressing.
           <button key={s.value} type="button" tabIndex={-1} onClick={() => onPick(s.value)} className={`flex min-h-9 cursor-pointer flex-col self-stretch pb-1 [overflow-wrap:anywhere] ${i === at ? 'font-bold text-ink' : 'text-muted'}`}>
@@ -99,5 +102,31 @@ export function StopSlider<T extends string>({
         {children}
       </div>
     </div>
+  )
+}
+
+export function DirectionSlider({ question, direction, empty = 'Not chosen', onPick }: { question: Parameters<typeof stanceLabel>[1] & Parameters<typeof framedText>[0]; direction: Direction | null; empty?: string; onPick: (direction: Direction) => void }) {
+  return (
+    <StopSlider
+      label="Which way does it point?"
+      stops={DIRECTIONS.map((d) => ({ value: d, label: stanceLabel(d, question) }))}
+      value={direction}
+      empty={empty}
+      onPick={onPick}
+      color={STANDING_COLOR[direction ?? 'unknown']}
+      chipClassName={direction ? STANDING_BG[direction] : ''}
+    >
+      {framedText(question)}
+    </StopSlider>
+  )
+}
+
+const WEIGHT_STOPS = WEIGHTS.map((value) => ({ value, label: WEIGHT_LABEL[value] }))
+
+export function WeightSlider({ weight, onPick }: { weight: Weight | null; onPick: (weight: Weight) => void }) {
+  return (
+    <StopSlider label="How much does it count?" stops={WEIGHT_STOPS} value={weight} empty="Not chosen" onPick={onPick} color="var(--color-muted)" chipClassName="bg-muted text-paper" filled>
+      {weight ? WEIGHT_HINT[weight] : 'Nothing is filled in. Pick how much it counts.'}
+    </StopSlider>
   )
 }

@@ -43,11 +43,12 @@ export type EntryDraft = {
   copiedFrom: string | null
   // "Set our position", asked for on a routine entry.
   setPosition: { alignment: Position; reason: string } | null
-  // What to do about a position editors set, when this entry sits across from it.
-  decision: { action: PositionDecision['action']; alignment: Position | null; reason: string }
+  // What to do about a position editors set, when this entry sits across from it. `reason` is public. `liftNote` is
+  // for signed-in people only, so it is kept apart and never becomes the reason.
+  decision: { action: PositionDecision['action']; alignment: Position | null; reason: string; liftNote: string }
 }
 
-const newDecision = (): EntryDraft['decision'] => ({ action: 'keep', alignment: null, reason: '' })
+const newDecision = (): EntryDraft['decision'] => ({ action: 'keep', alignment: null, reason: '', liftNote: '' })
 
 // The proposal's claims as entries: claims about one act are one entry, read
 // on the first claim's question and on the others' beside it. A lead is an
@@ -260,10 +261,10 @@ export const proposalIsAcross = (tracker: Pick<Tracker, 'questionById' | 'across
 
 // The decision on a position editors set, for an entry that sits across from it.
 export function decisionOf(entry: EntryDraft): PositionDecision {
-  const text = entry.decision.reason.trim()
-  if (entry.decision.action === 'set') return { question_id: entry.question_id, action: 'set', alignment: newPosition(entry), reason: text }
-  if (entry.decision.action === 'lift') return { question_id: entry.question_id, action: 'lift', note: text || null }
-  return { question_id: entry.question_id, action: 'keep', reason: text || null }
+  const reason = entry.decision.reason.trim()
+  if (entry.decision.action === 'set') return { question_id: entry.question_id, action: 'set', alignment: newPosition(entry), reason }
+  if (entry.decision.action === 'lift') return { question_id: entry.question_id, action: 'lift', note: entry.decision.liftNote.trim() || null }
+  return { question_id: entry.question_id, action: 'keep', reason: reason || null }
 }
 
 // A date to offer for an act that came with none: the source's own, when it is
