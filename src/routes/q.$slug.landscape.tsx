@@ -90,7 +90,7 @@ function LandscapePage() {
           {keyPeople.length === 0 ? (
             <p className="mt-2 text-sm text-muted">Nobody stands out in the record yet.</p>
           ) : (
-            <ul className="mt-2 divide-y-2 divide-dashed divide-line">
+            <ul className="mt-2 divide-y divide-line">
               {keyPeople.map((m) => (
                 <KeyPersonItem key={m.row.incumbent.decider.id} member={m} />
               ))}
@@ -106,7 +106,7 @@ function LandscapePage() {
           <h2 id="fed-by" className="text-lg font-semibold">
             What fed this
           </h2>
-          <ul className="mt-2 divide-y-2 divide-dashed divide-line">
+          <ul className="mt-2 divide-y divide-line">
             {fedBy.filter((f) => f.isCounted).map((f) => (
               <FedByItem key={f.question.id} fed={f} />
             ))}
@@ -115,7 +115,7 @@ function LandscapePage() {
             <>
               <h3 className="mt-4 font-semibold">Related, not counted</h3>
               <p className="text-xs text-muted">These are linked to the question, but which side of it they are on is not recorded.</p>
-              <ul className="mt-1 divide-y-2 divide-dashed divide-line">
+              <ul className="mt-1 divide-y divide-line">
                 {fedBy.filter((f) => !f.isCounted).map((f) => (
                   <FedByItem key={f.question.id} fed={f} />
                 ))}
