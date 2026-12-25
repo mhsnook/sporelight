@@ -1,6 +1,5 @@
-import { stanceOf } from '../../shared/framing.ts'
 import type { Contender, Presumption } from './build-tracker.ts'
-import { SPECTRUM, isLean, standingLabel, type Labelled, type Standing } from './position.ts'
+import { SPECTRUM, presumedStance, standingLabel, type Labelled, type Standing, type Worded } from './position.ts'
 
 // Where charts, tallies and lists put someone, and whether that is presumed
 // from who speaks for them. Presumed both ways is `unknown` and presumed.
@@ -9,9 +8,8 @@ export type Placement = { standing: Standing; presumed: boolean }
 export const placementOf = ({ standing, presumed }: Pick<Contender, 'standing' | 'presumed'>): Placement =>
   presumed ? { standing: presumed.alignment ?? 'unknown', presumed: true } : { standing, presumed: false }
 
-// "Presumed to support", "Presumed to probably oppose", "Presumed mixed". Nobody is presumed to have done a formal act.
-export const presumedLabel = (alignment: Presumption['alignment'], question: Pick<Labelled, 'verb'>) =>
-  alignment === null ? 'Presumed both ways' : alignment === 'mixed' ? 'Presumed mixed' : `Presumed to ${isLean(alignment) ? 'probably ' : ''}${stanceOf(alignment, question.verb)}`
+// Nobody is presumed to have done a formal act.
+export const presumedLabel = (alignment: Presumption['alignment'], question: Worded) => (alignment === null ? 'Presumed both ways' : presumedStance(alignment, question))
 
 export const placementLabel = ({ standing, presumed }: Placement, question: Labelled) =>
   presumed ? presumedLabel(standing === 'unknown' ? null : standing, question) : standingLabel(standing, question)

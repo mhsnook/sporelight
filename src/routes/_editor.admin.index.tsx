@@ -302,10 +302,10 @@ function QuestionGroup({ question, ids, grouped = false }: { question: FramedQue
   const { tracker } = useTracker()
   const under = tracker.subQuestionsOf(question.id).filter((q) => ids.has(q.id))
   return (
-    <li className="border-t-2 border-dashed border-line first:border-t-0">
+    <li className="border-t border-line first:border-t-0">
       <QuestionRow question={question} grouped={grouped} />
       <SubQuestionGroup question={question} under={under} summaryClass="-mt-2 px-4 pt-2 pb-4 text-sm font-semibold">
-        <ul className="border-t-2 border-dashed border-line bg-paper pl-4 md:pl-0">
+        <ul className="border-t border-line bg-paper pl-4 md:pl-0">
           {under.map((q) => (
             <QuestionGroup key={q.id} question={q} ids={ids} grouped />
           ))}

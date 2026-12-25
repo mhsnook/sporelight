@@ -367,7 +367,7 @@ export function ArchivedCopy({ source }: { source: Pick<Source, 'archive_url'> }
   return (
     <>
       {' '}
-      <a href={source.archive_url} target="_blank" rel="noreferrer" className="text-[13px] text-muted underline decoration-dotted underline-offset-2 hover:text-ink">
+      <a href={source.archive_url} target="_blank" rel="noreferrer" className="text-[13px] text-muted underline underline-offset-2 hover:text-ink">
         archived
       </a>
     </>

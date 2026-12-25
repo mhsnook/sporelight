@@ -20,11 +20,11 @@ export function Logo() {
 export const hatched = (standing: Standing) =>
   standing === 'unknown' ? undefined : { background: `repeating-linear-gradient(135deg, ${STANDING_COLOR[standing]} 0 2px, var(--color-surface) 2px 4.5px)` }
 
-// "No record yet" is drawn as an empty dashed ring, here and in the seat charts, and a presumed position as a striped one.
-export function Token({ standing, presumed = false, className = 'size-5' }: { standing: Standing; presumed?: boolean; className?: string }) {
+// "No record yet" is drawn as an empty ring, `dashed` in a seat chart and its key, and a presumed position as a striped one.
+export function Token({ standing, presumed = false, dashed = false, className = 'size-5' }: { standing: Standing; presumed?: boolean; dashed?: boolean; className?: string }) {
   return (
     <span
-      className={`inline-block shrink-0 rounded-full border-2 border-ink ${standing === 'unknown' ? 'border-dashed bg-surface' : presumed ? 'border-dashed' : STANDING_BG[standing]} ${className}`}
+      className={`inline-block shrink-0 rounded-full border-2 border-ink ${standing === 'unknown' ? `bg-surface ${dashed ? 'border-dashed' : ''}` : presumed ? '' : STANDING_BG[standing]} ${className}`}
       style={presumed ? hatched(standing) : undefined}
     />
   )
@@ -45,7 +45,7 @@ export function SeatToken({ cx, cy, r, standing, presumedFill, solidFill, stroke
         fill={solidFill ?? (hollow ? 'none' : presumedFill ? `url(#${presumedFill}-${standing})` : STANDING_COLOR[standing])}
         stroke="var(--color-ink)"
         strokeWidth={r * stroke}
-        strokeDasharray={unsaid && dashed ? `${r * 0.32} ${r * 0.22}` : undefined}
+        strokeDasharray={hollow && dashed ? `${r * 0.32} ${r * 0.22}` : undefined}
       />
     </>
   )
@@ -73,7 +73,7 @@ export function Star({ className = 'size-5 text-[10px]' }: { className?: string 
 // A position in words, beside its token.
 export function PositionChip({ standing, presumed = false, children }: { standing: Standing; presumed?: boolean; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold whitespace-nowrap text-ink">
+    <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-surface py-0.5 pr-2.5 pl-1 text-xs font-bold text-ink">
       <Token standing={standing} presumed={presumed} className="size-3.5" />
       {children}
     </span>
@@ -88,17 +88,18 @@ export function StandingPill({ standing, presumed, question }: { standing: Stand
   )
 }
 
+// A seat chart's key.
 export function StandingDot({ standing, presumed }: { standing: Standing; presumed?: boolean }) {
-  return <Token standing={standing} presumed={presumed} className="size-3.5" />
+  return <Token standing={standing} presumed={presumed} dashed className="size-3.5" />
 }
 
 const FOOTING_STYLE: Record<Footing, string> = {
-  unknown: 'border-dashed border-line text-faint',
+  unknown: 'border-line text-faint',
   on_record: 'border-ink text-ink',
   fresh: 'border-ink bg-lean-support text-ink',
   established: 'border-line text-muted',
-  sparse: 'border-dashed border-ink text-ink',
-  stale: 'border-dotted border-faint text-faint italic',
+  sparse: 'border-faint text-ink',
+  stale: 'border-line text-faint italic',
 }
 
 export function FootingTag({ footing }: { footing: Footing }) {
@@ -149,7 +150,7 @@ export function CertaintyTag({ certainty }: { certainty: Certainty }) {
   if (certainty === 'certain') return null
   return (
     <span
-      className="rounded border-2 border-dashed border-line px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-muted"
+      className="rounded border-2 border-line px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-muted"
       title={certainty === 'likely' ? 'Expected, not yet settled.' : 'One of those who may yet hold it.'}
     >
       {certainty === 'likely' ? 'Likely' : 'Possible'}

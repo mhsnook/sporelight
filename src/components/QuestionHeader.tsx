@@ -93,7 +93,7 @@ export function TermToggle({ body }: { body: Body }) {
 
 // A question put to several bodies is looked at through one of them at a time.
 // The answers are each person's own, so they are the same in every body.
-function BodySwitch({ body, choices, home }: { body: Body; choices: Body[]; home: string }) {
+export function BodySwitch({ body, choices, home }: { body: Body; choices: Body[]; home: string }) {
   const navigate = useNavigate()
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label="Body">

@@ -131,7 +131,7 @@ export function Hemicycle({
   const flagText = `${needed} ${question.threshold ? 'needed' : 'is a majority'}${canReach ? '' : ', more than are held'}`
 
   const seatsHeld = seats.length === 1 ? 'seat held' : 'seats held'
-  const standsFor = question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : question.verb
+  const standsFor = question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : (question[`${question.verb}_label`] ?? question.verb)
 
   return (
     <figure className="card p-4 sm:p-5">
