@@ -387,7 +387,7 @@ describe('the seed', () => {
 
   describe('seed/remove-demo.sql', () => {
     const removeDemo = readFileSync(new URL('seed/remove-demo.sql', root), 'utf8')
-    const tables = ['blocs', 'bloc_members', 'bloc_questions', 'group_speakers', 'bodies', 'seats', 'roles', 'deciders', 'questions', 'set_positions', 'question_relations', 'question_deciders', 'question_bodies', 'question_offices', 'offices', 'office_holders', 'sources', 'acts', 'reports', 'reviews', 'decisions', 'proposals', 'proposal_items', 'proposal_notes', 'proposal_contexts', 'proposal_mentions', 'comments', 'article_reads', 'archive_attempts']
+    const tables = ['blocs', 'bloc_members', 'bloc_questions', 'group_speakers', 'party_colors', 'bodies', 'seats', 'roles', 'deciders', 'questions', 'set_positions', 'question_relations', 'question_deciders', 'question_bodies', 'question_offices', 'offices', 'office_holders', 'sources', 'acts', 'reports', 'reviews', 'decisions', 'proposals', 'proposal_items', 'proposal_notes', 'proposal_contexts', 'proposal_mentions', 'comments', 'article_reads', 'archive_attempts']
     const counts = (db: DatabaseSync) => Object.fromEntries(tables.map((t) => [t, count(db, t)]))
 
     it('takes out a demo council and what readers added to it, and leaves every other row', () => {
@@ -415,6 +415,7 @@ describe('the seed', () => {
         INSERT INTO bloc_members (id, bloc_id, decider_id) VALUES ('m-demo', 'bloc-demo', 'demo-bartholomew-sato');
         INSERT INTO bloc_questions (id, bloc_id, question_id) VALUES ('q-demo', 'bloc-demo', 'free-ferry');
         INSERT INTO group_speakers (id, bloc_id, decider_id) VALUES ('s-demo', 'bloc-demo', 'demo-bartholomew-sato');
+        INSERT INTO party_colors (id, body_id, affiliation, color) SELECT 'c-demo', body_id, 'Tidewater', '#123456' FROM questions WHERE id = 'free-ferry';
         INSERT INTO archive_attempts (source_id, tried_at, outcome) VALUES ((SELECT id FROM sources WHERE url = 'https://example.com/harbor-city/1'), '2026-11-01', 'gave_up');
         INSERT INTO reports (id, source_id, act_id, created_at) VALUES ('rep-shared', '${sharedSource}', 'demo-e1', '2026-11-01');
       `)
@@ -1272,6 +1273,19 @@ describe('the files in migrations/', () => {
     const names = migrations.filter((name) => name !== SECOND_0027)
     const numbers = names.map(numberOf)
     expect(names.filter((_, i) => numbers.indexOf(numbers[i]) !== i)).toEqual([])
+  })
+})
+
+describe('0036_party_colors', () => {
+  const db = database()
+  db.exec(`INSERT INTO bodies (id, slug, name) VALUES ('b', 'b', 'Body')`)
+  const add = (id: string, affiliation: string, color: string) => db.prepare(`INSERT INTO party_colors (id, body_id, affiliation, color) VALUES (?, 'b', ?, ?)`).run(id, affiliation, color)
+
+  it('takes one colour for each spelling of a party, and nothing that is not a colour', () => {
+    add('one', 'Tidewater', '#12abef')
+    add('two', 'Tidewater Party', '#12abef')
+    expect(() => add('again', 'Tidewater', '#000000')).toThrow(/UNIQUE/)
+    for (const color of ['red', '#12ABEF', '#12abe', '#12abef;', 'url(x)']) expect(() => add('odd', 'Highland', color), color).toThrow(/CHECK/)
   })
 })
 

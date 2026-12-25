@@ -1,4 +1,4 @@
-import type { Act, Bloc, BlocMember, BlocQuestion, Body, Decider, Decision, Direction, GroupSpeaker, Office, OfficeHolder, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
+import type { Act, Bloc, BlocMember, BlocQuestion, Body, Decider, Decision, Direction, GroupSpeaker, Office, OfficeHolder, PartyColor, Person, Position, Question, QuestionBody, QuestionDecider, QuestionOffice, QuestionRelation, Reading, Report, Review, Role, SameAct, Seat, SetPosition, Source, Weight } from '../../shared/schema.ts'
 import { EDITORS_ID, WEIGHTS, carriesUp, holdsOn, inEffect, isOpenOn, isParty, pairId, stillAhead, takesEvidenceOn, type Certainty } from '../../shared/schema.ts'
 import { REVIEWER_TIERS, average, calculatePosition, footingOf, isAcross, sideOf, summarize, together, type Footing, type ReviewerTier } from '../../shared/standing.ts'
 import { frameQuestions, questionsAbove, type FramedQuestion } from '../../shared/framing.ts'
@@ -134,6 +134,7 @@ export type TrackerData<P extends Reviewer = Reviewer> = {
   blocMembers: BlocMember[]
   blocQuestions: BlocQuestion[]
   groupSpeakers: GroupSpeaker[]
+  partyColors: PartyColor[]
   // Who wrote each review, for the tier it counts in.
   people: P[]
 }

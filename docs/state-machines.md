@@ -199,6 +199,7 @@ Governs the bodies questions are put to, the one future changeover each can name
 **States.**
 - Stored per body: `name`, `slug`, `jurisdiction`, `description`, `sort`, `is_demo`, `next_term_on`, `next_term_label`.
 - Derived per body: whether anything hangs from it (`bodyDependents`, `src/lib/body-form.ts`); whether its next term is still ahead of the site's day, which is when pages offer the next-term view (section 4).
+- Stored per party of a body: the colour an editor chose (`party_colors`, `migrations/0036_party_colors.sql`), as no row or one row. An editor adds, changes or removes it on the body's page (`partyColorWrites`, `src/lib/parties.ts`); with no row, `bodyParties` gives the party a colour by its rank. The database refuses text that is not `#rrggbb`. A row outlives the last role with that party name and stays listed until it is removed; while it exists the body cannot be removed.
 - Derived per chamber: it exists while a seat, a question listed under the body, or an office of the body names it.
 
 **Transitions.**
@@ -1599,7 +1600,7 @@ Governs what each connection may read, what each write may change, and when a br
 
 | Collections | Read | Insert, update, delete |
 | --- | --- | --- |
-| the 16 public tables other than reviews | everyone | editors |
+| the public tables other than reviews and decisions | everyone | editors |
 | reviews | everyone | the row's `reviewer_id` only |
 | decisions (section 10a) | everyone | insert: editors; no update or delete |
 | proposals, proposal_items (sliced) | everyone | editors |
@@ -1921,7 +1922,7 @@ Each is a few states in one component or one page. None stores anything itself. 
 | Who reviewed an act | `ReviewedBy`, `src/components/ReviewedBy.tsx` | closed; open (a native `details`) | no state of its own; what it lists is derived (section 11) |
 | A seat on the chart | `Hemicycle`, `src/components/Hemicycle.tsx`, `src/components/Hemicycle.tsx` | none; hovered; pinned | with a mouse a click opens the seat's page; with a finger the first tap names the seat and a second tap on it opens the page |
 | A chart settling | `Hemicycle`, `src/components/Hemicycle.tsx`; `Board`, `src/routes/q.$slug.index.tsx` | settling; settled | `Board` asks for it the first time it draws a question's charts, and a timer ends it. A filter, a change of body or day, or a synced row does not start it again |
-| Board, seat and people filters | `src/routes/q.$slug.index.tsx`, `src/routes/q.$slug.index.tsx`; `src/routes/_editor.admin.bodies.$slug.index.tsx`, `src/routes/_editor.admin.bodies.$slug.index.tsx`; `src/routes/_editor.admin.index.tsx` | the board's and the seat list's filters are in the address; the people search on /admin is component state | section 4 for `as` and `body` |
+| Board, seat and people filters | `src/routes/q.$slug.index.tsx`, `src/routes/q.$slug.index.tsx`; `src/routes/_editor.admin.bodies.$slug.index.tsx`, `src/routes/_editor.admin.bodies.$slug.index.tsx`; `src/routes/_editor.admin.index.tsx` | the board's filters, whether its charts are coloured by party, and the seat list's filters are in the address; the people search on /admin is component state | section 4 for `as` and `body` |
 
 **Gaps.**
 - An edit form sends back fields its editor did not touch. The inputs hold the row as it was when the form mounted, and the edit is the difference between the inputs and the row as it is at submit (`changedFields`, `src/lib/form-input.ts`). If another editor changed a field in between, the stale input differs from the row and is written over it, with no notice. This holds for the body, seat, office, holding, person, role and question forms. Confirmed by reading.

@@ -1,10 +1,10 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
-import type { Body, Seat } from '../../shared/schema.ts'
+import { isParty, type Body, type Seat } from '../../shared/schema.ts'
 import { NEEDS_ATTENTION } from '../../shared/standing.ts'
 import { groupBy } from '../lib/build-tracker.ts'
-import { isHeld, useDates, useTracker, useViewedBody, type HeldSeat, type KeyPerson, type NearbyStanding } from '../lib/tracker.tsx'
+import { isHeld, today, useDates, useTracker, useViewedBody, type HeldSeat, type KeyPerson, type NearbyStanding } from '../lib/tracker.tsx'
 import { SPECTRUM, STANDINGS, STANDING_BG, claimTag, standingLabel, type Standing } from '../lib/position.ts'
 import { countIn, placementLabel, placementOf, tally, type Placement } from '../lib/presumed.ts'
 import { CertaintyTag, FilterIcon, FootingTag, NotFound, SearchIcon, StandingDot, StandingPill, Syncing, Token, hatched } from '../components/bits.tsx'
@@ -17,6 +17,7 @@ import { QuestionSteps } from '../components/QuestionSteps.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 import { SearchInput } from '../components/SearchInput.tsx'
 import { latestReports } from '../lib/latest-reports.ts'
+import { partyGroups } from '../lib/parties.ts'
 import { nounOf } from '../lib/question-form.ts'
 import { useIsEditor } from '../lib/auth.ts'
 
@@ -24,11 +25,12 @@ import { useIsEditor } from '../lib/auth.ts'
 const PREVIEW = 12
 const LATEST = 3
 
-type BoardSearch = { q?: string; chamber?: string; standing?: Standing; presumed?: boolean; thin?: boolean; contested?: boolean }
+type BoardSearch = { view?: 'party'; q?: string; chamber?: string; standing?: Standing; presumed?: boolean; thin?: boolean; contested?: boolean }
 
 export const Route = createFileRoute('/q/$slug/')({
   component: Board,
   validateSearch: (s: Record<string, unknown>): BoardSearch => ({
+    view: s.view === 'party' ? 'party' : undefined,
     q: typeof s.q === 'string' && s.q ? s.q : undefined,
     chamber: typeof s.chamber === 'string' && s.chamber ? s.chamber : undefined,
     standing: STANDINGS.includes(s.standing as Standing) ? (s.standing as Standing) : undefined,
@@ -64,6 +66,14 @@ function Board() {
   useEffect(() => {
     if (hasCharts) settledFor.current = question?.id
   }, [hasCharts, question?.id])
+  const isEditor = useIsEditor()
+  const day = today()
+  const hasParties = useMemo(() => rows.some((r) => r.seat.is_voting && isParty(r.incumbent.role.affiliation)), [rows])
+  const partyOf = useMemo(() => {
+    if (search.view !== 'party' || !hasParties || !body) return undefined
+    const groupOf = partyGroups(tracker, body.id, day)
+    return (r: HeldSeat) => groupOf(r.incumbent.role.affiliation)
+  }, [tracker, body, search.view, hasParties, day])
   // By seat, for holders with no record on this question who have one on a question near it.
   const nearbyBySeat = useMemo(() => {
     if (!question || !body) return new Map<string, NearbyStanding[]>()
@@ -169,6 +179,22 @@ function Board() {
 
       <div className={latestBeside ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'space-y-6'}>
         <div className="space-y-6">
+          {hasParties && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span id="chart-view" className="text-sm font-semibold">Colour the seats by</span>
+              <Segments
+                labelledBy="chart-view"
+                options={[{ value: undefined, label: 'Standing' }, { value: 'party' as const, label: 'Party' }]}
+                chosen={partyOf && 'party'}
+                onChoose={(view) => set({ view })}
+              />
+              {partyOf && isEditor && (
+                <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="party-colors" className="link text-sm">
+                  Choose these colours on the body’s page
+                </Link>
+              )}
+            </div>
+          )}
           <div className={`grid gap-4 ${charts.length > 1 ? 'lg:grid-cols-2' : ''}`}>
             {charts.map((c) => (
               <Hemicycle
@@ -179,6 +205,7 @@ function Board() {
                 question={question}
                 isLit={matches}
                 keyPeople={whyKey}
+                partyOf={partyOf}
                 settles={settledFor.current !== question.id}
               />
             ))}
@@ -232,19 +259,7 @@ function Board() {
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {chambers.length > 1 && (
-            <div className="flex" role="group" aria-label="Chamber">
-              {[undefined, ...chambers].map((c) => (
-                <button
-                  key={c ?? 'all'}
-                  type="button"
-                  aria-pressed={chamber === c}
-                  onClick={() => set({ chamber: c })}
-                  className={`btn -ml-px rounded-none first:ml-0 first:rounded-l-md last:rounded-r-md ${chamber === c ? 'btn-primary relative' : ''}`}
-                >
-                  {c ?? 'Both'}
-                </button>
-              ))}
-            </div>
+            <Segments label="Chamber" options={[{ value: undefined, label: 'Both' }, ...chambers.map((c) => ({ value: c, label: c }))]} chosen={chamber} onChoose={(c) => set({ chamber: c })} />
           )}
           {(hasPresumed || search.presumed) && (
             <Toggle on={!!search.presumed} onChange={(presumed) => set({ presumed: presumed || undefined })}>
@@ -274,7 +289,7 @@ function Board() {
               <h2 className="mb-3 text-lg font-semibold">Not decided yet</h2>
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {undecided.map((row) => (
-                  <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                  <li key={row.seat.id} className="rounded-xl border-2 border-line bg-surface py-2 pr-3 pl-4">
                     <span className="block text-xs text-muted">{row.seat.label}</span>
                     {row.alternates.map((a, i) => (
                       <span key={a.decider.id}>
@@ -295,7 +310,7 @@ function Board() {
               <h2 className="mb-3 text-lg font-semibold">Vacant</h2>
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {vacant.map((row) => (
-                  <li key={row.seat.id} className="rounded-xl border-2 border-dashed border-line bg-surface py-2 pr-3 pl-4">
+                  <li key={row.seat.id} className="rounded-xl border-2 border-line bg-surface py-2 pr-3 pl-4">
                     <span className="block text-xs text-muted">{row.seat.label}</span>
                     {row.upcoming.length === 0 && <span className="text-sm text-muted">Nobody holds this seat.</span>}
                     {row.upcoming.map((c) => (
@@ -441,6 +456,25 @@ function EditorTools({ question, body }: { question: FramedQuestion; body: Body 
           Edit {body.name}
         </Link>
       )}
+    </div>
+  )
+}
+
+// One choice of a few, as buttons joined in a row.
+function Segments<T extends string>({ label, labelledBy, options, chosen, onChoose }: { label?: string; labelledBy?: string; options: { value: T | undefined; label: string }[]; chosen: T | undefined; onChoose: (value: T | undefined) => void }) {
+  return (
+    <div className="flex" role="group" aria-label={label} aria-labelledby={labelledBy}>
+      {options.map((o) => (
+        <button
+          key={o.label}
+          type="button"
+          aria-pressed={chosen === o.value}
+          onClick={() => onChoose(o.value)}
+          className={`btn -ml-px rounded-none first:ml-0 first:rounded-l-md last:rounded-r-md ${chosen === o.value ? 'btn-primary relative' : ''}`}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   )
 }

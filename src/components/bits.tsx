@@ -31,10 +31,10 @@ export function Token({ standing, presumed = false, dashed = false, className = 
 }
 
 // The same token inside an SVG seat chart. `stroke` is a fraction of the radius.
-// `presumedFill` is the id of the `PresumedPatterns` to fill a presumed one with.
-export function SeatToken({ cx, cy, r, standing, presumedFill, stroke = 0.12, dashed = true }: { cx: number; cy: number; r: number; standing: Standing; presumedFill?: string; stroke?: number; dashed?: boolean }) {
-  const hollow = standing === 'unknown'
-  const unsaid = hollow || presumedFill !== undefined
+// `presumedFill` is the id of the `PresumedPatterns` to fill a presumed one with. `solidFill` is a colour to fill the seat with whatever its standing.
+export function SeatToken({ cx, cy, r, standing, presumedFill, solidFill, stroke = 0.12, dashed = true }: { cx: number; cy: number; r: number; standing: Standing; presumedFill?: string; solidFill?: string; stroke?: number; dashed?: boolean }) {
+  const hollow = solidFill === undefined && standing === 'unknown'
+  const unsaid = hollow || (solidFill === undefined && presumedFill !== undefined)
   return (
     <>
       {!unsaid && <circle cx={cx} cy={cy + r * 0.24} r={r} fill="var(--color-ink)" stroke="var(--color-ink)" strokeWidth={r * stroke} />}
@@ -42,7 +42,7 @@ export function SeatToken({ cx, cy, r, standing, presumedFill, stroke = 0.12, da
         cx={cx}
         cy={cy}
         r={r}
-        fill={hollow ? 'none' : presumedFill ? `url(#${presumedFill}-${standing})` : STANDING_COLOR[standing]}
+        fill={solidFill ?? (hollow ? 'none' : presumedFill ? `url(#${presumedFill}-${standing})` : STANDING_COLOR[standing])}
         stroke="var(--color-ink)"
         strokeWidth={r * stroke}
         strokeDasharray={hollow && dashed ? `${r * 0.32} ${r * 0.22}` : undefined}
