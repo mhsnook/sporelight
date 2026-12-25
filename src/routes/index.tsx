@@ -10,7 +10,7 @@ import { QuestionCard } from '../components/QuestionCard.tsx'
 export const Route = createFileRoute('/')({ component: Home })
 
 const EXAMPLE: Record<Standing, number> = { aligned: 15, lean_aligned: 4, mixed: 3, unknown: 6, lean_against: 4, against: 8 }
-const EXAMPLE_QUESTION = { kind: 'position', act_label: null, verb: 'support', title: 'a fare-free harbour ferry' } as const
+const EXAMPLE_QUESTION = { kind: 'position', act_label: null, support_label: null, oppose_label: null, verb: 'support', title: 'a fare-free harbour ferry' } as const
 const label = (standing: Standing) => standingLabel(standing, EXAMPLE_QUESTION)
 const EXAMPLE_SEATS = SPECTRUM.flatMap((s) => Array.from({ length: EXAMPLE[s] }, () => s))
 const EXAMPLE_KEY_FIGURES = new Set([2, 17, 36])

@@ -20,6 +20,8 @@ export type QuestionInput = {
   description: string | null
   kind: Question['kind']
   act_label: string | null
+  support_label: string | null
+  oppose_label: string | null
   threshold: number | null
   is_hot: boolean
   reference_url: string | null
@@ -45,7 +47,7 @@ export type Placement =
   | { kind: 'measure' | 'ask'; parent: FramedQuestion }
   | { kind: 'step'; to: FramedQuestion; relation: QuestionRelation['kind'] }
 
-export const LIMITS = { title: 200, short_title: 60, description: 1000, act_label: 40, role_label: 80 } as const
+export const LIMITS = { title: 200, short_title: 60, description: 1000, act_label: 40, direction_label: 24, role_label: 80 } as const
 
 // What the forms say about a title. The second is for a top-level question.
 export const TITLE_HINT = 'Name the thing itself. The page puts “Whether to support” or “Whether to oppose” in front of it.'
@@ -69,6 +71,8 @@ export function readQuestionForm(f: FormData): QuestionInput {
     description: orNull(textField(f, 'description')),
     kind: textField(f, 'kind') === 'formal_act' ? 'formal_act' : 'position',
     act_label: orNull(textField(f, 'act_label')),
+    support_label: orNull(textField(f, 'support_label')),
+    oppose_label: orNull(textField(f, 'oppose_label')),
     threshold: threshold === '' ? null : Number(threshold),
     is_hot: f.get('is_hot') !== null,
     reference_url: orNull(textField(f, 'reference_url')),
@@ -91,6 +95,9 @@ export function questionProblems(input: QuestionInput, isAsk: boolean): string[]
   else if (input.short_title.length > LIMITS.short_title) problems.push(`The short name is longer than ${LIMITS.short_title} characters.`)
   if (input.description && input.description.length > LIMITS.description) problems.push(`The description is longer than ${LIMITS.description} characters.`)
   if (input.act_label && input.act_label.length > LIMITS.act_label) problems.push(`The name for having done it is longer than ${LIMITS.act_label} characters.`)
+  if ((input.support_label === null) !== (input.oppose_label === null)) problems.push('Name both directions, or leave both empty.')
+  else if ([input.support_label, input.oppose_label].some((label) => label && label.length > LIMITS.direction_label)) problems.push(`The name of a direction is longer than ${LIMITS.direction_label} characters.`)
+  else if (input.support_label && input.support_label.toLowerCase() === input.oppose_label?.toLowerCase()) problems.push('The two directions have the same name.')
   if (input.threshold !== null && !(Number.isInteger(input.threshold) && input.threshold > 0)) problems.push('The seats needed must be a whole number above zero, or left empty for a simple majority.')
   if (input.reference_url !== null && !isWebAddress(input.reference_url)) problems.push('The reference link must be a web address starting with http:// or https://.')
   if (input.decides_on !== null && !isCalendarDay(input.decides_on)) problems.push('The decision date is not a date.')
@@ -116,6 +123,10 @@ export type QuestionRows = {
 export type Existing = { questions: Question[]; questionRelations: QuestionRelation[] }
 
 export const bodyOf = (place: Placement) => (place.kind === 'question' ? place.body_id : place.kind === 'step' ? place.to.body_id : place.parent.body_id)
+
+// The form shows only the labels that go with the kind chosen, so the others are cleared.
+const labelsOf = ({ kind, act_label, support_label, oppose_label }: QuestionInput) =>
+  kind === 'formal_act' ? { act_label, support_label: null, oppose_label: null } : { act_label: null, support_label, oppose_label }
 
 const nextSort = (sorts: number[]) => Math.max(-1, ...sorts) + 1
 
@@ -144,7 +155,7 @@ export function newQuestionRows(input: QuestionInput, place: Placement, existing
     is_hot: input.is_hot,
     sort,
     threshold: input.threshold,
-    act_label: input.kind === 'formal_act' ? input.act_label : null,
+    ...labelsOf(input),
     status: closes ? 'lapsed' : 'open',
     closed_on: closes || null,
     closed_note: null,
@@ -187,6 +198,8 @@ export function inputOf(question: Question | null, links: QuestionLinks = { bodi
     description: question?.description ?? null,
     kind: question?.kind ?? 'position',
     act_label: question?.act_label ?? null,
+    support_label: question?.support_label ?? null,
+    oppose_label: question?.oppose_label ?? null,
     threshold: question?.threshold ?? null,
     is_hot: question?.is_hot ?? false,
     reference_url: question?.reference_url ?? null,
@@ -200,7 +213,7 @@ export function inputOf(question: Question | null, links: QuestionLinks = { bodi
   }
 }
 
-const EDITABLE = ['title', 'short_title', 'description', 'kind', 'act_label', 'threshold', 'is_hot', 'reference_url', 'decides_on', 'chamber', 'against_parent'] as const
+const EDITABLE = ['title', 'short_title', 'description', 'kind', 'act_label', 'support_label', 'oppose_label', 'threshold', 'is_hot', 'reference_url', 'decides_on', 'chamber', 'against_parent'] as const
 
 // The writes that turn a stored question and its links into what the form
 // holds. The slug, body, parent, order and status are left as they are: the
@@ -214,7 +227,7 @@ export function questionEdits(
   const isAsk = links.deciders.length + links.offices.length > 0
   const wanted: Pick<Question, (typeof EDITABLE)[number]> = {
     ...input,
-    act_label: input.kind === 'formal_act' ? input.act_label : null,
+    ...labelsOf(input),
     against_parent: question.parent_id !== null && input.against_parent,
   }
   const changes = changedFields(question, wanted, EDITABLE)

@@ -4,7 +4,7 @@ import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Decider, Position, Proposal, SetPosition } from '../../shared/schema.ts'
 import { useIsEditor } from '../lib/auth.ts'
 import type { Story, WaitingStory } from '../lib/feed.ts'
-import { SPECTRUM, publishedLine, sourceLabel, standingLabel, standingSentence, titleAfter } from '../lib/position.ts'
+import { SPECTRUM, publishedLine, sourceLabel, standingAfterName, standingSentence, titleAfter } from '../lib/position.ts'
 import { queueCardLink } from '../lib/queue-link.ts'
 import { useDates, useTracker } from '../lib/tracker.tsx'
 import { Token } from './bits.tsx'
@@ -174,10 +174,10 @@ export function WaitingStoryCard({ story, linked = false }: { story: WaitingStor
               <li key={claim.item.id} className="flex items-baseline gap-x-1.5">
                 <Token standing={claim.reading} className="mt-[3px] size-3 self-start" />
                 <span className="min-w-0">
-                  <span className="font-semibold">{decider.name}</span> {standingLabel(claim.reading, claim.question).toLowerCase()}{' '}
+                  <span className="font-semibold">{decider.name}</span> {standingAfterName(claim.reading, claim.question)}{' '}
                   <span className="text-muted">
                     {titleAfter(claim.reading, claim.question)} · without this report: {claim.before === claim.reading && 'also '}
-                    {standingLabel(claim.before, claim.question).toLowerCase()}
+                    {standingAfterName(claim.before, claim.question)}
                   </span>
                 </span>
               </li>

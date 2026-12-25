@@ -43,7 +43,7 @@ const PHASE: Record<CardPhase, string> = {
 }
 
 // Whether a key press is one of the page's shortcuts, and not typing or a browser shortcut.
-export const isShortcut = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input, textarea, select'))
+export const isShortcut = (e: KeyboardEvent) => !(e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest('input:not([type=range]), textarea, select'))
 
 export const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const TAG = 'tag text-faint'
@@ -151,7 +151,7 @@ export function ReviewCard({
   else if (across && open.length === 1) {
     const { draft, question, view } = across
     const action = draft.decision.action
-    publishLabel = `Publish, ${{ keep: 'keep', lift: 'show', set: 'set' }[action]} ${standingLabel(decisionStandings(draft, view)[action], question)}`
+    publishLabel = `Publish, ${{ keep: 'keep', lift: 'show', set: 'set' }[action]} “${standingLabel(decisionStandings(draft, view)[action], question)}”`
   }
 
   return (
@@ -304,7 +304,7 @@ export function ReviewCard({
 
           <div className="py-[18px]">
             <label className="label" htmlFor="review_note">
-              Article review note <span className="font-normal text-faint">(only editors see this)</span>
+              Article review note <span className="font-normal text-faint">(anyone signed in can read this)</span>
             </label>
             <input id="review_note" value={reviewNote} disabled={readOnly} onChange={(e) => setReviewNote(e.target.value)} placeholder="Add a note on the whole article review…" className="field" />
             {error && <p className="mt-2 text-sm font-semibold text-oppose">Not saved: {error}</p>}

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Request } from '@playwright/test'
-import { SPECTRUM, STANDINGS, STANDING_COLOR, standingLabel, type Standing } from '../../src/lib/position.ts'
+import { SPECTRUM, STANDINGS, STANDING_COLOR, standingLabel, type Labelled, type Standing } from '../../src/lib/position.ts'
 import { NEWS_READER_ID } from '../../shared/schema.ts'
 import { query } from './db.ts'
 import { TODAY, codeFor, editorId, editorPage, insert, partyWrite, signInAsEditor, signInWithCode } from './fixtures.ts'
@@ -27,7 +27,7 @@ async function dots(figure: Locator): Promise<Dot[]> {
 const angle = (d: Dot) => Math.atan2(-d.y, d.x)
 
 // The per-standing counts in a chart's accessible name, e.g. "House. Supports: 120, Opposes: 3. 218 is a majority."
-async function chartCounts(figure: Locator, question: { kind: 'position' | 'formal_act'; act_label: string | null; verb: 'support' }) {
+async function chartCounts(figure: Locator, question: Labelled) {
   const label = (await figure.getByRole('img').getAttribute('aria-label')) ?? ''
   const counts = new Map<Standing, number>()
   for (const s of SPECTRUM) {
@@ -38,7 +38,7 @@ async function chartCounts(figure: Locator, question: { kind: 'position' | 'form
 }
 
 // The count on each standing button above the seat list.
-async function buttonCounts(page: Page, question: { kind: 'position' | 'formal_act'; act_label: string | null; verb: 'support' }) {
+async function buttonCounts(page: Page, question: Labelled) {
   const counts = new Map<Standing, number>()
   for (const s of SPECTRUM) {
     const button = page.getByRole('button', { name: new RegExp(`^${standingLabel(s, question)}\\s*\\d+$`) })
@@ -50,7 +50,7 @@ async function buttonCounts(page: Page, question: { kind: 'position' | 'formal_a
 const sum = (m: Map<unknown, number>) => [...m.values()].reduce((a, b) => a + b, 0)
 
 test('a question page draws each chamber in standing order, and every seat is accounted for', async ({ page }) => {
-  const [question] = query<{ kind: 'position'; act_label: null; verb: 'support' }>(`SELECT kind, act_label, 'support' AS verb FROM questions WHERE slug = 'medicare-for-all'`)
+  const [question] = query<Labelled>(`SELECT kind, act_label, support_label, oppose_label, 'support' AS verb FROM questions WHERE slug = 'medicare-for-all'`)
   const seats = query<{ chamber: string; is_voting: number; n: number }>(`SELECT chamber, is_voting, COUNT(*) AS n FROM seats WHERE body_id = 'us-congress' GROUP BY 1, 2`)
   const inDb = (chamber: string, voting: number) => seats.find((r) => r.chamber === chamber && r.is_voting === voting)?.n ?? 0
 
@@ -133,7 +133,7 @@ test('people with no record on a question are listed first when they have one on
 })
 
 test('a question with its own threshold puts the line there, not at a majority', async ({ page }) => {
-  const [question] = query<{ kind: 'formal_act'; act_label: string | null; threshold: number; verb: 'support' }>(`SELECT kind, act_label, threshold, 'support' AS verb FROM questions WHERE slug = 'equal-rights-amendment'`)
+  const [question] = query<Labelled & { threshold: number }>(`SELECT kind, act_label, support_label, oppose_label, threshold, 'support' AS verb FROM questions WHERE slug = 'equal-rights-amendment'`)
   await page.goto('/q/equal-rights-amendment')
   const figure = page.locator('figure')
   await expect(figure).toHaveCount(1)
@@ -204,8 +204,8 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   await expect(entry.getByText('Reader’s words, not checked against the source')).toBeVisible()
   await expect(entry.getByText(quote)).toBeVisible()
   // The reader's answer and the usual weight for words are filled in.
-  await expect(entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Supports', exact: true })).toBeChecked()
-  await expect(entry.getByRole('radiogroup', { name: 'How much it counts' }).getByRole('radio', { name: 'Clear' })).toBeChecked()
+  await expect(entry.getByRole('slider', { name: 'Which way does it point?' })).toHaveAttribute('aria-valuetext', 'Supports')
+  await expect(entry.getByRole('slider', { name: 'How much does it count?' })).toHaveAttribute('aria-valuetext', 'Clear')
   await expect(entry.getByText('their first entry')).toBeVisible()
   await editor.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(editor.getByRole('status')).toContainText(`Published 1 person from “${sourceTitle}”.`)
@@ -218,7 +218,7 @@ test('evidence a reader sends reaches the editor under its question and, once ap
   // The reader's page updates without a reload: the editors' reading has taken over.
   await expect(onRecord.getByText('Not checked by an editor')).toHaveCount(0)
   await expect(page.getByText('Nothing on file.')).toHaveCount(0)
-  await expect(page.locator('section.card').getByText(standingLabel('aligned', { kind: 'position', act_label: null, verb: 'support' }), { exact: true })).toBeVisible()
+  await expect(page.locator('section.card').getByText(standingLabel('aligned', { kind: 'position', act_label: null, support_label: null, oppose_label: null, verb: 'support' }), { exact: true })).toBeVisible()
 })
 
 const insertReviews = (rows: string[]) => query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ${rows.join(', ')}`)
@@ -422,9 +422,9 @@ test('a reading across from a position editors set makes a decision card, and li
   await expect(page.getByRole('heading', { name: 'A new action by Nadezhda Okafor contradicts our recorded position' })).toBeVisible()
   const decision = page.getByRole('radiogroup', { name: 'Our position' })
   await expect(decision.getByRole('radio', { name: /Keep our position: Supports/ })).toBeChecked()
-  await expect(page.getByRole('button', { name: /Publish, keep Supports/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Publish, keep “Supports”/ })).toBeVisible()
   await decision.getByRole('radio', { name: /Lift our position: Opposes/ }).click()
-  await page.getByRole('button', { name: /Publish, show Opposes/ }).click()
+  await page.getByRole('button', { name: /Publish, show “Opposes”/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
 
   await page.goto('/q/free-ferry/nadezhda-okafor')
@@ -574,16 +574,16 @@ test('a card whose publish fails comes back as the editor left it', async ({ pag
   await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: `Sato said: ${quote}`, reading: 'aligned', weight: 'clear', kind: 'says' }, sourceTitle)
   await openCard(page, sourceTitle)
   const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
-  await entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Mixed' }).click()
+  await entry.getByRole('slider', { name: 'Which way does it point?' }).fill('2')
   await entry.getByRole('button', { name: 'Add a note' }).click()
-  await entry.getByLabel(/Note on Bartholomew Sato/).fill('Checked against the recording.')
+  await entry.getByLabel('Note on Bartholomew Sato (anyone signed in can read this)').fill('Checked against the recording.')
 
   // The editor's writes go by POST to the party endpoint.
   await page.route('**/parties/tracker/**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()))
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(page.getByText(/^Not saved:/)).toBeVisible()
   await expect(page.getByRole('heading', { name: sourceTitle })).toBeVisible()
-  await expect(entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Mixed' })).toBeChecked()
+  await expect(entry.getByRole('slider', { name: 'Which way does it point?' })).toHaveAttribute('aria-valuetext', 'Mixed')
   await entry.getByRole('button', { name: /the note/ }).click()
   await expect(entry.getByLabel(/Note on Bartholomew Sato/)).toHaveValue('Checked against the recording.')
   expect(query(`SELECT status FROM proposals p JOIN sources s ON s.id = p.source_id WHERE s.title = '${sourceTitle}'`)).toEqual([{ status: 'pending' }])
@@ -629,7 +629,7 @@ test('a card published just before the editor goes to another page is saved, and
     await route.continue()
   })
   // The browser asks only on a page someone has clicked on.
-  await page.getByLabel(/^Article review note/).click()
+  await page.getByLabel('Article review note (anyone signed in can read this)').click()
   // Both clicks in one go, so the card has no time to leave.
   await page.evaluate(`
     document.getElementById('approve').click()
@@ -950,6 +950,54 @@ test('work on a card that two questions share is there when the editor goes stra
   expect(query(`SELECT act_id FROM decisions WHERE question_id = '${one.id}' AND alignment IS NOT NULL`)).toEqual([{ act_id: onFile.id }])
 })
 
+test('names an editor gives a question’s two directions are used on its review card, its page and the person’s page', async ({ page, request }) => {
+  const stamp = Date.now()
+  const id = `reed-bed-${stamp}`
+  const [ferry] = query<Record<string, unknown>>(`SELECT * FROM questions WHERE id = 'free-ferry'`)
+  const made = await partyWrite(request, [insert('questions', [{ ...ferry, is_hot: false, id, slug: id, title: 'the reed bed', short_title: `Reed bed ${stamp}`, description: null }])])
+  expect(made.ok(), await made.text()).toBe(true)
+
+  await signInAsEditor(page)
+  await page.goto(`/q/${id}/edit`)
+  await page.getByLabel('In place of “Supports”').fill('Keep the reeds')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByText('Name both directions, or leave both empty.')).toBeVisible()
+  await page.getByLabel('In place of “Opposes”').fill('Clear the reeds')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect.poll(() => query(`SELECT support_label, oppose_label FROM questions WHERE id = '${id}'`)).toEqual([{ support_label: 'Keep the reeds', oppose_label: 'Clear the reeds' }])
+
+  const quote = `The reeds are where the herons nest. (${stamp})`
+  const { proposal } = await queueModelRead(request, { decider_id: 'demo-bartholomew-sato', quote, passage: quote, reading: 'against', weight: 'clear', kind: 'says', question_id: id }, `Reeds ${stamp}`)
+  await page.goto(`/news?proposal=${proposal}`)
+  const waiting = page.getByRole('article', { name: `Not checked yet: Reeds ${stamp}` })
+  await expect(waiting.getByRole('listitem').filter({ hasText: 'Claimed:' }).last()).toContainText('Clear the reeds·the reed bed')
+  await waiting.getByRole('button', { name: 'Hide' }).click()
+  await expect(waiting).toContainText('Bartholomew Sato at “Clear the reeds” · the reed bed')
+  await page.goto(`/q/${id}/review`)
+  const entry = page.getByRole('region', { name: 'Bartholomew Sato' })
+  const direction = entry.getByRole('slider', { name: 'Which way does it point?' })
+  await expect(direction).toHaveAttribute('aria-valuetext', 'Clear the reeds')
+  await expect(entry.getByText('Then listed as Clear the reeds · the reed bed')).toBeVisible()
+  await entry.getByRole('button', { name: 'Probably keep the reeds' }).click()
+  await expect(direction).toHaveAttribute('aria-valuetext', 'Probably keep the reeds')
+  await direction.press('ArrowLeft')
+  await expect(entry.getByText('Then listed as Keep the reeds · the reed bed')).toBeVisible()
+  // The page's keys work while a slider has the focus.
+  await expect(direction).toBeFocused()
+  await page.keyboard.press('a')
+  await expect.poll(() => statusOf(proposal)).toBe('reviewed')
+  expect(query(`SELECT alignment, weight FROM decisions WHERE question_id = '${id}'`)).toEqual([{ alignment: 'aligned', weight: 'clear' }])
+
+  await page.goto(`/q/${id}`)
+  await expect(page.getByRole('button', { name: /^Keep the reeds\s*1$/ })).toBeVisible()
+  await expect(page.locator('figure').getByText('Keep the reeds', { exact: true })).toBeVisible()
+  await page.goto('/p/bartholomew-sato')
+  await expect(page.getByRole('listitem').filter({ has: page.getByRole('link', { name: `Reed bed ${stamp}`, exact: true }) })).toContainText('Keep the reeds')
+  await page.goto(`/q/${id}/bartholomew-sato`)
+  await expect(page.getByText('Keep the reeds', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Supports', { exact: true })).toHaveCount(0)
+})
+
 test('after the last card of a question the editor is told they are caught up and offered other questions, and a new card brings the queue back', async ({ page, request }) => {
   const stamp = Date.now()
   const id = `dock-lights-${stamp}`
@@ -1025,7 +1073,7 @@ test('work on a card is kept while another card is open, and a question added fr
   // It starts with the entry's own reading, as a smaller step.
   const onNew = entry.getByRole('radiogroup', { name: `${shortName}: which way it points` })
   await expect(onNew.getByRole('radio', { name: 'Supports', exact: true })).toBeChecked()
-  await entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Probably supports' }).click()
+  await entry.getByRole('slider', { name: 'Which way does it point?' }).fill('1')
 
   // Another card, then back: the list marks this one as started, and it is as it was left.
   const list = page.getByRole('complementary')
@@ -1041,7 +1089,7 @@ test('work on a card is kept while another card is open, and a question added fr
   await expect(back).toContainText('started')
   await back.click()
   await expect(page.getByRole('heading', { name: first })).toBeVisible()
-  await expect(entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Probably supports' })).toBeChecked()
+  await expect(entry.getByRole('slider', { name: 'Which way does it point?' })).toHaveAttribute('aria-valuetext', 'Probably supports')
 
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
@@ -1060,9 +1108,9 @@ test('someone the article only describes can be recorded as presumed, and their 
   await page.getByRole('button', { name: 'Record what it says of them, as presumed' }).click()
   const entry = page.getByRole('region', { name: 'Desmond Kowalczyk' })
   await expect(entry.getByLabel('The words, from the source')).toHaveValue(words)
-  await expect(entry.getByRole('radiogroup', { name: 'How much it counts' }).getByRole('radio', { name: 'Presumed' })).toBeChecked()
+  await expect(entry.getByRole('slider', { name: 'How much does it count?' })).toHaveAttribute('aria-valuetext', 'Presumed')
   await expect(page.locator('#approve')).toHaveText(/Publish needs both answers/)
-  await entry.getByRole('radiogroup', { name: /^Which way it points on/ }).getByRole('radio', { name: 'Opposes', exact: true }).click()
+  await entry.getByRole('slider', { name: 'Which way does it point?' }).fill('3')
   await page.getByRole('button', { name: /Publish 2 people/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 2 people')
 
@@ -1153,17 +1201,35 @@ test('a lead whose article was not read says so, starts empty, and cannot be pub
   await expect(page.getByText('The site turned our reader away, so nothing on this card is filled in.')).toBeVisible()
   const entry = page.getByRole('region', { name: 'Ikenna Vasquez' })
   await expect(entry.getByLabel('The words, from the source')).toHaveValue('')
-  const direction = entry.getByRole('radiogroup', { name: /^Which way it points on/ })
-  const weight = entry.getByRole('radiogroup', { name: 'How much it counts' })
-  await expect(direction.getByRole('radio', { checked: true })).toHaveCount(0)
-  await expect(weight.getByRole('radio', { checked: true })).toHaveCount(0)
+  const direction = entry.getByRole('slider', { name: 'Which way does it point?' })
+  const weight = entry.getByRole('slider', { name: 'How much does it count?' })
+  await expect(direction).toHaveAttribute('aria-valuetext', 'Not chosen')
+  await expect(weight).toHaveAttribute('aria-valuetext', 'Not chosen')
   const publish = page.locator('#approve')
   await expect(publish).toBeDisabled()
   await expect(publish).toHaveText(/Publish needs the words/)
   await entry.getByLabel('The words, from the source').fill('We cannot ask Bayport to carry our ferry.')
   await expect(publish).toHaveText(/Publish needs both answers/)
-  await direction.getByRole('radio', { name: 'Opposes', exact: true }).click()
-  await weight.getByRole('radio', { name: 'Clear' }).click()
+  // A press on the question beside a slider answers nothing. A key on an empty slider chooses an end, and its first stop can be pressed.
+  await entry.getByText('Which way does it point?').click()
+  await expect(direction).toHaveAttribute('aria-valuetext', 'Not chosen')
+  await direction.press('ArrowLeft')
+  await expect(direction).toHaveAttribute('aria-valuetext', 'Opposes')
+  await expect(publish).toHaveText(/Publish needs both answers/)
+  await weight.click({ position: { x: 4, y: 20 } })
+  await expect(weight).toHaveAttribute('aria-valuetext', 'Presumed')
+  await weight.press('ArrowRight')
+  await weight.press('ArrowRight')
+  await expect(weight).toHaveAttribute('aria-valuetext', 'Clear')
+  const { width } = (await weight.boundingBox())!
+  await weight.click({ position: { x: width - 4, y: 20 } })
+  await expect(weight).toHaveAttribute('aria-valuetext', 'Concrete')
+  await weight.click({ position: { x: (width * 2) / 3, y: 20 } })
+  await expect(weight).toHaveAttribute('aria-valuetext', 'Clear')
+  // The weight passed through concrete, and what was said is still a statement.
+  await entry.getByRole('button', { name: 'Change', exact: true }).click()
+  await expect(entry.getByLabel('Kind')).toHaveValue('says')
+  await entry.getByRole('button', { name: 'Done' }).click()
   // The lead came with no date, and none is assumed. The search result's date is offered, named as such.
   await expect(publish).toBeEnabled()
   await expect(page.getByRole('article', { name: sourceTitle }).getByTestId('published')).toHaveText('Search result dated Nov 12, 2026')

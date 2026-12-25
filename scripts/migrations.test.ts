@@ -1296,3 +1296,19 @@ describe('0033_site_date_style', () => {
     expect(all(db, `SELECT id, time_zone, date_style FROM site`)).toEqual([{ id: 'site', time_zone: 'Asia/Kolkata', date_style: 'month_first' }])
   })
 })
+
+describe('0034_question_direction_labels', () => {
+  const db = database('0034')
+  const add = (id: string) => db.exec(`INSERT INTO questions (id, slug, body_id, kind, title, short_title) VALUES ('${id}', '${id}', (SELECT id FROM bodies LIMIT 1), 'position', 'the ${id}', '${id}')`)
+  db.exec(`INSERT INTO bodies (id, slug, name) VALUES ('council', 'council', 'Council')`)
+  add('before')
+  apply(db, '0034_question_direction_labels.sql')
+
+  it('leaves the usual words on questions on file, and on one written by code that does not know the columns', () => {
+    add('after')
+    expect(all(db, `SELECT id, support_label, oppose_label FROM questions ORDER BY id`)).toEqual([
+      { id: 'after', support_label: null, oppose_label: null },
+      { id: 'before', support_label: null, oppose_label: null },
+    ])
+  })
+})

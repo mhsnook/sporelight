@@ -73,6 +73,21 @@ html:has(dialog[open]) {
   outline-offset: 2px;
 }
 
+/* A ring around the whole slider would cross its labels, so it goes on the thumb, or on the track while there is none. */
+.stop-slider:focus-visible {
+  outline: none;
+}
+.stop-slider:focus-visible:not([data-empty])::-webkit-slider-thumb,
+.stop-slider[data-empty]:focus-visible::-webkit-slider-runnable-track {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.stop-slider:focus-visible:not([data-empty])::-moz-range-thumb,
+.stop-slider[data-empty]:focus-visible::-moz-range-track {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 @layer components {
   .card {
     @apply rounded-2xl border-2 border-ink bg-surface shadow-hard;
@@ -109,6 +124,36 @@ html:has(dialog[open]) {
   }
   .label {
     @apply mb-1.5 block text-sm font-bold;
+  }
+  /* A slider over a few stops. --stop-color and --stop-fill are set on the element. */
+  .stop-slider {
+    @apply block h-11 w-full cursor-pointer appearance-none rounded-full bg-transparent disabled:cursor-default;
+    /* A finger moving up or down the page scrolls it. */
+    touch-action: pan-y;
+    --stop-track: linear-gradient(to right, var(--stop-color) var(--stop-fill), var(--color-surface) var(--stop-fill));
+  }
+  /* A selector list with a vendor part one browser does not know is dropped whole, so the two are apart. */
+  .stop-slider::-webkit-slider-runnable-track {
+    @apply h-3 rounded-full border-2 border-ink;
+    background: var(--stop-track);
+  }
+  .stop-slider::-moz-range-track {
+    @apply box-border h-3 rounded-full border-2 border-ink;
+    background: var(--stop-track);
+  }
+  .stop-slider::-webkit-slider-thumb {
+    @apply -mt-[9px] size-[26px] appearance-none rounded-full border-2 border-ink shadow-hard-sm;
+    background: var(--stop-color);
+  }
+  .stop-slider::-moz-range-thumb {
+    @apply box-border size-[26px] rounded-full border-2 border-ink shadow-hard-sm;
+    background: var(--stop-color);
+  }
+  .stop-slider[data-empty]::-webkit-slider-thumb {
+    visibility: hidden;
+  }
+  .stop-slider[data-empty]::-moz-range-thumb {
+    visibility: hidden;
   }
   .tag {
     @apply font-mono text-xs font-semibold uppercase;

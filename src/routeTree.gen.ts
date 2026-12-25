@@ -24,6 +24,7 @@ import { Route as EditorNewsRunsRouteImport } from './routes/_editor.news.runs'
 import { Route as EditorQuestionsNewRouteImport } from './routes/_editor.questions.new'
 import { Route as QSlugIndexRouteImport } from './routes/q.$slug.index'
 import { Route as QSlugDeciderRouteImport } from './routes/q.$slug.$decider'
+import { Route as QSlugLandscapeRouteImport } from './routes/q.$slug.landscape'
 import { Route as EditorAdminAccountsPersonIdRouteImport } from './routes/_editor.admin.accounts.$personId'
 import { Route as EditorAdminBlocsBlocIdRouteImport } from './routes/_editor.admin.blocs.$blocId'
 import { Route as EditorAdminBodiesIndexRouteImport } from './routes/_editor.admin.bodies.index'
@@ -116,6 +117,11 @@ const QSlugIndexRoute = QSlugIndexRouteImport.update({
 const QSlugDeciderRoute = QSlugDeciderRouteImport.update({
   id: '/q/$slug/$decider',
   path: '/q/$slug/$decider',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QSlugLandscapeRoute = QSlugLandscapeRouteImport.update({
+  id: '/q/$slug/landscape',
+  path: '/q/$slug/landscape',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EditorAdminAccountsPersonIdRoute =
@@ -233,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/news/runs': typeof EditorNewsRunsRoute
   '/questions/new': typeof EditorQuestionsNewRoute
   '/q/$slug/$decider': typeof QSlugDeciderRoute
+  '/q/$slug/landscape': typeof QSlugLandscapeRoute
   '/admin/': typeof EditorAdminIndexRoute
   '/q/$slug/': typeof QSlugIndexRoute
   '/admin/accounts/$personId': typeof EditorAdminAccountsPersonIdRoute
@@ -268,6 +275,7 @@ export interface FileRoutesByTo {
   '/news/runs': typeof EditorNewsRunsRoute
   '/questions/new': typeof EditorQuestionsNewRoute
   '/q/$slug/$decider': typeof QSlugDeciderRoute
+  '/q/$slug/landscape': typeof QSlugLandscapeRoute
   '/admin': typeof EditorAdminIndexRoute
   '/q/$slug': typeof QSlugIndexRoute
   '/admin/accounts/$personId': typeof EditorAdminAccountsPersonIdRoute
@@ -305,6 +313,7 @@ export interface FileRoutesById {
   '/_editor/news/runs': typeof EditorNewsRunsRoute
   '/_editor/questions/new': typeof EditorQuestionsNewRoute
   '/q/$slug/$decider': typeof QSlugDeciderRoute
+  '/q/$slug/landscape': typeof QSlugLandscapeRoute
   '/_editor/admin/': typeof EditorAdminIndexRoute
   '/q/$slug/': typeof QSlugIndexRoute
   '/_editor/admin/accounts/$personId': typeof EditorAdminAccountsPersonIdRoute
@@ -342,6 +351,7 @@ export interface FileRouteTypes {
     | '/news/runs'
     | '/questions/new'
     | '/q/$slug/$decider'
+    | '/q/$slug/landscape'
     | '/admin/'
     | '/q/$slug/'
     | '/admin/accounts/$personId'
@@ -377,6 +387,7 @@ export interface FileRouteTypes {
     | '/news/runs'
     | '/questions/new'
     | '/q/$slug/$decider'
+    | '/q/$slug/landscape'
     | '/admin'
     | '/q/$slug'
     | '/admin/accounts/$personId'
@@ -413,6 +424,7 @@ export interface FileRouteTypes {
     | '/_editor/news/runs'
     | '/_editor/questions/new'
     | '/q/$slug/$decider'
+    | '/q/$slug/landscape'
     | '/_editor/admin/'
     | '/q/$slug/'
     | '/_editor/admin/accounts/$personId'
@@ -446,6 +458,7 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   PSlugRoute: typeof PSlugRoute
   QSlugDeciderRoute: typeof QSlugDeciderRoute
+  QSlugLandscapeRoute: typeof QSlugLandscapeRoute
   QSlugIndexRoute: typeof QSlugIndexRoute
 }
 
@@ -554,6 +567,13 @@ declare module '@tanstack/react-router' {
       path: '/q/$slug/$decider'
       fullPath: '/q/$slug/$decider'
       preLoaderRoute: typeof QSlugDeciderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/q/$slug/landscape': {
+      id: '/q/$slug/landscape'
+      path: '/q/$slug/landscape'
+      fullPath: '/q/$slug/landscape'
+      preLoaderRoute: typeof QSlugLandscapeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_editor/admin/accounts/$personId': {
@@ -760,6 +780,7 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   PSlugRoute: PSlugRoute,
   QSlugDeciderRoute: QSlugDeciderRoute,
+  QSlugLandscapeRoute: QSlugLandscapeRoute,
   QSlugIndexRoute: QSlugIndexRoute,
 }
 export const routeTree = rootRouteImport
