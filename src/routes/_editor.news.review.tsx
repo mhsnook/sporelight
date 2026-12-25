@@ -1,4 +1,4 @@
-import { Link, createFileRoute, redirect, useLocation } from '@tanstack/react-router'
+import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import type { Direction } from '../../shared/schema.ts'
 import { postAsReader } from '../lib/auth.ts'
@@ -27,12 +27,10 @@ export const Route = createFileRoute('/_editor/news/review')({
 
 function QuestionsToReview() {
   const queue = useQueue()
-  const setUpBy = useLocation({ select: (l) => l.state.setUpBy })
-  const { isReady, personId, pending, tallies } = queue
+  const { isReady, pending, tallies } = queue
   if (!isReady) return <Syncing />
   return (
     <div>
-      {setUpBy === personId && <p className="mb-6 rounded-xl border-2 border-ink bg-mint px-4 py-2.5 font-semibold">The site is set up. You are its first editor.</p>}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
         <h1 className="h-page">Review queue</h1>
         <p className="flex-1 tabular-nums">{pending.length ? `${plural(pending.length, 'proposal', 'proposals')} waiting` : ''}</p>

@@ -445,13 +445,18 @@ export const queueIsAttended = async (db: D1Database, now: Date) => (await queue
 
 // The settings the news search and the article reader run with, and whether the daily search is paused.
 export async function newsReader(env: Env, now: Date = new Date()): Promise<NewsReader> {
-  const [questions, queue] = await Promise.all([siteDay(env.DB, now).then((today) => questionsInTheNews(env.DB, today)), queueState(env.DB, now)])
+  const [questions, queue, searched] = await Promise.all([
+    siteDay(env.DB, now).then((today) => questionsInTheNews(env.DB, today)),
+    queueState(env.DB, now),
+    env.DB.prepare(`SELECT 1 FROM news_runs WHERE outcome = 'searched' AND json_array_length(detail, '$.questions') > 0 LIMIT 1`).first(),
+  ])
   return {
     gateway: env.AI_GATEWAY,
     model: MODEL,
     search_provider: PROVIDER,
     schedule: NEWS_CRON,
     max_reads: MAX_READS_PER_RUN,
+    has_searched: searched !== null,
     questions: questions.map(({ slug, short_title, body_name }) => ({ slug, short_title, body_name })),
     queue: { paused: !queue.attended, waiting: queue.waiting, reviewed_at: queue.reviewedAt, review_lasts_hours: REVIEW_LASTS_HOURS },
   }

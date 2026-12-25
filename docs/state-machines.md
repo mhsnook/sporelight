@@ -1,6 +1,6 @@
 # State machines in Sporelight
 
-An inventory of every state machine, explicit or implicit, found by reading `main` at commit `557baf3` on 24 December 2026. Code is named by function and file, without line numbers. Nothing was run. Sections 7, 11, 12, 13 and 15 were later changed for how a question is asked (`shared/framing.ts`).
+An inventory of every state machine, explicit or implicit, found by reading `main` at commit `557baf3` on 24 December 2026. Code is named by function and file, without line numbers. Nothing was run. Section 33 was later changed for `/start`. Sections 7, 11, 12, 13 and 15 were later changed for how a question is asked (`shared/framing.ts`).
 
 Section 31 was rewritten again when the queue began sending a card at the click, and the lines it names are current for that change.
 
@@ -1722,7 +1722,6 @@ Governs which question an editor is reviewing, which card of it they have open a
 - Card phase: arriving, in, publishing, dismissing (`src/components/review/ReviewCard.tsx`). In `ReviewCard`, `asking`: whether the card is asking the editor to confirm dismissing all of it (`src/components/review/ReviewCard.tsx`).
 - In `Desk` (`src/components/review/CardStack.tsx`): `drafts`, `reviewNote`, `publishedOn` (untouched, a day, or "not known"), `error`, and a flag, `touched`. The desk is read-only when the proposal is not pending.
 - `proposal` in the address of a review page, from an editor's link on a waiting story in `/news` (`queueCardLink`): the card `CardStack` opens first. It leaves the address when that card is sent. When that proposal is not waiting on the page, the page says so above the first card.
-- Router state `setUpBy`, set by /setup to the id of the person who set the site up, shows a banner on `/news/review` while that person is signed in (`QuestionsToReview`). The browser keeps it with the history entry, so it can outlive the visit.
 
 **Transitions.**
 
@@ -1822,9 +1821,9 @@ Governs one act by one person while an editor works on it.
 
 Governs the steps by which a new deployment gets its first editor.
 
-**Where.** `Setup`, `UseThisAccount`, `PickName` (`src/routes/setup.tsx`), `useSetupCheck` (`src/lib/setup.ts`), `GET` and `POST /api/setup` (`worker/index.ts`, `handleSetup`, `worker/index.ts`), `hasActiveEditor` and `grantFirstEditor` (`worker/auth.ts`). The link to `/setup` for someone who may not open an editor page (`FirstEditorLink`, `src/routes/_editor.tsx`).
+**Where.** `Setup`, `TitleScreen`, `UseThisAccount`, `PickName` (`src/routes/setup.tsx`), `useSetupCheck` (`src/lib/setup.ts`), `GET` and `POST /api/setup` (`worker/index.ts`, `handleSetup`, `worker/index.ts`), `hasActiveEditor` and `grantFirstEditor` (`worker/auth.ts`). The link to `/setup` for someone who may not open an editor page (`FirstEditorLink`, `src/routes/_editor.tsx`).
 
-**States.** The check: checking, needed, not needed, failed (`src/lib/setup.ts`). Component state: `confirmed`, `arrivedSignedIn`, `granted`, `refusal` (`src/routes/setup.tsx`). With the session and the person's row they give these screens (`src/routes/setup.tsx`): checking; taken (with the server's reason); could not be checked, with "Try again"; sign in (email, then code); "use this account?" for someone who arrived signed in; pick a name; done (go to the queue).
+**States.** The check: checking, needed, not needed, failed (`src/lib/setup.ts`). Component state: `begun`, `confirmed`, `arrivedSignedIn`, `granted`, `refusal`, `backToName` (`src/routes/setup.tsx`). With the session and the person's row they give these screens (`src/routes/setup.tsx`): checking; taken (with the server's reason); could not be checked, with "Try again"; the title screen, while the site needs an editor and nobody has pressed its button on this visit; sign in (email, then code); "use this account?" for someone who arrived signed in; pick a name; done (go to `/start`).
 
 **Transitions.**
 
@@ -1837,19 +1836,19 @@ Governs the steps by which a new deployment gets its first editor.
 | confirmed → taken | the post is refused: the reason is kept in `refusal` (`src/routes/setup.tsx`) | browser | Worker |
 | confirmed → failed | the post does not arrive or the Worker answers with an error; "Try again" checks and posts again (`src/routes/setup.tsx`) | browser | browser |
 | granted → pick a name | the session shows `role === 'editor'` (`src/routes/setup.tsx`) | browser | browser |
-| named → the queue | the name is saved (`src/routes/setup.tsx`), or someone who arrived signed in already had one (`src/routes/setup.tsx`) | editor | Worker for the name (section 27) |
+| an editor with no name opens `/setup` → pick a name | the check answers not needed, the session shows `role === 'editor'`, and their row has no name (`src/routes/setup.tsx`). This is a reload after the grant | editor | browser |
+| named → `/start` | the name is saved (`src/routes/setup.tsx`), or someone who arrived signed in already had one (`src/routes/setup.tsx`) | editor | Worker for the name (section 27) |
 
 **Invariants.**
 - The grant is decided by the server in one statement (section 24). The page only asks.
+- After a grant the page waits for `role === 'editor'` from the session, and asks Better Auth to read the session again itself (`rereadSession`, `src/lib/auth.ts`). The room asks for the same through `syncAccount`, but only of a socket already open under that person.
 - `/setup` and the editor pages offer the first editor's place only while the Worker's latest answer is that there is no editor who can act. Before an answer, and after a failed one, they do not. The sign-in form is hidden then and keeps its step, so someone who leaves to read their code comes back to where they were (`src/routes/setup.tsx`). Tested (`test/e2e/setup.spec.ts`, `test/worker/setup-check.test.ts`).
 
 **Gaps.**
 - A tab that stays in view does not ask again. If someone else becomes the editor meanwhile, the post fails and the page shows the reason.
-- After a grant the page waits for `role === 'editor'` from the session (`src/routes/setup.tsx`). Nothing on the page re-reads the session. The re-read comes from the room: `handleSetup` calls `syncAccount`, which closes the person's sockets with an identity-changed code (`worker/tracker.ts`; `reconnectUser`, `node_modules/party-db/dist/server/party-db-server.js`), the client resets (`node_modules/party-db/dist/client/sync-client.js`), and the reset listener tells Better Auth to fetch the session again (`src/lib/auth.ts`). `reconnectUser` closes only sockets open under that person at that moment. Someone who has just signed in on this page has their socket being redialled then (`src/lib/auth.ts`); if it is not yet open under their id, nothing is closed, the session is not re-read, and the page stays on "Checking this site…". Suspected: the chain was read, the timing was not run.
-- A reload after the grant and before a name is picked shows "This site already has an editor.", since an editor now exists. The name step is not shown again here; the name dialog asks on other pages (section 27). Confirmed by reading.
 - A signed-out visitor is marked confirmed as soon as the session is read (`src/routes/setup.tsx`). If the session then appears without a sign-in on this page, such as a sign-in in another tab that Better Auth's client picks up, the post is sent without the "use this account?" step. Suspected: Better Auth's refresh across tabs was not read.
 
-**Interactions.** Sections 24, 25 and 27. Hands over to section 31 with the `setUpBy` banner.
+**Interactions.** Sections 24, 25 and 27. Hands over to `/start` with the `setUpBy` banner (`src/routes/start.tsx`), whose stages are worked out by `startOf` (`src/lib/start.ts`) and not stored. The editors' pages opened from there carry `start` in the address, the slug of the question chosen or nothing, and show a link back until the editor leaves those pages (`BackToStart`, `src/routes/_editor.tsx`).
 
 ## 34. Small component flows
 
@@ -2025,6 +2024,7 @@ Governs what state a test starts from.
 | Suite | Start state | How it gets there | Shared between |
 | --- | --- | --- | --- |
 | Browser flows (`test/e2e/`) | local database wiped, migrated, seeded, plus the made-up council in `test/e2e/fixture.json`, plus one editor | `db:reset` removes `.wrangler/state`; the fixture is loaded; `globalSetup` signs in, sets a name and posts to `/api/setup` | every spec, in order, with one worker |
+| The empty site (`test/e2e/empty-site.spec.ts`) | a local database with every migration applied and nothing else, on a second dev server | `db:reset:empty` removes `.wrangler/empty` | its one flow |
 | Worker tests (`test/worker/`) | an empty database with every migration applied | a setup file run for each test file | the tests in one file (`README.md`) |
 | Unit tests | none | — | — |
 

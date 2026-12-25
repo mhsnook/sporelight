@@ -29,6 +29,8 @@ test.beforeEach(({ page }) => page.setExtraHTTPHeaders(ownAddress()))
 
 const OFFER = /first editor|no editor/i
 
+const begin = (page: Page) => page.getByRole('button', { name: 'Set up this site' }).click()
+
 const isCheck = (req: Request) => new URL(req.url()).pathname === '/api/setup'
 const checkSettled = (page: Page) => Promise.race([page.waitForEvent('requestfinished', isCheck), page.waitForEvent('requestfailed', isCheck)])
 
@@ -126,6 +128,7 @@ test('a site with no editor offers it from /admin, and an open /setup withdraws 
   await page.route('**/api/setup', (route) => route.fulfill({ json: { needed: true } }))
   await page.goto('/admin')
   await page.getByRole('link', { name: 'Make the first editor' }).click()
+  await begin(page)
   await expect(page.getByText('Enter your email and you will be its first editor.')).toBeVisible()
 
   await page.unroute('**/api/setup')
@@ -138,6 +141,7 @@ test('someone who leaves /setup to read the code comes back to the same step, al
   let online = true
   await page.route('**/api/setup', (route) => (online ? route.fulfill({ json: { needed: true } }) : route.abort()))
   await page.goto('/setup')
+  await begin(page)
   await page.getByLabel('Email address').fill(`setup-new-${stamp}@example.org`)
   await page.getByRole('button', { name: 'Email me a code' }).click()
   const code = page.getByLabel('Code')
@@ -153,21 +157,23 @@ test('someone who leaves /setup to read the code comes back to the same step, al
   await expect(code).toBeVisible()
 })
 
-test('the queue tells the person who set the site up that they are its first editor, and nobody else signed in later in the same tab', async ({ browser }) => {
+test('/start tells the person who set the site up that they are its first editor, and nobody else signed in later in the same tab', async ({ browser }) => {
   const page = await editorPage(browser)
   await page.setExtraHTTPHeaders(ownAddress())
   // The flows' editor already holds the role, so only the Worker's two answers are stood in for.
   await page.route('**/api/setup', (route) => route.fulfill({ json: route.request().method() === 'POST' ? { ok: true } : { needed: true } }))
   await page.goto('/setup')
+  await begin(page)
   await page.getByRole('button', { name: 'Make this account the editor' }).click()
-  const welcome = page.getByText('The site is set up. You are its first editor.')
-  await expect(page).toHaveURL(/\/news\/review$/)
+  const welcome = page.getByText('You are this site’s first editor.')
+  await expect(page).toHaveURL(/\/start$/)
   await expect(welcome).toBeVisible()
 
   await page.context().clearCookies()
   await page.reload()
-  await signInFromAdmin(page, secondEditor.email)
-  await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click()
+  await signInWithCode(page, secondEditor.email, { askedForName: 'leave' })
+  await expect(page.getByRole('heading', { level: 1, name: 'Getting started' })).toBeVisible()
   await expect(welcome).toHaveCount(0)
   await page.context().close()
 })
@@ -180,10 +186,11 @@ test('a request to be the first editor that does not get through can be sent aga
     return reachable ? route.fulfill({ json: { ok: true } }) : route.abort()
   })
   await page.goto('/setup')
+  await begin(page)
   await page.getByRole('button', { name: 'Make this account the editor' }).click()
   await expect(page.getByText('Whether this site already has an editor could not be checked.')).toBeVisible()
   reachable = true
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page).toHaveURL(/\/news\/review$/)
+  await expect(page).toHaveURL(/\/start$/)
   await page.context().close()
 })
