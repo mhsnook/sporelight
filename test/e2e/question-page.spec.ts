@@ -79,6 +79,52 @@ test('a reader who asks for reduced motion sees the chart already settled', asyn
   expect(await settled(page)).toBe(0)
 })
 
+test('a reader colours the seats by party, with each party named and counted, and the link keeps the view', async ({ page }) => {
+  await page.goto('/q/medicare-for-all')
+  const view = page.getByRole('group', { name: 'Colour the seats by' })
+  await expect(view.getByRole('button', { name: 'Standing' })).toHaveAttribute('aria-pressed', 'true')
+  await view.getByRole('button', { name: 'Party' }).click()
+  await expect(page).toHaveURL(/view=party/)
+  await page.reload()
+
+  const colours: Record<string, string>[] = []
+  for (const chamber of ['House', 'Senate']) {
+    const figure = page.locator('figure').filter({ has: page.getByRole('heading', { name: chamber, exact: true }) })
+    const legend = await figure.getByRole('list', { name: `Parties in ${chamber}` }).getByRole('listitem').allInnerTexts()
+    const counted = legend.map((entry) => entry.match(/^(.+?)\s+(\d+)$/)!.slice(1) as [string, string])
+    const chart = figure.getByRole('img')
+    expect(await chart.getAttribute('aria-label')).toContain(`${chamber}. Seats by party. ${counted.map(([name, n]) => `${name}: ${n}`).join(', ')}.`)
+    // The seats run party by party in the legend's order, so the fills come in runs as long as the counts.
+    const fills = await chart.locator('> g').evaluateAll((seats) => seats.map((g) => g.lastElementChild!.getAttribute('fill')!))
+    let at = 0
+    const fillOf: Record<string, string> = {}
+    for (const [name, n] of counted) {
+      const run = fills.slice(at, (at += Number(n)))
+      expect(new Set(run).size, name).toBe(1)
+      fillOf[name] = run[0]
+    }
+    expect(at).toBe(fills.length)
+    colours.push(fillOf)
+  }
+  expect(Object.keys(colours[0]).length).toBeGreaterThan(1)
+  for (const name of Object.keys(colours[0]).filter((n) => n in colours[1])) expect(colours[1][name]).toBe(colours[0][name])
+
+  await view.getByRole('button', { name: 'Standing' }).click()
+  await expect(page).not.toHaveURL(/view=/)
+  await expect(page.locator('figure').first().getByRole('img')).toHaveAttribute('aria-label', /Supports: \d+/)
+})
+
+test('a body with no parties on record has no party view, even by its link', async ({ page }) => {
+  const [question] = query<{ slug: string }>(`
+    SELECT q.slug FROM questions q WHERE q.parent_id IS NULL AND q.archived_at IS NULL
+      AND EXISTS (SELECT 1 FROM seats s JOIN roles r ON r.seat_id = s.id WHERE s.body_id = q.body_id)
+      AND NOT EXISTS (SELECT 1 FROM seats s JOIN roles r ON r.seat_id = s.id WHERE s.body_id = q.body_id AND r.affiliation IS NOT NULL) LIMIT 1`)
+  await page.goto(`/q/${question.slug}?view=party`)
+  await expect(chart(page)).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Colour the seats by' })).toHaveCount(0)
+  await expect(chart(page).getByRole('img')).not.toHaveAttribute('aria-label', /by party/)
+})
+
 test('the question page fits a phone, also with a long unbroken word in a report', async ({ page, request }) => {
   const key = `long-word-${Date.now()}`
   const [councillor] = query<{ id: string }>(`SELECT r.decider_id AS id FROM roles r JOIN seats s ON s.id = r.seat_id JOIN questions q ON q.body_id = s.body_id WHERE q.id = 'free-ferry' AND r.starts_on IS NULL AND r.ends_on IS NULL LIMIT 1`)
