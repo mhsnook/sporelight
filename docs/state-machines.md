@@ -733,7 +733,8 @@ The owner rule was read in `party-db` 0.2.0. An insert or update whose `reviewer
 - The reviewed act is by a person the question is put to, and the question takes evidence. Held for what comes in through `propose`. Not enforced for a review written through the sync room: the foreign keys only require that the act and the question exist. The review card offers related questions put to the person (`src/lib/build-tracker.ts`) and open (`src/lib/review-form.ts`); that is the browser.
 - A review is of an act and a question in the same body. Not enforced; follows from the previous point.
 - `based_on` names a review of the same act on the same question. Not enforced: the foreign key accepts any review.
-- A deactivated account writes no review. The room's `auth` refuses a session whose account is banned (`worker/tracker.ts`), tested for an agent's key (`test/worker/mcp.test.ts`).
+- A deactivated account writes no review. The room's `auth` refuses a session whose account is banned (`worker/tracker.ts`); a ban also ends the person's sessions (section 24).
+- No review is written through the room with an API key, the agent's own included: the room's `auth` takes no key (section 28). An agent's reviews are the ones `propose` writes. Tested (`test/worker/agent-keys.test.ts`).
 
 **Gaps.**
 - A member can review any act on any question. With no decision standing on that pair and no review from a higher tier, it becomes a reading there (section 11) and so a standing for the act's person on that question (section 13). The page offers the control only on a record entry or a "says nothing" entry (`src/routes/q.$slug.$decider.tsx`, `src/routes/q.$slug.$decider.tsx`), but the access rule is the only server check. Confirmed for `party-db` 0.2.0 by reading the write path named above.
@@ -744,7 +745,6 @@ The owner rule was read in `party-db` 0.2.0. An insert or update whose `reviewer
 - An editor has no control to review an act as themselves: `OwnReview` returns nothing for an editor (`src/components/OwnReview.tsx`). Their review is written only when they send a proposal, and it counts as a member's. A member who is made an editor loses the control over the reviews they wrote as a member, which go on counting as a member's (section 11).
 - The copied rows are still on file. The review a confirmation points at (`reviewById`, `src/lib/build-tracker.ts`) and the reading a proposal's sender gave (`reviewBy`, `src/lib/build-tracker.ts`) are looked up among all stored reviews, copied ones included, so both go on working for a row whose reading is now a decision. Deleting the copied rows needs those two lookups to go to the decision with the same id first. Until they are deleted, the UNIQUE index refuses a current editor a review of their own on an act and question they decided before the migration.
 - Code deployed before migration 0031 writes an editor's verdict as their review: production until its deploy finishes, a Preview of a branch that has not merged `main`, and a browser tab opened before the deploy. Such a row counts as a member's review. Where it changes a copied row, the copied decision still stands and the changed row is listed under it as not counted.
-- An agent's API key gives it a session in the sync room, and so direct review writes under the owner rule: the key plugin is set to stand for its owner's session (`worker/auth.ts`) and the room's `auth` passes the request headers to Better Auth (`worker/tracker.ts`). The refusal after deactivation is tested; the accepted write is not, and the plugin's code was not read.
 
 **Interactions.** With section 10a, the input to sections 11 and 11a. Written by section 16's intake. Section 31's publish writes decisions, not reviews.
 
@@ -772,7 +772,7 @@ Governs what an editor has ruled an act shows on one question, and which ruling 
 | editors' reviews → decisions | migration 0031, once per database | the build (section 35) | copies each review whose author's `people.role` was `editor`, with the same id, dated `updated_at`; tested (`scripts/migrations.test.ts`) |
 
 **Invariants.**
-- Only someone who holds the editor role when they write adds a decision. Sync room. Tested for a signed-out reader, a member, an agent's key, someone who was an editor and is a member again, and a member whose `people.role` copy says editor (`test/worker/sync.test.ts`, `test/worker/sync.test.ts`, `test/worker/sync.test.ts`).
+- Only someone who holds the editor role when they write adds a decision. Sync room. Tested for a signed-out reader, a member, an agent's key, an editor's key (`test/worker/agent-keys.test.ts`), someone who was an editor and is a member again, and a member whose `people.role` copy says editor (`test/worker/sync.test.ts`, `test/worker/sync.test.ts`, `test/worker/sync.test.ts`).
 - A decision is never changed or removed. Sync room, tested. A direct write to the database is not bound by it.
 - Direction and weight are both set or both null. Database CHECK (`migrations/0032_decision_alignment.sql`), tested (`test/worker/sync.test.ts`).
 - `decided_by` is the person whose session wrote the row, whatever the browser sent. Sync room (`SignedWrites`, `worker/signed-writes.ts`): party-db stamps an author only for its 'owner' rule, which any signed-in person meets, so the adapter does it. Tested (`test/worker/sync.test.ts`).
@@ -1432,10 +1432,10 @@ An editor's rights through Better Auth's admin routes are `set-role` and `ban` o
 **Invariants.**
 - At least one editor who can act, once there is one. Three layers: the pages disable the controls (`src/routes/_editor.admin.index.tsx`, `src/routes/_editor.admin.accounts.$personId.tsx`), the hook refuses with a reason, the triggers refuse inside the write. Tested (`test/worker/roles.test.ts`, `scripts/migrations.test.ts`). The pages work it out from the public copy and the Worker from `active_editors`.
 - Only one person becomes the first editor. One statement; tested (`test/worker/roles.test.ts`, `test/worker/first-editor.test.ts`).
-- An agent is never an editor. The hook (`worker/auth.ts`, reading `auth_users.isAnonymous`) and `/api/setup` (`worker/index.ts`, reading `people.kind`); no database rule. The page shows an agent's role as text (`src/routes/_editor.admin.index.tsx`).
+- An agent is never an editor. The hook (`worker/auth.ts`, reading `auth_users.isAnonymous`) and `/api/setup` (`worker/index.ts`, reading `people.kind`, and refusing any request with a key); no database rule. The page shows an agent's role as text (`src/routes/_editor.admin.index.tsx`).
 - `people.role` and `people.deactivated_at` equal the Better Auth values. Kept by hooks only. Nobody writes `people` through the sync room (`shared/schema.ts`, tested at `test/worker/sync.test.ts`).
-- The Worker and the sync room read the role from the session, never from the public copy (`worker/auth.ts`, `worker/tracker.ts`). The session's user is read from the database on each request: this app does not turn on Better Auth's cookie cache (`better-auth/dist/api/routes/session.mjs`). The public copy of the role is read for display only. `people.kind` and the two stop columns, also public copies, are what section 11 reads.
-- A deactivated account has no session anywhere. A ban deletes its sessions and refuses a new one (`plugins/admin/routes.mjs`, `plugins/admin/admin.mjs`). Better Auth's API key plugin builds a session from a key without creating one, so that check never runs for a key (`@better-auth/api-key/dist/index.mjs`); `sessionOf` and the room's `auth` hook check `banned` themselves (`worker/auth.ts`, `worker/tracker.ts`), and `route` reads the session of any key sent to Better Auth's own routes first (`worker/index.ts`). Tested (`test/worker/roles.test.ts`, `test/worker/mcp.test.ts`).
+- The Worker and the sync room read the role from the session, never from the public copy (`worker/auth.ts`, `worker/tracker.ts`). The session's user is read from the database on each request: this app does not turn on Better Auth's cookie cache (`better-auth/dist/api/routes/session.mjs`). A request with an API key is given the member role whatever its owner's is (`roleIn`, `worker/auth.ts`; section 26). The public copy of the role is read for display only. `people.kind` and the two stop columns, also public copies, are what section 11 reads.
+- A deactivated account has no session anywhere. A ban deletes its sessions and refuses a new one (`plugins/admin/routes.mjs`, `plugins/admin/admin.mjs`). Better Auth's API key plugin builds a session from a key without creating one, so that check never runs for a key (`@better-auth/api-key/dist/index.mjs`); `sessionOf` checks `banned` itself (`worker/auth.ts`), the room's `auth` hook takes no key and checks `banned` on a session (`worker/tracker.ts`), and `route` reads the session of any key sent to Better Auth's own routes first (`worker/index.ts`). Tested (`test/worker/roles.test.ts`, `test/worker/mcp.test.ts`).
 - A deactivated person's display name is not shown: comments, the list of deciders and reviewers, and `get_record` show "A deactivated account" or null (`nameHidden`; `src/components/Discussion.tsx`, `shownName`, `src/lib/reviewers.ts`, `worker/mcp.ts`, `worker/mcp.ts`). The retired `editors` identity keeps its name. Editors still see the name on `/admin`.
 - The deactivation and the stopping of reviews reach every browser as one update, so none sees the person deactivated with their reviews still counting. Tested (`test/worker/roles.test.ts`).
 
@@ -1503,7 +1503,7 @@ Governs how an agent gets an identity and proves it.
 - Key, as Better Auth validates it on each request (`@better-auth/api-key/dist/index.mjs`): valid; unknown; disabled; expired (the key is deleted when found expired); over its limit of 120 requests a minute (`worker/auth.ts`). A key made by `sign_up` has no expiry.
 - Key whose owner is deactivated: Better Auth accepts it and the Worker refuses it (section 24).
 
-A key becomes a session inside Better Auth's request hook: the key is validated, its owner is read from `auth_users`, and a session object is built with the key as its token. No row is written to `auth_sessions` (`@better-auth/api-key/dist/index.mjs`). The owner's role and ban are therefore read afresh on every request.
+A key becomes a session inside Better Auth's request hook: the key is validated, its owner is read from `auth_users`, and a session object is built with the key as its token. No row is written to `auth_sessions` (`@better-auth/api-key/dist/index.mjs`). The owner's ban is therefore read afresh on every request. That session also names the owner's role, which the Worker does not use for a key (see Invariants).
 
 **Transitions.** `sign_up` runs four steps in order: make an account with no email (`worker/mcp.ts`), set its display name (`worker/mcp.ts`), create a key with that session (`worker/mcp.ts`), end the session (`worker/mcp.ts`). Refused if the request already carries a key (`worker/mcp.ts`) or the address is over 6 posts a minute (`worker/mcp.ts`).
 
@@ -1513,14 +1513,16 @@ A key becomes a session inside Better Auth's request hook: the key is validated,
 - `sign_up` is the only way to make an agent. The anonymous plugin's own routes answer 404; tested (`test/worker/mcp.test.ts`).
 - A bad key is never taken for nobody: it is refused with a reason (`worker/auth.ts`). Tested (`test/worker/mcp.test.ts`).
 - An agent's `people.kind` is `agent`, from the account's `isAnonymous` when the row is added (`worker/auth.ts`).
-- A request that carries both a key and a cookie is read as the key's owner: the plugin's hook sets the session from the key before the session route runs (`@better-auth/api-key/dist/index.mjs`). Read in the hook; not run.
+- A key acts as an agent, whoever it belongs to. `signedInAccount` and `signedInPerson` give a request with a key the member role (`roleIn`, `worker/auth.ts`), so `/api/editor/` refuses an editor's key and the tool limit counts it. `/api/setup` makes nobody an editor for a key. The sync room takes no key (section 28). Tested (`test/worker/agent-keys.test.ts`, `test/worker/first-editor.test.ts`).
+- Better Auth's admin routes read the session again from the cookie and ignore a key (`getAuthoritativeSessionFromCtx`, `better-auth/dist/api/routes/session.mjs`), so an editor's key changes no role and deactivates nobody. Tested (`test/worker/agent-keys.test.ts`).
+- On the Worker's own routes, a request that carries both a key and a cookie is read as the key's: the plugin's hook sets the session from the key before the session route runs (`@better-auth/api-key/dist/index.mjs`), and the role is a member's. Tested for `/api/editor/` and the sync room (`test/worker/agent-keys.test.ts`).
 
 **Gaps.**
 - The four steps are not a transaction and have no cleanup. A failure after the first leaves an account with no key, and possibly no name. Confirmed by reading; no `try` around them.
 - Sign-up needs no email and is limited only per address, so one caller can make many agents, each of whose submissions counts at once (section 13).
-- Better Auth's key routes under `/api/auth/api-key/` are served to anyone with a session (`worker/index.ts`). The create route gives a key to whoever asks with a session, for their own account (`@better-auth/api-key/dist/index.mjs`), so a person, an editor included, can make a key that carries their role and outlasts signing out; an agent can make more keys. The same routes let an owner list, disable and delete their own keys. No page or tool uses or shows any of this. Confirmed by reading the create and delete handlers; the only test of these routes is the refusal of a deactivated agent (`test/worker/mcp.test.ts`).
+- Better Auth's key routes under `/api/auth/api-key/` are served to anyone with a session (`worker/index.ts`). The create route gives a key to whoever asks with a session, for their own account (`@better-auth/api-key/dist/index.mjs`), so a person, an editor included, can make a key that outlasts signing out. It acts as an agent, but what it sends is under the person's name, and its review counts in the tier of people (section 11). An agent can make more keys. The same routes let an owner list, disable and delete their own keys. No page or tool uses or shows any of this. Confirmed by reading the create and delete handlers. The create route is run by the tests (`test/worker/agent-keys.test.ts`), and its refusal of a deactivated agent is tested (`test/worker/mcp.test.ts`).
 - No tool or page revokes a key. An editor can deactivate the agent's account, after which the key is refused (section 24).
-- The room's `auth` hook does not turn a refused key into a reason: a write through the room with a key that is over its limit is answered 401 "unauthorized" (`worker/tracker.ts`; `party-db/src/server/core.ts`).
+- The room gives a key no reason: a write with one is answered 401 "authentication required", as with no session (`worker/tracker.ts`; `party-db/src/server/core.ts`).
 
 **Interactions.** An agent's submissions go through section 16 as a reader's. Its reviews count in the lower tier (section 11), and it cannot add a decision (section 10a). Section 26a holds the limits.
 
@@ -1535,7 +1537,7 @@ Governs how often one address, one person or one key may ask for something. Four
 | Counter | Counts by | Limit | What it guards |
 | --- | --- | --- | --- |
 | `POST_LIMITER` | the `cf-connecting-ip` header, or one shared bucket named `unknown` without it | 6 a minute, shared by all of these | a proposal and a comment (`worker/index.ts`), a message to the maintainers (`handleContact`, `worker/index.ts`), asking for a sign-in code (`worker/index.ts`), `submit_evidence` and `sign_up` (`worker/mcp.ts`) |
-| `TOOL_LIMITER` | the signed-in person; editors are not counted | 5 a minute | reading an article and archiving (section 22) |
+| `TOOL_LIMITER` | the signed-in person; an editor's session is not counted, an editor's key is | 5 a minute | reading an article and archiving (section 22) |
 | Better Auth | IP address and route (`better-auth/dist/api/rate-limiter/index.mjs`) | 3 a minute for asking for a code and for trying one (`plugins/email-otp/index.mjs`); 100 in 10 seconds for other routes (`better-auth/dist/context/create-context.mjs`); none for reading the session | requests to `/api/auth/` |
 | API key | the key | 120 a minute | every request that carries the key |
 
@@ -1588,7 +1590,7 @@ Governs what each connection may read, what each write may change, and when a br
 
 **States.**
 - Per socket, fixed when it connects and kept across hibernation as tags: anonymous, or signed in as one person. The role is not kept on the socket, because no read rule names a role (`party-db/src/server/core.ts`, `access.ts`).
-- Per write: the writer's identity is read from the request each time (`core.ts`): nobody, a member, or an editor.
+- Per write: the writer's identity is read from the request each time (`core.ts`): nobody, a member, or an editor. A request with an API key is nobody, whoever the key belongs to and whatever cookie comes with it (`auth`, `worker/tracker.ts`).
 - Per room instance: started, with `onStart` run, or not. A stub taken before the room was evicted reaches an instance that has not run it, so every Worker call asks for the room afresh (`worker/index.ts`, `worker/auth.ts`, `worker/mcp.ts`).
 - Per browser: a sync generation that goes up on each reset (`src/lib/db.ts`).
 
@@ -1618,7 +1620,7 @@ The browser's collections are given the same zod schemas and validate what a pag
 
 **Invariants.**
 - A signed-out reader receives nothing from the signed-in tables. Tested (`test/worker/sync.test.ts`). A session token in the query string or a forged cookie is signed out (`test/worker/sync.test.ts`).
-- A demoted or deactivated person's next write is refused, whether or not their socket was closed, because each write reads the session again. Tested for a deactivated person and agent (`test/worker/roles.test.ts`, `test/worker/mcp.test.ts`).
+- A demoted or deactivated person's next write is refused, whether or not their socket was closed, because each write reads the session again. Tested for a demoted person and for one deactivated whose session is still on file (`test/worker/roles.test.ts`).
 - A slice column never changes on a row (`shared/schema.ts`). The room refuses such an update from a browser.
 - An editor's transaction lists its writes so each table's batch points only at rows an earlier batch wrote (`src/lib/review-plan.ts`, `worker/tracker.ts`). The batch runs its statements in that order.
 - Nobody adds or changes a person through the room (`test/worker/sync.test.ts`), posts or edits a comment through it (`test/worker/sync.test.ts`), or adds or removes a `site` row (`test/worker/sync.test.ts`). Nobody changes or removes a decision through it (`test/worker/sync.test.ts`).

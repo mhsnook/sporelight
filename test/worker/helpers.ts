@@ -148,6 +148,17 @@ export async function editor(email: string, displayName = 'An Editor') {
   return person
 }
 
+// A key made the way anyone signed in can make one: Better Auth's own route, with their session.
+export async function keyOf(cookie: string): Promise<string> {
+  const res = await exports.default.fetch('https://sporelight.test/api/auth/api-key/create', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': nextIp(), origin: 'https://sporelight.test', cookie },
+    body: JSON.stringify({ name: 'made on the site' }),
+  })
+  if (!res.ok) throw new Error(`no key: ${res.status} ${await res.text()}`)
+  return ((await res.json()) as { key: string }).key
+}
+
 // `post` with a signed-in person's cookie.
 export const postAs =
   (cookie: string) =>

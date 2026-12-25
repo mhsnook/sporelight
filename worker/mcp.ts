@@ -8,7 +8,7 @@ import { presumedLabel } from '../src/lib/presumed.ts'
 import { TIER_LABEL, shownName } from '../src/lib/reviewers.ts'
 import type { ReviewerTier } from '../shared/standing.ts'
 import { isHeld, type Contender, type Presumption, type RecordEntry, type Tracker as TrackerView } from '../src/lib/build-tracker.ts'
-import { auth, KeyRefused, signedInPerson } from './auth.ts'
+import { auth, carriesKey, KeyRefused, signedInPerson } from './auth.ts'
 import { currentTracker } from './record.ts'
 import type { Tracker } from './tracker.ts'
 
@@ -79,7 +79,7 @@ function serverFor(env: Env, req: Request) {
         throw e
       },
     ))
-  const keyGiven = req.headers.has('x-api-key')
+  const keyGiven = carriesKey(req.headers)
   const tooMany = async () => !(await env.POST_LIMITER.limit({ key: req.headers.get('cf-connecting-ip') ?? 'unknown' })).success
 
   const server = new McpServer({ name: 'sporelight', version: '1.0.0' }, { instructions: INSTRUCTIONS })
