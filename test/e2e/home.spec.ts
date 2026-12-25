@@ -35,3 +35,15 @@ test('the home page’s open questions leave out a closed one and an archived on
     await partyWrite(request, [{ channel: 'questions', ops: rows.map((value) => ({ type: 'delete', value })) }])
   }
 })
+
+test('the home page draws an editor’s answers with the review card’s sliders, which cannot be moved there', async ({ page }) => {
+  await page.goto('/')
+  const drawing = page.getByRole('img', { name: 'Example answers. Which way does it point? Supports. How much does it count? Clear.' })
+  await expect(drawing).toBeVisible()
+  await expect(drawing.locator('input[type=range]')).toHaveCount(2)
+  await drawing.getByText('Opposes').click({ force: true })
+  const direction = drawing.locator('input[type=range]').first()
+  await expect(direction).toHaveAttribute('aria-valuetext', 'Supports')
+  await direction.focus()
+  await expect(direction).not.toBeFocused()
+})

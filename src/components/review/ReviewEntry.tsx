@@ -2,20 +2,20 @@ import { DayInput } from '../DayInput.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { framedText, type FramedQuestion } from '../../../shared/framing.ts'
-import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, WEIGHTS, type Direction, type Position, type Proposal, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
+import { ACT_KINDS, isUnreadLead, DIRECTIONS, POSITIONS, type Direction, type Position, type Proposal, type PublishedOnFrom, type Source } from '../../../shared/schema.ts'
 import { useDates, useTracker, type NearbyQuestion } from '../../lib/tracker.tsx'
 import { cameInOf } from '../../lib/claims.ts'
 import { commit } from '../../lib/review.ts'
 import { DIRECTION_HINT, TITLE_HINT, LIMITS, questionInserts, questionProblems, readQuestionForm, relatedQuestionRows } from '../../lib/question-form.ts'
 import { aboutPerson, dateOffer, decisionStandings, missingFrom, outlook, relatedChoices, reportingAct, withWeight, type EntryDraft, type Outlook } from '../../lib/review-form.ts'
-import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, STANDING_COLOR, WEIGHT_HINT, WEIGHT_LABEL, actDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
+import { KIND_CHOICE, KIND_LABEL, KIND_NOUN, STANDING_BG, actDate, hostOf, sourceLabel, stanceLabel, standingLabel, standingSentence, titleAfter, type Standing } from '../../lib/position.ts'
 import { AskStatus } from '../Asks.tsx'
 import type { PersonOption } from '../../lib/person-search.ts'
 import { Token } from '../bits.tsx'
 import { PersonPicker } from '../PersonPicker.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
 import { Reveal } from './Reveal.tsx'
-import { StopSlider } from './StopSlider.tsx'
+import { DirectionSlider, WeightSlider } from './StopSlider.tsx'
 
 const PICKED: Record<Direction, string> = {
   aligned: 'bg-support/20',
@@ -23,8 +23,6 @@ const PICKED: Record<Direction, string> = {
   mixed: 'bg-mixed/30',
   against: 'bg-oppose/15',
 }
-
-const WEIGHT_STOPS = WEIGHTS.map((value) => ({ value, label: WEIGHT_LABEL[value] }))
 
 // What the editor is told about words that did not come with a passage.
 const WORDS_LABEL: Record<Proposal['origin'], string> = {
@@ -428,17 +426,7 @@ export function ReviewEntry({
           <div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-5">
               <div>
-                <StopSlider
-                  label="Which way does it point?"
-                  stops={DIRECTIONS.map((d) => ({ value: d, label: stanceLabel(d, question) }))}
-                  value={direction}
-                  empty={entry.mainSkipped ? 'Left out' : 'Not chosen'}
-                  onPick={(reading) => onChange({ reading, mainSkipped: false })}
-                  color={STANDING_COLOR[direction ?? 'unknown']}
-                  chipClassName={direction ? STANDING_BG[direction] : ''}
-                >
-                  {framedText(question)}
-                </StopSlider>
+                <DirectionSlider question={question} direction={direction} empty={entry.mainSkipped ? 'Left out' : undefined} onPick={(reading) => onChange({ reading, mainSkipped: false })} />
                 {!readOnly && (entry.mainSkipped || chosen.length > 0) && (
                   <p className="mt-2.5 text-[13px] text-muted">
                     {entry.mainSkipped ? `Left out: this says nothing on ${question.short_title} itself. Choose an answer above to bring it back.` : `Only about ${chosen.map((c) => c.question.short_title).join(' and ')}? `}
@@ -465,18 +453,7 @@ export function ReviewEntry({
                 )}
               </div>
               <div>
-                <StopSlider
-                  label="How much does it count?"
-                  stops={WEIGHT_STOPS}
-                  value={entry.weight}
-                  empty="Not chosen"
-                  onPick={(weight) => onChange(withWeight(entry, weight))}
-                  color="var(--color-muted)"
-                  chipClassName="bg-muted text-paper"
-                  filled
-                >
-                  {entry.weight ? WEIGHT_HINT[entry.weight] : 'Nothing is filled in. Pick how much it counts.'}
-                </StopSlider>
+                <WeightSlider weight={entry.weight} onPick={(weight) => onChange(withWeight(entry, weight))} />
               </div>
             </div>
 
@@ -601,18 +578,33 @@ export function ReviewEntry({
                   ))}
                 </select>
               </Reveal>
-              <div>
-                <label className="label" htmlFor={`${entry.key}:decision-reason`}>
-                  {entry.decision.action === 'lift' ? 'Note on lifting it (anyone signed in can read this)' : entry.decision.action === 'keep' ? `Why we keep it (shown on ${name}’s page)` : `Why (shown on ${name}’s page)`}
-                </label>
-                <input
-                  id={`${entry.key}:decision-reason`}
-                  value={entry.decision.reason}
-                  onChange={(e) => onChange({ decision: { ...entry.decision, reason: e.target.value } })}
-                  placeholder={entry.decision.action === 'lift' ? 'Add a note…' : entry.decision.action === 'keep' ? 'Leave empty to keep the reason as it is' : 'One or two plain sentences'}
-                  className="field"
-                />
-              </div>
+              {entry.decision.action === 'lift' ? (
+                <div key="lift-note">
+                  <label className="label" htmlFor={`${entry.key}:lift-note`}>
+                    Note on lifting it (anyone signed in can read this)
+                  </label>
+                  <input
+                    id={`${entry.key}:lift-note`}
+                    value={entry.decision.liftNote}
+                    onChange={(e) => onChange({ decision: { ...entry.decision, liftNote: e.target.value } })}
+                    placeholder="Add a note…"
+                    className="field"
+                  />
+                </div>
+              ) : (
+                <div key="reason">
+                  <label className="label" htmlFor={`${entry.key}:decision-reason`}>
+                    {entry.decision.action === 'keep' ? `Why we keep it (shown on ${name}’s page)` : `Why (shown on ${name}’s page)`}
+                  </label>
+                  <input
+                    id={`${entry.key}:decision-reason`}
+                    value={entry.decision.reason}
+                    onChange={(e) => onChange({ decision: { ...entry.decision, reason: e.target.value } })}
+                    placeholder={entry.decision.action === 'keep' ? 'Leave empty to keep the reason as it is' : 'One or two plain sentences'}
+                    className="field"
+                  />
+                </div>
+              )}
             </div>
           )}
 
