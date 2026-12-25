@@ -198,7 +198,7 @@ Codes are sent with Cloudflare Email Service, which needs the Workers Paid plan 
 
 Better Auth's tables are the `auth_` tables in `migrations/0014_reader_identity.sql`, `0020_agents.sql` and `0023_editor_roles.sql`, written by its migration generator. When an upgrade changes them, add a migration with what it generates for SQLite.
 
-Better Auth keeps the IP address and browser string a sign-in came from on its row in `auth_sessions`, and counts requests to its routes in `auth_rate_limits` under a key that holds the IP address. Each scheduled pass, the daily search and the six-hourly archiving alike, first clears both from sign-ins made more than 14 days earlier and deletes counts last touched before then (`worker/sign-in-details.ts`). The number of days is `SIGN_IN_DETAILS_DAYS` in `shared/instance.ts`, which `/api/instance` also reports. The session row stays, so nobody is signed out. This covers the live production database. D1's [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can restore it as it was up to 30 days back, Cloudflare keeps request logs of its own, and Previews run no scheduled pass, so nothing is cleared from the preview database.
+Better Auth keeps the IP address and browser string a sign-in came from on its row in `auth_sessions`, and counts requests to its routes in `auth_rate_limits` under a key that holds the IP address. Each firing of either cron, the news search's every hour and the archiving's every six, first clears both from sign-ins made more than 14 days earlier and deletes counts last touched before then (`worker/sign-in-details.ts`). The number of days is `SIGN_IN_DETAILS_DAYS` in `shared/instance.ts`, which `/api/instance` also reports. The session row stays, so nobody is signed out. This covers the live production database. D1's [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can restore it as it was up to 30 days back, Cloudflare keeps request logs of its own, and Previews run no scheduled pass, so nothing is cleared from the preview database.
 
 ### The maintainers' mailbox
 
@@ -238,9 +238,11 @@ The news search and the article reader route through the AI Gateway named `spore
 
 ## News search
 
-Once a day (14:17 UTC) the Worker runs four searches for each question marked as in the news. A result is followed up when its title or excerpt names one to three people on that body's roster. A person is named by a first and last name (from their name, sort name or one of their other names, with initials read alike however they are spaced), by a title directly before a last name nobody else on the roster has, or, for someone known by one name, by that name with a capital letter. For an ask, the roster is the people it is put to, by name or through an office.
+On a schedule editors choose, once a day at 14:17 UTC unless they change it, the Worker runs four searches for each question marked as in the news. A result is followed up when its title or excerpt names one to three people on that body's roster. A person is named by a first and last name (from their name, sort name or one of their other names, with initials read alike however they are spaced), by a title directly before a last name nobody else on the roster has, or, for someone known by one name, by that name with a capital letter. For an ask, the roster is the people it is put to, by name or through an office.
 
-The daily run is skipped while the queue is unattended: when leads it queued earlier are still waiting and no editor has reviewed one in the last day. The next run after a review goes ahead. "Search the news now" in `/news/review` always runs.
+The choice is made on `/news/reader`: every hour, every 6 hours (02:17, 08:17, 14:17 and 20:17 UTC), twice a day (02:17 and 14:17), once a day (14:17), or only when an editor asks. One cron fires every hour (`NEWS_CRON` in `worker/news.ts`), and a firing searches only if one of those times has come since the last scheduled run (`searchIsDue` in `shared/news-run.ts`), so a time the cron missed is made up an hour later, and a more frequent choice takes effect within the hour. A run an editor starts does not put off the next scheduled one. A firing that is not due records nothing.
+
+A scheduled run that is due is skipped while the queue is unattended: when leads it queued earlier are still waiting and no editor has reviewed one in the last day. The next run due after a review goes ahead. "Search the news now" in `/news/review` always runs.
 
 Each run, scheduled or started by an editor, is recorded in the table `news_runs`: when it started, who started it, and whether it was skipped (with how many leads were waiting and when one was last reviewed), searched (with its report), stopped (it searched but its report carries an error, such as a failed search or model call), or failed (it threw, with the error). Like `article_reads`, it is a plain table and is not synced to browsers. Editors read it at `/news/runs`, or with:
 
@@ -248,7 +250,7 @@ Each run, scheduled or started by an editor, is recorded in the table `news_runs
 wrangler d1 execute DB --remote --command "SELECT started_at, started_by, outcome, detail FROM news_runs ORDER BY started_at DESC LIMIT 5"
 ```
 
-`/news/reader` shows editors how the news reader is set up: the gateway, the model, the search provider, the schedule, the questions it searches for, and whether the daily search is paused. These settings are in the code and cannot be changed there.
+`/news/reader` shows editors how the news reader is set up: the gateway, the model, the search provider, the questions it searches for, and whether the scheduled search is paused. Those are in the code. Editors change two things there: how often it searches, and whether a quote is kept only when its speaker is named near it (step 3 below). They are the row of `reader_settings`, a plain table that is not synced to browsers, and are written by `POST /api/editor/news-reader` with `{ "frequency", "name_near_quote" }`, either or both, and an editor's session.
 
 ### Reading the article
 
@@ -256,7 +258,7 @@ For each result followed up, the Worker:
 
 1. Fetches the page (10 second timeout, 3 MB at most) and turns it into plain text with Workers AI [Markdown Conversion](https://developers.cloudflare.com/workers-ai/features/markdown-conversion/) (`env.AI.toMarkdown`, text output). HTML, PDF and plain text are read. The page's title, description and image lines that the conversion puts first are left out, since the description is the site's own blurb rather than the article, and a PDF is converted without its metadata. The text is cut at 60,000 characters.
 2. Sends the text to `@cf/deepseek-ai/deepseek-v4.1-flash-1017` on Workers AI, with reasoning off and JSON output in a fixed schema. The model is told the question as it is asked, its open sub-questions, the open questions linked to it in the same body (smaller steps and related issues), and which of them are put to each person named, by the same rules the question pages use. It returns each act it finds: who, on which question, the kind, the words, the date, whether it is aligned with the question as it is asked or against it, how much it counts, and a reason for the editor. The two answers are never named support and oppose, which on a question asked with "oppose" would point the wrong way. It also lists the people it was asked about whom the article names without recording an act.
-3. Keeps an act only if its words appear in the fetched text (ignoring case, whitespace, and the style of quote marks and dashes), its person is one the article was read for, and its question is one put to that person. It keeps one act per person and question, and at most eight from one article. For each it keeps the passage the words sit in (the paragraph, or the sentences around the words in a long one, up to 600 characters) and up to 700 characters of the paragraphs either side.
+3. Keeps an act only if its words appear in the fetched text (ignoring case, whitespace, and the style of quote marks and dashes), its person is one the article was read for, and its question is one put to that person. It keeps one act per person and question, and at most eight from one article. For each it keeps the passage the words sit in (the paragraph, or the sentences around the words in a long one, up to 600 characters) and up to 700 characters of the paragraphs either side. Editors can also have it keep an act only if the article names the person within 300 characters of the quote (`isNamedNear` in `worker/quote-rules.ts`), which is off by default. The name is looked for by the rules above for a search result, and a last name alone counts too if the article names the person in full elsewhere, nobody else on the roster has that last name, and it is not directly beside another capitalised word. For a statement the name has to be outside the quoted words. For a commitment or a use of office it can be inside them. This rule only adds to the check of the words, which cannot be turned off.
 4. Queues the article as one proposal from origin `model`, with one item per act, already filled in. The passage is stored on the item and is public. The text either side of it, the model's reason, the model's id and the people only named are stored where only editors receive them.
 
 An article the model reads and finds nothing in queues nothing. If the page cannot be fetched (many news sites turn away bots), has almost no text, or the model fails or answers out of shape, the result is queued as before: a lead with the search excerpt and no reading, with the reason as a code on the proposal (`unread`) and in full in a note.
@@ -277,7 +279,19 @@ A run reads at most 15 articles (`MAX_READS_PER_RUN` in `worker/news.ts`); resul
 | Model calls | 15 | Cloudflare services |
 | D1 queries | about 10 per result looked at | Cloudflare services |
 
-A model call sends up to about 15,000 tokens of article and gets back a few hundred. At $0.30 per million input tokens and $1.20 per million output tokens that is under half a cent per article, and under 10 cents for a full run, which is once a day. Spending limits set on the gateway cap this; a run that hits one stops reading, as above. The model needs the Workers Paid plan or prepaid AI Gateway credits. It allows 20 requests a minute on standard billing, which a run of 15 reads one at a time stays under.
+A model call sends up to about 15,000 tokens of article and gets back a few hundred. At $0.30 per million input tokens and $1.20 per million output tokens that is under half a cent per article, and under 10 cents for a full run. A search with Exa costs under one cent. Spending limits set on the gateway cap this; a run that hits one stops reading, as above. The model needs the Workers Paid plan or prepaid AI Gateway credits. It allows 20 requests a minute on standard billing, which a run of 15 reads one at a time stays under.
+
+How many runs there are in a day is the editors' choice on `/news/reader`. With Q questions in the news, a day of scheduled runs makes at most:
+
+| Setting | Runs | Web searches | Model calls | With two questions |
+| --- | --- | --- | --- | --- |
+| Every hour | 24 | 96 × Q | 360 | 192 searches, 360 model calls |
+| Every 6 hours | 4 | 16 × Q | 60 | 32 searches, 60 model calls |
+| Twice a day | 2 | 8 × Q | 30 | 16 searches, 30 model calls |
+| Once a day | 1 | 4 × Q | 15 | 8 searches, 15 model calls |
+| Only when asked | 0 | 0 | 0 | none |
+
+Every run makes all its searches, whether or not they find anything new. Model calls are usually far fewer than the limit, since an article is read once per question however often it is found. A skipped run makes neither.
 
 ### Searching past coverage
 
@@ -289,7 +303,7 @@ Results go through the same steps as the scheduled search's: the roster match, t
 
 A run reads at most 15 articles, like any other. Running the same search again carries on from there: an article already read for the question is skipped without fetching, and the run says how many results it left unread. A long stretch is therefore spread over runs twice over: as ranges of at most 12 months, and by repeating a range until nothing is left to read. A run makes at most 12 searches, which with Exa is under 9 cents, plus its reads as counted above.
 
-Each run is recorded in `news_runs` as started by an editor, and its plan, the first of its steps, holds what it searched for. `/news/runs` marks it "past coverage", and the question's page lists the searches made for it, each with a way to fill the form in again. What these runs queue counts as automated leads, so the daily run's check for an unattended queue counts it too. The same is `POST /api/editor/past-search` with `{ "question_id", "terms", "from", "to", "site" }` and an editor's session.
+Each run is recorded in `news_runs` as started by an editor, and its plan, the first of its steps, holds what it searched for. `/news/runs` marks it "past coverage", and the question's page lists the searches made for it, each with a way to fill the form in again. What these runs queue counts as automated leads, so the scheduled run's check for an unattended queue counts it too. The same is `POST /api/editor/past-search` with `{ "question_id", "terms", "from", "to", "site" }` and an editor's session.
 
 ### Trying the reader on one page
 

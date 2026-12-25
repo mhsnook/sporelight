@@ -32,6 +32,8 @@ const COMMON_WORDS = new Set([
   'king', 'queen', 'prince', 'bishop', 'major', 'general', 'labor', 'labour', 'liberal', 'conservative', 'democrat', 'republican', 'independent', 'union',
   ...TITLES,
 ]) // prettier-ignore
+// Before a last name alone, these do not make it someone else's name.
+const HONORIFICS = new Set(['mr', 'mrs', 'ms', 'mx', 'dr', 'shri', 'smt'])
 const MAX_MIDDLE_NAMES = 2
 // Two capital letters are more often an abbreviation (US, PM) than a name.
 const MIN_ONE_WORD = 3
@@ -39,7 +41,8 @@ const MIN_ONE_WORD = 3
 // `joined`: only a space or a hyphen separates the word from the one before, or
 // the full stop of an initial or an abbreviated title. A comma, a line break or
 // the end of a sentence between two words means they are not one name.
-type Word = { word: string; capital: boolean; joined: boolean; initials: boolean }
+// `start` and `end` are where it sits in the text.
+type Word = { word: string; capital: boolean; joined: boolean; initials: boolean; start: number; end: number }
 
 const WORD = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}]+)*/gu
 const SPACE = '[ \\t\\u00a0]'
@@ -61,11 +64,12 @@ function wordsOf(text: string): Word[] {
     const initial = /^\p{Lu}$/u.test(raw)
     if (before?.initials && initial && BETWEEN_INITIALS.test(gap)) {
       before.word += fold(raw)
+      before.end = gapStart
       continue
     }
     const afterAbbreviation = before !== undefined && (before.initials || ABBREVIATED_TITLES.has(before.word))
     const joined = before !== undefined && (ONLY_SPACE.test(gap) || gap === '-' || (afterAbbreviation && STOP_THEN_SPACE.test(gap)))
-    words.push({ word: fold(raw), capital: /^\p{Lu}/u.test(raw), joined, initials: initial })
+    words.push({ word: fold(raw), capital: /^\p{Lu}/u.test(raw), joined, initials: initial, start: found.index, end: gapStart })
   }
   return words
 }
@@ -115,6 +119,24 @@ type Found = { id: string; from: number; to: number; oneWord: string | null }
 // A match that overlaps a longer match of someone else's name is dropped, so
 // "Rep. Jordan Smith" is not also the Jordan on the roster.
 export function rosterMatcher(roster: RosterEntry[]): (text: string) => string[] {
+  const find = nameFinder(roster)
+  return (text) => {
+    const named = new Set(find(text).map((name) => name.id))
+    return roster.filter((r) => named.has(r.id)).map((r) => r.id)
+  }
+}
+
+// Where a roster member is named in a text.
+export type NameAt = { id: string; start: number; end: number }
+export type NameFinder = (text: string) => NameAt[]
+
+// Every place a text names someone on the roster, by the rules above. With
+// `lastNames`, a last name alone counts too, for someone the text names by
+// those rules somewhere, when nobody else on the roster has that last name. It
+// has to be capitalised and, for a single word, pass what a one-word name does.
+// Directly beside another capitalised word it is taken for part of another
+// name: "Tom Alpha" and "Alpha Street" are not Ann Alpha.
+export function nameFinder(roster: RosterEntry[], { lastNames = false }: { lastNames?: boolean } = {}): NameFinder {
   const ways = roster.flatMap(waysToWrite)
   const lastNameHolders = new Map<string, Set<string>>()
   const firstAndLastNames = new Map<string, Set<string>>()
@@ -134,9 +156,16 @@ export function rosterMatcher(roster: RosterEntry[]): (text: string) => string[]
   const byTitledLast = new Map<string, Written[]>()
   for (const way of ways) if (lastNameHolders.get(way.last.join(' '))!.size === 1 && !byTitledLast.get(way.last[0])?.some((w) => w.last.join(' ') === way.last.join(' '))) file(byTitledLast, way.last[0], way)
 
+  // Drops what turns out to be part of someone else's name.
+  const settle = (found: Found[]) => {
+    const longest = found.filter((f) => !found.some((g) => g.id !== f.id && g.from < f.to && f.from < g.to && g.to - g.from > f.to - f.from))
+    return longest.filter((f) => f.oneWord === null || !longest.some((g) => g.id !== f.id && firstAndLastNames.get(g.id)?.has(f.oneWord!)))
+  }
+
   return (text) => {
     const words = wordsOf(text)
     const follows = (start: number, name: string[]) => name.every((w, i) => words[start + i]?.word === w && words[start + i].joined)
+    const isDistinct = (word: string) => word.length >= MIN_ONE_WORD && !COMMON_WORDS.has(word)
     const found: Found[] = []
     words.forEach(({ word, capital }, i) => {
       for (const way of byFirst.get(word) ?? []) {
@@ -151,15 +180,28 @@ export function rosterMatcher(roster: RosterEntry[]): (text: string) => string[]
       }
       for (const way of byWhole.get(word) ?? []) {
         const one = way.last.length === 1
-        if (one ? capital && word.length >= MIN_ONE_WORD && !COMMON_WORDS.has(word) : follows(i + 1, way.last.slice(1))) found.push({ id: way.id, from: i, to: i + way.last.length, oneWord: one ? word : null })
+        if (one ? capital && isDistinct(word) : follows(i + 1, way.last.slice(1))) found.push({ id: way.id, from: i, to: i + way.last.length, oneWord: one ? word : null })
       }
       if (TITLES.has(word)) {
         for (const way of byTitledLast.get(words[i + 1]?.word ?? '') ?? []) if (follows(i + 1, way.last) && way.last.some((_, k) => words[i + 1 + k].capital)) found.push({ id: way.id, from: i + 1, to: i + 1 + way.last.length, oneWord: null })
       }
     })
-    const longest = found.filter((f) => !found.some((g) => g.id !== f.id && g.from < f.to && f.from < g.to && g.to - g.from > f.to - f.from))
-    const named = new Set(longest.filter((f) => f.oneWord === null || !longest.some((g) => g.id !== f.id && firstAndLastNames.get(g.id)?.has(f.oneWord!))).map((f) => f.id))
-    return roster.filter((r) => named.has(r.id)).map((r) => r.id)
+    let named = settle(found)
+    if (lastNames) {
+      const known = new Set(named.map((f) => f.id))
+      const beginsOrEndsAName = (w: Word | undefined) => w?.capital && !NOT_A_MIDDLE_NAME.has(w.word) && !TITLES.has(w.word) && !HONORIFICS.has(w.word)
+      words.forEach(({ word, joined }, i) => {
+        for (const way of byTitledLast.get(word) ?? []) {
+          const to = i + way.last.length
+          if (!known.has(way.id) || !follows(i + 1, way.last.slice(1)) || !words.slice(i, to).some((w) => w.capital)) continue
+          if (way.last.length === 1 && !isDistinct(word)) continue
+          if ((joined && beginsOrEndsAName(words[i - 1])) || (words[to]?.joined && beginsOrEndsAName(words[to]))) continue
+          found.push({ id: way.id, from: i, to, oneWord: way.last.length === 1 ? word : null })
+        }
+      })
+      named = settle(found)
+    }
+    return named.map((f) => ({ id: f.id, start: words[f.from].start, end: words[f.to - 1].end }))
   }
 }
 

@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { frameQuestions, framedText, type Verb } from '../shared/framing.ts'
+import { NAME_NEAR_CHARS } from '../shared/news-run.ts'
 import { ACT_KINDS, DIRECTIONS, OWN_WEIGHTS, type FoundPublishedOn, type ProposalDraft } from '../shared/schema.ts'
+import type { NameFinder } from './leads.ts'
 import { openSql, takesEvidenceSql } from './question-rules.ts'
+import { isNamedNear } from './quote-rules.ts'
 
 // An article as the reader is given it. `published` is the page's own date when
 // it has one, or else the date the search result came with.
@@ -234,22 +237,26 @@ function unwrap(needle: string): string {
   return out
 }
 
-// Where a quote's words sit in the article, and the article's own words
-// there, or null if they are not in it. `folded` is the article folded once,
-// since an article is searched for every quote. `least` is the fewest
-// characters that count as a quote.
-function locateInArticle(quote: string, articleText: string, { folded, from }: ReturnType<typeof fold>, least = 10): { start: number; end: number; words: string } | null {
+type Place = { start: number; end: number; words: string }
+
+// Each place a quote's words sit in the article, and the article's own words
+// there, first to last. None if they are not in it. `folded` is the article
+// folded once, since an article is searched for every quote. `least` is the
+// fewest characters that count as a quote.
+function placesInArticle(quote: string, articleText: string, { folded, from }: ReturnType<typeof fold>, least = 10): Place[] {
   const needle = unwrap(normalise(quote))
-  if (needle.length < least) return null
-  const at = folded.indexOf(needle)
-  if (at === -1) return null
-  const last = from[at + needle.length - 1]
-  const end = last + (articleText.codePointAt(last)! > 0xffff ? 2 : 1)
-  return { start: from[at], end, words: articleText.slice(from[at], end).trim() }
+  if (needle.length < least) return []
+  const places: Place[] = []
+  for (let at = folded.indexOf(needle); at !== -1; at = folded.indexOf(needle, at + needle.length)) {
+    const last = from[at + needle.length - 1]
+    const end = last + (articleText.codePointAt(last)! > 0xffff ? 2 : 1)
+    places.push({ start: from[at], end, words: articleText.slice(from[at], end).trim() })
+  }
+  return places
 }
 
 // The article's own words for a quote, or null if they are not in it.
-export const findInArticle = (quote: string, articleText: string): string | null => locateInArticle(quote, articleText, fold(articleText))?.words ?? null
+export const findInArticle = (quote: string, articleText: string): string | null => placesInArticle(quote, articleText, fold(articleText))[0]?.words ?? null
 
 // The most of a passage that is published with a quote, and of the text kept
 // either side of it for the editor.
@@ -325,11 +332,15 @@ function answerOf(raw: unknown): unknown {
   }
 }
 
+// `findNames` is given when editors ask for a quote's speaker to be named near
+// it. A quote the article prints twice, as a pulled quote is, is then taken from
+// the first place that has the name.
 export async function readArticle(
   env: Pick<Env, 'AI' | 'AI_GATEWAY'>,
   context: ReadingContext,
   article: ArticleRef & { text: string },
   today: string,
+  findNames: NameFinder | null = null,
 ): Promise<Reading> {
   // A page dated on its publisher's calendar can be a day ahead of the site's, and what it reports as that day's news has happened.
   const lastActDay = article.published?.from === 'page' && article.published.on > today ? article.published.on : today
@@ -351,20 +362,25 @@ export async function readArticle(
   // reading the editor can add from the review form.
   const taken = new Set<string>()
   const folded = fold(article.text)
+  const names = findNames?.(article.text) ?? null
   for (const act of parsed.data.acts) {
     const pair = `${act.person_id} ${act.question_id}`
-    const found = locateInArticle(act.quote, article.text, folded)
+    const places = placesInArticle(act.quote, article.text, folded)
+    const named = names ? places.find((place) => isNamedNear(names, act.person_id, act.kind, place)) : places[0]
+    const found = named ?? places[0]
     const why = !allowed.has(act.person_id)
       ? 'names someone the article was not read for'
       : !allowed.get(act.person_id)!.has(act.question_id)
         ? 'is read on a question not put to that person'
         : !found
           ? 'quotes words that are not in the article'
-          : taken.has(pair)
-            ? 'repeats a person and question already listed'
-            : acts.length >= MAX_ACTS_PER_ARTICLE
-              ? `is past the limit of ${MAX_ACTS_PER_ARTICLE} acts for one article`
-              : null
+          : !named
+            ? `is not within ${NAME_NEAR_CHARS} characters of the person’s name`
+            : taken.has(pair)
+              ? 'repeats a person and question already listed'
+              : acts.length >= MAX_ACTS_PER_ARTICLE
+                ? `is past the limit of ${MAX_ACTS_PER_ARTICLE} acts for one article`
+                : null
     if (why || !found) {
       dropped.push({ act: { person_id: act.person_id, question_id: act.question_id, quote: act.quote }, why: why! })
       continue
@@ -387,7 +403,7 @@ export async function readArticle(
   const acted = new Set(acts.map((a) => a.person_id))
   const mentions: Mention[] = []
   for (const m of parsed.data.named_only) {
-    const at = locateInArticle(m.quote, article.text, folded, 3)
+    const [at] = placesInArticle(m.quote, article.text, folded, 3)
     if (!at || !allowed.has(m.person_id) || acted.has(m.person_id) || mentions.some((x) => x.person_id === m.person_id)) continue
     mentions.push({ person_id: m.person_id, words: at.words.slice(0, 300) })
   }

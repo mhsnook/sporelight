@@ -1275,6 +1275,18 @@ describe('the files in migrations/', () => {
   })
 })
 
+describe('0035_reader_settings', () => {
+  const db = database('0036')
+
+  it('searches once a day and adds no rule for quotes, as the site did before', () => {
+    expect(all(db, `SELECT * FROM reader_settings`)).toEqual([{ id: 'reader', frequency: 'daily', name_near_quote: 0 }])
+  })
+
+  it('holds one row', () => {
+    expect(() => db.exec(`INSERT INTO reader_settings (id) VALUES ('another')`)).toThrow(/CHECK/)
+  })
+})
+
 describe('0033_site_date_style', () => {
   const db = database('0033')
   db.exec(`UPDATE site SET time_zone = 'Asia/Kolkata'`)
