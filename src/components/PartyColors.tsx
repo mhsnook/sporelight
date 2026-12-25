@@ -42,13 +42,20 @@ export function PartyColors({ body }: { body: Body }) {
 function PartyColorItem({ body, party, alike }: { body: Body; party: BodyParty; alike: string[] }) {
   const { tracker } = useTracker()
   const [picking, setPicking] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const changed = picking !== null && picking !== party.fill
 
   function choose(color: string | null) {
     setPicking(null)
     setError(null)
     const writes = partyColorWrites(body.id, party.name, color, tracker.partyColors)
-    if (writes.length > 0) commit(writes).catch((err: unknown) => setError(notSaved(err)))
+    if (writes.length === 0) return
+    // One write at a time: the room can take two sent together in either order.
+    setSaving(true)
+    commit(writes)
+      .catch((err: unknown) => setError(notSaved(err)))
+      .finally(() => setSaving(false))
   }
 
   return (
@@ -68,15 +75,11 @@ function PartyColorItem({ body, party, alike }: { body: Body; party: BodyParty; 
           value={picking ?? party.fill}
           onChange={(e) => setPicking(e.target.value)}
         />
-        {picking !== null && picking !== party.fill && (
-          <button type="button" className="btn btn-sm" onClick={() => choose(picking)}>
-            Save<span className="sr-only"> the colour of {party.name}</span>
-          </button>
-        )}
         {SUGGESTED.map(({ name, color }) => (
           <button
             key={color}
             type="button"
+            disabled={saving}
             title={name}
             aria-label={`${name} for ${party.name}`}
             aria-pressed={party.chosen && party.fill === color}
@@ -85,8 +88,19 @@ function PartyColorItem({ body, party, alike }: { body: Body; party: BodyParty; 
             style={{ background: color }}
           />
         ))}
+        {changed ? (
+          <button type="button" className="btn btn-sm" disabled={saving} onClick={() => choose(picking)}>
+            Save<span className="sr-only"> the colour of {party.name}</span>
+          </button>
+        ) : (
+          !party.chosen && (
+            <button type="button" className="link" disabled={saving} onClick={() => choose(party.fill)}>
+              Keep this one<span className="sr-only"> for {party.name}</span>
+            </button>
+          )
+        )}
         {party.chosen && (
-          <button type="button" className="link" onClick={() => choose(null)}>
+          <button type="button" className="link" disabled={saving} onClick={() => choose(null)}>
             Remove<span className="sr-only"> the colour chosen for {party.name}</span>
           </button>
         )}

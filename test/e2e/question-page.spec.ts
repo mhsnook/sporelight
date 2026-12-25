@@ -133,6 +133,8 @@ test('an editor chooses a party’s colour on the body’s page, and readers see
   await expect(page).toHaveURL(new RegExp(`/admin/bodies/${party.slug}`))
   const row = page.getByRole('region', { name: 'Party colours' }).getByRole('listitem').filter({ hasText: party.name })
   await expect(row).toContainText('colour given automatically')
+  await row.getByRole('button', { name: `Keep this one for ${party.name}` }).click()
+  await expect(row).toContainText('colour chosen')
   await row.getByRole('button', { name: `Red for ${party.name}` }).click()
   await expect(row.getByRole('button', { name: `Red for ${party.name}` })).toHaveAttribute('aria-pressed', 'true')
   await row.getByLabel(`Colour of ${party.name}`).fill('#0a7f3c')

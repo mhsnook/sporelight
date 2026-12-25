@@ -70,6 +70,19 @@ describe('a colour an editor chose', () => {
     expect(PARTY_FILLS).not.toContain(fills[5])
   })
 
+  it('leaves nobody grey while a fixed colour that is only somewhat like a chosen one is unused', () => {
+    const names = PARTY_FILLS.map((_, i): [string] => [`Party ${i}`])
+    // Red, blue and light blue, which between them are taken for five of the six fixed colours.
+    const chosen = [partyColor('Party 0', '#e02b35'), partyColor('Party 1', '#1f5fd0'), partyColor('Party 2', '#4fa8e8')]
+    const others = bodyParties(rowsOf(names, chosen), 'body', '2026-11-01').slice(3).map((p) => p.fill)
+    expect(new Set(others).size).toBe(3)
+    for (const fill of others) expect(PARTY_FILLS).toContain(fill)
+  })
+
+  it('takes no fixed colour from the parties on the charts when its own party has never had a seat', () => {
+    expect(fills([partyColor('Orchard', PARTY_FILLS[0])]).slice(0, 3)).toEqual(PARTY_FILLS.slice(0, 3))
+  })
+
   it('keeps a fixed colour that some colour-blind readers would take for it from the other parties', () => {
     // With deuteranopia this pink and the third fixed colour look the same.
     const [, , third] = fills([partyColor('Highland', '#ee7fac')])

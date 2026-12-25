@@ -33,10 +33,13 @@ export function bodyParties({ everyRoleByDecider, seatById, partyColors }: Party
   const ranked = [...seatsOf].sort(([a, x], [b, y]) => y.held.size - x.held.size || y.ever.size - x.ever.size || a.localeCompare(b))
 
   // A party keeps the fixed colour of its rank, unless that looks like one an editor chose for another party. It then
-  // takes one nobody has, or else the one the smallest party has, so that the smallest are the ones left grey.
-  const free = PARTY_FILLS.filter((fill) => ![...chosen.values()].some((c) => looksLike(c, fill)))
+  // takes the unused one least like the chosen ones, or else the one the smallest party has, so that the smallest are left grey.
+  const onCharts = ranked.flatMap(([name, { ever }]) => (ever.size > 0 ? (chosen.get(name) ?? []) : []))
+  const free = PARTY_FILLS.filter((fill) => !onCharts.some((c) => looksLike(c, fill)))
+  const nearest = (fill: string) => Math.min(...onCharts.map((c) => distance(linearRgb(c), linearRgb(fill))))
+  const lastResort = PARTY_FILLS.filter((fill) => !free.includes(fill) && nearest(fill) >= 0.08).sort((a, b) => nearest(b) - nearest(a))
   const given = new Map(ranked.flatMap(([name], rank) => (!chosen.has(name) && free.includes(PARTY_FILLS[rank]) ? [[name, PARTY_FILLS[rank]] as const] : [])))
-  const spare = free.filter((fill) => ![...given.values()].includes(fill))
+  const spare = [...free.filter((fill) => ![...given.values()].includes(fill)), ...lastResort]
   const unchosen = ranked.map(([name]) => name).filter((name) => !chosen.has(name))
   unchosen.forEach((name, at) => {
     if (given.has(name)) return
