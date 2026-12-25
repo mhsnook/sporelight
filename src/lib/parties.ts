@@ -8,6 +8,7 @@ export type PartyGroup = { name: string; fill: string; rank: number }
 // the greys below, by readers with protanopia, deuteranopia or tritanopia.
 export const PARTY_FILLS = ['#6145d6', '#ee7d2c', '#00cdb1', '#c52688', '#6f6900', '#c09bfc']
 const SMALLER_PARTY_FILL = '#979797'
+// The ink and surface colours of src/styles.css, as text because `looksLike` cannot read a CSS variable.
 const INDEPENDENT: PartyGroup = { name: 'Independent', fill: '#1b1b1b', rank: 1000 }
 const NOT_RECORDED: PartyGroup = { name: 'No party recorded', fill: '#ffffff', rank: 1001 }
 
@@ -32,23 +33,19 @@ export function bodyParties({ everyRoleByDecider, seatById, partyColors }: Party
   }
   const ranked = [...seatsOf].sort(([a, x], [b, y]) => y.held.size - x.held.size || y.ever.size - x.ever.size || a.localeCompare(b))
 
-  // A party keeps the fixed colour of its rank, unless that looks like one an editor chose for another party. It then
-  // takes the unused one least like the chosen ones, or else the one the smallest party has, so that the smallest are left grey.
+  // The fixed colours that can be given out: those unlike every chosen colour on the charts, then those only somewhat like one.
   const onCharts = ranked.flatMap(([name, { ever }]) => (ever.size > 0 ? (chosen.get(name) ?? []) : []))
-  const free = PARTY_FILLS.filter((fill) => !onCharts.some((c) => looksLike(c, fill)))
   const nearest = (fill: string) => Math.min(...onCharts.map((c) => distance(linearRgb(c), linearRgb(fill))))
-  const lastResort = PARTY_FILLS.filter((fill) => !free.includes(fill) && nearest(fill) >= 0.08).sort((a, b) => nearest(b) - nearest(a))
-  const given = new Map(ranked.flatMap(([name], rank) => (!chosen.has(name) && free.includes(PARTY_FILLS[rank]) ? [[name, PARTY_FILLS[rank]] as const] : [])))
-  const spare = [...free.filter((fill) => ![...given.values()].includes(fill)), ...lastResort]
-  const unchosen = ranked.map(([name]) => name).filter((name) => !chosen.has(name))
-  unchosen.forEach((name, at) => {
-    if (given.has(name)) return
-    const smaller = unchosen.slice(at + 1).findLast((n) => given.has(n))
-    const fill = spare.shift() ?? given.get(smaller ?? '')
-    if (!fill) return
-    if (smaller && given.get(smaller) === fill) given.delete(smaller)
-    given.set(name, fill)
-  })
+  const free = PARTY_FILLS.filter((fill) => !onCharts.some((c) => looksLike(c, fill)))
+  const somewhatAlike = PARTY_FILLS.filter((fill) => !free.includes(fill) && nearest(fill) >= 0.08).sort((a, b) => nearest(b) - nearest(a))
+  const usable = [...free, ...somewhatAlike]
+
+  // The largest parties get them. Each keeps the one for its rank if that is free, and the others share out what is left.
+  const colored = ranked.map(([name], rank) => ({ name, own: PARTY_FILLS[rank] })).filter(({ name }) => !chosen.has(name)).slice(0, usable.length)
+  const given = new Map(colored.filter(({ own }) => free.includes(own)).map(({ name, own }) => [name, own]))
+  const left = usable.filter((fill) => ![...given.values()].includes(fill))
+  for (const { name } of colored) if (!given.has(name)) given.set(name, left.shift()!)
+
   return ranked.map(([name, { held }], rank) => ({ name, rank, seats: held.size, chosen: chosen.has(name), fill: chosen.get(name) ?? given.get(name) ?? SMALLER_PARTY_FILL }))
 }
 

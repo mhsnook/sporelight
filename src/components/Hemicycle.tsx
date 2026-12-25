@@ -130,6 +130,9 @@ export function Hemicycle({
   const summary = parties ? `Seats by party. ${parties.map((p) => `${p.group.name}: ${p.count}`).join(', ')}` : counts.map((c) => `${placementLabel(c, question)}: ${c.count}`).join(', ')
   const flagText = `${needed} ${question.threshold ? 'needed' : 'is a majority'}${canReach ? '' : ', more than are held'}`
 
+  const seatsHeld = seats.length === 1 ? 'seat held' : 'seats held'
+  const standsFor = question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : question.verb
+
   return (
     <figure className="card p-4 sm:p-5">
       <figcaption className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
@@ -181,7 +184,7 @@ export function Hemicycle({
         </svg>
         <p className="pointer-events-none absolute inset-x-0 bottom-0 text-center leading-none">
           <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{parties ? seats.length : alignedSeats}</span>
-          <span className="text-[11px] text-muted sm:text-xs">{parties ? (seats.length === 1 ? 'seat held' : 'seats held') : question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : question.verb}</span>
+          <span className="text-[11px] text-muted sm:text-xs">{parties ? seatsHeld : standsFor}</span>
           {!parties && presumedAligned > 0 && <span className="block text-[11px] text-muted tabular-nums sm:text-xs">+{presumedAligned} presumed</span>}
         </p>
 
