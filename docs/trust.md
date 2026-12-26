@@ -1,6 +1,6 @@
 # Trust: who decides what an act shows
 
-This is the design for epic #53. It says what is built, what was agreed and is not built yet, and what is still open. The inventory of every state in the app is in [state-machines.md](state-machines.md).
+This is the design for epic #53. It says what is built, what was agreed and is not built yet, and what is still open. The inventory of every state in the app is in [state-machines.md](state-machines.md). A proposal for trust factors and publishing by them is in [trust-model.md](trust-model.md).
 
 ## Three separate things
 
