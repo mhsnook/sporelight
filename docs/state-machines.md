@@ -1787,7 +1787,7 @@ Governs one act by one person while an editor works on it.
 | related questions | per question: not offered, offered, read with a direction |
 | weight | none, or one of four |
 | set position | none, or a position and a reason |
-| decision, when across | keep, lift, set (with a position and a reason) |
+| decision, when across | keep (with a new reason or none), lift (with a note or none), set (with a position and a reason). The note is kept apart from the reason, which is public |
 | open panels | related, note, set position, passage, facts, person, words, record, add question (`src/components/review/ReviewEntry.tsx`) |
 | mark error | none, or why the selected words could not be marked (`src/components/review/ReviewEntry.tsx`, `src/components/review/ReviewEntry.tsx`) |
 
