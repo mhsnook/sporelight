@@ -1,9 +1,8 @@
 import { Link, useMatches, useParams, useSearch } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
-import { useWaiting } from '../lib/editors-facts.ts'
 import { editorsFormOf } from '../lib/editors-forms.ts'
-import { EDITORS_GROUPS, editorsPageOf, type EditorsPage } from '../lib/editors-pages.ts'
+import { EDITORS_PAGES, editorsPageOf, type EditorsPage } from '../lib/editors-pages.ts'
 import { scrollToStart } from '../lib/scroll.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { BackToStart } from './LayoutParts.tsx'
@@ -11,41 +10,25 @@ import { DownIcon } from './bits.tsx'
 
 const CURRENT = 'bg-ink text-paper'
 
-// Every page of the area, in its groups. `onChoose` runs when one is followed.
+// Every page of the area. `onChoose` runs when one is followed.
 function PageLinks({ current, onChoose }: { current: EditorsPage | undefined; onChoose?: () => void }) {
-  const waiting = useWaiting()
   return (
-    <div className="space-y-4">
-      {EDITORS_GROUPS.map((group) => (
-        <div key={group.name ?? ''}>
-          {group.name && <p className="tag px-3 pb-1 text-muted">{group.name}</p>}
-          <ul aria-label={group.name ?? undefined}>
-            {group.pages.map((page) => (
-              <li key={page.to}>
-                <Link
-                  to={page.to}
-                  // The router marks a link as current on every address under it, and has no way to mark one for a page held elsewhere.
-                  activeOptions={{ exact: true }}
-                  aria-current={page === current ? 'page' : undefined}
-                  className={`flex min-h-11 items-center gap-2 rounded-xl px-3 font-semibold lg:min-h-9 lg:text-[15px] ${page === current ? CURRENT : 'hover:bg-editor-deep'}`}
-                  onClick={(e) => {
-                    scrollToStart(e)
-                    onChoose?.()
-                  }}
-                >
-                  <span className="flex-1">{page.name}</span>
-                  {page.to === '/news/review' && !!waiting && (
-                    <span className="rounded-full border-2 border-ink bg-mixed px-1.5 text-xs leading-4 font-bold text-ink tabular-nums">
-                      {waiting} <span className="sr-only">waiting</span>
-                    </span>
-                  )}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+    <ul>
+      {EDITORS_PAGES.map((page) => (
+        <li key={page.to}>
+          <Link
+            to={page.to}
+            className={`flex min-h-11 items-center rounded-xl px-3 font-semibold lg:min-h-9 lg:text-[15px] ${page === current ? CURRENT : 'hover:bg-editor-deep'}`}
+            onClick={(e) => {
+              scrollToStart(e)
+              onChoose?.()
+            }}
+          >
+            {page.name}
+          </Link>
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }
 

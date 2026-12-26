@@ -10,7 +10,7 @@ export const Route = createFileRoute('/_editor')({ component: Editor, ...startSe
 
 function Editor() {
   const { id, role, isPending } = useSession()
-  // These pages and the count in the sidebar read tables only signed-in people are sent, which start over after a reset.
+  // These pages read tables only signed-in people are sent, which start over after a reset.
   const generation = useSyncGeneration()
   const isForm = useMatches({ select: (matches) => editorsFormOf(matches.at(-1)?.fullPath ?? '') !== undefined })
   if (isPending) return null

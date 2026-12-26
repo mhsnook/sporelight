@@ -17,12 +17,32 @@ onReset((reason) => {
   if (reason === 'identity-changed') rereadSession()
 })
 
+// Whether someone was signed in when this browser last read the session, for laying out a page before it is read again.
+// It says nothing about whether they still are.
+const SIGNED_IN = 'sporelight.signed-in'
+export function wasSignedIn(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_IN) !== null
+  } catch {
+    return false
+  }
+}
+function noteSignedIn(signedIn: boolean) {
+  try {
+    if (signedIn) localStorage.setItem(SIGNED_IN, '')
+    else localStorage.removeItem(SIGNED_IN)
+  } catch {
+    // Without storage, the header moves once when the session is read.
+  }
+}
+
 // When the person signed in here changes, by signing in, signing out or a
 // session ending, the room is asked again what this browser may read.
 let syncedAs: string | null | undefined
 authClient.$store.atoms.session.subscribe((session: { data: { user: { id: string } } | null; isPending: boolean }) => {
   if (session.isPending) return
   const id = session.data?.user.id ?? null
+  if (id !== syncedAs) noteSignedIn(id !== null)
   if (syncedAs !== undefined && id !== syncedAs) resetSync()
   syncedAs = id
 })

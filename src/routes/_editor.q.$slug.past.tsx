@@ -148,7 +148,7 @@ const EarlierSearches = memo(function EarlierSearches({ runs, failure, onRefill 
                   {started} · {runSummary(run, new Date())}
                 </p>
                 <p className="flex flex-wrap gap-4">
-                  <Link to="/editors/news-runs" search={{ run: run.id }} className="link">
+                  <Link to="/editors/news-reader" search={{ tab: 'past-searches', run: run.id }} className="link">
                     Steps <span className="sr-only">of the search started {started}</span>
                   </Link>
                   <button type="button" className="link cursor-pointer" onClick={() => onRefill({ terms: past.terms, from: past.from, to: past.to, site: past.site ?? '' })}>

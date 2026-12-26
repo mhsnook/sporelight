@@ -56,7 +56,7 @@ export function Choice({
   children: ReactNode
 }) {
   return (
-    <label className="flex min-h-8 cursor-pointer items-start gap-2">
+    <label className="flex min-h-8 cursor-pointer items-start gap-2 has-disabled:cursor-default">
       <input type="radio" name={name} value={value} defaultChecked={defaultChecked} checked={checked} onChange={onChange} className="mt-0.5 size-4 shrink-0 accent-ink" />
       <span>{children}</span>
     </label>

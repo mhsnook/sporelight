@@ -1,4 +1,4 @@
-import type { Act, Bloc, BlocMember, BlocQuestion, Decider, Decision, GroupSpeaker, Office, OfficeHolder, PartyColor, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
+import type { Act, Bloc, BlocMember, BlocQuestion, Body, Decider, Decision, GroupSpeaker, Office, OfficeHolder, PartyColor, Position, Proposal, ProposalItem, Question, QuestionDecider, QuestionRelation, Report, Review, Role, Seat, SetPosition, Source } from '../../shared/schema.ts'
 import { EDITORS_ID, NEWS_READER_ID, pairId } from '../../shared/schema.ts'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { buildTracker, type Reviewer, type TrackerData } from './build-tracker.ts'
@@ -34,6 +34,7 @@ export const question = (id: string, over: Partial<FramedQuestion> = {}): Framed
   ...over,
 })
 
+export const body = (id: string, over: Partial<Body> = {}): Body => ({ id, slug: id, name: id, jurisdiction: null, description: null, is_demo: false, sort: 0, next_term_on: null, next_term_label: null, ...over })
 export const decider = (id: string): Decider => ({ id, slug: id, name: id, sort_name: id, other_names: [], external_id: null, url: null })
 export const seat = (id: string, over: Partial<Seat> = {}): Seat => ({ id, body_id: 'body', chamber: null, region: null, label: id, is_voting: true, next_election_on: null, ...over })
 export const role = (seatId: string, deciderId: string, over: Partial<Role> = {}): Role => ({ id: `${seatId}:${deciderId}`, seat_id: seatId, decider_id: deciderId, contest: null, affiliation: null, starts_on: null, ends_on: null, certainty: 'certain', ...over })
@@ -85,7 +86,7 @@ export const item = (id: string, proposalId: string, deciderId: string, question
 export const reviewer = (id: string, kind: Reviewer['kind'] = 'person', over: Partial<Reviewer> = {}): Reviewer => ({ id, kind, deactivated_at: null, reviews_stopped_at: null, ...over })
 
 export const data = (over: Partial<TrackerData>): TrackerData => ({
-  bodies: [{ id: 'body', slug: 'body', name: 'Body', jurisdiction: null, description: null, is_demo: false, sort: 0, next_term_on: null, next_term_label: null }],
+  bodies: [body('body', { name: 'Body' })],
   deciders: [],
   seats: [],
   roles: [],

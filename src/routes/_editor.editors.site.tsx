@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLiveQuery } from '@tanstack/react-db'
 import { datesIn } from '../../shared/dates.ts'
@@ -12,13 +12,24 @@ import { EditorsHead } from '../components/EditorsArea.tsx'
 import { Field } from '../components/form.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/editors/site')({ component: Site, head: () => headTitle('Site settings') })
+export const Route = createFileRoute('/_editor/editors/site')({ component: Site, head: () => headTitle('General settings') })
 
 function Site() {
   const { isReady } = useTracker()
   return (
     <div className="max-w-3xl space-y-8">
-      <EditorsHead title="Site" />
+      <EditorsHead
+        title="General"
+        about={
+          <>
+            What the site needs before it can follow a question is listed under{' '}
+            <Link to="/start" className="link font-semibold">
+              Getting started
+            </Link>
+            .
+          </>
+        }
+      />
       {isReady && <SiteTimeZone />}
       <SiteDateStyle />
       <Deployment />

@@ -1,19 +1,21 @@
+import { framedText } from '../../shared/framing.ts'
 import { holdsOn, type Decider, type Question, type Role } from '../../shared/schema.ts'
 import type { Tracker } from './build-tracker.ts'
 import { personChoices } from './role-form.ts'
 
-// Someone a person picker offers.
-export type PersonOption = {
+// What a box offers to choose or find by typing: a person, or a question or a body in the same form.
+export type FinderOption = {
   id: string
   slug: string
   name: string
   sort_name: string
   other_names: string[]
-  // Their seat and party.
+  // For a person, their seat and party.
   detail: string
   // Shown after the detail. The search does not read it.
   note?: string
 }
+export type PersonOption = FinderOption
 
 const seatsAndParties = (tracker: Pick<Tracker, 'seatById'>, roles: Role[]) => {
   const list = (texts: (string | null | undefined)[]) => [...new Set(texts.filter(Boolean))].join(', ')
@@ -45,6 +47,24 @@ export const everyoneOptions = (tracker: Pick<Tracker, 'deciders' | 'everyRoleBy
       note: roles.length > 0 && !roles.some((r) => holdsOn(r, tracker.asOf)) ? 'holds no seat' : undefined,
     }
   })
+
+// Every question, archived ones too, since their pages still open. One is found by its short name, its title and the bodies it is put to.
+// How it is asked is shown in the note, which is not searched: "Whether to support" starts nearly all of them.
+export const questionOptions = (tracker: Pick<Tracker, 'questions' | 'bodiesOf'>): FinderOption[] =>
+  tracker.questions
+    .map((q) => ({
+      id: q.id,
+      slug: q.slug,
+      name: q.short_title,
+      sort_name: q.title,
+      other_names: [],
+      detail: tracker.bodiesOf(q).map((b) => b.name).join(', '),
+      note: `${framedText(q)}${q.archived_at === null ? '' : ' · archived'}`,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+export const bodyOptions = (tracker: Pick<Tracker, 'bodiesInOrder'>): FinderOption[] =>
+  tracker.bodiesInOrder.map(({ id, slug, name, jurisdiction, is_demo }) => ({ id, slug, name, sort_name: name, other_names: [], detail: jurisdiction ?? '', note: is_demo ? 'demo data, not real' : undefined }))
 
 const wordsOf = (text: string) =>
   text

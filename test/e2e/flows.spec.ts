@@ -682,7 +682,7 @@ test('a write still on its way holds the tab open, and if it fails after the edi
 
   failWrite()
   // The message is on the list of questions, and leads to the card.
-  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review queue' }).click()
+  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Reviews' }).click()
   await page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` }).getByRole('link', { name: 'Open it' }).click()
   await expect(page).toHaveURL(/\/q\/free-ferry\/review$/)
   await expect(page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` })).toBeVisible()
@@ -695,7 +695,7 @@ test('a write still on its way holds the tab open, and if it fails after the edi
   await expect(page).toHaveURL(/\/editors\/accounts$/)
   // The work is only in this tab, so closing it still asks.
   await askedToStay()
-  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review queue' }).click()
+  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Reviews' }).click()
   await page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` }).getByRole('link', { name: 'Open it' }).click()
   await expect(page.getByLabel(/^Article review note/)).toHaveValue('Heard it again.')
 
@@ -1117,7 +1117,7 @@ test('a news search shows each search and article as a step, with what became of
   await expect(run).toHaveCount(0)
 })
 
-test('a news search run is recorded with its steps, and the page of runs shows it', async ({ page }) => {
+test('a news search run is recorded with its steps, and the past searches show it', async ({ page }) => {
   // No search can be made in tests, so the run stops at its first search and records why.
   await signInAsEditor(page)
   await page.getByRole('button', { name: 'Search the news now' }).click()
@@ -1128,8 +1128,8 @@ test('a news search run is recorded with its steps, and the page of runs shows i
   expect(recorded).toMatchObject({ outcome: 'stopped', steps: 2 })
 
   await run.getByRole('link', { name: 'Every run' }).click()
-  await expect(page).toHaveURL(new RegExp(`/editors/news-runs\\?run=${recorded.id}$`))
-  await expect(page.getByRole('heading', { name: 'Search runs' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/editors/news-reader\\?tab=past-searches&run=${recorded.id}$`))
+  await expect(page).toHaveTitle('Past searches · Sporelight')
   await expect(page.getByRole('list', { name: 'Runs' }).getByRole('link').first()).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('region', { name: 'News search' }).getByRole('heading', { name: 'The news search stopped early' })).toBeVisible()
 })

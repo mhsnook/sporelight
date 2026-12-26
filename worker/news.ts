@@ -445,7 +445,7 @@ const RUN_ROWS = `SELECT r.id, r.started_at, r.started_by, r.outcome, r.finished
 type RunRow = Omit<NewsRun, 'past'> & { past: string | null }
 const runOf = (row: RunRow): NewsRun => ({ ...row, past: row.past ? (JSON.parse(row.past) as PastSearch) : null })
 
-// The latest runs, newest first, for the editor's page of runs. With a
+// The latest runs, newest first, for the editors' past searches. With a
 // question, only the searches of past coverage made for it.
 export async function listRuns(db: D1Database, pastOfQuestion: string | null = null): Promise<NewsRun[]> {
   const rows = await db

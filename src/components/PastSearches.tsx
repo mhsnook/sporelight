@@ -1,30 +1,19 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
-import { NewsRunView, RunLine, useNewsRun, useRunList } from '../components/NewsSearch.tsx'
-import { Syncing } from '../components/bits.tsx'
-import { EditorsHead } from '../components/EditorsArea.tsx'
-import { headTitle } from '../components/PageTitle.tsx'
+import { Link } from '@tanstack/react-router'
+import { NewsRunView, RunLine, useNewsRun, useRunList } from './NewsSearch.tsx'
+import { Syncing } from './bits.tsx'
 
-type RunsSearch = { run?: string }
-
-export const Route = createFileRoute('/_editor/editors/news-runs')({
-  component: NewsRuns,
-  head: () => headTitle('Search runs'),
-  validateSearch: (s: Record<string, unknown>): RunsSearch => ({ run: typeof s.run === 'string' && s.run ? s.run : undefined }),
-})
-
-function NewsRuns() {
-  const search = Route.useSearch()
+// Every run of the news search, with the one asked for open beside the list, or else the newest.
+export function PastSearches({ runId }: { runId: string | undefined }) {
   const runs = useRunList()
   const list = runs.data?.runs ?? []
-  const chosenId = search.run ?? list[0]?.id ?? null
+  const chosenId = runId ?? list[0]?.id ?? null
   const chosen = useNewsRun(chosenId)
 
   return (
-    <div className="space-y-6">
-      <EditorsHead
-        title="Search runs"
-        about="Every run of the news search, scheduled or started by an editor, newest first, with each search it made and what became of each article it read."
-      />
+    <section aria-label="Past searches" className="space-y-6">
+      <p className="max-w-3xl text-muted">
+        Every run of the news search, scheduled or started by an editor, newest first, with each search it made and what became of each article it read.
+      </p>
       {runs.failure && <p className="font-bold">{runs.failure}</p>}
       {!runs.data ? (
         <Syncing />
@@ -36,8 +25,8 @@ function NewsRuns() {
             {list.map((run) => (
               <li key={run.id}>
                 <Link
-                  to="/editors/news-runs"
-                  search={{ run: run.id }}
+                  to="/editors/news-reader"
+                  search={{ tab: 'past-searches', run: run.id }}
                   className={`block rounded-[14px] border-2 border-ink px-3.5 py-2.5 hover:shadow-hard-md ${run.id === chosenId ? 'bg-mint shadow-hard-md' : 'bg-surface'}`}
                 >
                   <RunLine run={run} />
@@ -50,6 +39,6 @@ function NewsRuns() {
           </div>
         </div>
       )}
-    </div>
+    </section>
   )
 }
