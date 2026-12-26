@@ -1,6 +1,5 @@
-import { Link } from '@tanstack/react-router'
 import { useMemo, type FormEvent } from 'react'
-import { holdsOn, type Body, type Certainty, type Decider, type Office, type OfficeHolder } from '../../shared/schema.ts'
+import type { Body, Certainty, Decider, Office, OfficeHolder } from '../../shared/schema.ts'
 import { OFFICE_LIMITS, holdingEdits, holdingInputOf, holdingInserts, holdingProblems, holdingSource, newOffice, officeEdits, officeInputOf, officeProblems, readHoldingForm, readOfficeForm } from '../lib/office-form.ts'
 import { newPerson } from '../lib/person-form.ts'
 import { chambersIn, holderProblems, personChoices, readRoleHolder } from '../lib/role-form.ts'
@@ -124,34 +123,5 @@ export function HoldingForm({ office, editing, onSaved }: { office: Office; edit
       </Section>
       <SaveBar save={save} label={editing ? 'Save changes' : 'Add the holding'} isEdit={!!editing} />
     </form>
-  )
-}
-
-// Offices with whoever holds each on the day viewed, each linking to its page.
-export function OfficeList({ offices }: { offices: Office[] }) {
-  const { tracker } = useTracker()
-  if (offices.length === 0) return <p className="text-sm">None yet.</p>
-  const holdersOf = (office: Office) =>
-    tracker.officeHolders
-      .filter((h) => h.office_id === office.id && holdsOn(h, tracker.asOf))
-      .flatMap((h) => tracker.deciderById.get(h.decider_id)?.name ?? [])
-      .join(', ')
-  return (
-    <ul className="divide-y divide-line border-y border-line">
-      {offices.map((o) => (
-        <li key={o.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-          <span className="min-w-0 flex-1 gap-x-4 @2xl:grid @2xl:grid-cols-2">
-            <span>
-              <span className="font-medium">{o.label}</span>
-              {o.chamber && <span className="text-muted"> · {o.chamber}</span>}
-            </span>
-            <span className="block text-xs text-muted">{holdersOf(o) ? `Held by ${holdersOf(o)}` : 'Vacant'}</span>
-          </span>
-          <Link to="/editors/offices/$officeId" params={{ officeId: o.id }} className="link shrink-0">
-            Edit <span className="sr-only">{o.label}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
   )
 }

@@ -27,15 +27,7 @@ function EditPerson() {
     <div className="space-y-6">
       <PageTitle>{`Edit ${decider.name}`}</PageTitle>
       <div className="space-y-2">
-        <Link to="/editors/people" className="link text-sm">
-          ← People on file
-        </Link>
         <h1 className="h-page">{decider.name}</h1>
-        <p>
-          <Link to="/p/$slug" params={{ slug: decider.slug }} className="link">
-            Public page
-          </Link>
-        </p>
       </div>
 
       <Columns

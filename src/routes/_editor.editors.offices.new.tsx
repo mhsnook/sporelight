@@ -23,13 +23,9 @@ function NewOffice() {
   return (
     <div className="@container space-y-6">
       <div className="space-y-2">
-        {body ? (
+        {body && (
           <Link to="/editors/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
             ← {body.name}
-          </Link>
-        ) : (
-          <Link to="/editors/bodies" hash="at-large" className="link text-sm">
-            ← Rosters
           </Link>
         )}
         <h1 className="h-page">{body ? `A new office in ${body.name}` : 'A new office held at large'}</h1>

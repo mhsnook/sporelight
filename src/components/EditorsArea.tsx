@@ -1,9 +1,11 @@
-import { Link, useMatches } from '@tanstack/react-router'
+import { Link, useMatches, useParams, useSearch } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { Collapsible } from '@base-ui/react/collapsible'
 import { useWaiting } from '../lib/editors-facts.ts'
+import { editorsFormOf } from '../lib/editors-forms.ts'
 import { EDITORS_GROUPS, editorsPageOf, type EditorsPage } from '../lib/editors-pages.ts'
 import { scrollToStart } from '../lib/scroll.ts'
+import { useTracker } from '../lib/tracker.tsx'
 import { BackToStart } from './LayoutParts.tsx'
 import { DownIcon } from './bits.tsx'
 
@@ -93,6 +95,34 @@ export function EditorsArea({ children }: { children: ReactNode }) {
         {children}
       </div>
     </div>
+  )
+}
+
+// A form for a question, a body or a person. It has no sidebar: editors open it from the public page that shows what it changes, and the bar leads back there.
+export function FormFrame({ children }: { children: ReactNode }) {
+  const { tracker, isReady } = useTracker()
+  const routePath = useMatches({ select: (matches) => matches.at(-1)?.fullPath ?? '' })
+  const inSearch = useSearch({ strict: false })
+  const inPath = useParams({ strict: false })
+  const publicPage = isReady ? editorsFormOf(routePath)?.from(tracker, { ...inSearch, ...inPath }) : undefined
+  return (
+    <>
+      <div className="-mx-5 -mt-8 mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-ink bg-editor-deep px-5 py-2 text-sm sm:-mx-8 sm:px-8">
+        <Link to="/editors" className="editor-tag">
+          Editors
+        </Link>
+        <span>This page is for editors only.</span>
+        {publicPage && (
+          <Link to={publicPage.to} params={{ slug: 'slug' in publicPage ? publicPage.slug : '' }} className="link font-semibold">
+            Public page: {publicPage.name}
+          </Link>
+        )}
+      </div>
+      <div className="@container">
+        <BackToStart />
+        {children}
+      </div>
+    </>
   )
 }
 

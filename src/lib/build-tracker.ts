@@ -493,7 +493,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     return office ? [{ office, holder }] : []
   })
   const sittingByOffice = groupBy(
-    tenures.filter((t) => inEffect(t.holder, asOf)),
+    tenures.filter((t) => inEffect(t.holder, asOf)).sort((a, b) => SURENESS[a.holder.certainty] - SURENESS[b.holder.certainty]),
     (t) => t.office.id,
   )
   const officesOf = groupBy(c.questionOffices, (l) => l.question_id)
@@ -1033,6 +1033,7 @@ export function buildTracker<P extends Reviewer = Reviewer>(c: TrackerData<P>, a
     measuresIn,
     asOf,
     upcomingBySeat,
+    sittingByOffice,
     everyRoleByDecider,
     recordFor,
     standingFor,

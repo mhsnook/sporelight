@@ -92,7 +92,7 @@ export const PersonPicker = (props: { id: string; people: PersonOption[]; value:
 
 const FOUND_SHOWN = 8
 
-// The same box as a way to a person's page for editors: each row is a link there.
+// The same box as a way to a person's page: each row is a link there.
 export const PersonFinder = ({ id, people }: { id: string; people: PersonOption[] }) => (
-  <PersonBox id={id} people={people} value={null} limit={FOUND_SHOWN} linkFor={(p) => <Link to="/editors/people/$slug" params={{ slug: p.slug }} tabIndex={-1} />} />
+  <PersonBox id={id} people={people} value={null} limit={FOUND_SHOWN} linkFor={(p) => <Link to="/p/$slug" params={{ slug: p.slug }} tabIndex={-1} />} />
 )

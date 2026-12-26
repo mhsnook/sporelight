@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { query } from './db.ts'
-import { TODAY, openEditorsPage, partyWrite, signInAsEditor } from './fixtures.ts'
+import { TODAY, partyWrite, signInAsEditor } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -11,9 +11,9 @@ const RANDOM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-/
 type SeatRow = { id: string; label: string; chamber: string | null; region: string | null; is_voting: number }
 const seatsOf = (bodyId: string) => query<SeatRow>(`SELECT id, label, chamber, region, is_voting FROM seats WHERE body_id = '${bodyId}' ORDER BY label`)
 
-// Adds a body from /editors/bodies and returns its row, with the editor left on its page.
+// Adds a body from /questions and returns its row, with the editor left on its page.
 async function addBody(page: Page, name: string, fill: (form: Locator) => Promise<void> = async () => {}) {
-  await page.goto('/editors/bodies')
+  await page.goto('/questions')
   await page.getByRole('link', { name: 'Add a body' }).click()
   const form = page.getByRole('form', { name: 'The new body' })
   await form.getByLabel('Name', { exact: true }).fill(name)
@@ -67,7 +67,7 @@ test('an editor adds a body with two chambers and its seats, puts someone in a s
   const person = `Rowan Pike ${stamp}`
   await signInAsEditor(page)
 
-  await openEditorsPage(page, 'Rosters')
+  await page.goto('/questions')
   await page.getByRole('link', { name: 'Add a body' }).click()
   await page.getByRole('button', { name: 'Add the body' }).click()
   await expect(page.getByRole('alert')).toContainText('The body needs a name.')
@@ -220,7 +220,7 @@ test('a body with nothing hanging from it can be removed', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Removing' })).toContainText('Nothing hangs from this body')
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Remove this body' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Rosters' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Questions' })).toBeVisible()
   await expect.poll(() => query(`SELECT id FROM bodies WHERE id = '${body.id}'`)).toEqual([])
 })
 

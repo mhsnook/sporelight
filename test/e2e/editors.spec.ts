@@ -1,9 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { datesIn } from '../../shared/dates.ts'
 import type { Instance } from '../../shared/instance.ts'
 import { DEFAULT_DATE_STYLE, dayIn } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { editorPage, insert, openAccountMenu, partyWrite, signInWithCode, TODAY } from './fixtures.ts'
+import { editorId, editorPage, insert, openAccountMenu, partyWrite, signInWithCode, TODAY } from './fixtures.ts'
 
 test('an editor makes a signed-in member an editor from /editors/accounts, and the member then sees the editor links', async ({ page, browser }) => {
   const stamp = Date.now()
@@ -43,43 +43,44 @@ test('an editor makes a signed-in member an editor from /editors/accounts, and t
   await editor.context().close()
 })
 
-test('an editor reaches a body’s page, a seat’s page and a person’s page from the account menu by clicking', async ({ browser }) => {
+test('an editor goes from a body’s public page to a seat’s form and back, and from the list of people to a person’s form', async ({ browser }) => {
   const editor = await editorPage(browser)
-  const countIn = (table: string) => query<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)[0].n
   await editor.goto('/')
   await (await openAccountMenu(editor)).getByRole('menuitem', { name: 'Editors' }).click()
   await expect(editor.getByRole('heading', { level: 1, name: 'Editors' })).toBeVisible()
-  const list = editor.getByRole('region', { name: 'Content' })
-  await expect(list.getByRole('link', { name: /^People on file/ })).toContainText(`${countIn('deciders')} on file`)
-  await list.getByRole('link', { name: /^Rosters/ }).click()
-  await expect(editor.getByRole('heading', { name: `Rosters ${countIn('bodies')}`, exact: true })).toBeVisible()
-  await expect(editor).toHaveURL(/\/editors\/bodies$/)
-  await editor.getByRole('link', { name: 'Edit Harbor City Council' }).click()
-  await expect(editor.getByRole('heading', { level: 1, name: 'Harbor City Council' })).toBeVisible()
+  await editor.getByRole('main').getByRole('link', { name: 'Questions' }).click()
+  await editor.getByRole('link', { name: 'Harbor City Council', exact: true }).click()
+  await expect(editor).toHaveURL(/\/b\/harbor-city-council$/)
+  await expect(editor.getByRole('link', { name: 'Party colours' })).toHaveAttribute('href', '/editors/bodies/harbor-city-council#party-colors')
+  await expect(editor.getByRole('link', { name: 'Add seats' })).toBeVisible()
   await editor.getByRole('region', { name: 'Seats' }).getByRole('link', { name: 'Edit Ward 4' }).click()
   await expect(editor).toHaveURL(/\/editors\/seats\/[^/]+$/)
   await expect(editor.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible()
+  await expect(editor.getByText('This page is for editors only.')).toBeVisible()
+  await expect(editor.getByRole('navigation', { name: 'Editors' })).toHaveCount(0)
+  await editor.getByRole('link', { name: 'Public page: Harbor City Council' }).click()
+  await editor.getByRole('link', { name: 'Edit this body' }).click()
+  await expect(editor.getByRole('form', { name: 'Edit the body' })).toBeVisible()
 
-  await editor.getByRole('link', { name: '← Harbor City Council' }).click()
-  await editor.getByRole('link', { name: '← Rosters' }).click()
-  await editor.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'People on file' }).click()
-  await expect(editor.getByRole('heading', { name: `People on file ${countIn('deciders')}`, exact: true })).toBeVisible()
+  await editor.goto('/people')
+  await expect(editor.getByRole('link', { name: 'Add an office held at large' })).toHaveAttribute('href', '/editors/offices/new')
   const search = editor.getByLabel('Find someone')
   await search.fill('nobody by this name')
   await expect(editor.getByText('0 people', { exact: true })).toBeVisible()
   await search.fill('whitlock')
   const found = editor.getByRole('listbox').getByRole('option')
   await expect(found).toHaveText([/^Tomas Whitlock/])
-  await expect(found).toHaveAttribute('href', '/editors/people/tomas-whitlock')
   await found.click()
+  await expect(editor).toHaveURL(/\/p\/tomas-whitlock$/)
+  await editor.getByRole('link', { name: 'Edit Tomas Whitlock' }).click()
   await expect(editor).toHaveURL(/\/editors\/people\/tomas-whitlock$/)
-  await expect(editor.getByRole('heading', { level: 1, name: 'Tomas Whitlock' })).toBeVisible()
+  await expect(editor.getByRole('link', { name: 'Public page: Tomas Whitlock' })).toBeVisible()
   await editor.context().close()
 })
 
 test('an editor finds a person from the keyboard: arrows move, Escape clears, and Enter opens the person’s page', async ({ browser }) => {
   const editor = await editorPage(browser)
-  await editor.goto('/editors/people')
+  await editor.goto('/people')
   const search = editor.getByRole('combobox', { name: 'Find someone' })
   const found = editor.getByRole('listbox').getByRole('option')
   await search.focus()
@@ -107,24 +108,17 @@ test('an editor finds a person from the keyboard: arrows move, Escape clears, an
 
 test('the sidebar stays in view down a long page, marks the page a record belongs to, and goes to the others', async ({ browser }) => {
   const editor = await editorPage(browser)
+  await editor.setViewportSize({ width: 1280, height: 600 })
   const sidebar = editor.getByRole('navigation', { name: 'Editors' })
   const current = sidebar.locator('[aria-current]')
-  const seats = editor.getByRole('region', { name: 'Seats' }).getByRole('link', { name: /^Edit / })
-  await editor.goto('/editors/bodies')
-  await editor.getByRole('link', { name: 'Edit United States Congress' }).click()
-  await seats.last().scrollIntoViewIfNeeded()
+  await editor.goto('/editors/news-reader')
+  await editor.getByRole('main').getByRole('region').last().scrollIntoViewIfNeeded()
   await expect(editor.getByRole('banner')).not.toBeInViewport()
   await expect(sidebar.getByRole('link', { name: 'Accounts' })).toBeInViewport()
-  await expect(current).toHaveText(['Rosters'])
-  await seats.last().click()
-  await expect(editor).toHaveURL(/\/editors\/seats\/[^/]+$/)
-  await expect(current).toHaveText(['Rosters'])
-  await editor.goto('/q/free-ferry/edit')
-  await expect(current).toHaveText(['Questions'])
+  await expect(current).toHaveText(['News reader'])
+  await editor.goto(`/editors/accounts/${editorId()}`)
+  await expect(current).toHaveText(['Accounts'])
 
-  await sidebar.getByRole('link', { name: 'People on file' }).click()
-  await expect(editor.getByRole('heading', { level: 1, name: /^People on file/ })).toBeVisible()
-  await expect(current).toHaveText(['People on file'])
   await sidebar.getByRole('link', { name: 'Editors' }).click()
   await expect(editor.getByRole('heading', { level: 1, name: 'Editors' })).toBeVisible()
   await expect(current).toHaveText(['Editors'])
@@ -163,7 +157,9 @@ test('the addresses the editors’ pages had before lead to where they are now, 
   const editor = await editorPage(browser)
   const moved = {
     '/admin': '/editors',
-    '/admin?as=2027-01-03#people': '/editors/people?as=2027-01-03#people',
+    '/admin?as=2027-01-03#people': '/people?as=2027-01-03#people',
+    '/editors/bodies#at-large': '/people#at-large',
+    '/editors/questions?as=2027-01-03': '/questions?as=2027-01-03',
     '/admin/bodies/us-congress?q=sto#seats': '/editors/bodies/us-congress?q=sto#seats',
     '/admin/people/tomas-whitlock': '/editors/people/tomas-whitlock',
     '/news/reader': '/editors/news-reader',
@@ -199,16 +195,24 @@ test('the Site page says which outside services the site uses and whether the co
   await editor.context().close()
 })
 
-test('an editor archives a question from /editors/questions, which leaves /questions while its page still works, and unarchives it', async ({ page, browser }) => {
+// On /questions, what an editor does with a question is under its card, in the same item of the list.
+const onQuestions = (page: Page, title: string) => page.getByRole('listitem').filter({ has: page.getByRole('link', { name: title }) })
+
+test('an editor archives a question on /questions, which leaves it for everyone else while its page still works, and unarchives it', async ({ page, browser }) => {
   const editor = await editorPage(browser)
-  await editor.goto('/editors/questions')
-  const row = editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: 'Whether to support keeping the cruise ship berth fee' }) })
+  await editor.goto('/questions')
+  const row = onQuestions(editor, 'Whether to support keeping the cruise ship berth fee')
   await row.getByRole('button', { name: 'Archive' }).click()
-  await expect(editor.getByRole('heading', { name: /Archived/ })).toBeVisible()
+  await expect(editor.getByRole('region', { name: /^Archived/ }).getByText('Whether to support keeping the cruise ship berth fee')).toBeVisible()
 
   await page.goto('/questions')
   await expect(page.getByRole('heading', { name: 'Whether to support a fare-free harbor ferry' }).first()).toBeVisible()
   await expect(page.getByText('Whether to support keeping the cruise ship berth fee')).toHaveCount(0)
+  // Nothing an editor has is shown to anyone else.
+  const main = page.getByRole('main')
+  await expect(main.getByText(/in the news|^Archived/i)).toHaveCount(0)
+  await expect(main.getByRole('button')).toHaveCount(0)
+  await expect(main.getByRole('link', { name: /^(Edit|Review|Add)\b/ })).toHaveCount(0)
   await page.goto('/q/berth-fee')
   await expect(page.getByRole('heading', { name: 'Whether to support keeping the cruise ship berth fee' })).toBeVisible()
 
@@ -217,26 +221,19 @@ test('an editor archives a question from /editors/questions, which leaves /quest
   await editor.context().close()
 })
 
-test('an editor opens a question on /editors/questions to find its sub-questions, and edits and archives them there', async ({ browser }) => {
-  const stored = query<{ parent_id: string | null }>(`SELECT parent_id FROM questions WHERE archived_at IS NULL`)
-  const under = stored.filter((q) => q.parent_id).length
+test('an editor opens a question on /questions to find its sub-questions, and edits and archives them there', async ({ browser }) => {
   const editor = await editorPage(browser)
-  await editor.goto('/editors/questions')
-  await expect(editor.getByRole('heading', { name: `Questions ${stored.length - under} top-level, ${under} sub-questions`, exact: true })).toBeVisible()
-
-  const titled = (title: string) => editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: title, exact: true }) })
-  const ferry = titled('Whether to support a fare-free harbor ferry')
+  await editor.goto('/questions')
+  const ferry = onQuestions(editor, 'Whether to support a fare-free harbor ferry').first()
   // The innermost row, as the question's own list item holds it too.
-  const ordinance = titled('Whether to support Ordinance 26-114').last()
-  const group = ferry.getByText('1 measure, 1 ask under Fare-free ferry')
-  await expect(group).toBeVisible()
-  await expect(ordinance).toHaveCount(0)
-  await expect(titled('Whether to support keeping the cruise ship berth fee').locator('summary')).toHaveCount(0)
+  const ordinance = onQuestions(editor, 'Whether to support Ordinance 26-114').last()
+  await expect(ferry.getByText('In the news', { exact: true }).first()).toBeVisible()
+  await expect(onQuestions(editor, 'Whether to support keeping the cruise ship berth fee').locator('summary')).toHaveCount(0)
 
-  await group.click()
+  await ferry.getByText('1 measure, 1 ask under Fare-free ferry').click()
   await expect(ferry.getByRole('listitem')).toHaveCount(2)
   await expect(ordinance).toContainText('measure')
-  await expect(titled('Whether to support publishing the fiscal note before the vote').last()).toContainText('ask')
+  await expect(onQuestions(editor, 'Whether to support publishing the fiscal note before the vote').last()).toContainText('ask')
 
   // Archived on its own it leaves the group, and its row names the question it is under.
   await ordinance.getByRole('button', { name: 'Archive' }).click()
@@ -248,6 +245,7 @@ test('an editor opens a question on /editors/questions to find its sub-questions
 
   await ordinance.getByRole('link', { name: 'Edit' }).click()
   await expect(editor).toHaveURL(/\/q\/[^/]*26-114\/edit$/)
+  await expect(editor.getByRole('link', { name: 'Public page: Whether to support Ordinance 26-114' })).toBeVisible()
   await editor.context().close()
 })
 
@@ -260,9 +258,8 @@ test('closing or archiving a question says how many under it stop taking evidenc
   await editor.getByRole('button', { name: 'Cancel' }).click()
 
   // Viewing another day does not change what is asked: archiving acts today.
-  await editor.goto('/editors/questions?as=2027-01-03')
-  const titled = (title: string) => editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: title, exact: true }) })
-  const ferry = titled('Whether to support a fare-free harbor ferry')
+  await editor.goto('/questions?as=2027-01-03')
+  const ferry = onQuestions(editor, 'Whether to support a fare-free harbor ferry').first()
   const archivedHeading = editor.getByRole('heading', { name: /^Archived/ })
   // The question's own button comes before those of the rows under it.
   await ferry.getByRole('button', { name: 'Archive' }).first().click()
@@ -300,11 +297,11 @@ test('a body’s editor page lists a question’s sub-questions under it, leaves
   const made = await partyWrite(request, [insert('questions', [{ ...ferry, is_hot: false, id: elsewhere, slug: elsewhere, parent_id: ferry.id, body_id: port.id, title: elsewhere, short_title: elsewhere }])])
   expect(made.ok(), await made.text()).toBe(true)
   try {
-    // The list of questions counts the new one, so the body's page leaves it out on purpose and not because it has yet to arrive.
-    await editor.goto('/editors/questions')
+    // The list on /questions counts the new one, so the body's page leaves it out on purpose and not because it has yet to arrive.
+    await editor.goto('/questions')
     await expect(editor.getByText('2 measures, 1 ask under Fare-free ferry')).toBeVisible()
-    await editor.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Rosters' }).click()
-    await editor.getByRole('link', { name: 'Edit Harbor City Council' }).click()
+    await editor.getByRole('link', { name: 'Harbor City Council', exact: true }).click()
+    await editor.getByRole('link', { name: 'Edit this body' }).click()
     const questions = editor.getByRole('region', { name: 'Questions' })
     await expect(questions.getByRole('link', { name: 'Edit Ordinance 26-114' })).toHaveCount(0)
     await questions.getByText('1 measure, 1 ask under Fare-free ferry').click()

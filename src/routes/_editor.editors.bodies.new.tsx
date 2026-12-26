@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useTracker } from '../lib/tracker.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { BodyForm } from '../components/BodyForm.tsx'
@@ -13,9 +13,6 @@ function NewBody() {
   return (
     <div className="@container space-y-6">
       <div className="space-y-2">
-        <Link to="/editors/bodies" className="link text-sm">
-          ← Rosters
-        </Link>
         <h1 className="h-page">A new body</h1>
         <p className="text-muted">Once it is added, give it seats, then put people in them and questions to it.</p>
       </div>
