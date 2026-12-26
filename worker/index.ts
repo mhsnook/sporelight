@@ -230,7 +230,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext): Promise<Res
     if (url.pathname === '/api/editor/news-runs' && req.method === 'GET') return Response.json({ runs: await listRuns(env.DB, url.searchParams.get('past_of')) })
     if (url.pathname === '/api/editor/news-reader' && req.method === 'GET') return Response.json(await newsReader(env))
     if (url.pathname === '/api/editor/news-reader' && req.method === 'POST') return changeReaderSettings(req, env)
-    // For /admin: when each account was made, which is not public, and when its latest session was last used. A session ends when its person signs out, so the second can be missing.
+    // For /editors/accounts: when each account was made, which is not public, and when its latest session was last used. A session ends when its person signs out, so the second can be missing.
     if (url.pathname === '/api/editor/account-dates' && req.method === 'GET') {
       const dates = await env.DB.prepare(
         `SELECT u.id, u."createdAt" AS joined, MAX(s."updatedAt") AS last_seen FROM auth_users u LEFT JOIN auth_sessions s ON s."userId" = u.id GROUP BY u.id`,

@@ -45,7 +45,7 @@ test('an editor reads what a member posted, deactivates them with their reviews 
   await expect(comment).toContainText(name)
 
   const editor = await editorPage(browser)
-  await editor.goto('/admin')
+  await editor.goto('/editors/accounts')
   await editor.getByRole('link', { name }).click()
   await expect(editor.getByRole('heading', { name })).toBeVisible()
   const review = editor.getByTestId('posted-review')

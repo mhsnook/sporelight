@@ -189,7 +189,7 @@ function Board() {
                 onChoose={(view) => set({ view })}
               />
               {partyOf && isEditor && (
-                <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="party-colors" className="link text-sm">
+                <Link to="/editors/bodies/$slug" params={{ slug: body.slug }} hash="party-colors" className="link text-sm">
                   Choose these colours on the body’s page
                 </Link>
               )}
@@ -452,7 +452,7 @@ function EditorTools({ question, body }: { question: FramedQuestion; body: Body 
       </Link>
       <CloseQuestion question={question} />
       {body && (
-        <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} className="btn btn-editor">
+        <Link to="/editors/bodies/$slug" params={{ slug: body.slug }} className="btn btn-editor">
           Edit {body.name}
         </Link>
       )}
@@ -560,7 +560,7 @@ function SeatCard({ row, question, nearby }: { row: HeldSeat; question: FramedQu
 function AddRunning({ seat, question, compact }: { seat: Seat; question: FramedQuestion; compact?: boolean }) {
   if (!useIsEditor()) return null
   return (
-    <Link to="/admin/roles/new" search={{ seat: seat.id, running: true, question: question.slug }} className={compact ? 'mt-1 block text-xs link' : 'block border-t border-line py-1.5 pr-3 pl-4 text-xs link'}>
+    <Link to="/editors/roles/new" search={{ seat: seat.id, running: true, question: question.slug }} className={compact ? 'mt-1 block text-xs link' : 'block border-t border-line py-1.5 pr-3 pl-4 text-xs link'}>
       Add someone running <span className="sr-only">for {seat.label}</span>
     </Link>
   )

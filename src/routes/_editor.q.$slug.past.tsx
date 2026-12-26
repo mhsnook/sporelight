@@ -94,7 +94,7 @@ function PastSearchPage({ question, bodyName, refusal }: { question: FramedQuest
             <Field label="Search for" id="terms" hint="The words the coverage would use, such as the name of the bill. Each search adds a month and year to them.">
               <input id="terms" className="field" value={asked.terms} onChange={set('terms')} maxLength={300} required />
             </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 @md:grid-cols-2">
               <Field label="From" id="from">
                 <DayInput id="from" value={asked.from} onChange={(from) => setAsked({ ...asked, from })} max={day} required />
               </Field>
@@ -148,7 +148,7 @@ const EarlierSearches = memo(function EarlierSearches({ runs, failure, onRefill 
                   {started} · {runSummary(run, new Date())}
                 </p>
                 <p className="flex flex-wrap gap-4">
-                  <Link to="/news/runs" search={{ run: run.id }} className="link">
+                  <Link to="/editors/news-runs" search={{ run: run.id }} className="link">
                     Steps <span className="sr-only">of the search started {started}</span>
                   </Link>
                   <button type="button" className="link cursor-pointer" onClick={() => onRefill({ terms: past.terms, from: past.from, to: past.to, site: past.site ?? '' })}>

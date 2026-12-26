@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { datesIn } from '../../shared/dates.ts'
+import type { Instance } from '../../shared/instance.ts'
 import { DEFAULT_DATE_STYLE, dayIn } from '../../shared/schema.ts'
 import { query } from './db.ts'
 import { editorPage, insert, openAccountMenu, partyWrite, signInWithCode, TODAY } from './fixtures.ts'
 
-test('an editor makes a signed-in member an editor from /admin, and the member then sees the editor links', async ({ page, browser }) => {
+test('an editor makes a signed-in member an editor from /editors/accounts, and the member then sees the editor links', async ({ page, browser }) => {
   const stamp = Date.now()
   const name = `Promoted ${stamp}`
   await page.goto('/')
@@ -17,12 +18,12 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   const [{ createdAt }] = query<{ createdAt: string }>(`SELECT createdAt FROM auth_users WHERE email = 'promoted-${stamp}@example.org'`)
   const joined = datesIn(DEFAULT_DATE_STYLE).formatDate(createdAt)
   await expect(profile.getByText(joined, { exact: true })).toBeVisible()
-  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Sign out'])
-  await page.goto('/admin')
+  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Review queue', 'Sign out'])
+  await page.goto('/editors')
   await expect(page.getByRole('heading', { name: 'Editors only' })).toBeVisible()
 
   const editor = await editorPage(browser)
-  await editor.goto('/admin')
+  await editor.goto('/editors/accounts')
   await expect(editor.getByRole('navigation', { name: 'Editors' })).toBeVisible()
   await expect(editor.getByRole('listitem').filter({ hasText: name }).getByText(joined, { exact: true })).toBeVisible()
   await editor.getByLabel(`Role of ${name}`).selectOption('editor')
@@ -31,52 +32,54 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   // The room closes the member's socket so it reconnects as an editor; the Worker tests cover that. Under the
   // Vite dev server the browser is not told of the close, so this page is reloaded.
   await page.reload()
-  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Getting started', 'Review queue', 'Admin', 'Sign out'])
+  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Review queue', 'Getting started', 'Editors', 'Sign out'])
   await page.goto('/profile')
   await expect(profile.getByText('Editors also manage questions and people, and run the news search.')).toBeVisible()
 
   await editor.getByLabel(`Role of ${name}`).selectOption('member')
   await expect(editor.getByLabel(`Role of ${name}`)).toHaveValue('member')
   await page.reload()
-  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Sign out'])
+  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Review queue', 'Sign out'])
   await editor.context().close()
 })
 
-test('an editor reaches a body’s page, a seat’s page and a person’s page from /admin by clicking', async ({ browser }) => {
+test('an editor reaches a body’s page, a seat’s page and a person’s page from the account menu by clicking', async ({ browser }) => {
   const editor = await editorPage(browser)
   const countIn = (table: string) => query<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)[0].n
   await editor.goto('/')
-  await (await openAccountMenu(editor)).getByRole('menuitem', { name: 'Admin' }).click()
-  await expect(editor.getByRole('heading', { name: `Bodies ${countIn('bodies')}`, exact: true })).toBeVisible()
-  await expect(editor.getByRole('heading', { name: `People ${countIn('deciders')}`, exact: true })).toBeVisible()
-
-  await editor.getByRole('link', { name: 'All bodies' }).click()
-  await expect(editor).toHaveURL(/\/admin\/bodies$/)
+  await (await openAccountMenu(editor)).getByRole('menuitem', { name: 'Editors' }).click()
+  await expect(editor.getByRole('heading', { level: 1, name: 'Editors' })).toBeVisible()
+  const list = editor.getByRole('region', { name: 'Content' })
+  await expect(list.getByRole('link', { name: /^People on file/ })).toContainText(`${countIn('deciders')} on file`)
+  await list.getByRole('link', { name: /^Rosters/ }).click()
+  await expect(editor.getByRole('heading', { name: `Rosters ${countIn('bodies')}`, exact: true })).toBeVisible()
+  await expect(editor).toHaveURL(/\/editors\/bodies$/)
   await editor.getByRole('link', { name: 'Edit Harbor City Council' }).click()
   await expect(editor.getByRole('heading', { level: 1, name: 'Harbor City Council' })).toBeVisible()
   await editor.getByRole('region', { name: 'Seats' }).getByRole('link', { name: 'Edit Ward 4' }).click()
-  await expect(editor).toHaveURL(/\/admin\/seats\/[^/]+$/)
+  await expect(editor).toHaveURL(/\/editors\/seats\/[^/]+$/)
   await expect(editor.getByRole('heading', { level: 1, name: 'Ward 4' })).toBeVisible()
 
   await editor.getByRole('link', { name: '← Harbor City Council' }).click()
-  await editor.getByRole('link', { name: '← Bodies' }).click()
-  await editor.getByRole('link', { name: '← Admin' }).click()
+  await editor.getByRole('link', { name: '← Rosters' }).click()
+  await editor.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'People on file' }).click()
+  await expect(editor.getByRole('heading', { name: `People on file ${countIn('deciders')}`, exact: true })).toBeVisible()
   const search = editor.getByLabel('Find someone')
   await search.fill('nobody by this name')
   await expect(editor.getByText('0 people', { exact: true })).toBeVisible()
   await search.fill('whitlock')
   const found = editor.getByRole('listbox').getByRole('option')
   await expect(found).toHaveText([/^Tomas Whitlock/])
-  await expect(found).toHaveAttribute('href', '/admin/people/tomas-whitlock')
+  await expect(found).toHaveAttribute('href', '/editors/people/tomas-whitlock')
   await found.click()
-  await expect(editor).toHaveURL(/\/admin\/people\/tomas-whitlock$/)
+  await expect(editor).toHaveURL(/\/editors\/people\/tomas-whitlock$/)
   await expect(editor.getByRole('heading', { level: 1, name: 'Tomas Whitlock' })).toBeVisible()
   await editor.context().close()
 })
 
 test('an editor finds a person from the keyboard: arrows move, Escape clears, and Enter opens the person’s page', async ({ browser }) => {
   const editor = await editorPage(browser)
-  await editor.goto('/admin')
+  await editor.goto('/editors/people')
   const search = editor.getByRole('combobox', { name: 'Find someone' })
   const found = editor.getByRole('listbox').getByRole('option')
   await search.focus()
@@ -102,36 +105,103 @@ test('an editor finds a person from the keyboard: arrows move, Escape clears, an
   await editor.context().close()
 })
 
-test('the editors’ bar stays in view down a long page, marks the section the page is in, and goes to the others', async ({ browser }) => {
+test('the sidebar stays in view down a long page, marks the page a record belongs to, and goes to the others', async ({ browser }) => {
   const editor = await editorPage(browser)
-  const bar = editor.getByRole('navigation', { name: 'Editors' })
-  const current = bar.locator('[aria-current]')
-  await editor.goto('/admin/bodies')
+  const sidebar = editor.getByRole('navigation', { name: 'Editors' })
+  const current = sidebar.locator('[aria-current]')
+  const seats = editor.getByRole('region', { name: 'Seats' }).getByRole('link', { name: /^Edit / })
+  await editor.goto('/editors/bodies')
   await editor.getByRole('link', { name: 'Edit United States Congress' }).click()
-  await editor.getByRole('region', { name: 'Seats' }).getByRole('link', { name: /^Edit / }).last().scrollIntoViewIfNeeded()
+  await seats.last().scrollIntoViewIfNeeded()
   await expect(editor.getByRole('banner')).not.toBeInViewport()
-  await expect(bar).toBeInViewport()
-  await expect(current).toHaveText(['Bodies'])
+  await expect(sidebar.getByRole('link', { name: 'Accounts' })).toBeInViewport()
+  await expect(current).toHaveText(['Rosters'])
+  await seats.last().click()
+  await expect(editor).toHaveURL(/\/editors\/seats\/[^/]+$/)
+  await expect(current).toHaveText(['Rosters'])
+  await editor.goto('/q/free-ferry/edit')
+  await expect(current).toHaveText(['Questions'])
 
-  await bar.getByRole('link', { name: 'People' }).click()
-  await expect(editor.getByRole('heading', { name: /^People/ })).toBeInViewport()
-  await expect(current).toHaveText(['People'])
-  await editor.getByRole('contentinfo').scrollIntoViewIfNeeded()
-  await expect(editor.getByRole('heading', { name: /^People/ })).not.toBeInViewport()
-  await bar.getByRole('link', { name: 'People' }).click()
-  await expect(editor.getByRole('heading', { name: /^People/ })).toBeInViewport()
-  await bar.getByRole('link', { name: 'Review' }).click()
+  await sidebar.getByRole('link', { name: 'People on file' }).click()
+  await expect(editor.getByRole('heading', { level: 1, name: /^People on file/ })).toBeVisible()
+  await expect(current).toHaveText(['People on file'])
+  await sidebar.getByRole('link', { name: 'Editors' }).click()
+  await expect(editor.getByRole('heading', { level: 1, name: 'Editors' })).toBeVisible()
+  await expect(current).toHaveText(['Editors'])
+  await sidebar.getByRole('link', { name: 'Review queue' }).click()
   await expect(editor.getByRole('heading', { name: 'Review queue' })).toBeVisible()
-  await expect(current).toHaveText(['Review'])
-  await bar.getByRole('link', { name: 'Admin' }).click()
-  await expect(editor.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible()
-  await expect(current).toHaveText(['Admin'])
+  await expect(sidebar).toHaveCount(0)
   await editor.context().close()
 })
 
-test('an editor archives a question from /admin, which leaves /questions while its page still works, and unarchives it', async ({ page, browser }) => {
+test('on a phone /editors is the list, and each page under it has a bar that names the page and opens the same list', async ({ browser }) => {
   const editor = await editorPage(browser)
-  await editor.goto('/admin')
+  await editor.setViewportSize({ width: 390, height: 844 })
+  const bar = editor.getByRole('navigation', { name: 'Editors' })
+  await editor.goto('/editors')
+  const site = editor.getByRole('main').getByRole('link', { name: /^Site/ })
+  await expect(site).toContainText('UTC')
+  await expect(bar).toHaveCount(0)
+  await site.click()
+
+  const opener = bar.getByRole('button')
+  await expect(opener).toHaveAccessibleName(/Site$/)
+  await expect(opener).toHaveAttribute('aria-expanded', 'false')
+  await expect(bar.getByRole('link')).toHaveText(['Editors'])
+  await opener.click()
+  await expect(bar.locator('[aria-current]')).toHaveText(['Site'])
+  await bar.getByRole('link', { name: 'Accounts' }).click()
+  await expect(editor.getByRole('heading', { level: 1, name: /^Accounts/ })).toBeVisible()
+  await expect(opener).toHaveAccessibleName(/Accounts$/)
+  await expect(opener).toHaveAttribute('aria-expanded', 'false')
+  await bar.getByRole('link', { name: 'Editors' }).click()
+  await expect(editor).toHaveURL(/\/editors$/)
+  await editor.context().close()
+})
+
+test('the addresses the editors’ pages had before lead to where they are now, with their search values and hashes', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  const moved = {
+    '/admin': '/editors',
+    '/admin?as=2027-01-03#people': '/editors/people?as=2027-01-03#people',
+    '/admin/bodies/us-congress?q=sto#seats': '/editors/bodies/us-congress?q=sto#seats',
+    '/admin/people/tomas-whitlock': '/editors/people/tomas-whitlock',
+    '/news/reader': '/editors/news-reader',
+    '/news/runs?run=no-such-run': '/editors/news-runs?run=no-such-run',
+  }
+  for (const [before, now] of Object.entries(moved)) {
+    await editor.goto(before)
+    await expect(editor.getByRole('heading', { level: 1 })).toBeVisible()
+    expect(editor.url().replace(new URL(editor.url()).origin, '')).toBe(now)
+  }
+  await editor.context().close()
+})
+
+test('the Site page says which outside services the site uses and whether the contact form has a mailbox, with the setting behind each', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  const instance = (await (await editor.request.get('/api/instance')).json()) as Instance
+  await editor.goto('/editors/site')
+  const connections = editor.getByRole('region', { name: 'Contact and connections' })
+  for (const { name } of instance.services) await expect(connections.getByText(name, { exact: true })).toBeVisible()
+  await expect(connections).toContainText('ARCHIVE_ORG_KEY')
+
+  const contactForm = connections.locator('dl > div').filter({ has: editor.getByText('Contact form', { exact: true }) })
+  await expect(contactForm).toContainText('CONTACT_TO')
+  await expect(contactForm).toContainText(instance.contact ? 'It has a mailbox' : 'Not offered')
+  await editor.route('**/api/instance', (route) => route.fulfill({ json: { ...instance, contact: !instance.contact } }))
+  await editor.reload()
+  await expect(contactForm).toContainText(instance.contact ? 'Not offered' : 'It has a mailbox')
+
+  await editor.unroute('**/api/instance')
+  await editor.route('**/api/instance', (route) => route.fulfill({ status: 500 }))
+  await editor.reload()
+  await expect(connections).toContainText('could not be read')
+  await editor.context().close()
+})
+
+test('an editor archives a question from /editors/questions, which leaves /questions while its page still works, and unarchives it', async ({ page, browser }) => {
+  const editor = await editorPage(browser)
+  await editor.goto('/editors/questions')
   const row = editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: 'Whether to support keeping the cruise ship berth fee' }) })
   await row.getByRole('button', { name: 'Archive' }).click()
   await expect(editor.getByRole('heading', { name: /Archived/ })).toBeVisible()
@@ -147,11 +217,11 @@ test('an editor archives a question from /admin, which leaves /questions while i
   await editor.context().close()
 })
 
-test('an editor opens a question on /admin to find its sub-questions, and edits and archives them there', async ({ browser }) => {
+test('an editor opens a question on /editors/questions to find its sub-questions, and edits and archives them there', async ({ browser }) => {
   const stored = query<{ parent_id: string | null }>(`SELECT parent_id FROM questions WHERE archived_at IS NULL`)
   const under = stored.filter((q) => q.parent_id).length
   const editor = await editorPage(browser)
-  await editor.goto('/admin')
+  await editor.goto('/editors/questions')
   await expect(editor.getByRole('heading', { name: `Questions ${stored.length - under} top-level, ${under} sub-questions`, exact: true })).toBeVisible()
 
   const titled = (title: string) => editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: title, exact: true }) })
@@ -190,7 +260,7 @@ test('closing or archiving a question says how many under it stop taking evidenc
   await editor.getByRole('button', { name: 'Cancel' }).click()
 
   // Viewing another day does not change what is asked: archiving acts today.
-  await editor.goto('/admin?as=2027-01-03')
+  await editor.goto('/editors/questions?as=2027-01-03')
   const titled = (title: string) => editor.getByRole('listitem').filter({ has: editor.getByRole('link', { name: title, exact: true }) })
   const ferry = titled('Whether to support a fare-free harbor ferry')
   const archivedHeading = editor.getByRole('heading', { name: /^Archived/ })
@@ -230,10 +300,11 @@ test('a body’s editor page lists a question’s sub-questions under it, leaves
   const made = await partyWrite(request, [insert('questions', [{ ...ferry, is_hot: false, id: elsewhere, slug: elsewhere, parent_id: ferry.id, body_id: port.id, title: elsewhere, short_title: elsewhere }])])
   expect(made.ok(), await made.text()).toBe(true)
   try {
-    // /admin counts the new one, so the body's page leaves it out on purpose and not because it has yet to arrive.
-    await editor.goto('/admin')
+    // The list of questions counts the new one, so the body's page leaves it out on purpose and not because it has yet to arrive.
+    await editor.goto('/editors/questions')
     await expect(editor.getByText('2 measures, 1 ask under Fare-free ferry')).toBeVisible()
-    await editor.getByRole('link', { name: 'Harbor City Council', exact: true }).click()
+    await editor.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Rosters' }).click()
+    await editor.getByRole('link', { name: 'Edit Harbor City Council' }).click()
     const questions = editor.getByRole('region', { name: 'Questions' })
     await expect(questions.getByRole('link', { name: 'Edit Ordinance 26-114' })).toHaveCount(0)
     await questions.getByText('1 measure, 1 ask under Fare-free ferry').click()
@@ -246,9 +317,9 @@ test('a body’s editor page lists a question’s sub-questions under it, leaves
   }
 })
 
-test('an editor changes the site’s time zone on /admin, the day shown follows it, and it is kept', async ({ browser }) => {
+test('an editor changes the site’s time zone on /editors/site, the day shown follows it, and it is kept', async ({ browser }) => {
   const editor = await editorPage(browser)
-  await editor.goto('/admin')
+  await editor.goto('/editors/site')
   const zone = editor.getByLabel('Time zone')
   const dayThere = editor.getByText(/^The site's day turns over at midnight/)
   await expect(zone).toHaveValue('UTC')
@@ -266,7 +337,7 @@ test('an editor changes the site’s time zone on /admin, the day shown follows 
   await editor.context().close()
 })
 
-test('the time zone on /admin cannot be chosen until the site’s own has arrived in the browser', async ({ browser }) => {
+test('the time zone on /editors/site cannot be chosen until the site’s own has arrived in the browser', async ({ browser }) => {
   const editor = await editorPage(browser)
   let deliver = () => {}
   const released = new Promise<void>((resolve) => (deliver = resolve))
@@ -277,9 +348,9 @@ test('the time zone on /admin cannot be chosen until the site’s own has arrive
       socket.send(message)
     })
   })
-  await editor.goto('/admin')
+  await editor.goto('/editors/site')
   const zone = editor.getByLabel('Time zone')
-  await expect(editor.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible()
+  await expect(editor.getByRole('heading', { level: 1, name: 'Site' })).toBeVisible()
   await expect(zone).toHaveCount(0)
   deliver()
   await expect(zone).toHaveValue('UTC')
@@ -292,7 +363,7 @@ test('a page opened on the site’s own day says nothing of another day when the
   expect(dayIn(offUtc, TODAY)).not.toBe(dayIn('UTC', TODAY))
   const onFile = () => query<{ time_zone: string }>(`SELECT time_zone FROM site`)[0].time_zone
   const editor = await editorPage(browser)
-  await editor.goto('/admin')
+  await editor.goto('/editors/site')
   const notice = page.getByText(/^Viewing /)
   try {
     await editor.getByLabel('Time zone').selectOption(offUtc)

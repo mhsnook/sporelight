@@ -238,7 +238,7 @@ Who vouched is already public, from the reviews. The number is not shown.
 The places that change are:
 
 - `UncheckedTag` in `src/components/RecordItem.tsx`, `src/components/Story.tsx`, and `reviewedByLine`, `readingFromLine` and `ORDER_NOTE` in `src/lib/reviewers.ts`;
-- the text of `/`, `/news`, `/news/reader`, `/profile` and `/about`, which say a report counts at once and an editor checks it afterwards;
+- the text of `/`, `/news`, `/editors/news-reader`, `/profile` and `/about`, which say a report counts at once and an editor checks it afterwards;
 - `get_record` and `submit_evidence` in `worker/mcp.ts`. `checked` keeps meaning an editor's decision, and a new field says how the reading was published.
 
 What a speaker's followers are presumed to think (`speakerPosition` in `src/lib/build-tracker.ts`) keeps needing an editor's decision, because one report about a speaker moves everyone they speak for.
@@ -255,7 +255,7 @@ Sizes are guesses, given against merged pull requests, with tests counted. Small
    - The room refuses a new review on a question that is not taking evidence or is not put to that person (F02 in #110), and more than a set number from one person in an hour.
    - Leads are left out for members.
    - It does not shorten the editors' queue. Nothing leaves that queue without an editor until piece 4, and the daily news search still pauses when no editor has reviewed anything for a day (`queueState` in `worker/news.ts`).
-2. **Factors, recorded and shown to editors.** Large, with a migration. `trust_settings`, `trust_people` and `review_trust`; the formula as one tested function; the room recording a factor with each review. `/admin/trust` has the defaults, the contributors, accepting someone and marking them as staff, and a preview of what the settings would do to the reports really waiting. Nothing public changes.
+2. **Factors, recorded and shown to editors.** Large, with a migration. `trust_settings`, `trust_people` and `review_trust`; the formula as one tested function; the room recording a factor with each review. `/editors/trust` has the defaults, the contributors, accepting someone and marking them as staff, and a preview of what the settings would do to the reports really waiting. Nothing public changes.
 3. **Publishing on an editor's vouch.** Large, with a migration, and the one with the most risk, since it touches what every page shows. `basis`, the two columns on `site`, `publication_trust`, the room writing the row, the setting with its first two choices, and the labels. It ships set to today's rule. Turning on "an editor's vouch" makes an editor's own submission publish at once.
 4. **Publishing on trust.** Medium to large, with a migration. The third choice in the setting, the fixed identity, `stopped_at`, the mark for another look, and the check on typed quotes if question 4 asks for it. The page is fetched after a report is stored, so such a report would publish a little after it is sent.
 5. **The setting that waiting reports wait.** Small to medium. One condition in `buildTracker`, and the texts that describe it. Its column comes with piece 3.
@@ -280,7 +280,7 @@ Not in this plan: weighing two people reading the same article differently from 
    - Recommendation: (a), given 1(b). With 1(a), choose (b).
 3. **Which settings should the live site run, once they exist?**
    - (a) Stay on today's rule.
-   - (b) "An editor's vouch" as soon as piece 3 is merged. "Trust" after piece 4, once the preview on `/admin/trust` has looked right for a few weeks. Waiting reports keep counting.
+   - (b) "An editor's vouch" as soon as piece 3 is merged. "Trust" after piece 4, once the preview on `/editors/trust` has looked right for a few weeks. Waiting reports keep counting.
    - (c) The demo's settings at once, where waiting reports also stop counting. Everything on the record that no editor has checked would leave it that day.
    - Recommendation: (b).
 4. **Must a quote that a person types be found in the page before their report can publish without a decision?** The news reader's quotes are checked today, and people's are not. Some pages cannot be fetched.

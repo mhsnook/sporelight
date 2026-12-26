@@ -130,7 +130,7 @@ test('an editor chooses a party’s colour on the body’s page, and readers see
   await signInAsEditor(page)
   await page.goto(partyView)
   await page.getByRole('link', { name: 'Choose these colours on the body’s page' }).click()
-  await expect(page).toHaveURL(new RegExp(`/admin/bodies/${party.slug}`))
+  await expect(page).toHaveURL(new RegExp(`/editors/bodies/${party.slug}`))
   const row = page.getByRole('region', { name: 'Party colours' }).getByRole('listitem').filter({ hasText: party.name })
   await expect(row).toContainText('colour given automatically')
   await row.getByRole('button', { name: `Keep this one for ${party.name}` }).click()
@@ -146,7 +146,7 @@ test('an editor chooses a party’s colour on the body’s page, and readers see
   await expect(fillOf()).toHaveCSS('background-color', 'rgb(10, 127, 60)')
   await expect(chart(page).locator('svg[role="img"] > g > circle[fill="#0a7f3c"]').first()).toBeVisible()
 
-  await page.goto(`/admin/bodies/${party.slug}`)
+  await page.goto(`/editors/bodies/${party.slug}`)
   await row.getByRole('button', { name: `Remove the colour chosen for ${party.name}` }).click()
   await expect(row).toContainText('colour given automatically')
   await expect.poll(stored).toEqual([])

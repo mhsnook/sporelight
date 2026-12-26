@@ -10,7 +10,7 @@ import { Columns, Section, notSaved } from '../components/form.tsx'
 import { HoldingForm } from '../components/OfficeForm.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/admin/holdings/$holdingId')({ component: EditHolding })
+export const Route = createFileRoute('/_editor/editors/holdings/$holdingId')({ component: EditHolding })
 
 function EditHolding() {
   const { formatDate } = useDates()
@@ -27,7 +27,7 @@ function EditHolding() {
     <div className="space-y-6">
       <PageTitle>{`${person.name} as ${office.label}`}</PageTitle>
       <div className="space-y-2">
-        <Link to="/admin/offices/$officeId" params={{ officeId: office.id }} hash="holders" className="link text-sm">
+        <Link to="/editors/offices/$officeId" params={{ officeId: office.id }} hash="holders" className="link text-sm">
           ← {office.label}
         </Link>
         <h1 className="h-page">
@@ -35,7 +35,7 @@ function EditHolding() {
         </h1>
         <p className="text-muted first-letter:uppercase">{holdingLabel(holder, tracker.asOf, formatDate)}</p>
         <p>
-          <Link to="/admin/people/$slug" params={{ slug: person.slug }} className="link">
+          <Link to="/editors/people/$slug" params={{ slug: person.slug }} className="link">
             {person.name}
           </Link>
         </p>

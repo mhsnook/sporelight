@@ -186,7 +186,7 @@ export function RoleForm({ seat, person, start, editing, startHint, onSaved }: R
             ))}
           </datalist>
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @md:grid-cols-2">
           <Field label="Starts on" id="r-starts-on" optional hint={startHint ?? 'Leave empty if it started before we kept track.'}>
             <DayInput id="r-starts-on" name="starts_on" defaultValue={start.starts_on ?? ''} />
           </Field>

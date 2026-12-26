@@ -6,11 +6,11 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
 })
 
-test('an editor opens the news reader’s page from the admin page and reads how it is set up', async ({ page }) => {
+test('an editor opens the news reader’s page from the list of questions and reads how it is set up', async ({ page }) => {
   await signInAsEditor(page)
-  await page.goto('/admin')
+  await page.goto('/editors/questions')
   await page.getByRole('main').getByRole('link', { name: 'How the search is set up' }).click()
-  await expect(page).toHaveURL(/\/news\/reader$/)
+  await expect(page).toHaveURL(/\/editors\/news-reader$/)
   await expect(page).toHaveTitle('News reader · Sporelight')
 
   const main = page.getByRole('main')
@@ -23,14 +23,14 @@ test('an editor opens the news reader’s page from the admin page and reads how
   expect(reader.questions.length).toBeGreaterThan(0)
   for (const q of reader.questions) await expect(main.getByRole('link', { name: q.short_title, exact: true })).toBeVisible()
   // How often it searches and the rule for quotes are all there is to change.
-  await expect(main.locator('input, select, textarea, button')).toHaveCount(2)
+  await expect(main.locator('input, select, textarea, button').filter({ visible: true })).toHaveCount(2)
 })
 
 test('an editor changes how often the reader searches and turns on the rule for quotes, and a refusal leaves them as they were', async ({ page }) => {
   const onFile = () => query<{ frequency: string; name_near_quote: number }>(`SELECT frequency, name_near_quote FROM reader_settings`)[0]
   try {
     await signInAsEditor(page)
-    await page.goto('/news/reader')
+    await page.goto('/editors/news-reader')
     const main = page.getByRole('main')
     const often = main.getByLabel('Searches the news')
     const rule = main.getByRole('checkbox', { name: /names the speaker within 300 characters/ })
@@ -66,11 +66,11 @@ test('the news reader’s page lists the latest runs, each linked to its steps',
   query(`INSERT INTO news_runs (id, started_at, started_by, outcome, finished_at, detail) VALUES ('${id}', '2999-01-01T00:00:00Z', 'cron', 'searched', '2999-01-01T00:05:00Z', '{"questions":[{"question":"Q","hits":9,"read":4,"queued":2,"failed":0}],"deferred":0}')`)
   try {
     await signInAsEditor(page)
-    await page.goto('/news/reader')
+    await page.goto('/editors/news-reader')
     const latest = page.getByRole('list', { name: 'Latest runs' }).getByRole('link').first()
     await expect(latest).toContainText('4 read · 2 queued')
     await latest.click()
-    await expect(page).toHaveURL(new RegExp(`/news/runs\\?run=${id}$`))
+    await expect(page).toHaveURL(new RegExp(`/editors/news-runs\\?run=${id}$`))
     await page.getByRole('main').getByRole('link', { name: 'News reader' }).click()
     await expect(page.getByRole('heading', { name: 'News reader', level: 1 })).toBeVisible()
   } finally {

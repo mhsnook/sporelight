@@ -14,7 +14,7 @@ test.afterEach(({ request }) => setStyle(request, DEFAULT_DATE_STYLE))
 
 const pastSearch = (page: Page) => page.getByRole('form', { name: 'Search past coverage' })
 
-test('an editor sets day first on /admin, then types a day that way and reads dates that way', async ({ page, request }) => {
+test('an editor sets day first on /editors/site, then types a day that way and reads dates that way', async ({ page, request }) => {
   // No search runs in tests.
   const posted: Record<string, unknown>[] = []
   const report = { questions: [], deferred: 0 }
@@ -28,7 +28,7 @@ test('an editor sets day first on /admin, then types a day that way and reads da
 
   await setStyle(request, 'month_first')
   await signInAsEditor(page)
-  await page.goto('/admin')
+  await page.goto('/editors/site')
   const style = page.getByLabel('Date style')
   await expect(style).toHaveValue('month_first')
   // Each choice is shown as this browser writes today, which is as Node writes it.
@@ -81,7 +81,7 @@ test('the date style cannot be chosen until the site’s own has arrived, and a 
     })
   })
   await editor.route('**/parties/tracker/**', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, body: 'no' }) : route.continue()))
-  await editor.goto('/admin')
+  await editor.goto('/editors/site')
   const style = editor.getByLabel('Date style')
   await expect(style).toBeDisabled()
   deliver()
@@ -100,7 +100,7 @@ test('a day picked from the browser’s calendar is written in the site’s styl
   const electionOnFile = () => query<{ next_election_on: string | null }>(`SELECT next_election_on FROM seats WHERE id = '${seat}'`)[0].next_election_on
   const before = electionOnFile()
   await signInAsEditor(page)
-  await page.goto(`/admin/seats/${encodeURIComponent(seat)}`)
+  await page.goto(`/editors/seats/${encodeURIComponent(seat)}`)
   const day = page.getByLabel(/^Next election on/)
   const setElection = (next_election_on: string | null) => partyWrite(request, [{ channel: 'seats', ops: [{ type: 'update', value: { id: seat, next_election_on } }] }])
 

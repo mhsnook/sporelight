@@ -220,7 +220,7 @@ export function CardStack({ queue, pending, reviewed, heading, tools, whenDone }
           ) : (
             <ReadingDesk key={`${tab}:${selected.id}`} {...cardProps} restored={restored && 'answers' in restored ? restored : undefined} items={itemsOf(selected.id)} personId={personId} />
           )}
-          <aside className="flex flex-col gap-2.5 lg:sticky lg:top-18">
+          <aside className="flex flex-col gap-2.5 lg:sticky lg:top-6">
             {behind > 0 && (
               <>
                 <h2 className="text-base font-black sm:text-lg">{tab === 'pending' ? 'Waiting' : 'Reviewed'}</h2>

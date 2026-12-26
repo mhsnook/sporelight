@@ -6,7 +6,7 @@ import { headTitle } from '../components/PageTitle.tsx'
 
 // `in` is the slug of the body the office belongs to. Without it, the office is held at large.
 // It is not `body`, which the root route carries along every link as the body a question is viewed through.
-export const Route = createFileRoute('/_editor/admin/offices/new')({
+export const Route = createFileRoute('/_editor/editors/offices/new')({
   component: NewOffice,
   head: () => headTitle('New office'),
   validateSearch: (s: Record<string, unknown>): { in?: string } => ({ in: typeof s.in === 'string' && s.in ? s.in : undefined }),
@@ -24,18 +24,18 @@ function NewOffice() {
     <div className="@container space-y-6">
       <div className="space-y-2">
         {body ? (
-          <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
+          <Link to="/editors/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
             ← {body.name}
           </Link>
         ) : (
-          <Link to="/admin/bodies" hash="at-large" className="link text-sm">
-            ← Bodies
+          <Link to="/editors/bodies" hash="at-large" className="link text-sm">
+            ← Rosters
           </Link>
         )}
         <h1 className="h-page">{body ? `A new office in ${body.name}` : 'A new office held at large'}</h1>
         <p className="text-muted">Once it is added, give it a holder.</p>
       </div>
-      <OfficeForm body={body} onSaved={(made) => navigate({ to: '/admin/offices/$officeId', params: { officeId: made.id } })} />
+      <OfficeForm body={body} onSaved={(made) => navigate({ to: '/editors/offices/$officeId', params: { officeId: made.id } })} />
     </div>
   )
 }

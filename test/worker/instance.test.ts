@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import worker from '../../worker/index.ts'
 import { MODEL } from '../../worker/reader.ts'
-import { CONTACT_MESSAGE_MAX, SIGN_IN_DETAILS_DAYS, type Instance } from '../../shared/instance.ts'
+import { CONTACT_MESSAGE_MAX, SERVICE_SETTINGS, SIGN_IN_DETAILS_DAYS, type Instance } from '../../shared/instance.ts'
 import { nextIp, reader, rows, seed, type SentEmail } from './helpers.ts'
 
 const MAILBOX = 'maintainers@example.com'
@@ -55,6 +55,11 @@ describe('what an instance says about itself', () => {
     expect(await without({ AI: undefined })).toEqual(['cloudflare', 'wayback_machine', 'email'])
     expect(await without({ AI_GATEWAY: '' })).toEqual(['cloudflare', 'workers_ai', 'wayback_machine', 'email'])
     expect(await without({ EMAIL_FROM: '' })).not.toContain('email')
+  })
+
+  it('has the settings behind every service it lists, for editors to read', async () => {
+    const { services } = await deployment().instance()
+    expect(services.map((s) => s.id).filter((id) => !(id in SERVICE_SETTINGS))).toEqual([])
   })
 
   it('says the archive is asked for new copies only when there is a key to ask with', async () => {

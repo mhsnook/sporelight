@@ -94,7 +94,7 @@ export function SeatForm({ seat, body }: { seat: Seat; body: Body }) {
     <form onSubmit={onSubmit} onChange={save.edited} noValidate className="editor-form" aria-label="Edit the seat">
       <Problems save={save} />
       <Section title="The seat">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @md:grid-cols-2">
           <Field label="Label" id="s-label" hint="As it is shown on the seat and in lists.">
             <input id="s-label" name="label" required maxLength={SEAT_LIMITS.label} defaultValue={start.label} autoComplete="off" className="field" />
           </Field>

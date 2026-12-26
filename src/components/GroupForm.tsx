@@ -71,7 +71,7 @@ function AddSpeaker({ id, name, group, sitting, speakers, children }: { id: stri
   return (
     <form onSubmit={onSubmit} noValidate aria-label={`Say who speaks for ${name}`} className="space-y-3">
       <Problems save={save} />
-      <div className={children ? 'grid gap-4 sm:grid-cols-2' : undefined}>
+      <div className={children ? 'grid gap-4 @md:grid-cols-2' : undefined}>
         {children}
         <PersonNameField id={id} name="speaker" label="Who speaks for them" choices={choices} />
       </div>
@@ -137,7 +137,7 @@ export function Blocs({ body }: { body: Body }) {
     const name = textField(new FormData(e.currentTarget), 'name')
     if (!save.check(blocProblems(name, blocs))) return
     const made = newBloc(name, body.id)
-    save.save([{ on: 'blocs', type: 'insert', row: made }], () => navigate({ to: '/admin/blocs/$blocId', params: { blocId: made.id } }))
+    save.save([{ on: 'blocs', type: 'insert', row: made }], () => navigate({ to: '/editors/blocs/$blocId', params: { blocId: made.id } }))
   }
 
   const listed = blocs.map((bloc) => {
@@ -162,7 +162,7 @@ export function Blocs({ body }: { body: Body }) {
                 </span>
                 <span className="block text-xs text-muted">{speakerNames ? `Spoken for by ${speakerNames}` : 'Nobody speaks for them yet.'}</span>
               </span>
-              <Link to="/admin/blocs/$blocId" params={{ blocId: bloc.id }} className="link shrink-0">
+              <Link to="/editors/blocs/$blocId" params={{ blocId: bloc.id }} className="link shrink-0">
                 Edit <span className="sr-only">{bloc.name}</span>
               </Link>
             </li>

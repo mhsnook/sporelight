@@ -94,9 +94,9 @@ test('typing in the middle of a search keeps the letters in order, and the addre
   await expect(search).toHaveValue('')
 })
 
-test('typing in the middle of the seat search on a body’s admin page keeps the letters in order', async ({ page }) => {
+test('typing in the middle of the seat search on a body’s editor page keeps the letters in order', async ({ page }) => {
   await signInAsEditor(page)
-  await page.goto('/admin/bodies/us-congress?q=sto')
+  await page.goto('/editors/bodies/us-congress?q=sto')
   const search = page.getByRole('searchbox', { name: 'Find a seat' })
   await expect(search).toHaveValue('sto')
   await typeInTheMiddle(search, 'abc')

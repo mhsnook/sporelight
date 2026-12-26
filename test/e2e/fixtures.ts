@@ -46,6 +46,12 @@ export async function openAccountMenu(page: Page) {
   return page.getByRole('menu')
 }
 
+// Goes to one of the editors' pages from anywhere on the site, by its name in the sidebar.
+export async function openEditorsPage(page: Page, name: string) {
+  await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Editors' }).click()
+  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name }).click()
+}
+
 // Asks for a code in the open sign-in dialog and sends it back. Returns the dialog, which closes only if the code is taken.
 export async function sendCodeBack(page: Page, email: string) {
   const signIn = page.getByRole('dialog').filter({ hasText: 'We email you a code' })

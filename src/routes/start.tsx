@@ -309,7 +309,7 @@ function questionText({ question, open, bodies }: Start): StageText {
     ),
     actions:
       bodies.length === 0 ? (
-        <Link to="/admin/bodies/new" search={backTo(question)} className="btn">
+        <Link to="/editors/bodies/new" search={backTo(question)} className="btn">
           Add the body that decides
         </Link>
       ) : question ? (
@@ -358,7 +358,7 @@ function rosterText({ question, bodies, seats, unseated }: Start): StageText {
       fact: <p>No body is on file, so there are no seats to fill.</p>,
       about: 'A roster is the list of seats in the body that decides, and who holds each one.',
       actions: (
-        <Link to="/admin/bodies/new" search={backTo(question)} className="btn">
+        <Link to="/editors/bodies/new" search={backTo(question)} className="btn">
           Add the body that decides
         </Link>
       ),
@@ -385,16 +385,16 @@ function rosterText({ question, bodies, seats, unseated }: Start): StageText {
     actions: (
       <>
         {unseated.map((b) => (
-          <Link key={b.id} to="/admin/bodies/$slug/seats/new" params={{ slug: b.slug }} search={backTo(question)} className="btn">
+          <Link key={b.id} to="/editors/bodies/$slug/seats/new" params={{ slug: b.slug }} search={backTo(question)} className="btn">
             {bodies.length > 1 ? `Add seats to ${b.name}` : 'Add seats'}
           </Link>
         ))}
         {bodies.map((b) => (
-          <Link key={b.id} to="/admin/bodies/$slug" params={{ slug: b.slug }} search={backTo(question)} className={unseated.length === 0 && seats.held === 0 ? 'btn' : more}>
+          <Link key={b.id} to="/editors/bodies/$slug" params={{ slug: b.slug }} search={backTo(question)} className={unseated.length === 0 && seats.held === 0 ? 'btn' : more}>
             {bodies.length > 1 ? `Seats in ${b.name}` : 'Seats and their holders'}
           </Link>
         ))}
-        <Link to="/admin/people/new" search={backTo(question)} className={more}>
+        <Link to="/editors/people/new" search={backTo(question)} className={more}>
           Add a person
         </Link>
       </>
@@ -451,7 +451,7 @@ function NewsActions({ start: { question }, onMark }: { start: Start; onMark: (q
           Search past coverage
         </Link>
       )}
-      <Link to="/news/reader" search={backTo(question)} className={more}>
+      <Link to="/editors/news-reader" search={backTo(question)} className={more}>
         How the reader is set up
       </Link>
     </>
@@ -473,8 +473,8 @@ const peopleText = ({ others, question }: Start): StageText => ({
   ),
   actions: (
     <>
-      <Link to="/admin" search={backTo(question)} className={more}>
-        Accounts, on the admin page
+      <Link to="/editors/accounts" search={backTo(question)} className={more}>
+        Accounts
       </Link>
       <Link to="/about" hash="positions" className={more}>
         How a position is worked out

@@ -159,7 +159,7 @@ export function QuestionForm(props: QuestionFormProps) {
             <legend className="label">
               Names for the two directions <span className="font-normal">(optional)</span>
             </legend>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 @md:grid-cols-2">
               {(['support_label', 'oppose_label'] as const).map((name) => (
                 <div key={name}>
                   <label className="mb-1 block text-xs font-bold" htmlFor={`q-${name}`}>
@@ -199,7 +199,7 @@ export function QuestionForm(props: QuestionFormProps) {
             <legend className="label">People</legend>
             <ul className="space-y-3">
               {people.map((p, i) => (
-                <li key={p.key} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <li key={p.key} className="grid gap-2 @md:grid-cols-[1fr_1fr_auto] @md:items-end">
                   <div>
                     <label className="mb-1 block text-xs font-bold" htmlFor={`q-person-${p.key}`}>
                       Person {i + 1}
@@ -221,7 +221,7 @@ export function QuestionForm(props: QuestionFormProps) {
                     </label>
                     <input id={`q-role-${p.key}`} name="role_label" maxLength={LIMITS.role_label} defaultValue={p.role_label ?? ''} placeholder="Committee chair" className="field" />
                   </div>
-                  <button type="button" className="btn btn-sm justify-self-start sm:self-end" onClick={() => setPeople(people.filter((x) => x.key !== p.key))} aria-label={`Remove person ${i + 1}`}>
+                  <button type="button" className="btn btn-sm justify-self-start @md:self-end" onClick={() => setPeople(people.filter((x) => x.key !== p.key))} aria-label={`Remove person ${i + 1}`}>
                     Remove
                   </button>
                 </li>
@@ -235,7 +235,7 @@ export function QuestionForm(props: QuestionFormProps) {
       )}
 
       <Section title="Details">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @md:grid-cols-2">
           <Field label="Seats needed to carry it" id="q-threshold" optional hint="Leave empty for a simple majority.">
             <input id="q-threshold" name="threshold" type="number" min={1} step={1} inputMode="numeric" defaultValue={start.threshold ?? ''} className="field" />
           </Field>

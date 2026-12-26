@@ -101,7 +101,7 @@ export function HoldingForm({ office, editing, onSaved }: { office: Office; edit
             ))}
           </div>
         </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @md:grid-cols-2">
           <Field label="Starts on" id="h-starts-on" optional hint="Leave empty if it started before we kept track.">
             <DayInput id="h-starts-on" name="starts_on" defaultValue={start.starts_on ?? ''} />
           </Field>
@@ -147,7 +147,7 @@ export function OfficeList({ offices }: { offices: Office[] }) {
             </span>
             <span className="block text-xs text-muted">{holdersOf(o) ? `Held by ${holdersOf(o)}` : 'Vacant'}</span>
           </span>
-          <Link to="/admin/offices/$officeId" params={{ officeId: o.id }} className="link shrink-0">
+          <Link to="/editors/offices/$officeId" params={{ officeId: o.id }} className="link shrink-0">
             Edit <span className="sr-only">{o.label}</span>
           </Link>
         </li>

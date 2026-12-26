@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Browser, type Locator, type 
 import { SPECTRUM, STANDINGS, STANDING_COLOR, standingLabel, type Labelled, type Standing } from '../../src/lib/position.ts'
 import { NEWS_READER_ID } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { TODAY, codeFor, editorId, editorPage, insert, insertReviews, openFromList, partyWrite, queueModelRead, rowInList, signInAsEditor, signInWithCode } from './fixtures.ts'
+import { TODAY, codeFor, editorId, editorPage, insert, insertReviews, openEditorsPage, openFromList, partyWrite, queueModelRead, rowInList, signInAsEditor, signInWithCode } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -592,10 +592,10 @@ test('a card published just before the editor goes to another page is saved, and
   // Both clicks in one go, so the card has no time to leave.
   await page.evaluate(`
     document.getElementById('approve').click()
-    document.querySelector('nav[aria-label="Editors"] a[href="/admin/bodies"]').click()
+    document.querySelector('nav[aria-label="Site"] a[href^="/questions"]').click()
   `)
-  await expect(page).toHaveURL(/\/admin\/bodies$/)
-  await expect(page.getByRole('heading', { name: 'Bodies', level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/questions$/)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await page.waitForTimeout(500)
   letGo()
   await expect.poll(() => statusOf(ids.proposal)).toBe('reviewed')
@@ -668,8 +668,8 @@ test('a write still on its way holds the tab open, and if it fails after the edi
     await route.abort()
   })
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
-  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Bodies' }).click()
-  await expect(page).toHaveURL(/\/admin\/bodies$/)
+  await openEditorsPage(page, 'Rosters')
+  await expect(page).toHaveURL(/\/editors\/bodies$/)
 
   const askedToStay = async () => {
     const asked = page.waitForEvent('dialog')
@@ -682,7 +682,7 @@ test('a write still on its way holds the tab open, and if it fails after the edi
 
   failWrite()
   // The message is on the list of questions, and leads to the card.
-  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' }).click()
+  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review queue' }).click()
   await page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` }).getByRole('link', { name: 'Open it' }).click()
   await expect(page).toHaveURL(/\/q\/free-ferry\/review$/)
   await expect(page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` })).toBeVisible()
@@ -691,11 +691,11 @@ test('a write still on its way holds the tab open, and if it fails after the edi
 
   // What the editor changes on it now is kept over another visit elsewhere too.
   await page.getByLabel(/^Article review note/).fill('Heard it again.')
-  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Bodies' }).click()
-  await expect(page).toHaveURL(/\/admin\/bodies$/)
+  await openEditorsPage(page, 'Rosters')
+  await expect(page).toHaveURL(/\/editors\/bodies$/)
   // The work is only in this tab, so closing it still asks.
   await askedToStay()
-  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' }).click()
+  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review queue' }).click()
   await page.getByRole('alert').filter({ hasText: `Not saved: “${sourceTitle}”` }).getByRole('link', { name: 'Open it' }).click()
   await expect(page.getByLabel(/^Article review note/)).toHaveValue('Heard it again.')
 
@@ -827,7 +827,7 @@ test('each question has its own cards and its own count, with what is under it, 
 
   await berth.click()
   await expect(page).toHaveURL(/\/q\/berth-fee\/review$/)
-  await expect(page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Editors' })).toHaveCount(0)
   await expect(page.getByRole('main').getByRole('link', { name: 'Cruise ship berth fee' }).first()).toHaveAttribute('href', '/q/berth-fee')
   await expect(page.getByRole('button', { name: `${counts.berthFee} to go` })).toBeVisible()
   await expect(page.getByRole('button', { name: `${counts.berthFeeReviewed} reviewed` })).toBeVisible()
@@ -1128,8 +1128,8 @@ test('a news search run is recorded with its steps, and the page of runs shows i
   expect(recorded).toMatchObject({ outcome: 'stopped', steps: 2 })
 
   await run.getByRole('link', { name: 'Every run' }).click()
-  await expect(page).toHaveURL(new RegExp(`/news/runs\\?run=${recorded.id}$`))
-  await expect(page.getByRole('heading', { name: 'News search runs' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/editors/news-runs\\?run=${recorded.id}$`))
+  await expect(page.getByRole('heading', { name: 'Search runs' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Runs' }).getByRole('link').first()).toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('region', { name: 'News search' }).getByRole('heading', { name: 'The news search stopped early' })).toBeVisible()
 })
@@ -1434,7 +1434,7 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
   const name = `Ines Okonkwo ${stamp}`
   await signInAsEditor(page)
 
-  await page.getByRole('link', { name: 'People' }).click()
+  await openEditorsPage(page, 'People on file')
   await page.getByRole('link', { name: 'Add a person' }).click()
   const form = page.getByRole('form', { name: 'The new person' })
   await form.getByRole('button', { name: 'Add the person' }).click()
@@ -1445,7 +1445,7 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
   await form.getByLabel(/^Link/).fill('https://example.org/ines')
   await form.getByRole('button', { name: 'Add the person' }).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/admin/people/ines-okonkwo-${stamp}$`))
+  await expect(page).toHaveURL(new RegExp(`/editors/people/ines-okonkwo-${stamp}$`))
   expect(query(`SELECT sort_name, other_names, url FROM deciders WHERE slug = 'ines-okonkwo-${stamp}'`)).toEqual([
     { sort_name: 'Okonkwo, Ines', other_names: JSON.stringify([`Nessa Okonkwo ${stamp}`, `I. Okonkwo ${stamp}`]), url: 'https://example.org/ines' },
   ])
@@ -1471,7 +1471,7 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
 
   await page.goto(`/p/ines-okonkwo-${stamp}`)
   await expect(page.getByText(`Also known as Nessa Okonkwo ${stamp}, I. Okonkwo ${stamp}`)).toBeVisible()
-  await page.goto('/admin')
+  await page.goto('/editors/people')
   await page.getByLabel('Find someone').fill(`nessa okonkwo ${stamp}`)
   // The row says which of their other names it was found by.
   await expect(page.getByRole('option')).toHaveText([new RegExp(`^Ines A\\. Okonkwo ${stamp}Nessa Okonkwo ${stamp} · `)])

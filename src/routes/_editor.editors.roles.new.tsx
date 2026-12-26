@@ -13,7 +13,7 @@ import { headTitle } from '../components/PageTitle.tsx'
 // question page the editor came from, which they go back to once it is saved.
 type NewRoleSearch = { seat?: string; person?: string; running?: boolean; question?: string }
 
-export const Route = createFileRoute('/_editor/admin/roles/new')({
+export const Route = createFileRoute('/_editor/editors/roles/new')({
   component: NewRole,
   head: () => headTitle('New role'),
   validateSearch: (s: Record<string, unknown>): NewRoleSearch => ({
@@ -56,7 +56,7 @@ function NewRole() {
           </Link>
         )}
         {person && !from && (
-          <Link to="/admin/people/$slug" params={{ slug: person.slug }} className="link text-sm">
+          <Link to="/editors/people/$slug" params={{ slug: person.slug }} className="link text-sm">
             ← {person.name}
           </Link>
         )}
@@ -70,7 +70,7 @@ function NewRole() {
         onSaved={(role, holder) => {
           const at = tracker.seatById.get(role.seat_id)
           if (from && at) navigate({ to: '/q/$slug', params: { slug: from.slug }, search: { q: at.label } })
-          else navigate({ to: '/admin/people/$slug', params: { slug: holder.slug } })
+          else navigate({ to: '/editors/people/$slug', params: { slug: holder.slug } })
         }}
       />
     </div>
