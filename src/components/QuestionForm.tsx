@@ -261,7 +261,7 @@ export function QuestionForm(props: QuestionFormProps) {
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" name="is_hot" defaultChecked={start.is_hot} className="mt-0.5 size-4 accent-ink" />
           <span>
-            <span className="font-bold">In the news.</span> The daily news search looks for articles about it.
+            <span className="font-bold">In the news.</span> The news search looks for articles about it.
           </span>
         </label>
         {place?.kind === 'measure' && (

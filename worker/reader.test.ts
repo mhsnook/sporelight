@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NAME_NEAR_CHARS } from '../shared/news-run.ts'
+import { nameFinder } from './leads.ts'
 import { draftFromReading, findInArticle, MAX_ACTS_PER_ARTICLE, MAX_PASSAGE_CHARS, modelOutputSchema, modelPrompt, MODEL, passageAround, quoteIsInArticle, readArticle, type ModelAct, type ReadingContext } from './reader.ts'
 
 const ARTICLE = `Ann Alpha told reporters on Monday: “I will vote for this bill — and I’ll whip votes for it.”
@@ -160,6 +162,36 @@ describe('readArticle', () => {
     const reading = await read(answer([act(), act(), act({ quote: 'whip votes for it' })]))
     expect(reading.ok && reading.acts).toHaveLength(1)
     expect(reading.ok && reading.dropped.map((d) => d.why)).toEqual(['repeats a person and question already listed', 'repeats a person and question already listed'])
+  })
+
+  describe('with the speaker to be named near the quote', () => {
+    const findNames = nameFinder([{ id: 'ann', name: 'Ann Alpha', sort_name: 'Alpha, Ann', other_names: [] }], { lastNames: true })
+    const readStrictly = (acts: unknown[], text: string) => readArticle(answering(answer(acts)), context, { url: 'https://news.example/a', title: null, published: null, text }, '2026-11-19', findNames)
+    const said = '“I will vote for this bill.”'
+    const filler = 'The hall was full. '.repeat(30)
+
+    it('drops an act whose person is named only further off, which is kept without the rule', async () => {
+      const text = `Ann Alpha arrived.\n${filler}\n${said}`
+      const kept = await read(answer([act()]), text)
+      expect(kept.ok && kept.acts).toHaveLength(1)
+      const strict = await readStrictly([act()], text)
+      expect(strict).toMatchObject({ ok: true, acts: [], dropped: [{ why: `is not within ${NAME_NEAR_CHARS} characters of the person’s name` }] })
+    })
+
+    it('keeps an act beside the last name of someone the article names in full further off', async () => {
+      const strict = await readStrictly([act()], `Ann Alpha arrived.\n${filler}\n${said} Alpha said.`)
+      expect(strict.ok && strict.acts).toHaveLength(1)
+    })
+
+    it('takes a quote printed twice from the place that has the name', async () => {
+      const strict = await readStrictly([act()], `${said}\n${filler}\nAnn Alpha said: ${said}`)
+      expect(strict.ok && strict.acts.map((a) => a.passage)).toEqual([`Ann Alpha said: ${said}`])
+    })
+
+    it('still drops words that are not in the article, however near the name', async () => {
+      const strict = await readStrictly([act({ quote: 'I will vote for this good bill' })], `Ann Alpha said: ${said}`)
+      expect(strict).toMatchObject({ ok: true, acts: [], dropped: [{ why: 'quotes words that are not in the article' }] })
+    })
   })
 
   it('keeps no more than MAX_ACTS_PER_ARTICLE acts from one article', async () => {

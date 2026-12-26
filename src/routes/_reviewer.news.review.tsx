@@ -50,7 +50,7 @@ function QuestionsToReview() {
         {pending.length === 0 && (
           <div className="card card-lg mb-6 bg-mint px-5 py-7 text-center">
             <h2 className="text-2xl font-black">{isEditor ? 'Nothing is waiting on any question.' : 'Nothing is waiting for you.'}</h2>
-            <p className="mt-2">{isEditor ? 'Every proposal has been reviewed.' : 'You have given a reading on every report you can review.'} The news search runs once a day.</p>
+            <p className="mt-2">{isEditor ? 'Every proposal has been reviewed.' : 'You have given a reading on every report you can review.'}</p>
           </div>
         )}
         <QuestionList queue={queue} tallies={tallies} label="Questions to review" />

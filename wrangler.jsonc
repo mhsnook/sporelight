@@ -36,8 +36,8 @@
     { "name": "POST_LIMITER", "namespace_id": "1001", "simple": { "limit": 6, "period": 60 } },
     { "name": "TOOL_LIMITER", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } }
   ],
-  // The news search, once a day, and the archiving pass, every six hours.
-  "triggers": { "crons": ["17 14 * * *", "47 */6 * * *"] },
+  // The news search, which looks every hour at whether one is due by the setting on /news/reader, and the archiving pass, every six hours.
+  "triggers": { "crons": ["17 * * * *", "47 */6 * * *"] },
   "observability": { "enabled": true },
   // Previews inherit none of the bindings above. One the Worker reads from `env`
   // and that is missing here is undefined at runtime, not a build error.

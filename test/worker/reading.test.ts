@@ -557,6 +557,106 @@ describe('the scheduled run', () => {
   })
 })
 
+describe('how often the scheduled run searches', () => {
+  const setFrequency = (frequency: string) => env.DB.prepare(`UPDATE reader_settings SET frequency = ?`).bind(frequency).run()
+  const runs = () => rows<{ started_at: string; outcome: string }>(`SELECT started_at, outcome FROM news_runs WHERE started_by = 'cron' ORDER BY started_at`)
+  beforeEach(async () => {
+    await env.DB.prepare(`DELETE FROM news_runs`).run()
+    await resetQueue()
+    vi.spyOn(env.AI, 'websearch').mockImplementation(async () => Response.json({ items: [] }))
+  })
+  afterEach(() => setFrequency('daily'))
+
+  // Fires the cron at each hour of the days from `from`, as Cloudflare does, and gives the hours that made a run.
+  const minute = Number(NEWS_CRON.split(' ')[0])
+  const fireEveryHour = async (from: string, hours: number) => {
+    for (let hour = 0; hour < hours; hour++) {
+      await worker.scheduled(createScheduledController({ scheduledTime: new Date(Date.parse(`${from}T00:00:00Z`) + (hour * 60 + minute) * 60_000), cron: NEWS_CRON }), env)
+    }
+    return (await runs()).map((r) => r.started_at.slice(5, 13))
+  }
+  const ranAt = (started_at: string, started_by: string) => env.DB.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome) VALUES (?, ?, ?, 'searched')`).bind(crypto.randomUUID(), started_at, started_by).run()
+
+  it('searches once a day at the hour it always has, unless an editor chose otherwise', async () => {
+    await ranAt('2026-11-18T14:17:00.000Z', 'cron')
+    expect(await fireEveryHour('2026-11-19', 24)).toEqual(['11-18T14', '11-19T14'])
+  })
+
+  it('does not count a search an editor started', async () => {
+    await ranAt('2026-11-18T14:17:00.000Z', 'cron')
+    await ranAt('2026-11-19T14:05:00.000Z', 'editor')
+    expect(await fireEveryHour('2026-11-19', 24)).toEqual(['11-18T14', '11-19T14'])
+  })
+
+  it('records and searches nothing, whatever the queue, when only asked', async () => {
+    await setFrequency('asked')
+    expect(await fireEveryHour('2026-11-19', 24)).toEqual([])
+    expect(env.AI.websearch).not.toHaveBeenCalled()
+  })
+
+  it('is still skipped while the queue is unattended, with one record for the pause, and starts again at the next time due after a review', async () => {
+    await setFrequency('six_hourly')
+    await ranAt('2026-11-18T14:17:00.000Z', 'cron')
+    await (await tracker()).propose({ source: { url: 'https://news.example/often-waiting', title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'ann', kind: 'says', occurred_on: null, quote: 'A lead nobody has looked at.', reading: null }] }, 'news_search')
+    // Moved to the latest of the four times it was due.
+    expect(await fireEveryHour('2026-11-19', 24)).toEqual(['11-18T14', '11-19T20'])
+    expect((await runs()).map((r) => r.outcome)).toEqual(['searched', 'skipped'])
+    expect(env.AI.websearch).not.toHaveBeenCalled()
+
+    await env.DB.prepare(`UPDATE proposals SET status = 'reviewed', reviewed_at = '2026-11-19T22:00:00Z' WHERE status = 'pending'`).run()
+    expect(await fireEveryHour('2026-11-20', 3)).toEqual(['11-18T14', '11-19T20', '11-20T02'])
+    expect((await runs()).map((r) => r.outcome)).toEqual(['searched', 'skipped', 'searched'])
+  })
+
+  it('does not search when the run cannot be recorded, since it would be due again every hour', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const unrecorded = { ...env, DB: { prepare: (sql: string) => env.DB.prepare(sql.startsWith('INSERT INTO news_runs') ? sql.replace('news_runs', 'no_such_table') : sql), batch: env.DB.batch.bind(env.DB) } } as unknown as Env
+    await expect(worker.scheduled(createScheduledController({ scheduledTime: NOW, cron: NEWS_CRON }), unrecorded)).rejects.toThrow('could not be recorded')
+    expect(env.AI.websearch).not.toHaveBeenCalled()
+  })
+
+  it('keeps a new record for a pause that follows a search', async () => {
+    await setFrequency('hourly')
+    await env.DB.prepare(`INSERT INTO news_runs (id, started_at, started_by, outcome) VALUES ('earlier-pause', '2026-11-18T14:17:00.000Z', 'cron', 'skipped')`).run()
+    await ranAt('2026-11-18T15:17:00.000Z', 'cron')
+    await (await tracker()).propose({ source: { url: 'https://news.example/next-pause', title: null }, note: null, items: [{ question_id: 'hot', decider_id: 'ann', kind: 'says', occurred_on: null, quote: 'A lead nobody has looked at.', reading: null }] }, 'news_search')
+    expect(await fireEveryHour('2026-11-19', 3)).toEqual(['11-18T14', '11-18T15', '11-19T02'])
+  })
+})
+
+describe('the rule that a quote’s speaker is named near it', () => {
+  const require = (on: boolean) => env.DB.prepare(`UPDATE reader_settings SET name_near_quote = ?`).bind(Number(on)).run()
+  afterEach(() => require(false))
+  const far = `Ann Alpha arrived.</p><p>${FILLER}${FILLER}</p><p>“I will vote for this bill when it reaches the floor.”`
+  const near = `${far} Alpha said so on Monday.`
+  const readOnce = async (url: string, body: string) => {
+    const s = stubbed({ hits: [hit(url)], pages: { [url]: page(body) }, answer: () => ({ acts: [act()] }) })
+    await searchNews(s.env, await tracker(), NOW)
+    return readsOf(url)
+  }
+
+  it('is off until an editor turns it on', async () => {
+    expect(await readOnce('https://news.example/near-off', far)).toEqual([expect.objectContaining({ outcome: 'queued' })])
+  })
+
+  it('leaves out a quote with the name too far off, says why, and keeps one with the name beside it', async () => {
+    await require(true)
+    expect(await readOnce('https://news.example/near-far', far)).toEqual([expect.objectContaining({ outcome: 'no_acts', detail: expect.stringContaining('person’s name') })])
+    const s = stubbed({ hits: [hit('https://news.example/near-step')], pages: { 'https://news.example/near-step': page(far) }, answer: () => ({ acts: [act()] }) })
+    const steps: NewsStep[] = []
+    await searchNews(s.env, await tracker(), NOW, (step) => steps.push(step))
+    expect(steps).toContainEqual(expect.objectContaining({ kind: 'read', outcome: 'nothing', detail: expect.stringContaining('person’s name') }))
+    expect(await readOnce('https://news.example/near-beside', near)).toEqual([expect.objectContaining({ outcome: 'queued' })])
+  })
+
+  it('holds for a trial of the reader on one page', async () => {
+    await require(true)
+    const url = 'https://news.example/near-trial'
+    const s = stubbed({ hits: [], pages: { [url]: page(far) }, answer: () => ({ acts: [act()] }) })
+    expect(await dryRunArticle(s.env, url, 'hot', NOW)).toMatchObject({ outcome: 'no_acts', dropped: [{ why: expect.stringContaining('person’s name') }] })
+  })
+})
+
 describe('fetchArticle', () => {
   const ai = () => ({ toMarkdown: vi.fn(async (doc: { blob: Blob }) => ({ format: 'text', data: await doc.blob.text() })) })
   const serve = (response: () => Response) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response())
