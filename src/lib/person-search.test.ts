@@ -53,7 +53,7 @@ describe('everyoneOptions', () => {
 })
 
 describe('questionOptions and bodyOptions', () => {
-  it('finds a question by its short name, by how it is asked and by a body it is put to, archived or not', () => {
+  it('finds a question by its short name, its title and a body it is put to, archived or not, and not by the words every question starts with', () => {
     const tracker = track({
       bodies: [body('council', { name: 'Harbor Council' })],
       questions: [question('ferry', { body_id: 'council', title: 'a free harbor ferry', short_title: 'Ferry' }), question('fee', { body_id: 'council', title: 'the berth fee', short_title: 'Berth fee', archived_at: '2026-01-01T00:00:00.000Z' })],
@@ -61,7 +61,8 @@ describe('questionOptions and bodyOptions', () => {
     const options = questionOptions(tracker)
     expect(found(options, 'free harb')).toEqual(['Ferry'])
     expect(found(options, 'council')).toEqual(['Berth fee', 'Ferry'])
-    expect(options.map((o) => o.note)).toEqual(['archived', undefined])
+    expect(found(options, 'whether to support')).toEqual([])
+    expect(options.map((o) => o.note)).toEqual(['Whether to support the berth fee · archived', 'Whether to support a free harbor ferry'])
   })
 
   it('finds a body by its name and by its place', () => {

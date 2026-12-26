@@ -101,6 +101,23 @@ test('the header has the same links in the same places for everyone signed in, w
     const heights = await Promise.all([page, member].map((on) => on.getByRole('banner').evaluate((el) => el.clientHeight)))
     expect(heights[1]).toBe(heights[0])
   }
+
+  // The links are where they will be before the session has been read.
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await editor.route('**/api/auth/get-session*', async (route) => {
+    await held
+    await route.continue()
+  })
+  await editor.reload()
+  const news = editor.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'News' })
+  const reviews = editor.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Reviews' })
+  await expect(news).toBeVisible()
+  await expect(reviews).toHaveCount(0)
+  const before = await news.boundingBox()
+  answer()
+  await expect(reviews).toBeVisible()
+  expect(await news.boundingBox()).toEqual(before)
   await editor.context().close()
   await member.context().close()
 })

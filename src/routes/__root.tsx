@@ -7,7 +7,7 @@ import { Logo } from '../components/bits.tsx'
 import { AccountMenu } from '../components/AccountMenu.tsx'
 import { NameDialog } from '../components/NameDialog.tsx'
 import { SignInDialog } from '../components/SignIn.tsx'
-import { useSession } from '../lib/auth.ts'
+import { useSession, wasSignedIn } from '../lib/auth.ts'
 
 // `as` is the day every body is viewed on, and `body` the one a question put
 // to several is viewed through. Both are kept across links, so a reader stays
@@ -28,7 +28,9 @@ const SITE_LINK = 'flex min-h-11 items-center rounded-full px-2 hover:text-accen
 
 // The same links at every width, on a row of their own on a phone. Reviews is there for anyone signed in, and what else depends on who that is is in the account menu.
 function Header() {
-  const { id } = useSession()
+  const { id, isPending } = useSession()
+  // Its place is kept while the session is read, so the other links do not move under the pointer.
+  const holdsReviews = !id && isPending && wasSignedIn()
   // Setting up a new site is the whole page, with nothing to navigate to yet.
   const settingUp = useLocation({ select: (l) => l.pathname === '/setup' })
   return (
@@ -41,8 +43,8 @@ function Header() {
         {!settingUp && (
           <>
             <nav aria-label="Site" className="order-last -mx-2 mt-1 flex w-full gap-1 text-[15px] font-semibold sm:-mx-3.5 md:order-none md:mx-0 md:mt-0 md:w-auto">
-              {id && (
-                <Link to="/news/review" className={SITE_LINK}>
+              {(id || holdsReviews) && (
+                <Link to="/news/review" className={`${SITE_LINK} ${holdsReviews ? 'invisible' : ''}`}>
                   Reviews
                 </Link>
               )}

@@ -48,17 +48,18 @@ export const everyoneOptions = (tracker: Pick<Tracker, 'deciders' | 'everyRoleBy
     }
   })
 
-// Every question, archived ones too, since their pages still open. One is found by its short name, by how it is asked and by the bodies it is put to.
+// Every question, archived ones too, since their pages still open. One is found by its short name, its title and the bodies it is put to.
+// How it is asked is shown in the note, which is not searched: "Whether to support" starts nearly all of them.
 export const questionOptions = (tracker: Pick<Tracker, 'questions' | 'bodiesOf'>): FinderOption[] =>
   tracker.questions
     .map((q) => ({
       id: q.id,
       slug: q.slug,
       name: q.short_title,
-      sort_name: q.short_title,
+      sort_name: q.title,
       other_names: [],
-      detail: [framedText(q), ...tracker.bodiesOf(q).map((b) => b.name)].join(' · '),
-      note: q.archived_at === null ? undefined : 'archived',
+      detail: tracker.bodiesOf(q).map((b) => b.name).join(', '),
+      note: `${framedText(q)}${q.archived_at === null ? '' : ' · archived'}`,
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
 

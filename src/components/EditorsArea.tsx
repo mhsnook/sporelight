@@ -18,9 +18,6 @@ function PageLinks({ current, onChoose }: { current: EditorsPage | undefined; on
         <li key={page.to}>
           <Link
             to={page.to}
-            // The router marks a link as current on every address under it, and has no way to mark one for a page held elsewhere.
-            activeOptions={{ exact: true }}
-            aria-current={page === current ? 'page' : undefined}
             className={`flex min-h-11 items-center rounded-xl px-3 font-semibold lg:min-h-9 lg:text-[15px] ${page === current ? CURRENT : 'hover:bg-editor-deep'}`}
             onClick={(e) => {
               scrollToStart(e)
