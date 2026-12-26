@@ -26,6 +26,7 @@ import {
   type QuestionOffice,
   type QuestionRelation,
   type Report,
+  type Review,
   type Role,
   type SameAct,
   type Seat,
@@ -56,6 +57,7 @@ type Rows = {
   sources: Source
   acts: Act
   reports: Report
+  reviews: Review
   decisions: Decision
   same_acts: SameAct
   set_positions: SetPosition

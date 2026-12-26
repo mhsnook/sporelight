@@ -1,6 +1,8 @@
 import type { WriteBatch, WriteEvent } from 'party-db'
 import type { D1AdapterOptions, PartyCollection, WriteIdentity } from 'party-db/server'
+import { UNKNOWN_PAIR, evidenceRefusal } from '../src/lib/evidence.ts'
 import { PublicRows } from './public-rows.ts'
+import { currentTracker, type RecordTracker } from './record.ts'
 
 type Row = Record<string, unknown>
 
@@ -21,6 +23,22 @@ function signedReview(op: WriteEvent): WriteEvent {
   return { ...op, value: answers }
 }
 
+// New reviews one person may store in an hour.
+export const MAX_REVIEWS_AN_HOUR = 200
+const HOUR_MS = 60 * 60 * 1000
+
+class RefusedReview extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+const refusalOf = (tracker: RecordTracker, { act_id, question_id }: Row) =>
+  evidenceRefusal(tracker, { question_id: String(question_id), decider_id: tracker.actById.get(String(act_id))?.decider_id ?? '' })
+
 // Sets who wrote a row, and when a decision, a same-act mark or a review was made, from the session and the
 // Worker's clock, whatever the browser sent. party-db's 'owner' rule stamps an
 // author only on a table any signed-in person may write; for a role it takes
@@ -40,7 +58,31 @@ export class SignedWrites extends PublicRows {
 
   async write(batches: WriteBatch[], identity?: WriteIdentity) {
     const writer = identity?.claims?.sub
-    return super.write(typeof writer === 'string' ? await this.signed(batches, writer) : batches)
+    if (typeof writer !== 'string') return super.write(batches)
+    await this.checkReviews(batches, writer)
+    return super.write(await this.signed(batches, writer))
+  }
+
+  // How the room answers a write refused here. The database's own refusals are left to party-db.
+  classifyError(e: unknown) {
+    return e instanceof RefusedReview ? { error: e.message, channel: 'reviews', status: e.status } : null
+  }
+
+  // A review counts as soon as it is stored, so a new one is held to what a report is held to: the question takes
+  // evidence and is put to the person. A review on file can still be changed or removed.
+  private async checkReviews(batches: WriteBatch[], writer: string) {
+    const added = batches.filter((b) => b.channel === 'reviews').flatMap((b) => b.ops.flatMap((op) => (op.type === 'insert' ? [op.value] : [])))
+    if (added.length === 0) return
+    const lately = await this.db
+      .prepare(`SELECT COUNT(*) AS n FROM reviews WHERE reviewer_id = ? AND created_at > ?`)
+      .bind(writer, new Date(Date.now() - HOUR_MS).toISOString())
+      .first<{ n: number }>()
+    if ((lately?.n ?? 0) + added.length > MAX_REVIEWS_AN_HOUR) throw new RefusedReview(429, `One person can add ${MAX_REVIEWS_AN_HOUR} reviews in an hour. Try again later.`)
+    const refusalIn = (tracker: RecordTracker) => added.map((row) => refusalOf(tracker, row)).find((why) => why !== null)
+    let refusal = refusalIn(await currentTracker(this.db))
+    // The kept record misses rows written past party-db's log, such as a seed.
+    if (refusal === UNKNOWN_PAIR) refusal = refusalIn(await currentTracker(this.db, true))
+    if (refusal) throw new RefusedReview(400, refusal)
   }
 
   private async signed(batches: WriteBatch[], writer: string): Promise<WriteBatch[]> {

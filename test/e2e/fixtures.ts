@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext, type Browser, type Cookie, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { NEWS_READER_ID } from '../../shared/schema.ts'
 import { query } from './db.ts'
 
 // "Today" in the app is the browser's date, and the next-term toggle only shows
@@ -72,4 +73,61 @@ export async function signInWithCode(page: Page, email: string, { name, askedFor
     await naming.getByRole('button', { name: 'Not now' }).click()
   }
   await expect(naming).toBeHidden()
+}
+
+export const insertReviews = (rows: string[]) => query(`INSERT INTO reviews (id, reviewer_id, act_id, question_id, alignment, weight, based_on, created_at, updated_at) VALUES ${rows.join(', ')}`)
+
+// The rows a news search run queues for a model-read article, written through
+// the editor's party endpoint since no model runs in tests.
+export async function queueModelRead(
+  request: APIRequestContext,
+  item: { decider_id: string; quote: string; passage: string; reading: string; weight: string; kind: string; question_id?: string },
+  sourceTitle: string,
+  dated: { published_on: string | null; published_on_from: string | null } = { published_on: null, published_on_from: null },
+  // Collects the review's row instead of writing it, for a caller that queues many and writes them at once.
+  reviewRows?: string[],
+) {
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
+  const now = TODAY.toISOString()
+  const ids = { source: `src-${stamp}`, proposal: `prop-${stamp}`, item: `item-${stamp}`, act: `act-${stamp}` }
+  const { decider_id, quote, passage, reading, weight, kind, question_id = 'free-ferry' } = item
+  const write = await partyWrite(request, [
+    { channel: 'sources', ops: [{ type: 'insert', value: { id: ids.source, url: `https://example.com/harbor-ledger/model-${stamp}`, title: sourceTitle, publisher: null, ...dated, kind: null, archive_url: null, stored_copy: null, created_at: now } }] },
+    { channel: 'acts', ops: [{ type: 'insert', value: { id: ids.act, decider_id, kind, occurred_on: '2026-11-15', body: quote, primary_source_id: null, withdrawn_on: null, created_at: now } }] },
+    { channel: 'reports', ops: [{ type: 'insert', value: { id: `rep-${stamp}`, source_id: ids.source, act_id: ids.act, excerpt: null, passage, created_at: now } }] },
+    { channel: 'proposals', ops: [{ type: 'insert', value: { id: ids.proposal, source_id: ids.source, origin: 'model', submitted_by: NEWS_READER_ID, status: 'pending', unread: null, created_at: now, reviewed_at: null } }] },
+    { channel: 'proposal_items', ops: [{ type: 'insert', value: { id: ids.item, proposal_id: ids.proposal, sort: 0, decider_id, question_id, act_id: ids.act, excerpt: null } }] },
+    {
+      channel: 'proposal_notes',
+      ops: [
+        { type: 'insert', value: { id: `note-${stamp}`, proposal_id: ids.proposal, proposal_item_id: null, kind: 'submitter', body: 'Read by a test model.', created_at: now } },
+        { type: 'insert', value: { id: `note-item-${stamp}`, proposal_id: ids.proposal, proposal_item_id: ids.item, kind: 'submitter', body: "Model's reason: He says how he will vote.", created_at: now } },
+      ],
+    },
+    { channel: 'proposal_contexts', ops: [{ type: 'insert', value: { id: ids.item, proposal_id: ids.proposal, proposal_item_id: ids.item, before: 'The council takes up the amendment on December 2.', after: 'The fiscal note is due before the vote.' } }] },
+  ])
+  expect(write.ok()).toBe(true)
+  // Only a review's author writes it through the room, so the news reader's is put in directly.
+  const reviewRow = `('rv-${stamp}', '${NEWS_READER_ID}', '${ids.act}', '${question_id}', '${reading}', '${weight}', NULL, '${now}', '${now}')`
+  if (reviewRows) reviewRows.push(reviewRow)
+  else insertReviews([reviewRow])
+  return ids
+}
+
+// Turns the list of what is waiting from its first page to the one that holds a proposal, and returns its row there.
+export async function rowInList(page: Page, sourceTitle: string) {
+  const row = page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle })
+  const turn = (name: string) => page.getByRole('navigation', { name: 'Pages of what is waiting' }).getByRole('button', { name })
+  const canTurn = async (name: string) => (await turn(name).count()) > 0 && (await turn(name).isEnabled())
+  while (!(await row.count()) && (await canTurn('Previous'))) await turn('Previous').click()
+  while (!(await row.count()) && (await canTurn('Next'))) await turn('Next').click()
+  return row
+}
+
+// Opens a card of the review page the browser is on: it is the open card already, or in the list beside it, on whichever page.
+export async function openFromList(page: Page, sourceTitle: string) {
+  const heading = page.getByRole('heading', { name: sourceTitle })
+  await expect(page.getByRole('article').first()).toBeVisible()
+  if (!(await heading.count())) await (await rowInList(page, sourceTitle)).click()
+  await expect(heading).toBeVisible()
 }

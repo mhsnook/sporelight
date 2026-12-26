@@ -5,7 +5,6 @@ import {
   sourceAddress,
   pairId,
   replacesPublishedOn,
-  takesNoEvidence,
   usualWeight,
   type Act,
   type Comment,
@@ -25,9 +24,10 @@ import {
 import { roleOf } from '../shared/account-roles.ts'
 import { auth, carriesKey, isBanned } from './auth.ts'
 import { alreadyProposed, isAutomated, type Proposed } from './leads.ts'
-import { currentTracker, type RecordTracker } from './record.ts'
+import { currentTracker } from './record.ts'
 import { SignedWrites } from './signed-writes.ts'
 import { claimOf } from '../src/lib/claims.ts'
+import { UNKNOWN_PAIR, evidenceRefusal } from '../src/lib/evidence.ts'
 
 const MAX_PENDING = 500
 const MAX_NOTE_CHARS = 4000
@@ -49,18 +49,6 @@ function updateOf(known: KnownSource, published: FoundPublishedOn | null, addres
     ...(address !== known.url ? { url: address } : {}),
   }
   return Object.keys(value).length ? [{ channel: 'sources', ops: [{ type: 'update' as const, value: { id: known.id, ...value } }] }] : []
-}
-
-const UNKNOWN = 'Unknown question or decider.'
-
-// Why an item cannot be taken, or null.
-function refusalOf(tracker: RecordTracker, item: Pick<ProposalItem, 'question_id' | 'decider_id'>): string | null {
-  const question = tracker.questionById.get(item.question_id)
-  const decider = tracker.deciderById.get(item.decider_id)
-  if (!question || !decider) return UNKNOWN
-  if (!tracker.isListed(question)) return takesNoEvidence(question, tracker.rootOf(question))
-  if (!tracker.isPutTo(question, decider.id)) return `"${question.short_title}" is not put to ${decider.name}.`
-  return null
 }
 
 export class Tracker extends PartyDbServer<Env> {
@@ -118,11 +106,11 @@ export class Tracker extends PartyDbServer<Env> {
 
     const now = new Date().toISOString()
     let tracker = await currentTracker(db)
-    let refusals = draft.items.map((item) => refusalOf(tracker, item))
+    let refusals = draft.items.map((item) => evidenceRefusal(tracker, item))
     // The kept record misses rows written past party-db's log, such as a seed.
-    if (refusals.includes(UNKNOWN)) {
+    if (refusals.includes(UNKNOWN_PAIR)) {
       tracker = await currentTracker(db, true)
-      refusals = draft.items.map((item) => refusalOf(tracker, item))
+      refusals = draft.items.map((item) => evidenceRefusal(tracker, item))
     }
     // Someone who typed an item in is told why it was refused. The search and the model send many at once, and theirs are left out.
     const refused = refusals.find((why) => why !== null)
@@ -215,7 +203,7 @@ export class Tracker extends PartyDbServer<Env> {
       // Someone else added this URL between the lookup and the commit. The
       // second pass finds their source.
       if (message.includes('UNIQUE') && !isRetry) return this.proposeInTurn(draft, origin, submittedBy, true)
-      if (message.includes('FOREIGN KEY')) return { ok: false, status: 400, error: UNKNOWN }
+      if (message.includes('FOREIGN KEY')) return { ok: false, status: 400, error: UNKNOWN_PAIR }
       throw e
     }
   }

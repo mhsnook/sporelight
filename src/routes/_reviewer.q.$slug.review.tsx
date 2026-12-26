@@ -4,13 +4,14 @@ import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Decider, Proposal } from '../../shared/schema.ts'
 import { CardStack } from '../components/review/CardStack.tsx'
 import { QuestionList } from '../components/review/QuestionList.tsx'
+import { EditorOnly } from '../components/EditorOnly.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 import { plural } from '../lib/position.ts'
 import { useQueue, type Queue } from '../lib/queue.ts'
 import { LATELY_DAYS, narrowQueue, narrowToUnlisted, reviewedLately, validateCardSearch } from '../lib/queue-filter.ts'
 
-export const Route = createFileRoute('/_editor/q/$slug/review')({ component: QuestionReview, validateSearch: validateCardSearch })
+export const Route = createFileRoute('/_reviewer/q/$slug/review')({ component: QuestionReview, validateSearch: validateCardSearch })
 
 function QuestionReview() {
   const { slug } = Route.useParams()
@@ -47,9 +48,11 @@ function QuestionCards({ question, queue }: { question: FramedQuestion; queue: Q
         }
         tools={
           tracker.isListed(question) && (
-            <Link to="/q/$slug/past" params={{ slug: question.slug }} className="link text-sm font-semibold">
-              Search past coverage
-            </Link>
+            <EditorOnly>
+              <Link to="/q/$slug/past" params={{ slug: question.slug }} className="link text-sm font-semibold">
+                Search past coverage
+              </Link>
+            </EditorOnly>
           )
         }
         whenDone={<CaughtUp question={question} queue={queue} reviewed={own.reviewed} />}
@@ -62,8 +65,8 @@ function QuestionCards({ question, queue }: { question: FramedQuestion; queue: Q
 const PEOPLE_SHOWN = 6
 
 function CaughtUp({ question, queue, reviewed }: { question: FramedQuestion; queue: Queue; reviewed: Proposal[] }) {
-  const { tracker, personId, pending, itemsOf, tallies } = queue
-  const mine = reviewedLately(reviewed, personId, new Date())
+  const { tracker, isEditor, reviewedAt, pending, itemsOf, tallies } = queue
+  const mine = reviewedLately(reviewed, reviewedAt, new Date())
   // A discussion belongs to one person on one question, so it is offered for the people just reviewed.
   const discussions = new Map<string, { on: FramedQuestion; decider: Decider }>()
   for (const item of mine.flatMap((p) => itemsOf(p.id))) {
@@ -102,7 +105,7 @@ function CaughtUp({ question, queue, reviewed }: { question: FramedQuestion; que
         )}
       </section>
       <section>
-        <h2 className="mb-3 text-xl font-extrabold">{moreWaits ? 'Other questions with proposals waiting' : 'Nothing is waiting on any other question.'}</h2>
+        <h2 className="mb-3 text-xl font-extrabold">{moreWaits ? 'Other questions with proposals waiting' : isEditor ? 'Nothing is waiting on any other question.' : 'Nothing is waiting for you on any other question.'}</h2>
         {moreWaits ? (
           <QuestionList queue={queue} tallies={others} label="Other questions with proposals waiting" />
         ) : (

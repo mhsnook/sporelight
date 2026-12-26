@@ -1,7 +1,7 @@
 import type { Work } from './review-sender.ts'
 import { createTabState, useTabState } from './tab-state.ts'
 
-// What each editor has changed on cards they have not sent, by person and proposal.
+// What each person has changed on cards they have not sent, by person and proposal.
 const startedWork = createTabState<Readonly<Record<string, Work>>>({})
 const keyOf = (personId: string, proposalId: string) => `${personId} ${proposalId}`
 

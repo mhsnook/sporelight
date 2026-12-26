@@ -168,6 +168,9 @@ test('someone signed out, and then a member, is told what an account is for and 
   await expect(main.getByRole('button', { name: 'Sign in' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'Stages' })).toHaveCount(0)
   await expect((await openAccountMenu(page)).getByRole('menuitem', { name: 'Getting started' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await main.getByRole('link', { name: 'Review what came in' }).click()
+  await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible()
 })
 
 test('a question that could not be marked as in the news is said to be unmarked', async ({ browser }) => {

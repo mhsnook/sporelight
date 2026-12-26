@@ -1,6 +1,7 @@
 import type { FramedQuestion } from '../../shared/framing.ts'
 import type { Proposal, ProposalItem } from '../../shared/schema.ts'
 import type { Tracker } from './build-tracker.ts'
+import { askedOf, progressOn, type AskedOn } from './member-review.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 export const LATELY_DAYS = 7
@@ -10,7 +11,7 @@ export type CardSearch = { proposal?: string }
 export const validateCardSearch = (s: Record<string, unknown>): CardSearch => ({ proposal: typeof s.proposal === 'string' && s.proposal ? s.proposal : undefined })
 
 type Questions = Pick<Tracker, 'questionById' | 'rootOf'>
-type ItemsOf = (proposalId: string) => ProposalItem[]
+export type ItemsOf = (proposalId: string) => ProposalItem[]
 
 // How many waiting proposals have an item on a top-level question or anything under it.
 export type QuestionTally = { question: FramedQuestion; waiting: number; lastDay: number }
@@ -58,8 +59,34 @@ export const narrowQueue = <P extends Proposal>(tracker: Questions, proposals: P
 export const narrowToUnlisted = <P extends Proposal>(tracker: Questions & Pick<Tracker, 'isListed'>, proposals: P[], itemsOf: ItemsOf): P[] =>
   proposals.filter((p) => !topQuestionsOf(tracker, itemsOf(p.id)).some(tracker.isListed))
 
-// What one editor has reviewed in the last few days.
-export function reviewedLately<P extends Proposal>(reviewed: P[], personId: string, now: Date): P[] {
+// What one person has reviewed in the last few days. `reviewedAt` says when they reviewed a proposal, or null.
+export function reviewedLately<P extends Proposal>(reviewed: P[], reviewedAt: (proposal: P) => string | null, now: Date): P[] {
   const since = now.getTime() - LATELY_DAYS * DAY_MS
-  return reviewed.filter((p) => p.reviewed_by === personId && p.reviewed_at !== null && Date.parse(p.reviewed_at) >= since)
+  return reviewed.filter((p) => Date.parse(reviewedAt(p) ?? '') >= since)
+}
+
+// What waits for one person and what they are shown as reviewed. `reviewedAt` is when that person reviewed a proposal, or null.
+type PersonsQueue = { pending: Proposal[]; reviewed: Proposal[]; reviewedAt: (proposal: Proposal) => string | null }
+
+// An editor settles a proposal for everyone, so every editor has the same two lists. `waiting` is in the order it is worked through.
+export const editorsQueue = (proposals: Proposal[], waiting: Proposal[], personId: string): PersonsQueue => ({
+  pending: waiting,
+  reviewed: proposals.filter((p) => p.status !== 'pending').sort((a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? '')),
+  reviewedAt: (p) => (p.reviewed_by === personId ? p.reviewed_at : null),
+})
+
+// A member's readings leave the proposal waiting for the editors, so what waits for a member is what still wants an answer of theirs.
+// What they sent in themselves came with their reading, and is in neither list.
+export function membersQueue(tracker: AskedOn, proposals: Proposal[], waiting: Proposal[], itemsOf: ItemsOf, personId: string): PersonsQueue {
+  const progress = new Map(proposals.map((p) => [p.id, progressOn(askedOf(tracker, itemsOf(p.id), personId))]))
+  const left = (p: Proposal) => progress.get(p.id)?.left ?? 0
+  const reviewedAt = (p: Proposal) => progress.get(p.id)?.lastGiven ?? null
+  return {
+    // One they answered in part goes to the end, or it would come straight back up.
+    pending: waiting.filter((p) => left(p) > 0).sort((a, b) => Number(reviewedAt(a) !== null) - Number(reviewedAt(b) !== null)),
+    reviewed: proposals
+      .filter((p) => left(p) === 0 && reviewedAt(p) !== null && p.submitted_by !== personId)
+      .sort((a, b) => reviewedAt(b)!.localeCompare(reviewedAt(a)!)),
+    reviewedAt,
+  }
 }

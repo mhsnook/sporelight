@@ -14,6 +14,7 @@ import type { PersonOption } from '../../lib/person-search.ts'
 import { Token } from '../bits.tsx'
 import { PersonPicker } from '../PersonPicker.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
+import { MembersReadings } from './MembersReadings.tsx'
 import { Reveal } from './Reveal.tsx'
 import { DirectionSlider, WeightSlider } from './StopSlider.tsx'
 
@@ -505,6 +506,8 @@ export function ReviewEntry({
               })}
             </div>
           )}
+
+          <MembersReadings items={entry.items} sender={proposal.submitted_by} />
 
           {notes.map((n, i) => (
             <p key={i} className="-mt-2 text-sm text-muted">
