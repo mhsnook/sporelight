@@ -107,7 +107,6 @@ function CaughtUp({ question, queue, reviewed }: { question: FramedQuestion; que
           <QuestionList queue={queue} tallies={others} label="Other questions with proposals waiting" />
         ) : (
           <p className="text-muted">
-            The news search runs once a day.{' '}
             <Link to="/news/review" className="link font-semibold">
               Questions to review
             </Link>

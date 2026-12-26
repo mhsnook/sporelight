@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { NewsRun, NewsStep, ReadOutcome } from '../../shared/news-run.ts'
-import { pastLine, queueReason, runStatus, runSummary, scheduleText, traceOf, traceTotals } from './news-trace.ts'
+import { dailyMost, pastLine, queueReason, runStatus, runSummary, scheduleText, traceOf, traceTotals } from './news-trace.ts'
 import { datesIn } from '../../shared/dates.ts'
 
 const { formatDate, formatTime } = datesIn('month_first')
@@ -96,10 +96,28 @@ describe('pastLine', () => {
 })
 
 describe('scheduleText', () => {
-  it('puts a time of day into words, and gives any other schedule as it is written', () => {
-    expect(scheduleText('5 9 * * *')).toBe('Once a day, at 09:05 UTC')
-    expect(scheduleText('47 */6 * * *')).toBe('On the cron schedule 47 */6 * * *, in UTC')
-    expect(scheduleText('5 9 * * 1')).toBe('On the cron schedule 5 9 * * 1, in UTC')
+  it('gives the times searches are due, at the minute the cron fires', () => {
+    expect(scheduleText('daily', '5 * * * *')).toBe('Searches at 14:05 UTC.')
+    expect(scheduleText('twice_daily', '17 * * * *')).toBe('Searches at 02:17 and 14:17 UTC.')
+    expect(scheduleText('six_hourly', '17 * * * *')).toBe('Searches at 02:17, 08:17, 14:17 and 20:17 UTC.')
+    expect(scheduleText('hourly', '17 * * * *')).toBe('Searches at 17 minutes past every hour.')
+    expect(scheduleText('asked', '17 * * * *')).toMatch(/^No search runs/)
+  })
+})
+
+describe('dailyMost', () => {
+  const question = (slug: string) => ({ slug, short_title: slug, body_name: 'Council' })
+  const reader = { questions: [question('a'), question('b')], searches_per_question: 4, max_reads: 15 }
+
+  it('multiplies what one run may do by the runs in a day', () => {
+    expect(dailyMost('daily', reader)).toEqual({ searches: 8, modelCalls: 15 })
+    expect(dailyMost('hourly', reader)).toEqual({ searches: 192, modelCalls: 360 })
+  })
+
+  it('is nothing when no search is scheduled, or no question is in the news', () => {
+    const none = { searches: 0, modelCalls: 0 }
+    expect(dailyMost('asked', reader)).toEqual(none)
+    expect(dailyMost('hourly', { ...reader, questions: [] })).toEqual(none)
   })
 })
 
