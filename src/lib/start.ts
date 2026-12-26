@@ -4,12 +4,14 @@ import { groupBy, type Tracker } from './build-tracker.ts'
 import { topQuestionsOf } from './queue-filter.ts'
 
 // The stages of setting a site up, in the order /start recommends them.
-export const STAGES = ['name', 'question', 'roster', 'news', 'people', 'partners', 'reviews'] as const
+export const STAGES = ['question', 'roster', 'news', 'people', 'partners', 'reviews'] as const
 export type Stage = (typeof STAGES)[number]
 
 //   nothing_now    its condition cannot be met at the moment
 //   not_available  it waits on something that is not built
-export type StageState = 'to_do' | 'under_way' | 'done' | 'nothing_now' | 'not_available'
+//   checking       what decides it has not arrived
+//   not_known      what decides it could not be read
+export type StageState = 'to_do' | 'under_way' | 'done' | 'nothing_now' | 'not_available' | 'checking' | 'not_known'
 
 export type Proposals = { rows: readonly Proposal[]; items: readonly ProposalItem[] }
 // Whether any search has ever finished, and whether one is running now.
@@ -20,20 +22,17 @@ export type StartRows = {
   // The id of the editor whose list this is.
   me: string
   people: Iterable<Person>
-  // Left out while they are not known.
+  // Left out until they have arrived.
   proposals?: Proposals
-  news?: News
+  news: News | 'checking' | 'not_known'
   // The slug of the question chosen in the address.
   asked?: string
 }
 
 export type Start = {
-  // Undefined for a stage whose rows are not known.
-  states: Record<Stage, StageState | undefined>
-  // The first stage that is to do.
+  states: Record<Stage, StageState>
+  // The first stage that is to do, or that may turn out to be.
   next: Stage | undefined
-  // Every stage is known and none is to do. One under way can stay so: a body can have a vacant seat for years.
-  finished: boolean
   // The open questions to choose from, and the one the stages are about.
   open: FramedQuestion[]
   question: FramedQuestion | undefined
@@ -43,8 +42,8 @@ export type Start = {
   // Those of the bodies with no voting seat on file that the question is put to.
   unseated: Body[]
   others: Person[]
-  // Reports waiting for review, and how many of those are on the chosen question or one under it.
-  waiting: { all: number; onQuestion: number }
+  // Reports waiting for review, and how many of those are on the chosen question or one under it. Left out until the proposals have arrived.
+  waiting?: { all: number; onQuestion: number }
 }
 
 // Where setting this site up stands, worked out from rows on file. Rows of a demo body count toward nothing.
@@ -52,7 +51,6 @@ export function startOf({ tracker, me, people, proposals, news, asked }: StartRo
   const { bodyById, questionById } = tracker
   const isReal = (question: FramedQuestion | undefined) => question !== undefined && bodyById.get(question.body_id)?.is_demo === false
   const onReal = (row: { question_id: string }) => isReal(questionById.get(row.question_id))
-  const everyone = [...people]
 
   const realBodies = tracker.bodiesInOrder.filter((b) => !b.is_demo)
   const bodyRank = (q: FramedQuestion) => realBodies.findIndex((b) => b.id === q.body_id)
@@ -69,37 +67,39 @@ export function startOf({ tracker, me, people, proposals, news, asked }: StartRo
 
   const anyInNews = tracker.questions.some((q) => q.is_hot && isReal(q) && tracker.isListed(q) && tracker.isOpen(q))
 
-  const others = everyone.filter((p) => p.id !== me && p.id !== EDITORS_ID && p.kind === 'person' && p.display_name !== null && p.deactivated_at === null)
+  const others = [...people].filter((p) => p.id !== me && p.id !== EDITORS_ID && p.kind === 'person' && p.display_name !== null && p.deactivated_at === null)
 
-  const itemsOf = groupBy(proposals?.items ?? [], (i) => i.proposal_id)
+  const items = proposals?.items ?? []
+  const rows = proposals?.rows ?? []
+  const itemsOf = groupBy(items, (i) => i.proposal_id)
   const questionsOf = (proposal: Proposal) => topQuestionsOf(tracker, itemsOf.get(proposal.id) ?? []).filter(isReal)
-  const realProposals = (proposals?.rows ?? []).filter((p) => questionsOf(p).length > 0)
+  const realProposals = rows.filter((p) => questionsOf(p).length > 0)
   const pending = realProposals.filter((p) => p.status === 'pending')
-  const decided = tracker.decisions.some((d) => d.decided_by === me && onReal(d))
   // Sending a report in writes the sender's own review of it, which is not a review of a report.
-  const sentIn = (proposals?.rows ?? []).filter((p) => p.submitted_by === me)
+  const sentIn = rows.filter((p) => p.submitted_by === me)
   const ownActs = new Set(sentIn.flatMap((p) => itemsOf.get(p.id) ?? []).map((i) => i.act_id))
-  const reviewed = decided || realProposals.some((p) => p.reviewed_by === me) || tracker.reviews.some((r) => r.reviewer_id === me && !ownActs.has(r.act_id) && onReal(r))
+  const reviewed =
+    tracker.decisions.some((d) => d.decided_by === me && onReal(d)) ||
+    realProposals.some((p) => p.reviewed_by === me) ||
+    tracker.reviews.some((r) => r.reviewer_id === me && !ownActs.has(r.act_id) && onReal(r))
 
   const states: Start['states'] = {
-    name: everyone.find((p) => p.id === me)?.display_name ? 'done' : 'to_do',
     question: question ? 'done' : 'to_do',
     roster: seats.held === 0 ? 'to_do' : seats.held < seats.voting || unseated.length > 0 ? 'under_way' : 'done',
-    news: news === undefined ? undefined : anyInNews && news.searched ? 'done' : news.searched || news.searching ? 'under_way' : 'to_do',
+    news: typeof news === 'string' ? news : anyInNews && news.searched ? 'done' : news.searched || news.searching ? 'under_way' : 'to_do',
     people: others.length > 0 ? 'done' : 'nothing_now',
     partners: 'not_available',
-    reviews: decided ? 'done' : proposals === undefined ? undefined : reviewed ? 'done' : pending.length > 0 ? 'to_do' : 'nothing_now',
+    reviews: !proposals ? 'checking' : reviewed ? 'done' : pending.length > 0 ? 'to_do' : 'nothing_now',
   }
   return {
     states,
-    next: STAGES.find((s) => states[s] === 'to_do'),
-    finished: STAGES.every((s) => states[s] !== undefined && states[s] !== 'to_do'),
+    next: STAGES.find((s) => states[s] === 'to_do' || states[s] === 'checking'),
     open,
     question,
     bodies,
     seats,
     unseated,
     others,
-    waiting: { all: pending.length, onQuestion: pending.filter((p) => questionsOf(p).some((q) => q.id === question?.id)).length },
+    waiting: proposals && { all: pending.length, onQuestion: pending.filter((p) => questionsOf(p).some((q) => q.id === question?.id)).length },
   }
 }
