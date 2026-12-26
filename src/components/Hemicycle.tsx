@@ -1,9 +1,10 @@
-import { useId, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { FramedQuestion } from '../../shared/framing.ts'
 import { hemicycleLayout, thresholdPath } from '../lib/hemicycle.ts'
 import { standingLabel } from '../lib/position.ts'
 import { byPlacement, countIn, placementLabel, placementOf, tally } from '../lib/presumed.ts'
+import { byParty, partyCounts, type PartyGroup } from '../lib/parties.ts'
 import type { HeldSeat } from '../lib/tracker.tsx'
 import { FootingTag, PresumedPatterns, SeatToken, StandingDot } from './bits.tsx'
 
@@ -11,12 +12,18 @@ const UNIT = 100
 // Room above the outer arc for the threshold line to stand clear of the seats.
 const HEADROOM = 7
 
+// Seats take their colour one after another, left to right: this far apart, or closer where there are many.
+const SETTLE = { gapMs: 60, spreadMs: 1300 }
+
 export function Hemicycle({
   title,
   rows,
   votingSeats,
   question,
   isLit,
+  keyPeople,
+  partyOf,
+  settles = false,
 }: {
   title: string
   rows: HeldSeat[]
@@ -24,12 +31,19 @@ export function Hemicycle({
   votingSeats: number
   question: FramedQuestion
   isLit: (row: HeldSeat) => boolean
+  // The people whose seats are ringed, by decider id, each with why in a few words.
+  keyPeople?: ReadonlyMap<string, string>
+  // Given, the seats are coloured and grouped by party in place of standing, with a legend.
+  partyOf?: (row: HeldSeat) => PartyGroup
+  // Whether the seats take their colours one by one as the chart first shows. Only its value on mounting counts.
+  settles?: boolean
 }) {
   const navigate = useNavigate()
   const patternId = useId()
   const lastPointer = useRef('mouse')
   const [hovered, setHovered] = useState<string | null>(null)
   const [pinned, setPinned] = useState<string | null>(null)
+  const [settling, setSettling] = useState(settles)
 
   const seats = useMemo(
     () =>
@@ -37,12 +51,20 @@ export function Hemicycle({
         .filter((r) => r.seat.is_voting)
         .sort(
           (a, b) =>
+            (partyOf ? byParty(partyOf(a), partyOf(b)) : 0) ||
             byPlacement(placementOf(a.incumbent), placementOf(b.incumbent)) ||
             a.seat.label.localeCompare(b.seat.label, undefined, { numeric: true }),
         ),
-    [rows],
+    [rows, partyOf],
   )
   const layout = useMemo(() => hemicycleLayout(seats.length), [seats.length])
+  const settleMs = Math.min(SETTLE.gapMs * seats.length, SETTLE.spreadMs)
+  const settleAfter = (share: number) => (settling ? ({ '--settle-after': `${Math.round(share * settleMs)}ms` } as CSSProperties) : undefined)
+  useEffect(() => {
+    if (!settling) return
+    const settled = setTimeout(() => setSettling(false), settleMs + 1000)
+    return () => clearTimeout(settled)
+  }, [settling, settleMs])
   if (seats.length === 0) return null
 
   const nonVoting = rows.length - seats.length
@@ -53,7 +75,8 @@ export function Hemicycle({
   const counts = tally(seats.map((r) => r.incumbent))
   const alignedSeats = countIn(counts, 'aligned', false)
   const presumedAligned = countIn(counts, 'aligned', true)
-  const anyPresumed = counts.some((c) => c.presumed)
+  const stripesPresumed = !partyOf && counts.some((c) => c.presumed)
+  const parties = partyOf && partyCounts(seats.map(partyOf))
   const r = layout.dotRadius * UNIT
   const edge = UNIT + r
   const view = { x: -edge, y: -edge - HEADROOM, w: edge * 2, h: edge + HEADROOM + r }
@@ -73,6 +96,11 @@ export function Hemicycle({
     `Q${point(lineEnd)} ${point({ x: lineEnd.x, y: lineEnd.y - bend })}`,
     `V${view.y.toFixed(2)}`,
   ].join(' ')
+
+  const ringed = seats.flatMap((row, i) => {
+    const why = keyPeople?.get(row.incumbent.decider.id)
+    return why === undefined ? [] : [{ row, dot: layout.dots[i], why }]
+  })
 
   const shownIndex = seats.findIndex((s) => s.seat.id === (hovered ?? pinned))
   const shown = seats[shownIndex]
@@ -99,8 +127,11 @@ export function Hemicycle({
     navigate({ to: '/q/$slug/$decider', params: { slug: question.slug, decider: hit.incumbent.decider.slug } })
   }
 
-  const summary = counts.map((c) => `${placementLabel(c, question)}: ${c.count}`).join(', ')
+  const summary = parties ? `Seats by party. ${parties.map((p) => `${p.group.name}: ${p.count}`).join(', ')}` : counts.map((c) => `${placementLabel(c, question)}: ${c.count}`).join(', ')
   const flagText = `${needed} ${question.threshold ? 'needed' : 'is a majority'}${canReach ? '' : ', more than are held'}`
+
+  const seatsHeld = seats.length === 1 ? 'seat held' : 'seats held'
+  const standsFor = question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : (question[`${question.verb}_label`] ?? question.verb)
 
   return (
     <figure className="card p-4 sm:p-5">
@@ -132,22 +163,29 @@ export function Hemicycle({
           onPointerLeave={() => setHovered(null)}
           onClick={onClick}
         >
-          {anyPresumed && <PresumedPatterns id={patternId} r={r} />}
+          {stripesPresumed && <PresumedPatterns id={patternId} r={r} />}
           {seats.map((row, i) => {
             const { standing, presumed } = placementOf(row.incumbent)
             const active = shown?.seat.id === row.seat.id
             return (
-              <g key={row.seat.id} opacity={active || isLit(row) ? 1 : 0.18}>
-                <SeatToken cx={layout.dots[i].x * UNIT} cy={layout.dots[i].y * UNIT} r={r * 0.9} standing={standing} presumedFill={presumed ? patternId : undefined} stroke={active ? 0.3 : 0.12} dashed={!active} />
+              <g key={row.seat.id} opacity={active || isLit(row) ? 1 : 0.18} className={settling ? 'seat-settles' : undefined} style={settleAfter(i / seats.length)}>
+                <SeatToken cx={layout.dots[i].x * UNIT} cy={layout.dots[i].y * UNIT} r={r * 0.9} standing={standing} presumedFill={presumed ? patternId : undefined} solidFill={partyOf?.(row).fill} stroke={active ? 0.3 : 0.12} dashed={!active} />
               </g>
             )
+          })}
+          {ringed.map(({ row, dot }) => {
+            const ring = { cx: dot.x * UNIT, cy: dot.y * UNIT, fill: 'none', opacity: shown?.seat.id === row.seat.id || isLit(row) ? 1 : 0.18, className: settling ? 'ring-settles' : undefined, style: settleAfter(1) }
+            return [
+              <circle key={`${row.seat.id} gap`} {...ring} r={r * 1.24} stroke="var(--color-surface)" strokeWidth={r * 0.4} />,
+              <circle key={`${row.seat.id} ring`} {...ring} r={r * 1.54} stroke="var(--color-ink)" strokeWidth={r * 0.3} data-ring />,
+            ]
           })}
           {canReach && <path d={linePath} fill="none" stroke="var(--color-ink)" strokeWidth={0.5} strokeLinejoin="round" strokeLinecap="round" />}
         </svg>
         <p className="pointer-events-none absolute inset-x-0 bottom-0 text-center leading-none">
-          <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{alignedSeats}</span>
-          <span className="text-[11px] text-muted sm:text-xs">{question.kind === 'formal_act' ? standingLabel('aligned', question).toLowerCase() : (question[`${question.verb}_label`] ?? question.verb)}</span>
-          {presumedAligned > 0 && <span className="block text-[11px] text-muted tabular-nums sm:text-xs">+{presumedAligned} presumed</span>}
+          <span className="block font-display text-2xl font-black tabular-nums sm:text-4xl">{parties ? seats.length : alignedSeats}</span>
+          <span className="text-[11px] text-muted sm:text-xs">{parties ? seatsHeld : standsFor}</span>
+          {!parties && presumedAligned > 0 && <span className="block text-[11px] text-muted tabular-nums sm:text-xs">+{presumedAligned} presumed</span>}
         </p>
 
         {shown && tip && (
@@ -166,12 +204,29 @@ export function Hemicycle({
               {placementLabel(placementOf(shown.incumbent), question)}
               {shown.incumbent.footing !== 'unknown' && <FootingTag footing={shown.incumbent.footing} />}
             </p>
+            {keyPeople?.has(shown.incumbent.decider.id) && <p className="mt-1">Key person: {keyPeople.get(shown.incumbent.decider.id)}</p>}
             {shown.incumbent.presumed && <p className="mt-1 text-muted">From {shown.incumbent.presumed.from.map((f) => `${f.speaker.name}, ${f.group.name}`).join('; ')}</p>}
             {!hovered && <p className="mt-1 text-muted">Tap again to open</p>}
           </div>
         )}
       </div>
-      {anyPresumed && <p className="mt-4 text-center text-xs text-muted">Striped seats are presumed from someone who speaks for the member’s party or bloc. The member has not said so.</p>}
+      {parties && (
+        <ul aria-label={`Parties in ${title}`} className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-1.5 text-sm">
+          {parties.map(({ group, count }) => (
+            <li key={group.name} className="flex items-center gap-1.5">
+              <span className="size-3.5 shrink-0 rounded-full border-2 border-ink" style={{ background: group.fill }} />
+              {group.name} <span className="font-semibold tabular-nums">{count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ringed.length > 0 && (
+        <p className="mt-4 text-center text-xs text-muted">
+          {ringed.length === 1 ? 'The ringed seat is a key person: ' : 'The ringed seats are key people: '}
+          {ringed.map(({ row, why }) => `${row.incumbent.decider.name} (${why})`).join('; ')}.
+        </p>
+      )}
+      {stripesPresumed && <p className="mt-4 text-center text-xs text-muted">Striped seats are presumed from someone who speaks for the member’s party or bloc. The member has not said so.</p>}
     </figure>
   )
 }

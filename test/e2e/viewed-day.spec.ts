@@ -12,13 +12,13 @@ test('an address with a day that does not exist shows the page as of today', asy
     await expect(page.getByText(/^Viewing /)).toHaveCount(0)
   }
   await page.goto('/q/medicare-for-all?as=2027-01-03')
-  await expect(page.getByText(/^Viewing Jan 3, 2027\./)).toBeVisible()
+  await expect(page.getByText(/^Viewing 3 Jan 2027\./)).toBeVisible()
 })
 
 test('the review queue is worked through as of today, and the day being viewed is kept for the pages after it', async ({ page }) => {
   await signInAsEditor(page)
   await page.goto('/admin?as=2027-01-03')
-  const viewing = page.getByText(/^Viewing Jan 3, 2027\./)
+  const viewing = page.getByText(/^Viewing 3 Jan 2027\./)
   await expect(viewing).toBeVisible()
   const editors = page.getByRole('navigation', { name: 'Editors' })
   await editors.getByRole('link', { name: 'Review' }).click()
