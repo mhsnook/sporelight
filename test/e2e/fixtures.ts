@@ -37,7 +37,7 @@ export const insert = (channel: string, rows: Record<string, unknown>[]) => ({ c
 
 // Locally the email binding delivers nothing, so the code is read from where
 // Better Auth keeps it: `<code>:<attempts>`, under the address it was sent to.
-export const codeFor = (email: string) => query<{ value: string }>(`SELECT value FROM auth_verifications WHERE identifier = 'sign-in-otp-${email}'`)[0].value.split(':')[0]
+export const codeFor = (email: string, state?: string) => query<{ value: string }>(`SELECT value FROM auth_verifications WHERE identifier = 'sign-in-otp-${email}'`, state)[0].value.split(':')[0]
 
 // Asks for a code in the open sign-in dialog and sends it back. Returns the dialog, which closes only if the code is taken.
 export async function sendCodeBack(page: Page, email: string) {

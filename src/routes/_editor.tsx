@@ -1,4 +1,4 @@
-import { Link, Outlet, createFileRoute, useLocation } from '@tanstack/react-router'
+import { Link, Outlet, createFileRoute, retainSearchParams, useLocation } from '@tanstack/react-router'
 import { openSignIn } from '../components/SignIn.tsx'
 import { useSession } from '../lib/auth.ts'
 import { useSyncGeneration } from '../lib/db.ts'
@@ -6,7 +6,13 @@ import { scrollToStart } from '../lib/scroll.ts'
 import { useSetupCheck } from '../lib/setup.ts'
 
 // Every route under this layout is for editors only, whatever its address.
-export const Route = createFileRoute('/_editor')({ component: Editor })
+export const Route = createFileRoute('/_editor')({
+  component: Editor,
+  // Set by the links on /start, to the slug of the question chosen there or to nothing when there is none.
+  // It is kept from one of these pages to the next, so it outlasts saving a form.
+  validateSearch: (s: Record<string, unknown>): { start?: string } => ({ start: typeof s.start === 'string' ? s.start : undefined }),
+  search: { middlewares: [retainSearchParams(['start'])] },
+})
 
 function sectionOf(pathname: string, hash: string) {
   if (/^\/(news|q\/[^/]+\/review)\b/.test(pathname)) return 'Review'
@@ -43,6 +49,18 @@ function EditorNav() {
   )
 }
 
+function BackToStart() {
+  const { start } = Route.useSearch()
+  if (start === undefined) return null
+  return (
+    <p className="mb-6">
+      <Link to="/start" search={{ question: start || undefined }} className="link text-sm font-semibold">
+        Back to getting started
+      </Link>
+    </p>
+  )
+}
+
 function Editor() {
   const { id, role, isPending } = useSession()
   // These pages read tables only signed-in people are sent, which start over after a reset.
@@ -52,6 +70,7 @@ function Editor() {
     return (
       <>
         <EditorNav />
+        <BackToStart />
         <Outlet key={generation} />
       </>
     )
