@@ -153,6 +153,8 @@ test('the stages show before the news reader has answered, and a second visit st
   // The stage turns out to be done, so the page moves on from it.
   await expect(tile(page, 'News reader')).toContainText('Done')
   await expect(stage(page, 'News reader')).toHaveCount(0)
+  // The settings can still be on their way, read again for the finished run.
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
   await page.context().close()
 })
 

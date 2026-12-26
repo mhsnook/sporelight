@@ -152,4 +152,6 @@ test('the first editor of an empty site sets it up, and /start follows what is o
     await page.goto('/start')
     await expect(stage(page, 'Question desk')).toBeVisible()
   })
+  // The page does not wait for the reader, so it can still be asking.
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
