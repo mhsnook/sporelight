@@ -1,9 +1,10 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { FREQUENCIES, NAME_NEAR_CHARS, frequencyOf, providerName, type NewsReader, type ReaderSettings } from '../../shared/news-run.ts'
-import { RunLine, refusalIn, useEditorJson, useRunList } from '../components/NewsSearch.tsx'
+import { refusalIn, useEditorJson } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { EditorsHead } from '../components/EditorsArea.tsx'
+import { PastSearches } from '../components/PastSearches.tsx'
 import { Field } from '../components/form.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 import { postAsReader } from '../lib/auth.ts'
@@ -12,25 +13,55 @@ import { FREQUENCY_NAMES, dailyMost, queueReason, scheduleText } from '../lib/ne
 import { plural } from '../lib/position.ts'
 import { useDates } from '../lib/tracker.tsx'
 
-export const Route = createFileRoute('/_editor/editors/news-reader')({ component: NewsReaderPage, head: () => headTitle('News reader') })
+// `run` is the run open under past searches. Without `tab` the page shows the settings.
+type ReaderSearch = { tab?: 'past-searches'; run?: string }
+
+export const Route = createFileRoute('/_editor/editors/news-reader')({
+  component: NewsReaderPage,
+  head: ({ match }) => headTitle(match.search.tab ? 'Past searches' : 'News reader'),
+  validateSearch: (s: Record<string, unknown>): ReaderSearch => ({
+    tab: s.tab === 'past-searches' ? s.tab : undefined,
+    run: typeof s.run === 'string' && s.run ? s.run : undefined,
+  }),
+})
 
 const READER_PATH = '/api/editor/news-reader'
 
+const tabClass = (isOpen: boolean) => `btn btn-sm ${isOpen ? 'btn-primary' : ''}`
+
 function NewsReaderPage() {
-  const { data, failure } = useEditorJson<NewsReader>(READER_PATH, 0, () => false)
-  const [saved, setSaved] = useState<NewsReader>()
-  const reader = saved ?? data
+  const { tab, run } = Route.useSearch()
+  const isPast = tab === 'past-searches'
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <EditorsHead
         title="News reader"
         about="An AI agent that searches the news on the questions marked as in the news, reads the articles it finds and fills in review cards. What it finds counts on the record, marked as not checked, until an editor
           reviews it. Editors choose how often it searches and how strictly it keeps quotes. Its other settings are fixed in the site’s code."
       />
+      <nav aria-label="News reader" className="flex flex-wrap gap-2">
+        {/* Matched exactly, or the router would mark the settings as current on both. */}
+        <Link to="/editors/news-reader" activeOptions={{ exact: true }} aria-current={isPast ? undefined : 'page'} className={tabClass(!isPast)}>
+          Settings
+        </Link>
+        <Link to="/editors/news-reader" search={{ tab: 'past-searches' }} activeOptions={{ exact: true }} aria-current={isPast ? 'page' : undefined} className={tabClass(isPast)}>
+          Past searches
+        </Link>
+      </nav>
+      {isPast ? <PastSearches runId={run} /> : <ReaderSettingsTab />}
+    </div>
+  )
+}
+
+function ReaderSettingsTab() {
+  const { data, failure } = useEditorJson<NewsReader>(READER_PATH, 0, () => false)
+  const [saved, setSaved] = useState<NewsReader>()
+  const reader = saved ?? data
+  return (
+    <>
       {failure && <p className="font-bold">{failure}</p>}
       {reader ? <Settings reader={reader} onSaved={setSaved} /> : !failure && <Syncing />}
-      <LatestRuns />
-    </div>
+    </>
   )
 }
 
@@ -183,34 +214,5 @@ function Connections({ provider }: { provider: string }) {
       {line}
       <Node>{`${provider} web search and the model`}</Node>
     </div>
-  )
-}
-
-const RUNS_SHOWN = 5
-
-function LatestRuns() {
-  const { data, failure } = useRunList()
-  return (
-    <section>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-xl font-extrabold">Latest runs</h2>
-        <Link to="/editors/news-runs" className="link text-sm font-semibold">
-          Every run
-        </Link>
-      </div>
-      {failure && <p className="font-bold">{failure}</p>}
-      {data?.runs.length === 0 && <p className="card p-5">No run has been recorded yet.</p>}
-      {data && data.runs.length > 0 && (
-        <ol aria-label="Latest runs" className="card divide-y divide-line overflow-hidden">
-          {data.runs.slice(0, RUNS_SHOWN).map((run) => (
-            <li key={run.id}>
-              <Link to="/editors/news-runs" search={{ run: run.id }} className="block px-5 py-3 hover:bg-mint">
-                <RunLine run={run} />
-              </Link>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
   )
 }

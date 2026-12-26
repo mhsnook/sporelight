@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import routeTree from '../routeTree.gen.ts?raw'
 import { editorsFormOf } from './editors-forms.ts'
-import { EDITORS_GROUPS, editorsPageOf } from './editors-pages.ts'
+import { EDITORS_PAGES, editorsPageOf } from './editors-pages.ts'
 
 const idsOfRoutes = /export interface FileRoutesById \{([^}]*)\}/.exec(routeTree)![1]
 const editorsRoutes = [...idsOfRoutes.matchAll(/'\/_editor(\/[^']+)'/g)].map((m) => m[1])
@@ -25,7 +25,7 @@ describe('the list of editors’ pages', () => {
   })
 
   it('lists each page once', () => {
-    const addresses = EDITORS_GROUPS.flatMap((g) => g.pages).map((p) => p.to)
+    const addresses = EDITORS_PAGES.map((p) => p.to)
     expect(new Set(addresses).size).toBe(addresses.length)
   })
 })

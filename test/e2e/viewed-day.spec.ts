@@ -20,7 +20,7 @@ test('the review queue is worked through as of today, and the day being viewed i
   await page.goto('/editors?as=2027-01-03')
   const viewing = page.getByText(/^Viewing 3 Jan 2027\./)
   await expect(viewing).toBeVisible()
-  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review queue' }).click()
+  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Reviews' }).click()
   await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible()
   await expect(viewing).toHaveCount(0)
   await page.getByRole('link', { name: /^Fare-free ferry/ }).click()

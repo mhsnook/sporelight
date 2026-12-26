@@ -66,8 +66,6 @@ test('an editor finds /start in their account menu, by keyboard too', async ({ b
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menuitem', { name: 'Your profile' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('menuitem', { name: 'Review queue' })).toBeFocused()
-  await page.keyboard.press('ArrowDown')
   await expect(page.getByRole('menuitem', { name: 'Getting started' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Getting started' })).toBeVisible()
@@ -75,16 +73,19 @@ test('an editor finds /start in their account menu, by keyboard too', async ({ b
   await page.context().close()
 })
 
-test('the header has the same links in the same places for everyone, however long their name, at every width', async ({ page, browser }) => {
+test('the header has the same links in the same places for everyone signed in, with Reviews only for them, and one row of links at every width', async ({ page, browser }) => {
   const editor = await editorPage(browser)
   const member = await (await browser.newContext()).newPage()
   await member.goto('/start')
   await member.getByRole('main').getByRole('button', { name: 'Sign in' }).click()
   await signInWithCode(member, `long-name-${Date.now()}@example.org`, { name: 'Longname '.repeat(7).slice(0, 60) })
-  const places = async (on: Page) => {
+  const everyone = ['Questions', 'News', 'About']
+  const places = async (on: Page, names: string[]) => {
     const links = on.getByRole('navigation', { name: 'Site' }).getByRole('link')
-    await expect(links).toHaveText(['Questions', 'News', 'About'])
-    return Promise.all((await links.all()).map((link) => link.boundingBox()))
+    await expect(links).toHaveText(names)
+    const boxes = await Promise.all((await links.all()).map((link) => link.boundingBox()))
+    expect(new Set(boxes.map((box) => box!.y)).size).toBe(1)
+    return boxes
   }
   for (const width of [1280, 768, 640, 390, 320]) {
     for (const on of [page, editor, member]) {
@@ -94,10 +95,11 @@ test('the header has the same links in the same places for everyone, however lon
     await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeVisible()
     await expect(editor.getByRole('banner').getByRole('button', { name: /^Account/ })).toBeVisible()
     await expect(member.getByRole('banner').getByRole('button', { name: /Longname/ })).toBeVisible()
-    const signedOut = await places(page)
-    expect(await places(editor)).toEqual(signedOut)
-    expect(await places(member)).toEqual(signedOut)
-    expect(await member.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await places(page, everyone)
+    expect(await places(editor, ['Reviews', ...everyone])).toEqual(await places(member, ['Reviews', ...everyone]))
+    for (const on of [page, member]) expect(await on.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    const heights = await Promise.all([page, member].map((on) => on.getByRole('banner').evaluate((el) => el.clientHeight)))
+    expect(heights[1]).toBe(heights[0])
   }
   await editor.context().close()
   await member.context().close()

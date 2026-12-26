@@ -40,7 +40,6 @@ export function AccountMenu() {
             <Menu.Group>
               <Menu.GroupLabel className={GROUP_LABEL}>Your account</Menu.GroupLabel>
               <LinkTo to={<Link to="/profile" />}>Your profile</LinkTo>
-              <LinkTo to={<Link to="/news/review" />}>Review queue</LinkTo>
             </Menu.Group>
             {role === 'editor' && (
               <Menu.Group className="border-y-2 border-ink bg-editor">

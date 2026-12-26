@@ -60,19 +60,26 @@ test('an editor changes how often the reader searches and turns on the rule for 
   }
 })
 
-test('the news reader’s page lists the latest runs, each linked to its steps', async ({ page }) => {
+test('the past searches are a tab of the news reader’s page, each linked to its steps', async ({ page }) => {
   const id = crypto.randomUUID()
   // Later than any run another flow starts, so it is listed first.
   query(`INSERT INTO news_runs (id, started_at, started_by, outcome, finished_at, detail) VALUES ('${id}', '2999-01-01T00:00:00Z', 'cron', 'searched', '2999-01-01T00:05:00Z', '{"questions":[{"question":"Q","hits":9,"read":4,"queued":2,"failed":0}],"deferred":0}')`)
   try {
     await signInAsEditor(page)
     await page.goto('/editors/news-reader')
-    const latest = page.getByRole('list', { name: 'Latest runs' }).getByRole('link').first()
+    const tabs = page.getByRole('navigation', { name: 'News reader' })
+    await expect(tabs.locator('[aria-current]')).toHaveText(['Settings'])
+    await tabs.getByRole('link', { name: 'Past searches' }).click()
+    await expect(page).toHaveURL(/\/editors\/news-reader\?tab=past-searches$/)
+    await expect(tabs.locator('[aria-current]')).toHaveText(['Past searches'])
+    const latest = page.getByRole('list', { name: 'Runs' }).getByRole('link').first()
     await expect(latest).toContainText('4 read · 2 queued')
     await latest.click()
-    await expect(page).toHaveURL(new RegExp(`/editors/news-runs\\?run=${id}$`))
-    await page.getByRole('main').getByRole('link', { name: 'News reader' }).click()
-    await expect(page.getByRole('heading', { name: 'News reader', level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`/editors/news-reader\\?tab=past-searches&run=${id}$`))
+    await expect(tabs.locator('[aria-current]')).toHaveText(['Past searches'])
+    await tabs.getByRole('link', { name: 'Settings' }).click()
+    await expect(page).toHaveURL(/\/editors\/news-reader$/)
+    await expect(page.getByRole('region', { name: 'Rules' })).toBeVisible()
   } finally {
     query(`DELETE FROM news_runs WHERE id = '${id}'`)
   }

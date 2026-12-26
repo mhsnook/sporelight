@@ -21,7 +21,10 @@ it.each([
   ['/ADMIN/people/Some-Slug', '/editors/people/Some-Slug'],
   ['/News/Reader', '/editors/news-reader'],
   ['/news/reader?start=ferry', '/editors/news-reader?start=ferry'],
-  ['/news/runs/?run=r1', '/editors/news-runs?run=r1'],
+  ['/news/runs/?run=r1', '/editors/news-reader?tab=past-searches&run=r1'],
+  ['/news/runs', '/editors/news-reader?tab=past-searches'],
+  ['/editors/news-runs?run=r1&start=ferry#top', '/editors/news-reader?tab=past-searches&run=r1&start=ferry#top'],
+  ['/Editors/News-Runs/#top', '/editors/news-reader?tab=past-searches#top'],
 ])('%s is now at %s', (before, now) => {
   expect(movedAddress(before)).toBe(now)
 })

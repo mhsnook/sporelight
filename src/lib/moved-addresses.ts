@@ -5,7 +5,7 @@ import { redirect, type ParsedLocation } from '@tanstack/react-router'
 const MOVED: [RegExp, string][] = [
   [/^\/admin(?=\/|$)/i, '/editors'],
   [/^\/news\/reader$/i, '/editors/news-reader'],
-  [/^\/news\/runs$/i, '/editors/news-runs'],
+  [/^\/(news\/|editors\/news-)runs$/i, '/editors/news-reader?tab=past-searches'],
   [/^\/editors\/(questions|bodies)$/i, '/questions'],
   [/^\/editors\/people$/i, '/people'],
 ]
@@ -17,7 +17,8 @@ const MOVED_SECTIONS = /^(\/admin.*#people|\/(admin|editors)\/bodies.*#at-large)
 export function movedAddress(href: string): string {
   const [, before, searchAndHash] = /^([^?#]*?)\/?((?:[?#].*)?)$/.exec(href)!
   const now = MOVED.reduce((path, [from, to]) => path.replace(from, to), before)
-  return (MOVED_SECTIONS.test(href) && (now === '/editors' || now === '/questions') ? '/people' : now) + searchAndHash
+  const page = MOVED_SECTIONS.test(href) && (now === '/editors' || now === '/questions') ? '/people' : now
+  return page + (page.includes('?') ? searchAndHash.replace(/^\?/, '&') : searchAndHash)
 }
 
 // For the `beforeLoad` of a route left at an old address.

@@ -18,7 +18,7 @@ test('an editor makes a signed-in member an editor from /editors/accounts, and t
   const [{ createdAt }] = query<{ createdAt: string }>(`SELECT createdAt FROM auth_users WHERE email = 'promoted-${stamp}@example.org'`)
   const joined = datesIn(DEFAULT_DATE_STYLE).formatDate(createdAt)
   await expect(profile.getByText(joined, { exact: true })).toBeVisible()
-  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Review queue', 'Sign out'])
+  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Sign out'])
   await page.goto('/editors')
   await expect(page.getByRole('heading', { name: 'Editors only' })).toBeVisible()
 
@@ -32,14 +32,14 @@ test('an editor makes a signed-in member an editor from /editors/accounts, and t
   // The room closes the member's socket so it reconnects as an editor; the Worker tests cover that. Under the
   // Vite dev server the browser is not told of the close, so this page is reloaded.
   await page.reload()
-  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Review queue', 'Getting started', 'Editors', 'Sign out'])
+  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Getting started', 'Editors', 'Sign out'])
   await page.goto('/profile')
   await expect(profile.getByText('Editors also manage questions and people, and run the news search.')).toBeVisible()
 
   await editor.getByLabel(`Role of ${name}`).selectOption('member')
   await expect(editor.getByLabel(`Role of ${name}`)).toHaveValue('member')
   await page.reload()
-  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Review queue', 'Sign out'])
+  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Sign out'])
   await editor.context().close()
 })
 
@@ -106,7 +106,7 @@ test('an editor finds a person from the keyboard: arrows move, Escape clears, an
   await editor.context().close()
 })
 
-test('the sidebar stays in view down a long page, marks the page a record belongs to, and goes to the others', async ({ browser }) => {
+test('the sidebar stays in view down a long page, marks the page a record belongs to, and lists no page that is not a setting', async ({ browser }) => {
   const editor = await editorPage(browser)
   await editor.setViewportSize({ width: 1280, height: 600 })
   const sidebar = editor.getByRole('navigation', { name: 'Editors' })
@@ -122,9 +122,8 @@ test('the sidebar stays in view down a long page, marks the page a record belong
   await sidebar.getByRole('link', { name: 'Editors' }).click()
   await expect(editor.getByRole('heading', { level: 1, name: 'Editors' })).toBeVisible()
   await expect(current).toHaveText(['Editors'])
-  await sidebar.getByRole('link', { name: 'Review queue' }).click()
-  await expect(editor.getByRole('heading', { name: 'Review queue' })).toBeVisible()
-  await expect(sidebar).toHaveCount(0)
+  await expect(sidebar.getByRole('link')).toHaveText(['Editors', 'General', 'Accounts', 'Trust', 'News reader', 'Advanced search'])
+  await expect(editor.getByRole('main').locator('ul.card').getByRole('link')).toHaveText([/^General/, /^Accounts/, /^Trust/, /^News reader/, /^Advanced search/])
   await editor.context().close()
 })
 
@@ -133,17 +132,17 @@ test('on a phone /editors is the list, and each page under it has a bar that nam
   await editor.setViewportSize({ width: 390, height: 844 })
   const bar = editor.getByRole('navigation', { name: 'Editors' })
   await editor.goto('/editors')
-  const site = editor.getByRole('main').getByRole('link', { name: /^Site/ })
-  await expect(site).toContainText('UTC')
+  const general = editor.getByRole('main').getByRole('link', { name: /^General/ })
+  await expect(general).toContainText('UTC')
   await expect(bar).toHaveCount(0)
-  await site.click()
+  await general.click()
 
   const opener = bar.getByRole('button')
-  await expect(opener).toHaveAccessibleName(/Site$/)
+  await expect(opener).toHaveAccessibleName(/General$/)
   await expect(opener).toHaveAttribute('aria-expanded', 'false')
   await expect(bar.getByRole('link')).toHaveText(['Editors'])
   await opener.click()
-  await expect(bar.locator('[aria-current]')).toHaveText(['Site'])
+  await expect(bar.locator('[aria-current]')).toHaveText(['General'])
   await bar.getByRole('link', { name: 'Accounts' }).click()
   await expect(editor.getByRole('heading', { level: 1, name: /^Accounts/ })).toBeVisible()
   await expect(opener).toHaveAccessibleName(/Accounts$/)
@@ -163,7 +162,8 @@ test('the addresses the editors’ pages had before lead to where they are now, 
     '/admin/bodies/us-congress?q=sto#seats': '/editors/bodies/us-congress?q=sto#seats',
     '/admin/people/tomas-whitlock': '/editors/people/tomas-whitlock',
     '/news/reader': '/editors/news-reader',
-    '/news/runs?run=no-such-run': '/editors/news-runs?run=no-such-run',
+    '/news/runs?run=no-such-run': '/editors/news-reader?tab=past-searches&run=no-such-run',
+    '/editors/news-runs?run=no-such-run': '/editors/news-reader?tab=past-searches&run=no-such-run',
   }
   for (const [before, now] of Object.entries(moved)) {
     await editor.goto(before)
@@ -173,10 +173,41 @@ test('the addresses the editors’ pages had before lead to where they are now, 
   await editor.context().close()
 })
 
-test('the Site page says which outside services the site uses and whether the contact form has a mailbox, with the setting behind each', async ({ browser }) => {
+test('the Trust page states who can change content, as a choice that cannot be changed', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  await editor.goto('/editors/trust')
+  const choices = editor.getByRole('group', { name: 'Who can change content' }).getByRole('radio')
+  await expect(choices).toHaveCount(1)
+  await expect(choices).toHaveAccessibleName(/^Editors only\./)
+  await expect(choices).toBeChecked()
+  await expect(choices).toBeDisabled()
+  await editor.context().close()
+})
+
+test('advanced search finds a question, a roster and a person by typing, each leading to its public page', async ({ browser }) => {
+  const editor = await editorPage(browser)
+  const pages = [
+    { box: 'Questions', typed: 'fare-free', found: /^Fare-free ferry/, address: '/q/free-ferry' },
+    { box: 'Rosters', typed: 'port auth', found: /^Harbor Port Authority Board/, address: '/b/harbor-port-authority' },
+    { box: 'People', typed: 'whitlock', found: /^Tomas Whitlock/, address: '/p/tomas-whitlock' },
+  ]
+  await editor.goto('/editors/search')
+  for (const { box, typed, found, address } of pages) {
+    await editor.getByRole('combobox', { name: box }).fill(typed)
+    await expect(editor.getByRole('option').first()).toHaveText(found)
+    await expect(editor.getByRole('option').first()).toHaveAttribute('href', address)
+    if (box !== 'People') await editor.keyboard.press('Escape')
+  }
+  await editor.keyboard.press('Enter')
+  await expect(editor.getByRole('heading', { level: 1, name: 'Tomas Whitlock' })).toBeVisible()
+  await editor.context().close()
+})
+
+test('the General page leads to getting started, and says which outside services the site uses and whether the contact form has a mailbox, with the setting behind each', async ({ browser }) => {
   const editor = await editorPage(browser)
   const instance = (await (await editor.request.get('/api/instance')).json()) as Instance
   await editor.goto('/editors/site')
+  await expect(editor.getByRole('main').getByRole('link', { name: 'Getting started' })).toHaveAttribute('href', '/start')
   const connections = editor.getByRole('region', { name: 'Contact and connections' })
   for (const { name } of instance.services) await expect(connections.getByText(name, { exact: true })).toBeVisible()
   await expect(connections).toContainText('ARCHIVE_ORG_KEY')
@@ -347,7 +378,7 @@ test('the time zone on /editors/site cannot be chosen until the site’s own has
   })
   await editor.goto('/editors/site')
   const zone = editor.getByLabel('Time zone')
-  await expect(editor.getByRole('heading', { level: 1, name: 'Site' })).toBeVisible()
+  await expect(editor.getByRole('heading', { level: 1, name: 'General' })).toBeVisible()
   await expect(zone).toHaveCount(0)
   deliver()
   await expect(zone).toHaveValue('UTC')

@@ -42,7 +42,8 @@ test('a member records what a card shows from the queue, and the card stays with
   await page.goto('/about')
   const menu = await openAccountMenu(page)
   await expect(menu.getByRole('menuitem', { name: 'Editors' })).toHaveCount(0)
-  await menu.getByRole('menuitem', { name: 'Review queue' }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Reviews' }).click()
   await expect(page).toHaveURL(/\/news\/review$/)
   await expect(main.getByRole('heading', { name: 'Review queue' })).toBeVisible()
   await expect(main).toContainText('waiting for you')
@@ -94,7 +95,7 @@ test('a member records what a card shows from the queue, and the card stays with
   await editor.context().close()
 
   // Everything else an editor has stays closed.
-  for (const path of ['/editors', '/editors/accounts', '/editors/site', '/editors/news-reader', '/editors/news-runs', '/admin', '/questions/new', `/q/${question}/edit`, `/q/${question}/past`]) {
+  for (const path of ['/editors', '/editors/accounts', '/editors/site', '/editors/trust', '/editors/search', '/editors/news-reader', '/editors/news-runs', '/admin', '/questions/new', `/q/${question}/edit`, `/q/${question}/past`]) {
     await page.goto(path)
     await expect(page.getByRole('heading', { name: 'Editors only' })).toBeVisible()
   }

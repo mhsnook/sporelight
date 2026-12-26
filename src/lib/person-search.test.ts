@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { decider, question, role, seat, track } from './fixtures.ts'
-import { everyoneOptions, personSearch, rosterOptions, type PersonOption } from './person-search.ts'
+import { body, decider, question, role, seat, track } from './fixtures.ts'
+import { bodyOptions, everyoneOptions, personSearch, questionOptions, rosterOptions, type PersonOption } from './person-search.ts'
 
 const person = (name: string, detail = '', other_names: string[] = []): PersonOption => ({ id: `${name} ${detail}`, slug: name, name, sort_name: name, detail, other_names })
 
@@ -49,6 +49,25 @@ describe('everyoneOptions', () => {
       roles: [role('Ward 1', 'ann'), role('Ward 1', 'bob', { ends_on: '2020-01-01' }), role('Ward 1', 'cy', { certainty: 'possible' })],
     })
     expect(everyoneOptions(tracker).flatMap((p) => (p.note ? [p.name] : []))).toEqual(['bob', 'cy'])
+  })
+})
+
+describe('questionOptions and bodyOptions', () => {
+  it('finds a question by its short name, by how it is asked and by a body it is put to, archived or not', () => {
+    const tracker = track({
+      bodies: [body('council', { name: 'Harbor Council' })],
+      questions: [question('ferry', { body_id: 'council', title: 'a free harbor ferry', short_title: 'Ferry' }), question('fee', { body_id: 'council', title: 'the berth fee', short_title: 'Berth fee', archived_at: '2026-01-01T00:00:00.000Z' })],
+    })
+    const options = questionOptions(tracker)
+    expect(found(options, 'free harb')).toEqual(['Ferry'])
+    expect(found(options, 'council')).toEqual(['Berth fee', 'Ferry'])
+    expect(options.map((o) => o.note)).toEqual(['archived', undefined])
+  })
+
+  it('finds a body by its name and by its place', () => {
+    const tracker = track({ bodies: [body('council', { name: 'Harbor Council', jurisdiction: 'Bayport' }), body('senate', { name: 'Senate' })] })
+    expect(found(bodyOptions(tracker), 'bayp')).toEqual(['Harbor Council'])
+    expect(found(bodyOptions(tracker), 'sen')).toEqual(['Senate'])
   })
 })
 
