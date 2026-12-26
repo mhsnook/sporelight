@@ -81,6 +81,8 @@ export type NewsReader = {
   max_reads: number
   searches_per_question: number
   settings: ReaderSettings
+  // Whether any search, of the news or of past coverage, has ever finished. A run with no question to search for does not count.
+  has_searched: boolean
   // The questions the scheduled search covers today.
   questions: { slug: string; short_title: string; body_name: string }[]
   // `paused` is whether a scheduled search would be skipped if it were due now. With proposals waiting,

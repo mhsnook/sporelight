@@ -6,6 +6,7 @@ import { useIsEditor } from '../lib/auth.ts'
 import { scrollToStart } from '../lib/scroll.ts'
 import { Logo } from '../components/bits.tsx'
 import { NameDialog } from '../components/NameDialog.tsx'
+import { StartLink } from '../components/StartLink.tsx'
 import { SignIn, SignInDialog } from '../components/SignIn.tsx'
 
 // `as` is the day every body is viewed on, and `body` the one a question put
@@ -25,6 +26,8 @@ export const Route = createRootRoute({
 
 function NavLinks({ className, onNavigate }: { className: string; onNavigate?: () => void }) {
   const editor = useIsEditor()
+  // An editor's two links leave no room for these beside them on a narrower window. The menu has every link.
+  const homeSection = `${className} ${editor ? 'lg:max-xl:hidden' : ''}`
   return (
     <>
       <Link to="/questions" className={className} onClick={onNavigate}>
@@ -33,16 +36,19 @@ function NavLinks({ className, onNavigate }: { className: string; onNavigate?: (
       <Link to="/news" activeOptions={{ exact: true }} className={className} onClick={onNavigate}>
         News
       </Link>
-      <Link to="/" hash="how" className={className} activeProps={{}} onClick={onNavigate}>
+      <Link to="/" hash="how" className={homeSection} activeProps={{}} onClick={onNavigate}>
         How it works
       </Link>
-      <Link to="/" hash="own" className={className} activeProps={{}} onClick={onNavigate}>
+      <Link to="/" hash="own" className={homeSection} activeProps={{}} onClick={onNavigate}>
         Run your own
       </Link>
       {editor && (
-        <Link to="/admin" className={`${className} nav-editor bg-editor md:border-2 md:border-ink`} onClick={onNavigate}>
-          Admin
-        </Link>
+        <>
+          <StartLink className={className} onNavigate={onNavigate} />
+          <Link to="/admin" className={`${className} nav-editor bg-editor lg:border-2 lg:border-ink`} onClick={onNavigate}>
+            Admin
+          </Link>
+        </>
       )}
     </>
   )
@@ -61,18 +67,18 @@ function Header() {
         </Link>
         {!settingUp && (
           <>
-        <nav className="hidden items-center gap-1 text-[15px] font-semibold md:flex">
+        <nav className="hidden items-center gap-1 text-[15px] font-semibold lg:flex">
           <NavLinks className="rounded-full px-3.5 py-2 hover:text-accent [&.active]:bg-ink [&.active]:text-paper" />
           <SignIn className="rounded-full px-3.5 py-2 hover:text-accent" />
         </nav>
-        <button type="button" className="btn px-3 text-sm font-bold shadow-none md:hidden" aria-expanded={menuOpen} aria-controls="menu" onClick={() => setMenuOpen(!menuOpen)}>
+        <button type="button" className="btn px-3 text-sm font-bold shadow-none lg:hidden" aria-expanded={menuOpen} aria-controls="menu" onClick={() => setMenuOpen(!menuOpen)}>
           {menuOpen ? 'Close' : 'Menu'}
         </button>
           </>
         )}
       </div>
       {menuOpen && (
-        <nav id="menu" className="flex flex-col pb-3 text-lg font-bold md:hidden">
+        <nav id="menu" className="flex flex-col pb-3 text-lg font-bold lg:hidden">
           <NavLinks className="flex min-h-11 items-center border-t border-line [&.active]:text-accent" onNavigate={() => setMenuOpen(false)} />
           <div className="flex min-h-11 items-center border-t border-line">
             <SignIn className="font-bold" />
@@ -101,13 +107,13 @@ function ViewedDay({ day }: { day: string }) {
   )
 }
 
-// What an editor publishes goes on the record now, so these are always worked through as of today.
-const REVIEW_PAGES = new Set<string>(['/_editor/news/review', '/_editor/news/review_/other', '/_editor/q/$slug/review'])
+// Always as of today: what an editor publishes goes on the record now, and the stages of /start are what is to do now.
+const TODAYS_PAGES = new Set<string>(['/_editor/news/review', '/_editor/news/review_/other', '/_editor/q/$slug/review', '/start'])
 
 function Root() {
   const { as: asked } = Route.useSearch()
-  const reviewing = useMatches({ select: (matches) => matches.some((m) => REVIEW_PAGES.has(m.routeId)) })
-  const as = reviewing ? undefined : asked
+  const isToday = useMatches({ select: (matches) => matches.some((m) => TODAYS_PAGES.has(m.routeId)) })
+  const as = isToday ? undefined : asked
   return (
     <TrackerProvider asOf={as}>
       <HeadContent />
