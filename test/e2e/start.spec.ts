@@ -111,6 +111,43 @@ test('when the news reader cannot be asked, its stage says so and the others sti
   await page.context().close()
 })
 
+test('the stages show before the news reader has answered, and a second visit starts from its last answer', async ({ browser }) => {
+  const page = await editorPage(browser)
+  let answer = () => {}
+  let held = Promise.resolve()
+  const hold = () => (held = new Promise((resolve) => (answer = resolve)))
+  let asked = 0
+  await page.route('**/api/editor/news-*', async (route) => {
+    asked++
+    await held
+    await route.continue()
+  })
+
+  hold()
+  await page.goto('/start')
+  await expect(tile(page, 'Question desk')).toContainText('Done')
+  await expect(tile(page, 'News reader')).toContainText('Checking…')
+  await expect(page.getByText('Syncing the record…')).toHaveCount(0)
+  // It may be the first stage to do, so it is the one shown, with what is known of it.
+  await expect(stage(page, 'News reader')).toContainText('It searches the news once a day')
+  await expect(stage(page, 'News reader')).toContainText('taking longer than usual', { timeout: 10_000 })
+  await tile(page, 'Roster desk').click()
+  await expect(stage(page, 'Roster desk')).toContainText('voting seats in')
+  answer()
+  await expect(tile(page, 'News reader')).toContainText('To do')
+
+  await page.getByRole('banner').getByRole('link', { name: 'Questions' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Questions' })).toBeVisible()
+  hold()
+  const askedBefore = asked
+  await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Getting started' }).click()
+  await expect(stage(page, 'News reader')).toContainText('No search has run yet')
+  await expect(tile(page, 'News reader')).toContainText('To do')
+  await expect.poll(() => asked).toBeGreaterThan(askedBefore)
+  answer()
+  await page.context().close()
+})
+
 test('someone signed out, and then a member, is told what an account is for and shown no stages', async ({ page }) => {
   await page.goto('/start')
   const main = page.getByRole('main')

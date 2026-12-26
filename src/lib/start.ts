@@ -9,7 +9,9 @@ export type Stage = (typeof STAGES)[number]
 
 //   nothing_now    its condition cannot be met at the moment
 //   not_available  it waits on something that is not built
-export type StageState = 'to_do' | 'under_way' | 'done' | 'nothing_now' | 'not_available'
+//   checking       what decides it has not arrived
+//   not_known      what decides it could not be read
+export type StageState = 'to_do' | 'under_way' | 'done' | 'nothing_now' | 'not_available' | 'checking' | 'not_known'
 
 export type Proposals = { rows: readonly Proposal[]; items: readonly ProposalItem[] }
 // Whether any search has ever finished, and whether one is running now.
@@ -20,17 +22,16 @@ export type StartRows = {
   // The id of the editor whose list this is.
   me: string
   people: Iterable<Person>
-  proposals: Proposals
-  // Left out while it is not known.
-  news?: News
+  // Left out until they have arrived.
+  proposals?: Proposals
+  news: News | 'checking' | 'not_known'
   // The slug of the question chosen in the address.
   asked?: string
 }
 
 export type Start = {
-  // Undefined for the news reader while `news` is left out.
-  states: Record<Stage, StageState | undefined>
-  // The first stage that is to do.
+  states: Record<Stage, StageState>
+  // The first stage that is to do, or that may turn out to be.
   next: Stage | undefined
   // The open questions to choose from, and the one the stages are about.
   open: FramedQuestion[]
@@ -41,8 +42,8 @@ export type Start = {
   // Those of the bodies with no voting seat on file that the question is put to.
   unseated: Body[]
   others: Person[]
-  // Reports waiting for review, and how many of those are on the chosen question or one under it.
-  waiting: { all: number; onQuestion: number }
+  // Reports waiting for review, and how many of those are on the chosen question or one under it. Left out until the proposals have arrived.
+  waiting?: { all: number; onQuestion: number }
 }
 
 // Where setting this site up stands, worked out from rows on file. Rows of a demo body count toward nothing.
@@ -68,12 +69,14 @@ export function startOf({ tracker, me, people, proposals, news, asked }: StartRo
 
   const others = [...people].filter((p) => p.id !== me && p.id !== EDITORS_ID && p.kind === 'person' && p.display_name !== null && p.deactivated_at === null)
 
-  const itemsOf = groupBy(proposals.items, (i) => i.proposal_id)
+  const items = proposals?.items ?? []
+  const rows = proposals?.rows ?? []
+  const itemsOf = groupBy(items, (i) => i.proposal_id)
   const questionsOf = (proposal: Proposal) => topQuestionsOf(tracker, itemsOf.get(proposal.id) ?? []).filter(isReal)
-  const realProposals = proposals.rows.filter((p) => questionsOf(p).length > 0)
+  const realProposals = rows.filter((p) => questionsOf(p).length > 0)
   const pending = realProposals.filter((p) => p.status === 'pending')
   // Sending a report in writes the sender's own review of it, which is not a review of a report.
-  const sentIn = proposals.rows.filter((p) => p.submitted_by === me)
+  const sentIn = rows.filter((p) => p.submitted_by === me)
   const ownActs = new Set(sentIn.flatMap((p) => itemsOf.get(p.id) ?? []).map((i) => i.act_id))
   const reviewed =
     tracker.decisions.some((d) => d.decided_by === me && onReal(d)) ||
@@ -83,20 +86,20 @@ export function startOf({ tracker, me, people, proposals, news, asked }: StartRo
   const states: Start['states'] = {
     question: question ? 'done' : 'to_do',
     roster: seats.held === 0 ? 'to_do' : seats.held < seats.voting || unseated.length > 0 ? 'under_way' : 'done',
-    news: news === undefined ? undefined : anyInNews && news.searched ? 'done' : news.searched || news.searching ? 'under_way' : 'to_do',
+    news: typeof news === 'string' ? news : anyInNews && news.searched ? 'done' : news.searched || news.searching ? 'under_way' : 'to_do',
     people: others.length > 0 ? 'done' : 'nothing_now',
     partners: 'not_available',
-    reviews: reviewed ? 'done' : pending.length > 0 ? 'to_do' : 'nothing_now',
+    reviews: !proposals ? 'checking' : reviewed ? 'done' : pending.length > 0 ? 'to_do' : 'nothing_now',
   }
   return {
     states,
-    next: STAGES.find((s) => states[s] === 'to_do'),
+    next: STAGES.find((s) => states[s] === 'to_do' || states[s] === 'checking'),
     open,
     question,
     bodies,
     seats,
     unseated,
     others,
-    waiting: { all: pending.length, onQuestion: pending.filter((p) => questionsOf(p).some((q) => q.id === question?.id)).length },
+    waiting: proposals && { all: pending.length, onQuestion: pending.filter((p) => questionsOf(p).some((q) => q.id === question?.id)).length },
   }
 }

@@ -89,10 +89,13 @@ describe('the news reader stage', () => {
     expect(news(true, { searched: false, searching: true })).toBe('under_way')
   })
 
-  it('is not known, and is never next, until the Worker has said whether a search has finished', () => {
-    const unread = start({ questions: [ferry], deciders: [decider('x')], seats: [seat('a')], roles: [role('a', 'x')] }, { news: undefined, people: [person(ME), person('other')] })
-    expect(unread.states.news).toBeUndefined()
+  it('may be next while the Worker has not answered, and is passed over when it cannot', () => {
+    const seated = { questions: [ferry], deciders: [decider('x')], seats: [seat('a')], roles: [role('a', 'x')] }
+    expect(start(seated, { news: 'checking' })).toMatchObject({ states: { news: 'checking' }, next: 'news' })
+    const unread = start(seated, { news: 'not_known' })
+    expect(unread.states.news).toBe('not_known')
     expect(unread.next).toBeUndefined()
+    expect(start({}, { news: 'checking' }).next).toBe('question')
   })
 })
 
@@ -111,6 +114,12 @@ describe('the reviews stage', () => {
   it('has nothing to do while no report waits, and is to do while one does', () => {
     expect(start({ questions: [ferry] }).states.reviews).toBe('nothing_now')
     expect(start({ questions: [ferry] }, waiting)).toMatchObject({ states: { reviews: 'to_do' }, waiting: { all: 1, onQuestion: 1 } })
+  })
+
+  it('is being checked until the proposals arrive, and holds up no other stage', () => {
+    const early = start({ questions: [ferry] }, { proposals: undefined })
+    expect(early.states).toMatchObject({ question: 'done', roster: 'to_do', reviews: 'checking' })
+    expect([early.next, early.waiting]).toEqual(['roster', undefined])
   })
 
   it('counts a report on a question under the chosen one as on it, and another question’s only in all', () => {
@@ -147,7 +156,7 @@ describe('demo data', () => {
   it('meets no stage and is not offered as the question to work on', () => {
     const only = start(demo, reviewed)
     expect(only.states).toMatchObject({ question: 'to_do', roster: 'to_do', news: 'under_way', reviews: 'nothing_now' })
-    expect([only.open, only.bodies, only.waiting.all]).toEqual([[], [], 0])
+    expect([only.open, only.bodies, only.waiting?.all]).toEqual([[], [], 0])
     expect(start(demo, { ...reviewed, asked: 'ferry' }).question).toBeUndefined()
   })
 })

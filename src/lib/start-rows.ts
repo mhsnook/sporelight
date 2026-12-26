@@ -2,17 +2,17 @@ import { useMemo } from 'react'
 import { useLiveQuery } from '@tanstack/react-db'
 import { usePeople, useSession } from './auth.ts'
 import { db } from './db.ts'
-import { startOf, type News, type Proposals, type Start } from './start.ts'
+import { startOf, type Proposals, type Start, type StartRows } from './start.ts'
 import { useTracker } from './tracker.tsx'
 
-// An editor's stages, or undefined until every row has arrived. The news reader's is undefined while `news` is left out.
-export function useStart({ news, proposals, asked }: { news?: News; proposals: Proposals | undefined; asked?: string }): Start | undefined {
+// An editor's stages, or undefined until the public rows have arrived. The proposals can come later.
+export function useStart({ news, proposals, asked }: Pick<StartRows, 'news' | 'proposals' | 'asked'>): Start | undefined {
   const { id } = useSession()
   const { tracker, isReady } = useTracker()
   const people = usePeople()
   const synced = isReady && people.isReady
   return useMemo(
-    () => (synced && id && proposals ? startOf({ tracker, me: id, people: people.byId.values(), proposals, news, asked }) : undefined),
+    () => (synced && id ? startOf({ tracker, me: id, people: people.byId.values(), proposals, news, asked }) : undefined),
     [synced, id, tracker, people.byId, proposals, news, asked],
   )
 }

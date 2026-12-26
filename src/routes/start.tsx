@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useLocation } from '@tanstack/react-router'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
 import type { NewsReader, NewsRun } from '../../shared/news-run.ts'
 import type { Body } from '../../shared/schema.ts'
@@ -8,10 +8,9 @@ import { db, useSyncGeneration } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
 import { queueReason, runStatus, runSummary } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
-import { STAGES, type Stage, type StageState, type Start } from '../lib/start.ts'
+import { STAGES, type News, type Stage, type StageState, type Start } from '../lib/start.ts'
 import { useProposals, useStart } from '../lib/start-rows.ts'
 import { useDates } from '../lib/tracker.tsx'
-import { Syncing } from '../components/bits.tsx'
 import { useEditorJson, useRunList } from '../components/NewsSearch.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 import { openSignIn } from '../components/SignIn.tsx'
@@ -29,6 +28,9 @@ export const Route = createFileRoute('/start')({
 
 type Shown = Stage | 'all'
 
+// How long before the reader's settings are asked for again when they could not be read.
+const RETRY_MS = 5000
+
 function StartPage() {
   const { role, isPending } = useSession()
   const generation = useSyncGeneration()
@@ -45,11 +47,22 @@ const TITLE: Record<Stage, string> = {
   reviews: 'First reviews',
 }
 
-const STATE_LABEL: Record<StageState, string> = { to_do: 'To do', under_way: 'Under way', done: 'Done', nothing_now: 'Nothing to do now', not_available: 'Not available yet' }
-const stateLabel = (state: StageState | undefined) => (state ? STATE_LABEL[state] : 'Not known')
+const STATE_LABEL: Record<StageState, string> = { to_do: 'To do', under_way: 'Under way', done: 'Done', nothing_now: 'Nothing to do now', not_available: 'Not available yet', checking: 'Checking…', not_known: 'Not known' }
 
 // What the News reader stage reads beside the synced rows.
 type Reader = { settings: NewsReader | undefined; runs: NewsRun[] | undefined; failure: string | null }
+
+const SLOW_MS = 5000
+
+// In place of a stage's facts until they arrive.
+function Checking() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return <p className="font-normal text-muted">{slow ? 'Still checking. The answer is taking longer than usual.' : 'Checking…'}</p>
+}
 
 // `fact` is what is on file now, `about` what the stage is for, and `actions` where its work is done, the main one first.
 type StageText = { fact: ReactNode; about?: ReactNode; actions?: ReactNode }
@@ -58,18 +71,20 @@ function EditorStart() {
   const { question: asked } = Route.useSearch()
   const { id, person } = useSignedIn()
   const setUpBy = useLocation({ select: (l) => l.state.setUpBy })
-  const list = useRunList()
+  const list = useRunList(null, null, true)
   const searching = list.data?.runs.some((r) => !runStatus(r, new Date()).finished)
   // Read again when a search ends, which can be the first to have finished.
-  const settings = useEditorJson<NewsReader>('/api/editor/news-reader', 0, () => false, String(searching))
+  const settings = useEditorJson<NewsReader>('/api/editor/news-reader', RETRY_MS, (d) => !d, String(searching === true), true)
   const searched = settings.data?.has_searched
-  const news = useMemo(() => (searched === undefined || searching === undefined ? undefined : { searched, searching }), [searched, searching])
+  const failure = settings.failure ?? list.failure
+  const news = useMemo<News | 'checking' | 'not_known'>(
+    () => (searched !== undefined && searching !== undefined ? { searched, searching } : failure ? 'not_known' : 'checking'),
+    [searched, searching, failure],
+  )
   const proposals = useProposals()
   const start = useStart({ news, proposals, asked })
   const [notSaved, setNotSaved] = useState<string | null>(null)
-  const reader: Reader = { settings: settings.data, runs: list.data?.runs, failure: settings.failure ?? list.failure }
-  // Held until the reader has answered or failed, since the stage shown on arrival depends on it.
-  if (!start || ((!reader.settings || !reader.runs) && !reader.failure)) return <Syncing />
+  const reader: Reader = { settings: settings.data, runs: list.data?.runs, failure }
 
   // Another stage can be chosen before the write fails, so the page says so and not the stage.
   function markInNews(question: FramedQuestion) {
@@ -77,7 +92,7 @@ function EditorStart() {
     db.questions.update(question.id, (q) => void (q.is_hot = true)).isPersisted.promise.catch((err: unknown) => setNotSaved(`“${question.short_title}” was not marked as in the news: ${errorText(err)}`))
   }
 
-  const text: Record<Stage, StageText> = {
+  const text: Record<Stage, StageText> | undefined = start && {
     question: questionText(start),
     roster: rosterText(start),
     news: { fact: <NewsFact reader={reader} start={start} />, about: 'It searches the news once a day for the questions marked as in the news, and reads what it finds for the people on their rosters.', actions: <NewsActions start={start} onMark={markInNews} /> },
@@ -110,21 +125,33 @@ function EditorStart() {
   )
 }
 
-// The row of stages, and under it the one chosen or the list of them all.
-function Stages({ start, text }: { start: Start; text: Record<Stage, StageText> }) {
+const everyStage = <T,>(value: T) => Object.fromEntries(STAGES.map((stage) => [stage, value])) as Record<Stage, T>
+const ALL_CHECKING = everyStage<StageState>('checking')
+const CHECKING_TEXT = everyStage<StageText>({ fact: <Checking /> })
+
+// The row of stages, and under it the one chosen or the list of them all. `start` and `text` are left out until the record has arrived.
+function Stages({ start, text = CHECKING_TEXT }: { start: Start | undefined; text: Record<Stage, StageText> | undefined }) {
   const { stage: chosen } = Route.useSearch()
   // With none chosen, the first stage to do on arrival stays in view when it is done, so its result can be read.
-  const [arrival, setArrival] = useState({ chosen, shown: start.next ?? ('all' as const) })
-  if (arrival.chosen !== chosen) setArrival({ chosen, shown: start.next ?? 'all' })
-  const shown: Shown = chosen ?? arrival.shown
+  // Which that is can change until the stages before it have been checked.
+  const states = start?.states ?? ALL_CHECKING
+  const next: Shown | undefined = start && (start.next ?? 'all')
+  const settled = next === undefined || (next !== 'all' && states[next] === 'checking') ? undefined : next
+  const [arrival, setArrival] = useState({ chosen, shown: settled })
+  if (arrival.chosen !== chosen || (!arrival.shown && settled)) setArrival({ chosen, shown: settled })
+  const shown = chosen ?? arrival.shown ?? next
   return (
     <>
-      <Tiles start={start} shown={shown} />
-      {shown === 'all' ? (
-        <StageList start={start} text={text} />
+      <Tiles states={states} shown={shown} />
+      {!shown ? (
+        <div className="text-center">
+          <Checking />
+        </div>
+      ) : shown === 'all' ? (
+        <StageList states={states} text={text} />
       ) : (
         <div className="space-y-5">
-          <StageCard stage={shown} state={start.states[shown]} text={text[shown]} />
+          <StageCard stage={shown} state={states[shown]} text={text[shown]} />
           <p>
             <Link to="/start" search={(prev) => ({ ...prev, stage: 'all' })} replace resetScroll={false} className="link text-sm font-semibold">
               Every stage in a list
@@ -142,15 +169,17 @@ const TILE: Record<StageState, string> = {
   done: 'border-ink bg-surface',
   nothing_now: 'border-transparent bg-ink/[0.07]',
   not_available: 'border-transparent bg-ink/[0.07]',
+  checking: 'border-transparent bg-ink/[0.07]',
+  not_known: 'border-transparent bg-ink/[0.07]',
 }
 
 // Every stage in a row, each a link that shows it below. The icon of one not begun is faded.
-function Tiles({ start, shown }: { start: Start; shown: Shown }) {
+function Tiles({ states, shown }: { states: Record<Stage, StageState>; shown: Shown | undefined }) {
   return (
     <nav aria-label="Stages">
       <ol className="mx-auto grid max-w-4xl grid-cols-3 gap-2 sm:grid-cols-6 sm:gap-2.5">
         {STAGES.map((stage) => {
-          const state = start.states[stage]
+          const state = states[stage]
           const isShown = stage === shown
           const begun = state === 'done' || state === 'under_way'
           return (
@@ -161,13 +190,13 @@ function Tiles({ start, shown }: { start: Start; shown: Shown }) {
                 replace
                 resetScroll={false}
                 aria-current={isShown ? 'page' : undefined}
-                className={`flex flex-col items-center gap-1 rounded-xl border-2 px-1 py-3 text-center hover:border-ink ${isShown ? 'border-ink bg-surface shadow-hard-go' : TILE[state ?? 'to_do']}`}
+                className={`flex flex-col items-center gap-1 rounded-xl border-2 px-1 py-3 text-center hover:border-ink ${isShown ? 'border-ink bg-surface shadow-hard-go' : TILE[state]}`}
               >
                 <StageIcon stage={stage} className={`size-8 ${begun || isShown ? '' : 'opacity-40'}`} />
                 <span className="text-[13px] leading-tight font-bold sm:text-sm">{TITLE[stage]}</span>
                 <span className="mt-auto text-xs leading-tight font-semibold text-muted">
                   {state === 'done' && <span aria-hidden>✓ </span>}
-                  {stateLabel(state)}
+                  {STATE_LABEL[state]}
                 </span>
               </Link>
             </li>
@@ -184,10 +213,12 @@ const STATE_STYLE: Record<StageState, string> = {
   done: 'border-ink bg-lean-support',
   nothing_now: 'border-line text-muted',
   not_available: 'border-transparent bg-ink/10 text-muted',
+  checking: 'border-line text-muted',
+  not_known: 'border-line text-muted',
 }
 
-const StateTag = ({ state }: { state: StageState | undefined }) => (
-  <span className={`tag rounded-full border-2 px-2.5 py-0.5 whitespace-nowrap ${state ? STATE_STYLE[state] : 'border-line text-muted'}`}>{stateLabel(state)}</span>
+const StateTag = ({ state }: { state: StageState }) => (
+  <span className={`tag rounded-full border-2 px-2.5 py-0.5 whitespace-nowrap ${STATE_STYLE[state]}`}>{STATE_LABEL[state]}</span>
 )
 
 const ICON_FILL: Record<Stage, string> = { question: 'bg-surface', roster: 'bg-mint', news: 'bg-mixed', people: 'bg-lean-support', partners: 'bg-mint', reviews: 'bg-surface' }
@@ -200,7 +231,7 @@ function RoundIcon({ stage, className, iconClassName }: { stage: Stage; classNam
   )
 }
 
-function StageCard({ stage, state, text }: { stage: Stage; state: StageState | undefined; text: StageText }) {
+function StageCard({ stage, state, text }: { stage: Stage; state: StageState; text: StageText }) {
   return (
     <section aria-labelledby={`${stage}-heading`} className="card p-5 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:gap-5">
@@ -221,7 +252,7 @@ function StageCard({ stage, state, text }: { stage: Stage; state: StageState | u
   )
 }
 
-function StageList({ start, text }: { start: Start; text: Record<Stage, StageText> }) {
+function StageList({ states, text }: { states: Record<Stage, StageState>; text: Record<Stage, StageText> }) {
   return (
     <ul aria-label="Every stage" className="card divide-y-2 divide-line">
       {STAGES.map((stage) => (
@@ -230,7 +261,7 @@ function StageList({ start, text }: { start: Start; text: Record<Stage, StageTex
           <div className="grid min-w-0 flex-1 gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:items-center">
             <div className="space-y-1">
               <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg font-extrabold">
-                {TITLE[stage]} <StateTag state={start.states[stage]} />
+                {TITLE[stage]} <StateTag state={states[stage]} />
               </h2>
               <div className="space-y-1 text-muted">{text[stage].fact}</div>
             </div>
@@ -367,7 +398,7 @@ function rosterText({ question, bodies, seats, unseated }: Start): StageText {
 
 function NewsFact({ reader: { settings, runs, failure }, start: { question } }: { reader: Reader; start: Start }) {
   const { formatTime } = useDates()
-  if (!settings || !runs) return <p>Whether the news reader is set up could not be checked. {failure}</p>
+  if (!settings || !runs) return failure ? <p>Whether the news reader is set up could not be checked. {failure}</p> : <Checking />
   const [last] = runs
   const status = last && runStatus(last, new Date())
   const gateway = <code>{settings.gateway}</code>
@@ -389,6 +420,7 @@ function NewsFact({ reader: { settings, runs, failure }, start: { question } }: 
           The reader uses the AI Gateway {gateway}. The last search was on {formatTime(last.started_at)}: {runSummary(last, new Date())}.
         </p>
       )}
+      {failure && <p className="font-normal">This was read earlier, and could not be checked again: {failure}</p>}
       {settings.queue.paused && <p className="font-normal">The daily search is paused. {queueReason(settings.queue, formatTime)}</p>}
       {question && <p className="font-normal">{question.is_hot ? `“${question.short_title}” is marked as in the news.` : `“${question.short_title}” is not marked as in the news, so the daily search leaves it out.`}</p>}
     </>
@@ -452,7 +484,9 @@ const PARTNERS: StageText = {
 
 const reviewsText = ({ states, waiting, question }: Start): StageText => {
   return {
-    fact: (
+    fact: !waiting ? (
+      <Checking />
+    ) : (
       <p>
         {waiting.all > 0 ? `${plural(waiting.all, 'report is', 'reports are')} waiting for review.` : 'No report is waiting for review.'}
         {states.reviews === 'done' && ' You have reviewed at least one.'}
@@ -461,12 +495,12 @@ const reviewsText = ({ states, waiting, question }: Start): StageText => {
     about: 'Reports come from the news reader and from people who send them in. Each one is on the record already, marked as not checked. Compare it with its source, then publish or dismiss it.',
     actions: (
       <>
-        {question && waiting.onQuestion > 0 && (
+        {question && waiting && waiting.onQuestion > 0 && (
           <Link to="/q/$slug/review" params={{ slug: question.slug }} search={backTo(question)} className="btn">
             Review the {waiting.onQuestion} on this question
           </Link>
         )}
-        <Link to="/news/review" search={backTo(question)} className={waiting.all > 0 && waiting.onQuestion === 0 ? 'btn' : more}>
+        <Link to="/news/review" search={backTo(question)} className={waiting && waiting.all > 0 && waiting.onQuestion === 0 ? 'btn' : more}>
           The review queue
         </Link>
       </>
