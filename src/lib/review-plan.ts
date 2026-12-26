@@ -13,6 +13,7 @@ import {
   type Decision,
   type Direction,
   type GroupSpeaker,
+  type PartyColor,
   type Office,
   type OfficeHolder,
   type Position,
@@ -42,6 +43,7 @@ type Rows = {
   bloc_members: BlocMember
   bloc_questions: BlocQuestion
   group_speakers: GroupSpeaker
+  party_colors: PartyColor
   seats: Seat
   offices: Office
   office_holders: OfficeHolder

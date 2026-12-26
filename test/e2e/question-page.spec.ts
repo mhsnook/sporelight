@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { query } from './db.ts'
-import { TODAY, editorId, insert, partyWrite } from './fixtures.ts'
+import { TODAY, editorId, insert, partyWrite, signInAsEditor } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -77,6 +77,90 @@ test('a reader who asks for reduced motion sees the chart already settled', asyn
   await expect(chart(page).locator('svg[role="img"] > g').first()).toBeVisible()
   await expect(page.locator('.seat-settles')).toHaveCount(0)
   expect(await settled(page)).toBe(0)
+})
+
+test('a reader colours the seats by party, with each party named and counted, and the link keeps the view', async ({ page }) => {
+  await page.goto('/q/medicare-for-all')
+  const view = page.getByRole('group', { name: 'Colour the seats by' })
+  await expect(view.getByRole('button', { name: 'Standing' })).toHaveAttribute('aria-pressed', 'true')
+  await view.getByRole('button', { name: 'Party' }).click()
+  await expect(page).toHaveURL(/view=party/)
+  await page.reload()
+
+  const colours: Record<string, string>[] = []
+  for (const chamber of ['House', 'Senate']) {
+    const figure = page.locator('figure').filter({ has: page.getByRole('heading', { name: chamber, exact: true }) })
+    const parties = figure.getByRole('list', { name: `Parties in ${chamber}` })
+    await expect(parties).toBeVisible()
+    const legend = await parties.getByRole('listitem').allInnerTexts()
+    const counted = legend.map((entry) => entry.match(/^(.+?)\s+(\d+)$/)!.slice(1) as [string, string])
+    const chart = figure.getByRole('img')
+    expect(await chart.getAttribute('aria-label')).toContain(`${chamber}. Seats by party. ${counted.map(([name, n]) => `${name}: ${n}`).join(', ')}.`)
+    // The seats run party by party in the legend's order, so the fills come in runs as long as the counts.
+    const fills = await chart.locator('> g').evaluateAll((seats) => seats.map((g) => g.lastElementChild!.getAttribute('fill')!))
+    let at = 0
+    const fillOf: Record<string, string> = {}
+    for (const [name, n] of counted) {
+      const run = fills.slice(at, (at += Number(n)))
+      expect(new Set(run).size, name).toBe(1)
+      fillOf[name] = run[0]
+    }
+    expect(at).toBe(fills.length)
+    colours.push(fillOf)
+  }
+  expect(Object.keys(colours[0]).length).toBeGreaterThan(1)
+  for (const name of Object.keys(colours[0]).filter((n) => n in colours[1])) expect(colours[1][name]).toBe(colours[0][name])
+
+  await view.getByRole('button', { name: 'Standing' }).click()
+  await expect(page).not.toHaveURL(/view=/)
+  await expect(page.locator('figure').first().getByRole('img')).toHaveAttribute('aria-label', /Supports: \d+/)
+})
+
+test('an editor chooses a party’s colour on the body’s page, and readers see it in the party view', async ({ page }) => {
+  const [party] = query<{ name: string; slug: string }>(`SELECT r.affiliation AS name, b.slug FROM roles r JOIN seats s ON s.id = r.seat_id JOIN bodies b ON b.id = s.body_id JOIN questions q ON q.body_id = b.id WHERE q.id = 'free-ferry' AND r.affiliation <> 'Independent' ORDER BY r.affiliation LIMIT 1`)
+  const fillOf = () => chart(page).getByRole('list', { name: /^Parties in/ }).getByRole('listitem').filter({ hasText: party.name }).locator('span').first()
+  const partyView = `${main}?view=party`
+
+  await page.goto(partyView)
+  await expect(fillOf()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Choose these colours on the body’s page' })).toHaveCount(0)
+  // The middle of the chart counts its seats, not those who support the question.
+  await expect(chart(page)).toContainText(`${await chart(page).locator('svg[role="img"] > g').count()}seats held`)
+
+  await signInAsEditor(page)
+  await page.goto(partyView)
+  await page.getByRole('link', { name: 'Choose these colours on the body’s page' }).click()
+  await expect(page).toHaveURL(new RegExp(`/admin/bodies/${party.slug}`))
+  const row = page.getByRole('region', { name: 'Party colours' }).getByRole('listitem').filter({ hasText: party.name })
+  await expect(row).toContainText('colour given automatically')
+  await row.getByRole('button', { name: `Keep this one for ${party.name}` }).click()
+  await expect(row).toContainText('colour chosen')
+  await row.getByRole('button', { name: `Red for ${party.name}` }).click()
+  await expect(row.getByRole('button', { name: `Red for ${party.name}` })).toHaveAttribute('aria-pressed', 'true')
+  await row.getByLabel(`Colour of ${party.name}`).fill('#0a7f3c')
+  await row.getByRole('button', { name: `Save the colour of ${party.name}` }).click()
+  const stored = () => query<{ color: string }>(`SELECT color FROM party_colors WHERE affiliation = '${party.name}'`)
+  await expect.poll(stored).toEqual([{ color: '#0a7f3c' }])
+
+  await page.goto(partyView)
+  await expect(fillOf()).toHaveCSS('background-color', 'rgb(10, 127, 60)')
+  await expect(chart(page).locator('svg[role="img"] > g > circle[fill="#0a7f3c"]').first()).toBeVisible()
+
+  await page.goto(`/admin/bodies/${party.slug}`)
+  await row.getByRole('button', { name: `Remove the colour chosen for ${party.name}` }).click()
+  await expect(row).toContainText('colour given automatically')
+  await expect.poll(stored).toEqual([])
+})
+
+test('a body with no parties on record has no party view, even by its link', async ({ page }) => {
+  const [question] = query<{ slug: string }>(`
+    SELECT q.slug FROM questions q WHERE q.parent_id IS NULL AND q.archived_at IS NULL
+      AND EXISTS (SELECT 1 FROM seats s JOIN roles r ON r.seat_id = s.id WHERE s.body_id = q.body_id)
+      AND NOT EXISTS (SELECT 1 FROM seats s JOIN roles r ON r.seat_id = s.id WHERE s.body_id = q.body_id AND r.affiliation IS NOT NULL) LIMIT 1`)
+  await page.goto(`/q/${question.slug}?view=party`)
+  await expect(chart(page)).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Colour the seats by' })).toHaveCount(0)
+  await expect(chart(page).getByRole('img')).not.toHaveAttribute('aria-label', /by party/)
 })
 
 test('the question page fits a phone, also with a long unbroken word in a report', async ({ page, request }) => {
