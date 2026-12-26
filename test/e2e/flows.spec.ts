@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Browser, type Locator, type 
 import { SPECTRUM, STANDINGS, STANDING_COLOR, standingLabel, type Labelled, type Standing } from '../../src/lib/position.ts'
 import { NEWS_READER_ID } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { TODAY, codeFor, editorId, editorPage, insert, insertReviews, openFromList, partyWrite, queueModelRead, signInAsEditor, signInWithCode } from './fixtures.ts'
+import { TODAY, codeFor, editorId, editorPage, insert, insertReviews, openFromList, partyWrite, queueModelRead, rowInList, signInAsEditor, signInWithCode } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -374,7 +374,15 @@ test('a reading across from a position editors set makes a decision card, and li
   const decision = page.getByRole('radiogroup', { name: 'Our position' })
   await expect(decision.getByRole('radio', { name: /Keep our position: Supports/ })).toBeChecked()
   await expect(page.getByRole('button', { name: /Publish, keep “Supports”/ })).toBeVisible()
-  await decision.getByRole('radio', { name: /Lift our position: Opposes/ }).click()
+  // The note on lifting is not public, so it is not carried into the reason, which is.
+  const lift = decision.getByRole('radio', { name: /Lift our position: Opposes/ })
+  const liftNote = page.getByLabel('Note on lifting it (anyone signed in can read this)')
+  await lift.click()
+  await liftNote.fill('Ask the others first.')
+  await decision.getByRole('radio', { name: /Keep our position/ }).click()
+  await expect(page.getByLabel(/^Why we keep it/)).toHaveValue('')
+  await lift.click()
+  await expect(liftNote).toHaveValue('Ask the others first.')
   await page.getByRole('button', { name: /Publish, show “Opposes”/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
 
@@ -1027,16 +1035,9 @@ test('work on a card is kept while another card is open, and a question added fr
   await entry.getByRole('slider', { name: 'Which way does it point?' }).fill('1')
 
   // Another card, then back: the list marks this one as started, and it is as it was left.
-  const list = page.getByRole('complementary')
-  const pagesNav = page.getByRole('navigation', { name: 'Pages of what is waiting' })
-  const find = async (title: string) => {
-    const row = list.getByRole('button').filter({ hasText: title })
-    while (!(await row.count()) && (await pagesNav.getByRole('button', { name: 'Next' }).isEnabled())) await pagesNav.getByRole('button', { name: 'Next' }).click()
-    return row
-  }
-  await (await find(second)).click()
+  await (await rowInList(page, second)).click()
   await expect(page.getByRole('heading', { name: second })).toBeVisible()
-  const back = await find(first)
+  const back = await rowInList(page, first)
   await expect(back).toContainText('started')
   await back.click()
   await expect(page.getByRole('heading', { name: first })).toBeVisible()

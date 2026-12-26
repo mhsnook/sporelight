@@ -10,10 +10,10 @@ import { ActWords } from '../RecordItem.tsx'
 import { ReviewedBy } from '../ReviewedBy.tsx'
 import { AcrossNotice } from '../Story.tsx'
 import { Token } from '../bits.tsx'
-import { DirectionSlider, WeightSlider } from './AnswerSliders.tsx'
 import { CARD_FOOTER, CARD_TAG, CardFrame, SourceHeader, type Leaving } from './CardFrame.tsx'
 import type { Finish } from './CardStack.tsx'
 import { Reveal } from './Reveal.tsx'
+import { DirectionSlider, WeightSlider } from './StopSlider.tsx'
 
 type Props = {
   proposal: Proposal
@@ -186,8 +186,8 @@ function QuestionToAnswer({ asked: { act, question }, draft, titled, onChange }:
       <legend className={titled ? 'pr-1.5 font-extrabold sm:pl-1.5' : 'sr-only'}>{question.short_title}</legend>
       <Reveal open={!draft.saysNothing}>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-5 pb-3">
-          <DirectionSlider question={question} value={draft.alignment} onPick={(alignment) => onChange({ alignment })} />
-          <WeightSlider value={draft.weight} onPick={(weight) => onChange({ weight })} />
+          <DirectionSlider question={question} direction={draft.alignment} onPick={(alignment) => onChange({ alignment })} />
+          <WeightSlider weight={draft.weight} onPick={(weight) => onChange({ weight })} />
         </div>
       </Reveal>
       <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[15px] font-semibold">

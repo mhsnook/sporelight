@@ -108,13 +108,20 @@ export async function queueModelRead(
   return ids
 }
 
+// Turns the list of what is waiting from its first page to the one that holds a proposal, and returns its row there.
+export async function rowInList(page: Page, sourceTitle: string) {
+  const row = page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle })
+  const turn = (name: string) => page.getByRole('navigation', { name: 'Pages of what is waiting' }).getByRole('button', { name })
+  const canTurn = async (name: string) => (await turn(name).count()) > 0 && (await turn(name).isEnabled())
+  while (!(await row.count()) && (await canTurn('Previous'))) await turn('Previous').click()
+  while (!(await row.count()) && (await canTurn('Next'))) await turn('Next').click()
+  return row
+}
+
 // Opens a card of the review page the browser is on: it is the open card already, or in the list beside it, on whichever page.
 export async function openFromList(page: Page, sourceTitle: string) {
   const heading = page.getByRole('heading', { name: sourceTitle })
-  const inList = page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle })
-  const next = page.getByRole('navigation', { name: 'Pages of what is waiting' }).getByRole('button', { name: 'Next' })
   await expect(page.getByRole('article').first()).toBeVisible()
-  while (!(await heading.count()) && !(await inList.count()) && (await next.count()) && (await next.isEnabled())) await next.click()
-  if (await inList.count()) await inList.click()
+  if (!(await heading.count())) await (await rowInList(page, sourceTitle)).click()
   await expect(heading).toBeVisible()
 }

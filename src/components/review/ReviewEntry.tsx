@@ -14,9 +14,9 @@ import type { PersonOption } from '../../lib/person-search.ts'
 import { Token } from '../bits.tsx'
 import { PersonPicker } from '../PersonPicker.tsx'
 import { Marked, RecordItem, splitPassage } from '../RecordItem.tsx'
-import { DirectionSlider, WeightSlider } from './AnswerSliders.tsx'
 import { MembersReadings } from './MembersReadings.tsx'
 import { Reveal } from './Reveal.tsx'
+import { DirectionSlider, WeightSlider } from './StopSlider.tsx'
 
 const PICKED: Record<Direction, string> = {
   aligned: 'bg-support/20',
@@ -427,7 +427,7 @@ export function ReviewEntry({
           <div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-5">
               <div>
-                <DirectionSlider question={question} value={direction} empty={entry.mainSkipped ? 'Left out' : undefined} onPick={(reading) => onChange({ reading, mainSkipped: false })} />
+                <DirectionSlider question={question} direction={direction} empty={entry.mainSkipped ? 'Left out' : undefined} onPick={(reading) => onChange({ reading, mainSkipped: false })} />
                 {!readOnly && (entry.mainSkipped || chosen.length > 0) && (
                   <p className="mt-2.5 text-[13px] text-muted">
                     {entry.mainSkipped ? `Left out: this says nothing on ${question.short_title} itself. Choose an answer above to bring it back.` : `Only about ${chosen.map((c) => c.question.short_title).join(' and ')}? `}
@@ -454,7 +454,7 @@ export function ReviewEntry({
                 )}
               </div>
               <div>
-                <WeightSlider value={entry.weight} onPick={(weight) => onChange(withWeight(entry, weight))} />
+                <WeightSlider weight={entry.weight} onPick={(weight) => onChange(withWeight(entry, weight))} />
               </div>
             </div>
 
@@ -581,18 +581,33 @@ export function ReviewEntry({
                   ))}
                 </select>
               </Reveal>
-              <div>
-                <label className="label" htmlFor={`${entry.key}:decision-reason`}>
-                  {entry.decision.action === 'lift' ? 'Note on lifting it (anyone signed in can read this)' : entry.decision.action === 'keep' ? `Why we keep it (shown on ${name}’s page)` : `Why (shown on ${name}’s page)`}
-                </label>
-                <input
-                  id={`${entry.key}:decision-reason`}
-                  value={entry.decision.reason}
-                  onChange={(e) => onChange({ decision: { ...entry.decision, reason: e.target.value } })}
-                  placeholder={entry.decision.action === 'lift' ? 'Add a note…' : entry.decision.action === 'keep' ? 'Leave empty to keep the reason as it is' : 'One or two plain sentences'}
-                  className="field"
-                />
-              </div>
+              {entry.decision.action === 'lift' ? (
+                <div key="lift-note">
+                  <label className="label" htmlFor={`${entry.key}:lift-note`}>
+                    Note on lifting it (anyone signed in can read this)
+                  </label>
+                  <input
+                    id={`${entry.key}:lift-note`}
+                    value={entry.decision.liftNote}
+                    onChange={(e) => onChange({ decision: { ...entry.decision, liftNote: e.target.value } })}
+                    placeholder="Add a note…"
+                    className="field"
+                  />
+                </div>
+              ) : (
+                <div key="reason">
+                  <label className="label" htmlFor={`${entry.key}:decision-reason`}>
+                    {entry.decision.action === 'keep' ? `Why we keep it (shown on ${name}’s page)` : `Why (shown on ${name}’s page)`}
+                  </label>
+                  <input
+                    id={`${entry.key}:decision-reason`}
+                    value={entry.decision.reason}
+                    onChange={(e) => onChange({ decision: { ...entry.decision, reason: e.target.value } })}
+                    placeholder={entry.decision.action === 'keep' ? 'Leave empty to keep the reason as it is' : 'One or two plain sentences'}
+                    className="field"
+                  />
+                </div>
+              )}
             </div>
           )}
 
