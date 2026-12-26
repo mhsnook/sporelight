@@ -147,8 +147,8 @@ test('the first editor of an empty site sets it up, and /start follows what is o
   })
 
   await test.step('archiving the only question brings its stage back', async () => {
-    await page.goto('/editors/questions')
-    await page.getByRole('button', { name: 'Archive', exact: true }).click()
+    await page.goto('/questions')
+    await page.getByRole('button', { name: /^Archive / }).click()
     await page.goto('/start')
     await expect(stage(page, 'Question desk')).toBeVisible()
   })

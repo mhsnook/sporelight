@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 
 test('an editor opens the news reader’s page from the list of questions and reads how it is set up', async ({ page }) => {
   await signInAsEditor(page)
-  await page.goto('/editors/questions')
+  await page.goto('/questions')
   await page.getByRole('main').getByRole('link', { name: 'How the search is set up' }).click()
   await expect(page).toHaveURL(/\/editors\/news-reader$/)
   await expect(page).toHaveTitle('News reader · Sporelight')

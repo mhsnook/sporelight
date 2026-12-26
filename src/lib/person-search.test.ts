@@ -41,6 +41,15 @@ describe('everyoneOptions', () => {
       ['bob', 'No seat'],
     ])
   })
+
+  it('notes who holds none of their seats on the day viewed', () => {
+    const tracker = track({
+      deciders: [decider('ann'), decider('bob'), decider('cy'), decider('dee')],
+      seats: [seat('Ward 1')],
+      roles: [role('Ward 1', 'ann'), role('Ward 1', 'bob', { ends_on: '2020-01-01' }), role('Ward 1', 'cy', { certainty: 'possible' })],
+    })
+    expect(everyoneOptions(tracker).flatMap((p) => (p.note ? [p.name] : []))).toEqual(['bob', 'cy'])
+  })
 })
 
 describe('personSearch', () => {

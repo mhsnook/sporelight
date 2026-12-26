@@ -1,12 +1,12 @@
 import type { FileRouteTypes } from '../routeTree.gen.ts'
 
-type Address = FileRouteTypes['to']
+export type Address = FileRouteTypes['to']
 
-// `alsoHolds` names the other routes that belong to a page, each with everything under it.
-export type EditorsPage = { to: Address; name: string; about: string; alsoHolds?: Address[] }
+export type EditorsPage = { to: Address; name: string; about: string }
 export type EditorsGroup = { name: string | null; pages: EditorsPage[] }
 
 // Every page of the editors' area, in the order the sidebar and /editors show them.
+// The forms for questions, rosters and people are not among them: `EDITORS_FORMS` in src/lib/editors-forms.ts lists those.
 // It decides what is shown and protects nothing: the layout route `_editor` checks the role, and the sync room and the Worker check every read and write.
 export const EDITORS_GROUPS: EditorsGroup[] = [
   { name: null, pages: [{ to: '/news/review', name: 'Review queue', about: 'Reports waiting for a decision.' }] },
@@ -23,16 +23,10 @@ export const EDITORS_GROUPS: EditorsGroup[] = [
       { to: '/start', name: 'Getting started', about: 'What the site needs before it can follow a question.' },
     ],
   },
-  {
-    name: 'Content',
-    pages: [
-      { to: '/editors/questions', name: 'Questions', about: 'Questions with their measures and asks, and which are in the news.', alsoHolds: ['/questions/new', '/q/$slug/edit', '/q/$slug/past'] },
-      { to: '/editors/bodies', name: 'Rosters', about: 'Each body’s seats, offices, parties and blocs.', alsoHolds: ['/editors/seats/$seatId', '/editors/offices/new', '/editors/offices/$officeId', '/editors/holdings/$holdingId', '/editors/blocs/$blocId'] },
-      { to: '/editors/people', name: 'People on file', about: 'Everyone who holds, held or is running for a seat.', alsoHolds: ['/editors/roles/new', '/editors/roles/$roleId'] },
-    ],
-  },
 ]
 
-// The page a route belongs to, by the route's full path, such as `/editors/seats/$seatId`.
-export const editorsPageOf = (routePath: string): EditorsPage | undefined =>
-  EDITORS_GROUPS.flatMap((g) => g.pages).find((page) => [page.to, ...(page.alsoHolds ?? [])].some((held) => `${routePath}/`.startsWith(`${held}/`)))
+// Whether a route is this address or under it, both as the router writes them, such as `/editors/seats/$seatId`.
+export const isAtOrUnder = (routePath: string, address: Address) => `${routePath}/`.startsWith(`${address}/`)
+
+// The page a route belongs to, by the route's full path.
+export const editorsPageOf = (routePath: string): EditorsPage | undefined => EDITORS_GROUPS.flatMap((g) => g.pages).find((page) => isAtOrUnder(routePath, page.to))

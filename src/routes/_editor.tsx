@@ -1,16 +1,18 @@
-import { Outlet, createFileRoute } from '@tanstack/react-router'
+import { Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { ClosedPage, startSearch } from '../components/LayoutParts.tsx'
-import { EditorsArea } from '../components/EditorsArea.tsx'
+import { EditorsArea, FormFrame } from '../components/EditorsArea.tsx'
 import { useSession } from '../lib/auth.ts'
 import { useSyncGeneration } from '../lib/db.ts'
+import { editorsFormOf } from '../lib/editors-forms.ts'
 
-// Every route under this layout is for editors only, whatever its address.
+// Every route under this layout is for editors only, whatever its address: the pages in the sidebar, and the forms opened from public pages.
 export const Route = createFileRoute('/_editor')({ component: Editor, ...startSearch })
 
 function Editor() {
   const { id, role, isPending } = useSession()
   // These pages and the count in the sidebar read tables only signed-in people are sent, which start over after a reset.
   const generation = useSyncGeneration()
+  const isForm = useMatches({ select: (matches) => editorsFormOf(matches.at(-1)?.fullPath ?? '') !== undefined })
   if (isPending) return null
   if (role !== 'editor') {
     return (
@@ -19,9 +21,10 @@ function Editor() {
       </ClosedPage>
     )
   }
+  const Frame = isForm ? FormFrame : EditorsArea
   return (
-    <EditorsArea key={generation}>
+    <Frame key={generation}>
       <Outlet />
-    </EditorsArea>
+    </Frame>
   )
 }

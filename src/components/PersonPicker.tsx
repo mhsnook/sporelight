@@ -75,7 +75,7 @@ function PersonBox({ id, people, value, onChange, name, limit, linkFor }: BoxPro
                   className="block min-h-11 cursor-pointer px-3 py-1.5 leading-tight data-highlighted:bg-ink data-highlighted:text-paper data-selected:font-bold"
                 >
                   {p.name}
-                  <span className="block text-[13px] font-normal opacity-75">{[otherNames.get(p.id), p.detail].filter(Boolean).join(' · ')}</span>
+                  <span className="block text-[13px] font-normal opacity-75">{[otherNames.get(p.id), p.detail, p.note].filter(Boolean).join(' · ')}</span>
                 </Combobox.Item>
               )}
             </Combobox.List>
@@ -92,7 +92,7 @@ export const PersonPicker = (props: { id: string; people: PersonOption[]; value:
 
 const FOUND_SHOWN = 8
 
-// The same box as a way to a person's page for editors: each row is a link there.
+// The same box as a way to a person's page: each row is a link there.
 export const PersonFinder = ({ id, people }: { id: string; people: PersonOption[] }) => (
-  <PersonBox id={id} people={people} value={null} limit={FOUND_SHOWN} linkFor={(p) => <Link to="/editors/people/$slug" params={{ slug: p.slug }} tabIndex={-1} />} />
+  <PersonBox id={id} people={people} value={null} limit={FOUND_SHOWN} linkFor={(p) => <Link to="/p/$slug" params={{ slug: p.slug }} tabIndex={-1} />} />
 )

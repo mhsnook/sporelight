@@ -27,7 +27,7 @@ test('the review queue is worked through as of today, and the day being viewed i
   await expect(page.getByRole('heading', { name: 'Review Fare-free ferry' })).toBeVisible()
   await expect(viewing).toHaveCount(0)
 
-  await openEditorsPage(page, 'Rosters')
-  await expect(page.getByRole('heading', { level: 1, name: 'Rosters' })).toBeVisible()
+  await openEditorsPage(page, 'Accounts')
+  await expect(page.getByRole('heading', { level: 1, name: /^Accounts/ })).toBeVisible()
   await expect(viewing).toBeVisible()
 })

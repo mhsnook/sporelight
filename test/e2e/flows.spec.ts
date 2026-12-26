@@ -668,8 +668,8 @@ test('a write still on its way holds the tab open, and if it fails after the edi
     await route.abort()
   })
   await page.getByRole('button', { name: /Publish 1 person/ }).click()
-  await openEditorsPage(page, 'Rosters')
-  await expect(page).toHaveURL(/\/editors\/bodies$/)
+  await openEditorsPage(page, 'Accounts')
+  await expect(page).toHaveURL(/\/editors\/accounts$/)
 
   const askedToStay = async () => {
     const asked = page.waitForEvent('dialog')
@@ -691,8 +691,8 @@ test('a write still on its way holds the tab open, and if it fails after the edi
 
   // What the editor changes on it now is kept over another visit elsewhere too.
   await page.getByLabel(/^Article review note/).fill('Heard it again.')
-  await openEditorsPage(page, 'Rosters')
-  await expect(page).toHaveURL(/\/editors\/bodies$/)
+  await openEditorsPage(page, 'Accounts')
+  await expect(page).toHaveURL(/\/editors\/accounts$/)
   // The work is only in this tab, so closing it still asks.
   await askedToStay()
   await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review queue' }).click()
@@ -1434,7 +1434,7 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
   const name = `Ines Okonkwo ${stamp}`
   await signInAsEditor(page)
 
-  await openEditorsPage(page, 'People on file')
+  await page.goto('/people')
   await page.getByRole('link', { name: 'Add a person' }).click()
   const form = page.getByRole('form', { name: 'The new person' })
   await form.getByRole('button', { name: 'Add the person' }).click()
@@ -1471,7 +1471,7 @@ test('an editor adds a person with no page yet, gives them a seat found by chamb
 
   await page.goto(`/p/ines-okonkwo-${stamp}`)
   await expect(page.getByText(`Also known as Nessa Okonkwo ${stamp}, I. Okonkwo ${stamp}`)).toBeVisible()
-  await page.goto('/editors/people')
+  await page.goto('/people')
   await page.getByLabel('Find someone').fill(`nessa okonkwo ${stamp}`)
   // The row says which of their other names it was found by.
   await expect(page.getByRole('option')).toHaveText([new RegExp(`^Ines A\\. Okonkwo ${stamp}Nessa Okonkwo ${stamp} · `)])

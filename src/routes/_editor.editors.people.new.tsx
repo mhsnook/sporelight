@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useTracker } from '../lib/tracker.tsx'
 import { Syncing } from '../components/bits.tsx'
 import { PersonForm } from '../components/PersonForm.tsx'
@@ -13,9 +13,6 @@ function NewPerson() {
   return (
     <div className="@container space-y-6">
       <div className="space-y-2">
-        <Link to="/editors/people" className="link text-sm">
-          ← People on file
-        </Link>
         <h1 className="h-page">A new person</h1>
         <p className="text-muted">Once they are added, give them a role on a seat so they appear on the questions put to its body.</p>
       </div>

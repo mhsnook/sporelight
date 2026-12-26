@@ -11,7 +11,22 @@ function Editors() {
   const facts = usePageFacts()
   return (
     <div className="space-y-6">
-      <EditorsHead title="Editors" />
+      <EditorsHead
+        title="Editors"
+        about={
+          <>
+            Questions, bodies and people are changed from the pages everyone reads:{' '}
+            <Link to="/questions" className="link font-semibold">
+              Questions
+            </Link>{' '}
+            and{' '}
+            <Link to="/people" className="link font-semibold">
+              People
+            </Link>
+            .
+          </>
+        }
+      />
       <div className="max-w-3xl space-y-6">
         {EDITORS_GROUPS.map((group) => (
           <section key={group.name ?? ''} aria-label={group.name ?? 'Review'}>

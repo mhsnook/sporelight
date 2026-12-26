@@ -14,18 +14,22 @@ import { Route as EditorRouteImport } from './routes/_editor'
 import { Route as ReviewerRouteImport } from './routes/_reviewer'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as NewsRouteImport } from './routes/news'
+import { Route as PeopleRouteImport } from './routes/people'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as QuestionsRouteImport } from './routes/questions'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as AdminSplatRouteImport } from './routes/admin.$'
+import { Route as BSlugRouteImport } from './routes/b.$slug'
+import { Route as EditorsBodiesRouteImport } from './routes/editors.bodies'
+import { Route as EditorsPeopleRouteImport } from './routes/editors.people'
+import { Route as EditorsQuestionsRouteImport } from './routes/editors.questions'
 import { Route as NewsReaderRouteImport } from './routes/news_.reader'
 import { Route as NewsRunsRouteImport } from './routes/news_.runs'
 import { Route as PSlugRouteImport } from './routes/p.$slug'
 import { Route as EditorEditorsIndexRouteImport } from './routes/_editor.editors.index'
 import { Route as EditorEditorsNewsReaderRouteImport } from './routes/_editor.editors.news-reader'
 import { Route as EditorEditorsNewsRunsRouteImport } from './routes/_editor.editors.news-runs'
-import { Route as EditorEditorsQuestionsRouteImport } from './routes/_editor.editors.questions'
 import { Route as EditorEditorsSiteRouteImport } from './routes/_editor.editors.site'
 import { Route as EditorQuestionsNewRouteImport } from './routes/_editor.questions.new'
 import { Route as ReviewerNewsReviewRouteImport } from './routes/_reviewer.news.review'
@@ -35,11 +39,9 @@ import { Route as QSlugLandscapeRouteImport } from './routes/q.$slug.landscape'
 import { Route as EditorEditorsAccountsIndexRouteImport } from './routes/_editor.editors.accounts.index'
 import { Route as EditorEditorsAccountsPersonIdRouteImport } from './routes/_editor.editors.accounts.$personId'
 import { Route as EditorEditorsBlocsBlocIdRouteImport } from './routes/_editor.editors.blocs.$blocId'
-import { Route as EditorEditorsBodiesIndexRouteImport } from './routes/_editor.editors.bodies.index'
 import { Route as EditorEditorsBodiesNewRouteImport } from './routes/_editor.editors.bodies.new'
 import { Route as EditorEditorsHoldingsHoldingIdRouteImport } from './routes/_editor.editors.holdings.$holdingId'
 import { Route as EditorEditorsOfficesNewRouteImport } from './routes/_editor.editors.offices.new'
-import { Route as EditorEditorsPeopleIndexRouteImport } from './routes/_editor.editors.people.index'
 import { Route as EditorEditorsPeopleSlugRouteImport } from './routes/_editor.editors.people.$slug'
 import { Route as EditorEditorsPeopleNewRouteImport } from './routes/_editor.editors.people.new'
 import { Route as EditorEditorsRolesRoleIdRouteImport } from './routes/_editor.editors.roles.$roleId'
@@ -77,6 +79,11 @@ const NewsRoute = NewsRouteImport.update({
   path: '/news',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PeopleRoute = PeopleRouteImport.update({
+  id: '/people',
+  path: '/people',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -100,6 +107,26 @@ const StartRoute = StartRouteImport.update({
 const AdminSplatRoute = AdminSplatRouteImport.update({
   id: '/admin/$',
   path: '/admin/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BSlugRoute = BSlugRouteImport.update({
+  id: '/b/$slug',
+  path: '/b/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EditorsBodiesRoute = EditorsBodiesRouteImport.update({
+  id: '/editors/bodies',
+  path: '/editors/bodies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EditorsPeopleRoute = EditorsPeopleRouteImport.update({
+  id: '/editors/people',
+  path: '/editors/people',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EditorsQuestionsRoute = EditorsQuestionsRouteImport.update({
+  id: '/editors/questions',
+  path: '/editors/questions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewsReaderRoute = NewsReaderRouteImport.update({
@@ -130,11 +157,6 @@ const EditorEditorsNewsReaderRoute = EditorEditorsNewsReaderRouteImport.update({
 const EditorEditorsNewsRunsRoute = EditorEditorsNewsRunsRouteImport.update({
   id: '/editors/news-runs',
   path: '/editors/news-runs',
-  getParentRoute: () => EditorRoute,
-} as any)
-const EditorEditorsQuestionsRoute = EditorEditorsQuestionsRouteImport.update({
-  id: '/editors/questions',
-  path: '/editors/questions',
   getParentRoute: () => EditorRoute,
 } as any)
 const EditorEditorsSiteRoute = EditorEditorsSiteRouteImport.update({
@@ -185,12 +207,6 @@ const EditorEditorsBlocsBlocIdRoute =
     path: '/editors/blocs/$blocId',
     getParentRoute: () => EditorRoute,
   } as any)
-const EditorEditorsBodiesIndexRoute =
-  EditorEditorsBodiesIndexRouteImport.update({
-    id: '/editors/bodies/',
-    path: '/editors/bodies/',
-    getParentRoute: () => EditorRoute,
-  } as any)
 const EditorEditorsBodiesNewRoute = EditorEditorsBodiesNewRouteImport.update({
   id: '/editors/bodies/new',
   path: '/editors/bodies/new',
@@ -207,12 +223,6 @@ const EditorEditorsOfficesNewRoute = EditorEditorsOfficesNewRouteImport.update({
   path: '/editors/offices/new',
   getParentRoute: () => EditorRoute,
 } as any)
-const EditorEditorsPeopleIndexRoute =
-  EditorEditorsPeopleIndexRouteImport.update({
-    id: '/editors/people/',
-    path: '/editors/people/',
-    getParentRoute: () => EditorRoute,
-  } as any)
 const EditorEditorsPeopleSlugRoute = EditorEditorsPeopleSlugRouteImport.update({
   id: '/editors/people/$slug',
   path: '/editors/people/$slug',
@@ -289,17 +299,21 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/news': typeof NewsRoute
+  '/people': typeof PeopleRoute
   '/profile': typeof ProfileRoute
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/start': typeof StartRoute
   '/admin/$': typeof AdminSplatRoute
+  '/b/$slug': typeof BSlugRoute
+  '/editors/bodies': typeof EditorsBodiesRoute
+  '/editors/people': typeof EditorsPeopleRoute
+  '/editors/questions': typeof EditorsQuestionsRoute
   '/news/reader': typeof NewsReaderRoute
   '/news/runs': typeof NewsRunsRoute
   '/p/$slug': typeof PSlugRoute
   '/editors/news-reader': typeof EditorEditorsNewsReaderRoute
   '/editors/news-runs': typeof EditorEditorsNewsRunsRoute
-  '/editors/questions': typeof EditorEditorsQuestionsRoute
   '/editors/site': typeof EditorEditorsSiteRoute
   '/questions/new': typeof EditorQuestionsNewRoute
   '/news/review': typeof ReviewerNewsReviewRoute
@@ -322,8 +336,6 @@ export interface FileRoutesByFullPath {
   '/news/review/other': typeof ReviewerNewsReviewOtherRoute
   '/q/$slug/review': typeof ReviewerQSlugReviewRoute
   '/editors/accounts/': typeof EditorEditorsAccountsIndexRoute
-  '/editors/bodies/': typeof EditorEditorsBodiesIndexRoute
-  '/editors/people/': typeof EditorEditorsPeopleIndexRoute
   '/editors/bodies/$slug/': typeof EditorEditorsBodiesSlugIndexRoute
   '/editors/offices/$officeId/': typeof EditorEditorsOfficesOfficeIdIndexRoute
   '/editors/bodies/$slug/seats/new': typeof EditorEditorsBodiesSlugSeatsNewRoute
@@ -333,17 +345,21 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/news': typeof NewsRoute
+  '/people': typeof PeopleRoute
   '/profile': typeof ProfileRoute
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/start': typeof StartRoute
   '/admin/$': typeof AdminSplatRoute
+  '/b/$slug': typeof BSlugRoute
+  '/editors/bodies': typeof EditorsBodiesRoute
+  '/editors/people': typeof EditorsPeopleRoute
+  '/editors/questions': typeof EditorsQuestionsRoute
   '/news/reader': typeof NewsReaderRoute
   '/news/runs': typeof NewsRunsRoute
   '/p/$slug': typeof PSlugRoute
   '/editors/news-reader': typeof EditorEditorsNewsReaderRoute
   '/editors/news-runs': typeof EditorEditorsNewsRunsRoute
-  '/editors/questions': typeof EditorEditorsQuestionsRoute
   '/editors/site': typeof EditorEditorsSiteRoute
   '/questions/new': typeof EditorQuestionsNewRoute
   '/news/review': typeof ReviewerNewsReviewRoute
@@ -366,8 +382,6 @@ export interface FileRoutesByTo {
   '/news/review/other': typeof ReviewerNewsReviewOtherRoute
   '/q/$slug/review': typeof ReviewerQSlugReviewRoute
   '/editors/accounts': typeof EditorEditorsAccountsIndexRoute
-  '/editors/bodies': typeof EditorEditorsBodiesIndexRoute
-  '/editors/people': typeof EditorEditorsPeopleIndexRoute
   '/editors/bodies/$slug': typeof EditorEditorsBodiesSlugIndexRoute
   '/editors/offices/$officeId': typeof EditorEditorsOfficesOfficeIdIndexRoute
   '/editors/bodies/$slug/seats/new': typeof EditorEditorsBodiesSlugSeatsNewRoute
@@ -380,17 +394,21 @@ export interface FileRoutesById {
   '/_reviewer': typeof ReviewerRouteWithChildren
   '/about': typeof AboutRoute
   '/news': typeof NewsRoute
+  '/people': typeof PeopleRoute
   '/profile': typeof ProfileRoute
   '/questions': typeof QuestionsRoute
   '/setup': typeof SetupRoute
   '/start': typeof StartRoute
   '/admin/$': typeof AdminSplatRoute
+  '/b/$slug': typeof BSlugRoute
+  '/editors/bodies': typeof EditorsBodiesRoute
+  '/editors/people': typeof EditorsPeopleRoute
+  '/editors/questions': typeof EditorsQuestionsRoute
   '/news_/reader': typeof NewsReaderRoute
   '/news_/runs': typeof NewsRunsRoute
   '/p/$slug': typeof PSlugRoute
   '/_editor/editors/news-reader': typeof EditorEditorsNewsReaderRoute
   '/_editor/editors/news-runs': typeof EditorEditorsNewsRunsRoute
-  '/_editor/editors/questions': typeof EditorEditorsQuestionsRoute
   '/_editor/editors/site': typeof EditorEditorsSiteRoute
   '/_editor/questions/new': typeof EditorQuestionsNewRoute
   '/_reviewer/news/review': typeof ReviewerNewsReviewRoute
@@ -413,8 +431,6 @@ export interface FileRoutesById {
   '/_reviewer/news/review_/other': typeof ReviewerNewsReviewOtherRoute
   '/_reviewer/q/$slug/review': typeof ReviewerQSlugReviewRoute
   '/_editor/editors/accounts/': typeof EditorEditorsAccountsIndexRoute
-  '/_editor/editors/bodies/': typeof EditorEditorsBodiesIndexRoute
-  '/_editor/editors/people/': typeof EditorEditorsPeopleIndexRoute
   '/_editor/editors/bodies/$slug/': typeof EditorEditorsBodiesSlugIndexRoute
   '/_editor/editors/offices/$officeId/': typeof EditorEditorsOfficesOfficeIdIndexRoute
   '/_editor/editors/bodies/$slug/seats/new': typeof EditorEditorsBodiesSlugSeatsNewRoute
@@ -426,17 +442,21 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/news'
+    | '/people'
     | '/profile'
     | '/questions'
     | '/setup'
     | '/start'
     | '/admin/$'
+    | '/b/$slug'
+    | '/editors/bodies'
+    | '/editors/people'
+    | '/editors/questions'
     | '/news/reader'
     | '/news/runs'
     | '/p/$slug'
     | '/editors/news-reader'
     | '/editors/news-runs'
-    | '/editors/questions'
     | '/editors/site'
     | '/questions/new'
     | '/news/review'
@@ -459,8 +479,6 @@ export interface FileRouteTypes {
     | '/news/review/other'
     | '/q/$slug/review'
     | '/editors/accounts/'
-    | '/editors/bodies/'
-    | '/editors/people/'
     | '/editors/bodies/$slug/'
     | '/editors/offices/$officeId/'
     | '/editors/bodies/$slug/seats/new'
@@ -470,17 +488,21 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/news'
+    | '/people'
     | '/profile'
     | '/questions'
     | '/setup'
     | '/start'
     | '/admin/$'
+    | '/b/$slug'
+    | '/editors/bodies'
+    | '/editors/people'
+    | '/editors/questions'
     | '/news/reader'
     | '/news/runs'
     | '/p/$slug'
     | '/editors/news-reader'
     | '/editors/news-runs'
-    | '/editors/questions'
     | '/editors/site'
     | '/questions/new'
     | '/news/review'
@@ -503,8 +525,6 @@ export interface FileRouteTypes {
     | '/news/review/other'
     | '/q/$slug/review'
     | '/editors/accounts'
-    | '/editors/bodies'
-    | '/editors/people'
     | '/editors/bodies/$slug'
     | '/editors/offices/$officeId'
     | '/editors/bodies/$slug/seats/new'
@@ -516,17 +536,21 @@ export interface FileRouteTypes {
     | '/_reviewer'
     | '/about'
     | '/news'
+    | '/people'
     | '/profile'
     | '/questions'
     | '/setup'
     | '/start'
     | '/admin/$'
+    | '/b/$slug'
+    | '/editors/bodies'
+    | '/editors/people'
+    | '/editors/questions'
     | '/news_/reader'
     | '/news_/runs'
     | '/p/$slug'
     | '/_editor/editors/news-reader'
     | '/_editor/editors/news-runs'
-    | '/_editor/editors/questions'
     | '/_editor/editors/site'
     | '/_editor/questions/new'
     | '/_reviewer/news/review'
@@ -549,8 +573,6 @@ export interface FileRouteTypes {
     | '/_reviewer/news/review_/other'
     | '/_reviewer/q/$slug/review'
     | '/_editor/editors/accounts/'
-    | '/_editor/editors/bodies/'
-    | '/_editor/editors/people/'
     | '/_editor/editors/bodies/$slug/'
     | '/_editor/editors/offices/$officeId/'
     | '/_editor/editors/bodies/$slug/seats/new'
@@ -563,11 +585,16 @@ export interface RootRouteChildren {
   ReviewerRoute: typeof ReviewerRouteWithChildren
   AboutRoute: typeof AboutRoute
   NewsRoute: typeof NewsRoute
+  PeopleRoute: typeof PeopleRoute
   ProfileRoute: typeof ProfileRoute
   QuestionsRoute: typeof QuestionsRoute
   SetupRoute: typeof SetupRoute
   StartRoute: typeof StartRoute
   AdminSplatRoute: typeof AdminSplatRoute
+  BSlugRoute: typeof BSlugRoute
+  EditorsBodiesRoute: typeof EditorsBodiesRoute
+  EditorsPeopleRoute: typeof EditorsPeopleRoute
+  EditorsQuestionsRoute: typeof EditorsQuestionsRoute
   NewsReaderRoute: typeof NewsReaderRoute
   NewsRunsRoute: typeof NewsRunsRoute
   PSlugRoute: typeof PSlugRoute
@@ -613,6 +640,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NewsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/people': {
+      id: '/people'
+      path: '/people'
+      fullPath: '/people'
+      preLoaderRoute: typeof PeopleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -646,6 +680,34 @@ declare module '@tanstack/react-router' {
       path: '/admin/$'
       fullPath: '/admin/$'
       preLoaderRoute: typeof AdminSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/b/$slug': {
+      id: '/b/$slug'
+      path: '/b/$slug'
+      fullPath: '/b/$slug'
+      preLoaderRoute: typeof BSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/editors/bodies': {
+      id: '/editors/bodies'
+      path: '/editors/bodies'
+      fullPath: '/editors/bodies'
+      preLoaderRoute: typeof EditorsBodiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/editors/people': {
+      id: '/editors/people'
+      path: '/editors/people'
+      fullPath: '/editors/people'
+      preLoaderRoute: typeof EditorsPeopleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/editors/questions': {
+      id: '/editors/questions'
+      path: '/editors/questions'
+      fullPath: '/editors/questions'
+      preLoaderRoute: typeof EditorsQuestionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/news_/reader': {
@@ -688,13 +750,6 @@ declare module '@tanstack/react-router' {
       path: '/editors/news-runs'
       fullPath: '/editors/news-runs'
       preLoaderRoute: typeof EditorEditorsNewsRunsRouteImport
-      parentRoute: typeof EditorRoute
-    }
-    '/_editor/editors/questions': {
-      id: '/_editor/editors/questions'
-      path: '/editors/questions'
-      fullPath: '/editors/questions'
-      preLoaderRoute: typeof EditorEditorsQuestionsRouteImport
       parentRoute: typeof EditorRoute
     }
     '/_editor/editors/site': {
@@ -760,13 +815,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EditorEditorsBlocsBlocIdRouteImport
       parentRoute: typeof EditorRoute
     }
-    '/_editor/editors/bodies/': {
-      id: '/_editor/editors/bodies/'
-      path: '/editors/bodies'
-      fullPath: '/editors/bodies/'
-      preLoaderRoute: typeof EditorEditorsBodiesIndexRouteImport
-      parentRoute: typeof EditorRoute
-    }
     '/_editor/editors/bodies/new': {
       id: '/_editor/editors/bodies/new'
       path: '/editors/bodies/new'
@@ -786,13 +834,6 @@ declare module '@tanstack/react-router' {
       path: '/editors/offices/new'
       fullPath: '/editors/offices/new'
       preLoaderRoute: typeof EditorEditorsOfficesNewRouteImport
-      parentRoute: typeof EditorRoute
-    }
-    '/_editor/editors/people/': {
-      id: '/_editor/editors/people/'
-      path: '/editors/people'
-      fullPath: '/editors/people/'
-      preLoaderRoute: typeof EditorEditorsPeopleIndexRouteImport
       parentRoute: typeof EditorRoute
     }
     '/_editor/editors/people/$slug': {
@@ -892,7 +933,6 @@ declare module '@tanstack/react-router' {
 interface EditorRouteChildren {
   EditorEditorsNewsReaderRoute: typeof EditorEditorsNewsReaderRoute
   EditorEditorsNewsRunsRoute: typeof EditorEditorsNewsRunsRoute
-  EditorEditorsQuestionsRoute: typeof EditorEditorsQuestionsRoute
   EditorEditorsSiteRoute: typeof EditorEditorsSiteRoute
   EditorQuestionsNewRoute: typeof EditorQuestionsNewRoute
   EditorEditorsIndexRoute: typeof EditorEditorsIndexRoute
@@ -909,8 +949,6 @@ interface EditorRouteChildren {
   EditorQSlugEditRoute: typeof EditorQSlugEditRoute
   EditorQSlugPastRoute: typeof EditorQSlugPastRoute
   EditorEditorsAccountsIndexRoute: typeof EditorEditorsAccountsIndexRoute
-  EditorEditorsBodiesIndexRoute: typeof EditorEditorsBodiesIndexRoute
-  EditorEditorsPeopleIndexRoute: typeof EditorEditorsPeopleIndexRoute
   EditorEditorsBodiesSlugIndexRoute: typeof EditorEditorsBodiesSlugIndexRoute
   EditorEditorsOfficesOfficeIdIndexRoute: typeof EditorEditorsOfficesOfficeIdIndexRoute
   EditorEditorsBodiesSlugSeatsNewRoute: typeof EditorEditorsBodiesSlugSeatsNewRoute
@@ -920,7 +958,6 @@ interface EditorRouteChildren {
 const EditorRouteChildren: EditorRouteChildren = {
   EditorEditorsNewsReaderRoute: EditorEditorsNewsReaderRoute,
   EditorEditorsNewsRunsRoute: EditorEditorsNewsRunsRoute,
-  EditorEditorsQuestionsRoute: EditorEditorsQuestionsRoute,
   EditorEditorsSiteRoute: EditorEditorsSiteRoute,
   EditorQuestionsNewRoute: EditorQuestionsNewRoute,
   EditorEditorsIndexRoute: EditorEditorsIndexRoute,
@@ -937,8 +974,6 @@ const EditorRouteChildren: EditorRouteChildren = {
   EditorQSlugEditRoute: EditorQSlugEditRoute,
   EditorQSlugPastRoute: EditorQSlugPastRoute,
   EditorEditorsAccountsIndexRoute: EditorEditorsAccountsIndexRoute,
-  EditorEditorsBodiesIndexRoute: EditorEditorsBodiesIndexRoute,
-  EditorEditorsPeopleIndexRoute: EditorEditorsPeopleIndexRoute,
   EditorEditorsBodiesSlugIndexRoute: EditorEditorsBodiesSlugIndexRoute,
   EditorEditorsOfficesOfficeIdIndexRoute:
     EditorEditorsOfficesOfficeIdIndexRoute,
@@ -972,11 +1007,16 @@ const rootRouteChildren: RootRouteChildren = {
   ReviewerRoute: ReviewerRouteWithChildren,
   AboutRoute: AboutRoute,
   NewsRoute: NewsRoute,
+  PeopleRoute: PeopleRoute,
   ProfileRoute: ProfileRoute,
   QuestionsRoute: QuestionsRoute,
   SetupRoute: SetupRoute,
   StartRoute: StartRoute,
   AdminSplatRoute: AdminSplatRoute,
+  BSlugRoute: BSlugRoute,
+  EditorsBodiesRoute: EditorsBodiesRoute,
+  EditorsPeopleRoute: EditorsPeopleRoute,
+  EditorsQuestionsRoute: EditorsQuestionsRoute,
   NewsReaderRoute: NewsReaderRoute,
   NewsRunsRoute: NewsRunsRoute,
   PSlugRoute: PSlugRoute,

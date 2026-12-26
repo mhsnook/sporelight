@@ -6,14 +6,14 @@ import { db } from '../lib/db.ts'
 import { bodyDependents } from '../lib/body-form.ts'
 import { plural } from '../lib/position.ts'
 import { nounOf } from '../lib/question-form.ts'
-import { byLabel, holderNames } from '../lib/role-form.ts'
+import { seatsFound } from '../lib/roster.ts'
 import { SEAT_LIMITS, chamberUse, renameChamber, renameProblems, type ChamberUse } from '../lib/seat-form.ts'
 import { textField } from '../lib/form-input.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { NotFound, Syncing } from '../components/bits.tsx'
 import { BodyForm } from '../components/BodyForm.tsx'
 import { Blocs, Parties } from '../components/GroupForm.tsx'
-import { OfficeList } from '../components/OfficeForm.tsx'
+import { Holders, OfficeList } from '../components/Holders.tsx'
 import { PartyColors } from '../components/PartyColors.tsx'
 import { SubQuestionGroup } from '../components/SubQuestionGroup.tsx'
 import { Columns, Field, Problems, Section, notSaved, useSave } from '../components/form.tsx'
@@ -39,9 +39,6 @@ function EditBody() {
     <div className="space-y-6">
       <PageTitle>{body.name}</PageTitle>
       <div className="space-y-2">
-        <Link to="/editors/bodies" className="link text-sm">
-          ← Rosters
-        </Link>
         <h1 className="h-page">{body.name}</h1>
         {body.is_demo && <p className="text-muted">Demo data, not real.</p>}
       </div>
@@ -138,20 +135,16 @@ function Seats({ body }: { body: Body }) {
   const { tracker } = useTracker()
   const { q } = Route.useSearch()
   const navigate = Route.useNavigate()
-  const seats = useMemo(
-    () => [...(tracker.seatsByBody.get(body.id) ?? [])].sort((a, b) => (a.chamber ?? '').localeCompare(b.chamber ?? '') || byLabel(a.label, b.label)),
-    [tracker, body.id],
-  )
-  const needle = q?.toLowerCase()
-  const matching = needle ? seats.filter((s) => [s.label, s.region, s.chamber, holderNames(s, tracker)].join(' ').toLowerCase().includes(needle)) : seats
+  const inBody = tracker.seatsByBody.get(body.id)?.length ?? 0
+  const matching = useMemo(() => seatsFound(tracker, body.id, q), [tracker, body.id, q])
 
   return (
     <Section id="seats" title="Seats" hint="Who holds each seat is set on the seat's own page, or from the person's.">
-      {seats.length === 0 ? (
+      {inBody === 0 ? (
         <p className="text-sm">No seats yet. A body with no seats has nobody to put a question to.</p>
       ) : (
         <>
-          {(seats.length > SHOWN || q) && (
+          {(inBody > SHOWN || q) && (
             <div>
               <label className="label" htmlFor="seat-search">
                 Find a seat
@@ -168,23 +161,20 @@ function Seats({ body }: { body: Body }) {
             {matching.length > SHOWN ? `The first ${SHOWN} of ${matching.length}` : plural(matching.length, 'seat', 'seats')}
           </p>
           <ul className="divide-y divide-line border-y border-line">
-            {matching.slice(0, SHOWN).map((s) => {
-              const held = holderNames(s, tracker)
-              return (
-                <li key={s.id} className="flex items-start justify-between gap-3 py-2 text-sm">
-                  <span>
-                    <span className="font-medium">{s.label}</span>
-                    {s.chamber && <span className="text-muted"> · {s.chamber}</span>}
-                    {s.region && <span className="text-muted"> · {s.region}</span>}
-                    {!s.is_voting && <span className="text-muted"> · non-voting</span>}
-                    <span className="block text-xs text-muted">{held ? `Held by ${held}` : 'Vacant'}</span>
-                  </span>
-                  <Link to="/editors/seats/$seatId" params={{ seatId: s.id }} className="link shrink-0">
-                    Edit <span className="sr-only">{s.label}</span>
-                  </Link>
-                </li>
-              )
-            })}
+            {matching.slice(0, SHOWN).map((s) => (
+              <li key={s.id} className="flex items-start justify-between gap-3 py-2 text-sm">
+                <span>
+                  <span className="font-medium">{s.label}</span>
+                  {s.chamber && <span className="text-muted"> · {s.chamber}</span>}
+                  {s.region && <span className="text-muted"> · {s.region}</span>}
+                  {!s.is_voting && <span className="text-muted"> · non-voting</span>}
+                  <Holders claims={tracker.rolesBySeat.get(s.id) ?? []} />
+                </span>
+                <Link to="/editors/seats/$seatId" params={{ seatId: s.id }} className="link shrink-0">
+                  Edit <span className="sr-only">{s.label}</span>
+                </Link>
+              </li>
+            ))}
           </ul>
         </>
       )}
@@ -197,7 +187,7 @@ function Seats({ body }: { body: Body }) {
 
 function Offices({ body }: { body: Body }) {
   const { tracker } = useTracker()
-  const offices = tracker.offices.filter((o) => o.body_id === body.id).sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label))
+  const offices = tracker.offices.filter((o) => o.body_id === body.id)
   return (
     <Section id="offices" title="Offices" hint="Key roles in the body, such as a committee chair. An ask put to an office goes to whoever holds it on the day viewed.">
       <OfficeList offices={offices} />
@@ -268,7 +258,7 @@ function DeleteBody({ body }: { body: Body }) {
     setError(null)
     // Not optimistic: the body stays on this page until the server has deleted it.
     db.bodies.delete(body.id, { optimistic: false }).isPersisted.promise.then(
-      () => navigate({ to: '/editors/bodies' }),
+      () => navigate({ to: '/questions' }),
       (err: unknown) => setError(notSaved(err)),
     )
   }
