@@ -52,9 +52,9 @@ describe('a typed day', () => {
   })
 })
 
-describe('the default style', () => {
+describe('month first', () => {
   it('writes dates and times as Intl does for American English', () => {
-    const { formatDate, formatTime } = datesIn(DEFAULT_DATE_STYLE)
+    const { formatDate, formatTime } = datesIn('month_first')
     const day = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
     const time = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' })
     for (let month = 0; month < 12; month++) {
@@ -64,6 +64,9 @@ describe('the default style', () => {
     }
   })
 
+})
+
+describe('the default style', () => {
   it('stands in for a style on file that the code does not know, which does not stop the time zone being changed', () => {
     for (const stored of ['week_first', '', undefined, null]) expect(dateStyleOf(stored)).toBe(DEFAULT_DATE_STYLE)
     expect(siteSchema.safeParse({ id: 'site', time_zone: 'UTC', date_style: 'week_first' }).data?.date_style).toBe(DEFAULT_DATE_STYLE)

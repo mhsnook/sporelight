@@ -195,6 +195,27 @@ describe('blocs and who speaks for a group in the sync room', () => {
   })
 })
 
+describe('the colour of a party in the sync room', () => {
+  const write = (type: string, value: Record<string, unknown>) => [{ channel: 'party_colors', ops: [{ type, value }] }]
+  const unity = { id: 'congress:Unity', body_id: 'congress', affiliation: 'Unity', color: '#123456' }
+  const stored = () => rows(`SELECT color FROM party_colors WHERE body_id = 'congress'`)
+
+  it('is written by an editor and nobody else', async () => {
+    expect((await partyWrite(write('insert', unity))).status).toBe(401)
+    expect((await partyWrite(write('insert', unity), undefined, member.cookie)).status).toBe(403)
+    expect(await stored()).toEqual([])
+    expect((await partyWrite(write('insert', unity), undefined, editorOne.cookie)).status).toBe(200)
+    expect((await partyWrite(write('update', { id: unity.id, color: '#abcdef' }), undefined, member.cookie)).status).toBe(403)
+    expect((await partyWrite(write('delete', { id: unity.id }), undefined, member.cookie)).status).toBe(403)
+    expect(await stored()).toEqual([{ color: '#123456' }])
+  })
+
+  it('refuses text that is not a colour, from an editor too', async () => {
+    expect((await partyWrite(write('insert', { ...unity, id: 'odd', affiliation: 'Odd', color: 'url(https://example.org)' }), undefined, editorOne.cookie)).ok).toBe(false)
+    expect(await rows(`SELECT id FROM party_colors WHERE id = 'odd'`)).toEqual([])
+  })
+})
+
 describe('the site’s time zone in the sync room', () => {
   const zoneNow = async () => (await rows<{ time_zone: string }>(`SELECT time_zone FROM site`)).map((r) => r.time_zone)
 
@@ -234,9 +255,9 @@ describe('the site’s date style in the sync room', () => {
     expect((await partyWrite(setStyle('day_first'))).status).toBe(401)
     expect((await partyWrite(setStyle('day_first'), undefined, member.cookie)).status).toBe(403)
     expect(await siteNow()).toEqual([{ time_zone: 'UTC', date_style: DEFAULT_DATE_STYLE }])
-    expect((await partyWrite(setStyle('day_first'), undefined, editorOne.cookie)).status).toBe(200)
+    expect((await partyWrite(setStyle('month_first'), undefined, editorOne.cookie)).status).toBe(200)
     expect((await partyWrite(setZone('Asia/Kolkata'), undefined, editorOne.cookie)).status).toBe(200)
-    expect(await siteNow()).toEqual([{ time_zone: 'Asia/Kolkata', date_style: 'day_first' }])
+    expect(await siteNow()).toEqual([{ time_zone: 'Asia/Kolkata', date_style: 'month_first' }])
     for (const batches of [setStyle(DEFAULT_DATE_STYLE), setZone('UTC')]) expect((await partyWrite(batches, undefined, editorOne.cookie)).status).toBe(200)
   })
 })

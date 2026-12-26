@@ -9,12 +9,12 @@ const setStyle = async (request: APIRequestContext, date_style: DateStyle) =>
 const styleOnFile = () => query<{ date_style: string }>(`SELECT date_style FROM site`)[0].date_style
 
 test.beforeEach(({ page }) => page.clock.setFixedTime(TODAY))
-// The other specs read dates month first.
+// The other specs read dates in the default style.
 test.afterEach(({ request }) => setStyle(request, DEFAULT_DATE_STYLE))
 
 const pastSearch = (page: Page) => page.getByRole('form', { name: 'Search past coverage' })
 
-test('an editor sets day first on /admin, then types a day that way and reads dates that way', async ({ page }) => {
+test('an editor sets day first on /admin, then types a day that way and reads dates that way', async ({ page, request }) => {
   // No search runs in tests.
   const posted: Record<string, unknown>[] = []
   const report = { questions: [], deferred: 0 }
@@ -26,10 +26,11 @@ test('an editor sets day first on /admin, then types a day that way and reads da
   await page.route(/\/api\/editor\/news-runs\/[^/?]+$/, (route) => route.fulfill({ json: { run: run(), steps: [] } }))
   await page.route(/\/api\/editor\/news-runs\?past_of=/, (route) => route.fulfill({ json: { runs: posted.length ? [run()] : [] } }))
 
+  await setStyle(request, 'month_first')
   await signInAsEditor(page)
   await page.goto('/admin')
   const style = page.getByLabel('Date style')
-  await expect(style).toHaveValue(DEFAULT_DATE_STYLE)
+  await expect(style).toHaveValue('month_first')
   // Each choice is shown as this browser writes today, which is as Node writes it.
   await expect(style.getByRole('option')).toHaveText(
     DATE_STYLES.map((s) => {

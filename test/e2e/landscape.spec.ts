@@ -60,7 +60,7 @@ test('the landscape reads a question and its steps together, and shows why each 
   // The keyboard and the pointer both show the detail.
   const detail = page.getByTestId('landscape-detail')
   const ringed = page.locator('figure').getByRole('link', { name: /^Una Member\./ })
-  const tookBack = 'Took back a commitment on Marsh bill on Oct 5, 2026.'
+  const tookBack = 'Took back a commitment on Marsh bill on 5 Oct 2026.'
   await expect(ringed).toHaveAccessibleName(new RegExp(`Has moved: ${tookBack}`))
   await ringed.focus()
   await expect(detail).toContainText(tookBack)

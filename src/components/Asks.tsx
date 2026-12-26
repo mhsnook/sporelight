@@ -31,7 +31,7 @@ export function KeyPeople({ people }: { people: KeyPerson[] }) {
   return (
     <section>
       <h2 className="mb-3 text-lg font-black">Key people</h2>
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2">
         {people.map(({ ask, key, roleLabel, certainty, contender, seat }) => (
           <li key={key}>
             <Link
