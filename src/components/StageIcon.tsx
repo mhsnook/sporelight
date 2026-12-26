@@ -12,12 +12,6 @@ const SEATS = [
 ] as const
 
 const DRAWING: Record<Stage, ReactNode> = {
-  name: (
-    <>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6" />
-    </>
-  ),
   question: (
     <g strokeWidth={1.4}>
       {SEATS.map(([cx, cy, fill]) => (

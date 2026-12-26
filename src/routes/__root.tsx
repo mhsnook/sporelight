@@ -2,12 +2,11 @@ import { HeadContent, Link, Outlet, createRootRoute, retainSearchParams, useLoca
 import { useState } from 'react'
 import { TrackerProvider, useDates, useTracker } from '../lib/tracker.tsx'
 import { dayIn, isCalendarDay } from '../../shared/schema.ts'
-import { useIsEditor } from '../lib/auth.ts'
 import { scrollToStart } from '../lib/scroll.ts'
 import { Logo } from '../components/bits.tsx'
+import { AccountMenu } from '../components/AccountMenu.tsx'
 import { NameDialog } from '../components/NameDialog.tsx'
-import { StartLink } from '../components/StartLink.tsx'
-import { SignIn, SignInDialog } from '../components/SignIn.tsx'
+import { SignInDialog } from '../components/SignIn.tsx'
 
 // `as` is the day every body is viewed on, and `body` the one a question put
 // to several is viewed through. Both are kept across links, so a reader stays
@@ -24,67 +23,39 @@ export const Route = createRootRoute({
   search: { middlewares: [retainSearchParams(['as', 'body'])] },
 })
 
-function NavLinks({ className, onNavigate }: { className: string; onNavigate?: () => void }) {
-  const editor = useIsEditor()
-  // An editor's two links leave no room for these beside them on a narrower window. The menu has every link.
-  const homeSection = `${className} ${editor ? 'lg:max-xl:hidden' : ''}`
-  return (
-    <>
-      <Link to="/questions" className={className} onClick={onNavigate}>
-        Questions
-      </Link>
-      <Link to="/news" activeOptions={{ exact: true }} className={className} onClick={onNavigate}>
-        News
-      </Link>
-      <Link to="/" hash="how" className={homeSection} activeProps={{}} onClick={onNavigate}>
-        How it works
-      </Link>
-      <Link to="/" hash="own" className={homeSection} activeProps={{}} onClick={onNavigate}>
-        Run your own
-      </Link>
-      {editor && (
-        <>
-          <StartLink className={className} onNavigate={onNavigate} />
-          <Link to="/admin" className={`${className} nav-editor bg-editor lg:border-2 lg:border-ink`} onClick={onNavigate}>
-            Admin
-          </Link>
-        </>
-      )}
-    </>
-  )
-}
+const SITE_LINK = 'flex min-h-11 items-center rounded-full px-3.5 hover:text-accent [&.active]:bg-ink [&.active]:text-paper'
 
+// The same links for everyone at every width, on a row of their own on a phone. What depends on who is signed in is in the account menu.
 function Header() {
-  const [menuOpen, setMenuOpen] = useState(false)
   // Setting up a new site is the whole page, with nothing to navigate to yet.
   const settingUp = useLocation({ select: (l) => l.pathname === '/setup' })
   return (
     <header className="-mx-5 border-b-2 border-ink px-5 sm:-mx-8 sm:px-8">
-      <div className="flex items-center justify-between gap-4 py-4 sm:py-6">
-        <Link to="/" className="flex items-center gap-2.5 sm:gap-3" onClick={() => setMenuOpen(false)}>
+      <div className="flex flex-wrap items-center gap-x-4 pt-4 pb-2 md:gap-x-8 md:py-5">
+        <Link to="/" className="flex min-h-11 items-center gap-2.5 sm:gap-3">
           <Logo />
           <span className="font-display text-xl font-black sm:text-2xl">Sporelight</span>
         </Link>
         {!settingUp && (
           <>
-        <nav className="hidden items-center gap-1 text-[15px] font-semibold lg:flex">
-          <NavLinks className="rounded-full px-3.5 py-2 hover:text-accent [&.active]:bg-ink [&.active]:text-paper" />
-          <SignIn className="rounded-full px-3.5 py-2 hover:text-accent" />
-        </nav>
-        <button type="button" className="btn px-3 text-sm font-bold shadow-none lg:hidden" aria-expanded={menuOpen} aria-controls="menu" onClick={() => setMenuOpen(!menuOpen)}>
-          {menuOpen ? 'Close' : 'Menu'}
-        </button>
+            <nav aria-label="Site" className="order-last -mx-3.5 mt-1 flex w-full gap-1 text-[15px] font-semibold md:order-none md:mx-0 md:mt-0 md:w-auto">
+              <Link to="/questions" className={SITE_LINK}>
+                Questions
+              </Link>
+              <Link to="/news" activeOptions={{ exact: true }} className={SITE_LINK}>
+                News
+              </Link>
+              <Link to="/about" className={SITE_LINK} onClick={scrollToStart}>
+                About
+              </Link>
+            </nav>
+            {/* Takes what is left of the row, so a long name is cut short and does not start a row of its own. */}
+            <div className="flex min-w-0 flex-1 justify-end">
+              <AccountMenu />
+            </div>
           </>
         )}
       </div>
-      {menuOpen && (
-        <nav id="menu" className="flex flex-col pb-3 text-lg font-bold lg:hidden">
-          <NavLinks className="flex min-h-11 items-center border-t border-line [&.active]:text-accent" onNavigate={() => setMenuOpen(false)} />
-          <div className="flex min-h-11 items-center border-t border-line">
-            <SignIn className="font-bold" />
-          </div>
-        </nav>
-      )}
     </header>
   )
 }
@@ -126,12 +97,18 @@ function Root() {
           <Outlet />
         </main>
         <footer className="-mx-5 mt-10 flex flex-wrap justify-between gap-2 border-t-2 border-ink px-5 py-5 text-[15px] sm:-mx-8 sm:px-8">
-          <span className="flex gap-4">
+          <span className="flex flex-wrap gap-x-4 gap-y-1">
             <Link to="/about" className="link" onClick={scrollToStart}>
               About and method
             </Link>
             <Link to="/about" hash="privacy" className="link" onClick={scrollToStart}>
               Privacy
+            </Link>
+            <Link to="/" hash="how" className="link" onClick={scrollToStart}>
+              How it works
+            </Link>
+            <Link to="/" hash="own" className="link" onClick={scrollToStart}>
+              Run your own
             </Link>
           </span>
           <span className="tag">Open source · MIT licence</span>
