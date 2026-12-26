@@ -43,10 +43,10 @@ export function AccountMenu() {
             </Menu.Group>
             {role === 'editor' && (
               <Menu.Group className="border-y-2 border-ink bg-editor">
-                <Menu.GroupLabel className={GROUP_LABEL}>Editors</Menu.GroupLabel>
+                <Menu.GroupLabel className={GROUP_LABEL}>For editors</Menu.GroupLabel>
                 <LinkTo to={<Link to="/start" />}>Getting started</LinkTo>
                 <LinkTo to={<Link to="/news/review" />}>Review queue</LinkTo>
-                <LinkTo to={<Link to="/admin" />}>Admin</LinkTo>
+                <LinkTo to={<Link to="/admin" />}>Editors</LinkTo>
               </Menu.Group>
             )}
             <Menu.Item className={ITEM} onClick={() => void signOut()}>

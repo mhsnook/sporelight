@@ -451,7 +451,7 @@ function NewsActions({ start: { question }, onMark }: { start: Start; onMark: (q
           Search past coverage
         </Link>
       )}
-      <Link to="/news/reader" search={backTo(question)} className={more}>
+      <Link to="/admin/news-reader" search={backTo(question)} className={more}>
         How the reader is set up
       </Link>
     </>

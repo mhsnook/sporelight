@@ -35,8 +35,8 @@ function AccountPosts() {
     <div className="space-y-8">
       <PageTitle>{person.display_name ?? 'No name yet'}</PageTitle>
       <div className="space-y-2">
-        <Link to="/admin" className="link text-sm">
-          ← Admin
+        <Link to="/admin/accounts" className="link text-sm">
+          ← Accounts
         </Link>
         <h1 className="h-page">
           {person.display_name ?? <span className="font-normal text-faint italic">No name yet</span>}

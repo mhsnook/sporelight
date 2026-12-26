@@ -138,7 +138,7 @@ export function StartedRun({ started }: { started: ReturnType<typeof useStartedR
       failure={started.failure}
       actions={
         <>
-          <Link to="/news/runs" search={{ run: started.runId }} className="link">
+          <Link to="/admin/news-runs" search={{ run: started.runId }} className="link">
             Every run
           </Link>
           {started.ended && (
@@ -161,7 +161,7 @@ export function NewsSearch() {
         <button type="button" className="btn btn-sm" onClick={() => started.start()} disabled={started.running} title="Searches the news for questions marked as in the news">
           {started.running ? 'Searching…' : 'Search the news now'}
         </button>
-        <Link to="/news/runs" className="link text-sm font-semibold">
+        <Link to="/admin/news-runs" className="link text-sm font-semibold">
           Past runs
         </Link>
       </div>

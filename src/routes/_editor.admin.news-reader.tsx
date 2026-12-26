@@ -11,7 +11,7 @@ import { FREQUENCY_NAMES, dailyMost, queueReason, scheduleText } from '../lib/ne
 import { plural } from '../lib/position.ts'
 import { useDates } from '../lib/tracker.tsx'
 
-export const Route = createFileRoute('/_editor/news/reader')({ component: NewsReaderPage, head: () => headTitle('News reader') })
+export const Route = createFileRoute('/_editor/admin/news-reader')({ component: NewsReaderPage, head: () => headTitle('News reader') })
 
 const READER_PATH = '/api/editor/news-reader'
 
@@ -22,14 +22,6 @@ function NewsReaderPage() {
   return (
     <div className="space-y-8">
       <header className="space-y-2">
-        <p className="flex flex-wrap gap-x-4 text-sm">
-          <Link to="/news/review" className="link font-semibold">
-            Review queue
-          </Link>
-          <Link to="/news/runs" className="link font-semibold">
-            News search runs
-          </Link>
-        </p>
         <h1 className="h-page">News reader</h1>
         <p className="max-w-2xl text-muted">
           An AI agent that searches the news on the questions marked as in the news, reads the articles it finds and fills in review cards. What it finds counts on the record, marked as not checked, until an editor
@@ -203,7 +195,7 @@ function LatestRuns() {
     <section>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xl font-extrabold">Latest runs</h2>
-        <Link to="/news/runs" className="link text-sm font-semibold">
+        <Link to="/admin/news-runs" className="link text-sm font-semibold">
           Every run
         </Link>
       </div>
@@ -213,7 +205,7 @@ function LatestRuns() {
         <ol aria-label="Latest runs" className="card divide-y divide-line overflow-hidden">
           {data.runs.slice(0, RUNS_SHOWN).map((run) => (
             <li key={run.id}>
-              <Link to="/news/runs" search={{ run: run.id }} className="block px-5 py-3 hover:bg-mint">
+              <Link to="/admin/news-runs" search={{ run: run.id }} className="block px-5 py-3 hover:bg-mint">
                 <RunLine run={run} />
               </Link>
             </li>

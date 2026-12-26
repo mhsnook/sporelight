@@ -27,7 +27,7 @@ function EditPerson() {
     <div className="space-y-6">
       <PageTitle>{`Edit ${decider.name}`}</PageTitle>
       <div className="space-y-2">
-        <Link to="/admin" hash="people" className="link text-sm">
+        <Link to="/admin/people" className="link text-sm">
           ← People
         </Link>
         <h1 className="h-page">{decider.name}</h1>

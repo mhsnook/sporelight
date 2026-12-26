@@ -49,7 +49,7 @@ function QuestionsToReview() {
       </div>
 
       <div className="mt-10 border-t-2 border-line pt-5">
-        <Link to="/news/reader" className="link text-sm font-semibold">
+        <Link to="/admin/news-reader" className="link text-sm font-semibold">
           How the news search is set up
         </Link>
         <ReadArticleTrial />

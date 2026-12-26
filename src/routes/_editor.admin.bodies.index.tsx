@@ -18,9 +18,6 @@ function Bodies() {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <Link to="/admin" className="link text-sm">
-          ← Admin
-        </Link>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="h-page">Bodies</h1>
           <Link to="/admin/bodies/new" className="btn">

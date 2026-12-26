@@ -13,7 +13,7 @@ function NewPerson() {
   return (
     <div className="@container space-y-6">
       <div className="space-y-2">
-        <Link to="/admin" hash="people" className="link text-sm">
+        <Link to="/admin/people" className="link text-sm">
           ← People
         </Link>
         <h1 className="h-page">A new person</h1>

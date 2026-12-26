@@ -1,8 +1,8 @@
-import { Link, Outlet, createFileRoute, retainSearchParams, useLocation } from '@tanstack/react-router'
+import { Link, Outlet, createFileRoute, retainSearchParams } from '@tanstack/react-router'
+import { AdminShell, MockSwitch } from '../components/AdminShell.tsx'
 import { openSignIn } from '../components/SignIn.tsx'
 import { useSession } from '../lib/auth.ts'
 import { useSyncGeneration } from '../lib/db.ts'
-import { scrollToStart } from '../lib/scroll.ts'
 import { useSetupCheck } from '../lib/setup.ts'
 
 // Every route under this layout is for editors only, whatever its address.
@@ -13,41 +13,6 @@ export const Route = createFileRoute('/_editor')({
   validateSearch: (s: Record<string, unknown>): { start?: string } => ({ start: typeof s.start === 'string' ? s.start : undefined }),
   search: { middlewares: [retainSearchParams(['start'])] },
 })
-
-function sectionOf(pathname: string, hash: string) {
-  if (/^\/(news|q\/[^/]+\/review)\b/.test(pathname)) return 'Review'
-  if (/^\/admin\/(bodies|seats|offices|holdings)\b/.test(pathname)) return 'Bodies'
-  if (/^\/admin\/(people|roles)\b/.test(pathname) || hash === 'people') return 'People'
-  if (pathname.startsWith('/admin')) return 'Admin'
-}
-
-function EditorNav() {
-  const section = useLocation({ select: (l) => sectionOf(l.pathname, l.hash) })
-  const linkTo = (name: string) => ({
-    className: `flex min-h-9 items-center rounded-full px-2 sm:px-3 ${section === name ? 'bg-ink text-paper' : 'hover:underline'}`,
-    'aria-current': section === name ? ('page' as const) : undefined,
-    // Without these the router marks both links to /admin as current on every page under it.
-    activeOptions: { exact: true, includeHash: true },
-    onClick: scrollToStart,
-  })
-  return (
-    <nav aria-label="Editors" className="editor-band">
-      <span className="editor-tag mr-2 hidden sm:inline-flex">Editors</span>
-      <Link to="/news/review" {...linkTo('Review')}>
-        Review
-      </Link>
-      <Link to="/admin/bodies" {...linkTo('Bodies')}>
-        Bodies
-      </Link>
-      <Link to="/admin" hash="people" {...linkTo('People')}>
-        People
-      </Link>
-      <Link to="/admin" {...linkTo('Admin')}>
-        Admin
-      </Link>
-    </nav>
-  )
-}
 
 function BackToStart() {
   const { start } = Route.useSearch()
@@ -65,13 +30,18 @@ function Editor() {
   const { id, role, isPending } = useSession()
   // These pages read tables only signed-in people are sent, which start over after a reset.
   const generation = useSyncGeneration()
+  const page = (
+    <>
+      <BackToStart />
+      <Outlet key={generation} />
+    </>
+  )
   if (isPending) return null
   if (role === 'editor')
     return (
       <>
-        <EditorNav />
-        <BackToStart />
-        <Outlet key={generation} />
+        <AdminShell>{page}</AdminShell>
+        <MockSwitch />
       </>
     )
   return (

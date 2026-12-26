@@ -29,6 +29,9 @@ function Questions() {
           <section key={body.id}>
             <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1">
               <h2 className="text-2xl font-extrabold">{body.name}</h2>
+              <Link to="/b/$slug" params={{ slug: body.slug }} className="link text-sm font-semibold">
+                Seats and who holds them
+              </Link>
               {body.is_demo && <span className="tag-pill">Demo data, not real</span>}
               <p className="w-full text-muted">{body.description}</p>
             </div>
