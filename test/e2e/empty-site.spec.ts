@@ -122,6 +122,9 @@ test('the first editor of an empty site sets it up, and /start follows what is o
   })
 
   await test.step('with no stage to do, /start opens on a line for each stage, also for someone who is the only one here', async () => {
+    // Marking the question put its stage in the address.
+    await expect(page).toHaveURL(/\?stage=news$/)
+    await page.goto('/start')
     await expect(everyStage(page)).toContainText('2 of 2 voting seats in Lakeview Council have a holder on file.')
     await expect(everyStage(page)).toContainText('Nobody else has an account with a name, so there is nothing to do here now.')
     await expect(tile(page, 'People and trust')).toContainText('Nothing to do now')

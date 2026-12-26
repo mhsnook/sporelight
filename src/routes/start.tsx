@@ -69,12 +69,15 @@ type StageText = { fact: ReactNode; about?: ReactNode; actions?: ReactNode }
 
 function EditorStart() {
   const { question: asked } = Route.useSearch()
-  const { id, person } = useSignedIn()
+  const { id, person, peopleReady } = useSignedIn()
+  const navigate = Route.useNavigate()
   const setUpBy = useLocation({ select: (l) => l.state.setUpBy })
   const list = useRunList(null, null, true)
-  const searching = list.data?.runs.some((r) => !runStatus(r, new Date()).finished)
+  const isFinished = (run: NewsRun) => runStatus(run, new Date()).finished
+  const searching = list.data?.runs.some((r) => !isFinished(r))
+  const lastFinished = list.data?.runs.find(isFinished)?.id ?? null
   // Read again when a search ends, which can be the first to have finished.
-  const settings = useEditorJson<NewsReader>('/api/editor/news-reader', RETRY_MS, (d) => !d, String(searching === true), true)
+  const settings = useEditorJson<NewsReader>('/api/editor/news-reader', RETRY_MS, (d) => !d, lastFinished, true)
   const searched = settings.data?.has_searched
   const failure = settings.failure ?? list.failure
   const news = useMemo<News | 'checking' | 'not_known'>(
@@ -89,6 +92,8 @@ function EditorStart() {
   // Another stage can be chosen before the write fails, so the page says so and not the stage.
   function markInNews(question: FramedQuestion) {
     setNotSaved(null)
+    // The stage they are working on stays in view, whatever the reader answers.
+    void navigate({ search: (prev) => ({ ...prev, stage: prev.stage ?? 'news' }), replace: true, resetScroll: false })
     db.questions.update(question.id, (q) => void (q.is_hot = true)).isPersisted.promise.catch((err: unknown) => setNotSaved(`“${question.short_title}” was not marked as in the news: ${errorText(err)}`))
   }
 
@@ -111,7 +116,7 @@ function EditorStart() {
       <header className="space-y-2 md:text-center">
         <h1 className="h-section">Getting started</h1>
         <p className="mx-auto max-w-2xl text-balance text-muted sm:text-lg">What this site needs before it can follow a question. The stages can be done in any order.</p>
-        {!person?.display_name && (
+        {peopleReady && !person?.display_name && (
           <p className="text-sm text-muted">
             You have not chosen a name yet.{' '}
             <Link to="/profile" className="link">
@@ -120,7 +125,7 @@ function EditorStart() {
           </p>
         )}
       </header>
-      <Stages start={start} text={text} />
+      <Stages start={start} text={text} isFresh={list.isFresh && settings.isFresh} />
     </div>
   )
 }
@@ -130,13 +135,14 @@ const ALL_CHECKING = everyStage<StageState>('checking')
 const CHECKING_TEXT = everyStage<StageText>({ fact: <Checking /> })
 
 // The row of stages, and under it the one chosen or the list of them all. `start` and `text` are left out until the record has arrived.
-function Stages({ start, text = CHECKING_TEXT }: { start: Start | undefined; text: Record<Stage, StageText> | undefined }) {
+// `isFresh` says that the news reader has been asked on this visit.
+function Stages({ start, text = CHECKING_TEXT, isFresh }: { start: Start | undefined; text: Record<Stage, StageText> | undefined; isFresh: boolean }) {
   const { stage: chosen } = Route.useSearch()
   // With none chosen, the first stage to do on arrival stays in view when it is done, so its result can be read.
-  // Which that is can change until the stages before it have been checked.
+  // Which that is can change until everything has been checked on this visit.
   const states = start?.states ?? ALL_CHECKING
   const next: Shown | undefined = start && (start.next ?? 'all')
-  const settled = next === undefined || (next !== 'all' && states[next] === 'checking') ? undefined : next
+  const settled = isFresh && next && (next === 'all' || states[next] !== 'checking') ? next : undefined
   const [arrival, setArrival] = useState({ chosen, shown: settled })
   if (arrival.chosen !== chosen || (!arrival.shown && settled)) setArrival({ chosen, shown: settled })
   const shown = chosen ?? arrival.shown ?? next

@@ -116,11 +116,17 @@ test('the stages show before the news reader has answered, and a second visit st
   let answer = () => {}
   let held = Promise.resolve()
   const hold = () => (held = new Promise((resolve) => (answer = resolve)))
-  let asked = 0
-  await page.route('**/api/editor/news-*', async (route) => {
-    asked++
+  // The run a finished search leaves behind.
+  const finished = { id: 'run', started_at: '2026-11-19T12:00:00Z', started_by: 'editor', outcome: 'searched', finished_at: '2026-11-19T12:01:00Z', detail: JSON.stringify({ questions: [{ question: 'q', hits: 0, read: 0, queued: 0, failed: 0 }], deferred: 0 }), past: null }
+  let runs: object[] = []
+  await page.route('**/api/editor/news-runs', async (route) => {
     await held
-    await route.continue()
+    await route.fulfill({ json: { runs } })
+  })
+  await page.route('**/api/editor/news-reader', async (route) => {
+    await held
+    const res = await route.fetch()
+    await route.fulfill({ json: { ...((await res.json()) as object), has_searched: runs.length > 0 } })
   })
 
   hold()
@@ -139,12 +145,14 @@ test('the stages show before the news reader has answered, and a second visit st
   await page.getByRole('banner').getByRole('link', { name: 'Questions' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Questions' })).toBeVisible()
   hold()
-  const askedBefore = asked
+  runs = [finished]
   await (await openAccountMenu(page)).getByRole('menuitem', { name: 'Getting started' }).click()
   await expect(stage(page, 'News reader')).toContainText('No search has run yet')
   await expect(tile(page, 'News reader')).toContainText('To do')
-  await expect.poll(() => asked).toBeGreaterThan(askedBefore)
   answer()
+  // The stage turns out to be done, so the page moves on from it.
+  await expect(tile(page, 'News reader')).toContainText('Done')
+  await expect(stage(page, 'News reader')).toHaveCount(0)
   await page.context().close()
 })
 

@@ -16,11 +16,12 @@ onReset(() => keptAnswers.clear())
 
 // Fetches an editor endpoint, and again every `pollMs` for as long as `stillChanging` says the answer may change.
 // A 404 counts as not there yet. A change of `reloadKey` fetches again and keeps what is shown meanwhile.
-// With `keep`, a later visit shows the last answer at once while it is fetched again.
+// With `keep`, a later visit shows the last answer at once while it is fetched again. `isFresh` says that this visit's own request has been answered or has failed.
 export function useEditorJson<T>(path: string | null, pollMs: number, stillChanging: (data: T | undefined) => boolean, reloadKey: string | null = null, keep = false) {
   const keptAt = (at: string | null) => (keep && at ? (keptAnswers.get(at) as T | undefined) : undefined)
   const [data, setData] = useState(() => keptAt(path))
   const [failure, setFailure] = useState<string | null>(null)
+  const [isFresh, setIsFresh] = useState(false)
   const changing = useRef(stillChanging)
   changing.current = stillChanging
   const shownPath = useRef(path)
@@ -44,7 +45,9 @@ export function useEditorJson<T>(path: string | null, pollMs: number, stillChang
       } catch (err) {
         if (!stopped) setFailure(err instanceof Error ? err.message : String(err))
       }
-      if (!stopped && changing.current(latest)) timer = setTimeout(load, pollMs)
+      if (stopped) return
+      setIsFresh(true)
+      if (changing.current(latest)) timer = setTimeout(load, pollMs)
     }
     void load()
     return () => {
@@ -52,7 +55,7 @@ export function useEditorJson<T>(path: string | null, pollMs: number, stillChang
       clearTimeout(timer)
     }
   }, [path, pollMs, reloadKey])
-  return { data, failure }
+  return { data, failure, isFresh }
 }
 
 type RunWithSteps = { run: NewsRun; steps: NewsStep[] }
