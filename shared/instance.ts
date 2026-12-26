@@ -18,6 +18,24 @@ export type Instance = {
   services: OutsideService[]
 }
 
+// What a deployment sets to change what `describeInstance` reports, by the id of the service.
+export type DeploySetting = { name: string; kind: 'variable' | 'secret' | 'binding' }
+export const CONTACT_SETTING: DeploySetting = { name: 'CONTACT_TO', kind: 'secret' }
+export const SERVICE_SETTINGS: Record<string, DeploySetting[]> = {
+  cloudflare: [],
+  workers_ai: [{ name: 'AI', kind: 'binding' }],
+  ai_gateway: [
+    { name: 'AI_GATEWAY', kind: 'variable' },
+    { name: 'AI_GATEWAY_KEEPS_COPIES', kind: 'variable' },
+  ],
+  exa: [{ name: 'AI_GATEWAY', kind: 'variable' }],
+  wayback_machine: [{ name: 'ARCHIVE_ORG_KEY', kind: 'secret' }],
+  email: [
+    { name: 'EMAIL', kind: 'binding' },
+    { name: 'EMAIL_FROM', kind: 'variable' },
+  ],
+}
+
 export const CONTACT_TOPICS = ['general', 'removal'] as const
 export type ContactTopic = (typeof CONTACT_TOPICS)[number]
 export const CONTACT_MESSAGE_MAX = 5000

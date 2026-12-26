@@ -103,7 +103,7 @@ test('an editor limits a bloc to some questions, and it is no longer heard on th
   const write = await partyWrite(request, [insert('questions', [other('dredge', 'dredging the lake', null), other('depth', 'dredging it to six feet', `${key}-dredge`)])])
   expect(write.ok(), await write.text()).toBe(true)
   await signInAsEditor(page)
-  await page.goto(`/admin/blocs/${key}-bloc`)
+  await page.goto(`/editors/blocs/${key}-bloc`)
 
   const speaksOn = page.getByRole('region', { name: 'What it speaks on' })
   await expect(speaksOn.getByText(/^None ticked, so it speaks on every question/)).toBeVisible()
@@ -121,7 +121,7 @@ test('an editor limits a bloc to some questions, and it is no longer heard on th
   await expect(speaksOn.getByRole('status')).toHaveText('Saved.')
   await expect(speaksOn.getByText('Limited to 1 question.')).toBeVisible()
 
-  await page.goto(`/admin/bodies/${key}`)
+  await page.goto(`/editors/bodies/${key}`)
   await expect(page.getByRole('region', { name: 'Blocs' }).getByRole('listitem')).toContainText('1 member, on 1 question')
 
   // Tide Member1 is in the bloc, which does not speak on the wells question, so only their party is heard.
@@ -130,7 +130,7 @@ test('an editor limits a bloc to some questions, and it is no longer heard on th
   await expect(row).toContainText('Presumed from Wren Tidewater, Tidewater')
   await expect(row).not.toContainText('Orchard bloc')
 
-  await page.goto(`/admin/blocs/${key}-bloc`)
+  await page.goto(`/editors/blocs/${key}-bloc`)
   await main.uncheck()
   await speaksOn.getByRole('button', { name: 'Save what it speaks on' }).click()
   await expect(speaksOn.getByRole('status')).toHaveText('Saved.')

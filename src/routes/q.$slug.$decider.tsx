@@ -252,13 +252,13 @@ function DeciderOnQuestion() {
           )}
           {editor && (
             <div className="space-y-1 text-sm">
-              <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="block link">
+              <Link to="/editors/people/$slug" params={{ slug: decider.slug }} className="block link">
                 Edit {decider.name}
               </Link>
-              <Link to="/admin/roles/$roleId" params={{ roleId: me.role.id }} className="block link">
+              <Link to="/editors/roles/$roleId" params={{ roleId: me.role.id }} className="block link">
                 Edit their role on {seat.label}
               </Link>
-              <Link to="/admin/roles/new" search={{ seat: seat.id, running: true, question: question.slug }} className="block link">
+              <Link to="/editors/roles/new" search={{ seat: seat.id, running: true, question: question.slug }} className="block link">
                 Add someone running for {seat.label}
               </Link>
             </div>

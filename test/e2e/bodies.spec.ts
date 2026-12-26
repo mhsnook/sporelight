@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { query } from './db.ts'
-import { TODAY, partyWrite, signInAsEditor } from './fixtures.ts'
+import { TODAY, openEditorsPage, partyWrite, signInAsEditor } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -11,9 +11,9 @@ const RANDOM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-/
 type SeatRow = { id: string; label: string; chamber: string | null; region: string | null; is_voting: number }
 const seatsOf = (bodyId: string) => query<SeatRow>(`SELECT id, label, chamber, region, is_voting FROM seats WHERE body_id = '${bodyId}' ORDER BY label`)
 
-// Adds a body from /admin/bodies and returns its row, with the editor left on its page.
+// Adds a body from /editors/bodies and returns its row, with the editor left on its page.
 async function addBody(page: Page, name: string, fill: (form: Locator) => Promise<void> = async () => {}) {
-  await page.goto('/admin/bodies')
+  await page.goto('/editors/bodies')
   await page.getByRole('link', { name: 'Add a body' }).click()
   const form = page.getByRole('form', { name: 'The new body' })
   await form.getByLabel('Name', { exact: true }).fill(name)
@@ -21,7 +21,7 @@ async function addBody(page: Page, name: string, fill: (form: Locator) => Promis
   await form.getByRole('button', { name: 'Add the body' }).click()
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
   const [body] = query<{ id: string; slug: string; next_term_on: string | null; next_term_label: string | null }>(`SELECT id, slug, next_term_on, next_term_label FROM bodies WHERE name = '${name}'`)
-  await expect(page).toHaveURL(new RegExp(`/admin/bodies/${body.slug}$`))
+  await expect(page).toHaveURL(new RegExp(`/editors/bodies/${body.slug}$`))
   return body
 }
 
@@ -67,7 +67,7 @@ test('an editor adds a body with two chambers and its seats, puts someone in a s
   const person = `Rowan Pike ${stamp}`
   await signInAsEditor(page)
 
-  await page.getByRole('link', { name: 'Bodies' }).click()
+  await openEditorsPage(page, 'Rosters')
   await page.getByRole('link', { name: 'Add a body' }).click()
   await page.getByRole('button', { name: 'Add the body' }).click()
   await expect(page.getByRole('alert')).toContainText('The body needs a name.')
@@ -136,7 +136,7 @@ test('an editor adds a body with two chambers and its seats, puts someone in a s
   await expect(figures.filter({ has: page.getByRole('heading', { name: 'Upper House' }) })).toContainText('2 voting seats')
 
   // Something hangs from it, so it cannot be removed.
-  await page.goto(`/admin/bodies/${body.slug}`)
+  await page.goto(`/editors/bodies/${body.slug}`)
   await page.getByRole('region', { name: 'Questions' }).getByRole('link', { name: 'Add a question' }).click()
   await expect(page.getByRole('form', { name: 'The new question' }).getByLabel('Body')).toHaveValue(body.id)
   await page.goBack()
@@ -178,7 +178,7 @@ test('a body made on the site with no chambers draws one chart, a seat put in a 
   await expect(figure.getByRole('img')).toHaveAttribute('aria-label', `${name}. No record yet: 4. 3 is a majority.`)
 
   // One seat put in a chamber is drawn apart, and the seats in none stay on a chart under the body's name.
-  await page.goto(`/admin/seats/${seats.find((s) => s.label === 'W4')!.id}`)
+  await page.goto(`/editors/seats/${seats.find((s) => s.label === 'W4')!.id}`)
   await page.getByLabel(/^Chamber/).fill('North')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible()
@@ -220,7 +220,7 @@ test('a body with nothing hanging from it can be removed', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Removing' })).toContainText('Nothing hangs from this body')
   page.once('dialog', (dialog) => void dialog.accept())
   await page.getByRole('button', { name: 'Remove this body' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Bodies' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Rosters' })).toBeVisible()
   await expect.poll(() => query(`SELECT id FROM bodies WHERE id = '${body.id}'`)).toEqual([])
 })
 
@@ -238,7 +238,7 @@ test('an editor gives a body an office and a holder, puts an ask to it, and the 
   const slug = await addQuestion(page, name, `Cedar boardwalk ${stamp}`)
 
   // An office of the body, with someone on file in it.
-  await page.goto(`/admin/bodies/${body.slug}`)
+  await page.goto(`/editors/bodies/${body.slug}`)
   await page.getByRole('region', { name: 'Offices' }).getByRole('link', { name: 'Add an office' }).click()
   await expect(page.getByRole('heading', { level: 1, name: `A new office in ${name}` })).toBeVisible()
   await page.getByRole('button', { name: 'Add the office' }).click()
@@ -275,7 +275,7 @@ test('an editor gives a body an office and a holder, puts an ask to it, and the 
   await expect(keyPeople.getByRole('link')).toContainText('Council president')
 
   // The holder leaves today and the next starts today, with a source.
-  await page.goto(`/admin/offices/${office.id}`)
+  await page.goto(`/editors/offices/${office.id}`)
   await holders.getByRole('link', { name: `Edit the holding of ${first}` }).click()
   await expect(page.getByRole('heading', { level: 1, name: `${first} as Council president` })).toBeVisible()
   await page.getByRole('button', { name: 'End the holding' }).click()
@@ -304,6 +304,6 @@ test('an editor gives a body an office and a holder, puts an ask to it, and the 
   await expect(page.getByRole('link', { name: /Council president/ })).toHaveAttribute('href', `https://example.org/cedar-falls/${stamp}`)
 
   // The office has holders and an ask, so it stays.
-  await page.goto(`/admin/offices/${office.id}`)
+  await page.goto(`/editors/offices/${office.id}`)
   await expect(page.getByRole('region', { name: 'Removing' })).toContainText('This office cannot be removed while it has 2 holders, 1 ask put to it.')
 })

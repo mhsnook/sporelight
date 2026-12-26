@@ -40,7 +40,7 @@ export function BodyForm({ editing, onSaved }: { editing?: Body; onSaved?: (save
         </Field>
       </Section>
       <Section title="The next term" hint="The day the body next changes over. A question's page can then show the body as it is expected to stand from that day, and someone running for a seat with no election day of its own starts then.">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @md:grid-cols-2">
           <Field label="Starts on" id="b-next-term-on" optional>
             <DayInput id="b-next-term-on" name="next_term_on" defaultValue={start.next_term_on ?? ''} />
           </Field>

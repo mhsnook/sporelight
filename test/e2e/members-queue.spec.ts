@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { NEWS_READER_ID } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { TODAY, editorPage, insert, insertReviews, openFromList, partyWrite, queueModelRead, signInWithCode } from './fixtures.ts'
+import { TODAY, editorPage, insert, insertReviews, openAccountMenu, openFromList, partyWrite, queueModelRead, signInWithCode } from './fixtures.ts'
 
 const SATO = 'demo-bartholomew-sato'
 
@@ -39,9 +39,14 @@ test('a member records what a card shows from the queue, and the card stays with
   await expect(page.getByRole('main')).not.toContainText(name)
   const memberId = await signInFromGate(page, stamp, `Robin ${stamp}`)
   const main = page.getByRole('main')
+  await page.goto('/about')
+  const menu = await openAccountMenu(page)
+  await expect(menu.getByRole('menuitem', { name: 'Editors' })).toHaveCount(0)
+  await menu.getByRole('menuitem', { name: 'Review queue' }).click()
+  await expect(page).toHaveURL(/\/news\/review$/)
   await expect(main.getByRole('heading', { name: 'Review queue' })).toBeVisible()
   await expect(main).toContainText('waiting for you')
-  // The editors' bar and tools are not on a member's page.
+  // The editors' sidebar and tools are not on a member's page.
   await expect(page.getByRole('navigation', { name: 'Editors' })).toHaveCount(0)
   await expect(main.getByRole('button', { name: 'Search the news now' })).toHaveCount(0)
   await expect(main.getByRole('link', { name: 'How the news search is set up' })).toHaveCount(0)
@@ -84,12 +89,12 @@ test('a member records what a card shows from the queue, and the card stays with
   await expect(editor.getByRole('button', { name: '1 to go' })).toBeVisible()
   await expect(editor.getByTestId('members-readings')).toContainText(`Robin ${stamp}: says nothing on this question`)
   await expect(editor.getByRole('button', { name: /Publish 1 person/ })).toBeEnabled()
-  await expect(editor.getByRole('navigation', { name: 'Editors' })).toBeVisible()
+  await expect(editor.getByRole('navigation', { name: 'Editors' })).toHaveCount(0)
   await expect(editor.getByRole('link', { name: 'Search past coverage' })).toBeVisible()
   await editor.context().close()
 
   // Everything else an editor has stays closed.
-  for (const path of ['/admin', '/news/reader', '/news/runs', '/questions/new', `/q/${question}/edit`, `/q/${question}/past`]) {
+  for (const path of ['/editors', '/editors/accounts', '/editors/site', '/editors/news-reader', '/editors/news-runs', '/admin', '/questions/new', `/q/${question}/edit`, `/q/${question}/past`]) {
     await page.goto(path)
     await expect(page.getByRole('heading', { name: 'Editors only' })).toBeVisible()
   }

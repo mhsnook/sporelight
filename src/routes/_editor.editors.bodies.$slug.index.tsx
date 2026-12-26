@@ -23,7 +23,7 @@ import { SearchInput } from '../components/SearchInput.tsx'
 // Enough to find a seat by its label; the search narrows the rest.
 const SHOWN = 50
 
-export const Route = createFileRoute('/_editor/admin/bodies/$slug/')({
+export const Route = createFileRoute('/_editor/editors/bodies/$slug/')({
   component: EditBody,
   validateSearch: (s: Record<string, unknown>): { q?: string } => ({ q: typeof s.q === 'string' && s.q ? s.q : undefined }),
 })
@@ -39,8 +39,8 @@ function EditBody() {
     <div className="space-y-6">
       <PageTitle>{body.name}</PageTitle>
       <div className="space-y-2">
-        <Link to="/admin/bodies" className="link text-sm">
-          ← Bodies
+        <Link to="/editors/bodies" className="link text-sm">
+          ← Rosters
         </Link>
         <h1 className="h-page">{body.name}</h1>
         {body.is_demo && <p className="text-muted">Demo data, not real.</p>}
@@ -112,7 +112,7 @@ function Chambers({ body }: { body: Body }) {
       </ul>
       <form onSubmit={onSubmit} noValidate aria-label="Rename a chamber" className="space-y-3">
         <Problems save={save} />
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 @md:grid-cols-2">
           <Field label="Chamber to rename" id="c-from">
             <select id="c-from" name="from" className="field" defaultValue={chambers[0].name}>
               {chambers.map((c) => (
@@ -179,7 +179,7 @@ function Seats({ body }: { body: Body }) {
                     {!s.is_voting && <span className="text-muted"> · non-voting</span>}
                     <span className="block text-xs text-muted">{held ? `Held by ${held}` : 'Vacant'}</span>
                   </span>
-                  <Link to="/admin/seats/$seatId" params={{ seatId: s.id }} className="link shrink-0">
+                  <Link to="/editors/seats/$seatId" params={{ seatId: s.id }} className="link shrink-0">
                     Edit <span className="sr-only">{s.label}</span>
                   </Link>
                 </li>
@@ -188,7 +188,7 @@ function Seats({ body }: { body: Body }) {
           </ul>
         </>
       )}
-      <Link to="/admin/bodies/$slug/seats/new" params={{ slug: body.slug }} className="btn btn-sm">
+      <Link to="/editors/bodies/$slug/seats/new" params={{ slug: body.slug }} className="btn btn-sm">
         Add seats
       </Link>
     </Section>
@@ -201,7 +201,7 @@ function Offices({ body }: { body: Body }) {
   return (
     <Section id="offices" title="Offices" hint="Key roles in the body, such as a committee chair. An ask put to an office goes to whoever holds it on the day viewed.">
       <OfficeList offices={offices} />
-      <Link to="/admin/offices/new" search={{ in: body.slug }} className="btn btn-sm">
+      <Link to="/editors/offices/new" search={{ in: body.slug }} className="btn btn-sm">
         Add an office
       </Link>
     </Section>
@@ -268,7 +268,7 @@ function DeleteBody({ body }: { body: Body }) {
     setError(null)
     // Not optimistic: the body stays on this page until the server has deleted it.
     db.bodies.delete(body.id, { optimistic: false }).isPersisted.promise.then(
-      () => navigate({ to: '/admin/bodies' }),
+      () => navigate({ to: '/editors/bodies' }),
       (err: unknown) => setError(notSaved(err)),
     )
   }

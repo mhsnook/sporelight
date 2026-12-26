@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { FREQUENCIES, NAME_NEAR_CHARS, frequencyOf, providerName, type NewsReader, type ReaderSettings } from '../../shared/news-run.ts'
 import { RunLine, refusalIn, useEditorJson, useRunList } from '../components/NewsSearch.tsx'
 import { Syncing } from '../components/bits.tsx'
+import { EditorsHead } from '../components/EditorsArea.tsx'
 import { Field } from '../components/form.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
 import { postAsReader } from '../lib/auth.ts'
@@ -11,7 +12,7 @@ import { FREQUENCY_NAMES, dailyMost, queueReason, scheduleText } from '../lib/ne
 import { plural } from '../lib/position.ts'
 import { useDates } from '../lib/tracker.tsx'
 
-export const Route = createFileRoute('/_editor/news/reader')({ component: NewsReaderPage, head: () => headTitle('News reader') })
+export const Route = createFileRoute('/_editor/editors/news-reader')({ component: NewsReaderPage, head: () => headTitle('News reader') })
 
 const READER_PATH = '/api/editor/news-reader'
 
@@ -21,21 +22,11 @@ function NewsReaderPage() {
   const reader = saved ?? data
   return (
     <div className="space-y-8">
-      <header className="space-y-2">
-        <p className="flex flex-wrap gap-x-4 text-sm">
-          <Link to="/news/review" className="link font-semibold">
-            Review queue
-          </Link>
-          <Link to="/news/runs" className="link font-semibold">
-            News search runs
-          </Link>
-        </p>
-        <h1 className="h-page">News reader</h1>
-        <p className="max-w-2xl text-muted">
-          An AI agent that searches the news on the questions marked as in the news, reads the articles it finds and fills in review cards. What it finds counts on the record, marked as not checked, until an editor
-          reviews it. Editors choose how often it searches and how strictly it keeps quotes. Its other settings are fixed in the site’s code.
-        </p>
-      </header>
+      <EditorsHead
+        title="News reader"
+        about="An AI agent that searches the news on the questions marked as in the news, reads the articles it finds and fills in review cards. What it finds counts on the record, marked as not checked, until an editor
+          reviews it. Editors choose how often it searches and how strictly it keeps quotes. Its other settings are fixed in the site’s code."
+      />
       {failure && <p className="font-bold">{failure}</p>}
       {reader ? <Settings reader={reader} onSaved={setSaved} /> : !failure && <Syncing />}
       <LatestRuns />
@@ -47,7 +38,7 @@ function Settings({ reader, onSaved }: { reader: NewsReader; onSaved: (reader: N
   const { formatTime } = useDates()
   const asked = reader.settings.frequency === 'asked'
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @4xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <div className="space-y-6">
         <section aria-label="Connections" className="card px-5 py-2">
           <dl className="divide-y divide-line">
@@ -203,7 +194,7 @@ function LatestRuns() {
     <section>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xl font-extrabold">Latest runs</h2>
-        <Link to="/news/runs" className="link text-sm font-semibold">
+        <Link to="/editors/news-runs" className="link text-sm font-semibold">
           Every run
         </Link>
       </div>
@@ -213,7 +204,7 @@ function LatestRuns() {
         <ol aria-label="Latest runs" className="card divide-y divide-line overflow-hidden">
           {data.runs.slice(0, RUNS_SHOWN).map((run) => (
             <li key={run.id}>
-              <Link to="/news/runs" search={{ run: run.id }} className="block px-5 py-3 hover:bg-mint">
+              <Link to="/editors/news-runs" search={{ run: run.id }} className="block px-5 py-3 hover:bg-mint">
                 <RunLine run={run} />
               </Link>
             </li>

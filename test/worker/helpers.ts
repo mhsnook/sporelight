@@ -140,7 +140,7 @@ export async function reader(email: string, displayName = 'A Reader') {
   return { cookie, personId: row.id, send: postAs(cookie) }
 }
 
-// A signed-in person made an editor, as an editor's change on /admin would make them.
+// A signed-in person made an editor, as an editor's change on /editors/accounts would make them.
 export async function editor(email: string, displayName = 'An Editor') {
   const person = await reader(email, displayName)
   await env.DB.prepare(`UPDATE auth_users SET role = 'editor' WHERE id = ?`).bind(person.personId).run()

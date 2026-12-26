@@ -1,5 +1,6 @@
 import { Outlet, createFileRoute } from '@tanstack/react-router'
-import { ClosedPage, EditorFrame, startSearch } from '../components/EditorFrame.tsx'
+import { ClosedPage, startSearch } from '../components/LayoutParts.tsx'
+import { EditorsArea } from '../components/EditorsArea.tsx'
 import { useSession } from '../lib/auth.ts'
 import { useSyncGeneration } from '../lib/db.ts'
 
@@ -8,19 +9,19 @@ export const Route = createFileRoute('/_editor')({ component: Editor, ...startSe
 
 function Editor() {
   const { id, role, isPending } = useSession()
-  // These pages read tables only signed-in people are sent, which start over after a reset.
+  // These pages and the count in the sidebar read tables only signed-in people are sent, which start over after a reset.
   const generation = useSyncGeneration()
   if (isPending) return null
   if (role !== 'editor') {
     return (
       <ClosedPage title="Editors only" offerSignIn={!id}>
-        This page is for editors. {id ? 'An editor can make you one from the admin page.' : 'Sign in to open it.'}
+        This page is for editors. {id ? 'An editor can make you one from the Editors area.' : 'Sign in to open it.'}
       </ClosedPage>
     )
   }
   return (
-    <EditorFrame>
-      <Outlet key={generation} />
-    </EditorFrame>
+    <EditorsArea key={generation}>
+      <Outlet />
+    </EditorsArea>
   )
 }

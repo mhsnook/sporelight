@@ -13,7 +13,7 @@ import { Columns, Section, notSaved } from '../components/form.tsx'
 import { RoleForm } from '../components/RoleForm.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/admin/roles/$roleId')({ component: EditRole })
+export const Route = createFileRoute('/_editor/editors/roles/$roleId')({ component: EditRole })
 
 function EditRole() {
   const { formatDate } = useDates()
@@ -32,7 +32,7 @@ function EditRole() {
     <div className="space-y-6">
       <PageTitle>{`${decider.name} on ${seat.label}`}</PageTitle>
       <div className="space-y-2">
-        <Link to="/admin/people/$slug" params={{ slug: decider.slug }} className="link text-sm">
+        <Link to="/editors/people/$slug" params={{ slug: decider.slug }} className="link text-sm">
           ← {decider.name}
         </Link>
         <h1 className="h-page">
@@ -117,7 +117,7 @@ function DeleteRole({ role, personSlug }: { role: Role; personSlug: string }) {
     setError(null)
     // Not optimistic: the role stays on this page until the server has deleted it.
     db.roles.delete(role.id, { optimistic: false }).isPersisted.promise.then(
-      () => navigate({ to: '/admin/people/$slug', params: { slug: personSlug } }),
+      () => navigate({ to: '/editors/people/$slug', params: { slug: personSlug } }),
       (err: unknown) => setError(notSaved(err)),
     )
   }

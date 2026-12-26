@@ -10,7 +10,7 @@ import { Columns, Section, notSaved } from '../components/form.tsx'
 import { OfficeForm } from '../components/OfficeForm.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/admin/offices/$officeId/')({ component: EditOffice })
+export const Route = createFileRoute('/_editor/editors/offices/$officeId/')({ component: EditOffice })
 
 function EditOffice() {
   const { officeId } = Route.useParams()
@@ -25,12 +25,12 @@ function EditOffice() {
       <PageTitle>{office.label}</PageTitle>
       <div className="space-y-2">
         {body ? (
-          <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
+          <Link to="/editors/bodies/$slug" params={{ slug: body.slug }} hash="offices" className="link text-sm">
             ← {body.name}
           </Link>
         ) : (
-          <Link to="/admin/bodies" hash="at-large" className="link text-sm">
-            ← Bodies
+          <Link to="/editors/bodies" hash="at-large" className="link text-sm">
+            ← Rosters
           </Link>
         )}
         <h1 className="h-page">{office.label}</h1>
@@ -68,7 +68,7 @@ function Holders({ office }: { office: Office }) {
                   <span className="font-medium">{person?.name ?? 'Someone no longer on file'}</span>
                   <span className="block text-xs text-muted first-letter:uppercase">{holdingLabel(h, tracker.asOf, formatDate)}</span>
                 </span>
-                <Link to="/admin/holdings/$holdingId" params={{ holdingId: h.id }} className="link shrink-0">
+                <Link to="/editors/holdings/$holdingId" params={{ holdingId: h.id }} className="link shrink-0">
                   Edit <span className="sr-only">the holding of {person?.name}</span>
                 </Link>
               </li>
@@ -76,7 +76,7 @@ function Holders({ office }: { office: Office }) {
           })}
         </ul>
       )}
-      <Link to="/admin/offices/$officeId/holders/new" params={{ officeId: office.id }} className="btn btn-sm">
+      <Link to="/editors/offices/$officeId/holders/new" params={{ officeId: office.id }} className="btn btn-sm">
         Give someone this office
       </Link>
     </Section>
@@ -117,7 +117,7 @@ function DeleteOffice({ office }: { office: Office }) {
     setError(null)
     // Not optimistic: the office stays on this page until the server has deleted it.
     db.offices.delete(office.id, { optimistic: false }).isPersisted.promise.then(
-      () => (body ? navigate({ to: '/admin/bodies/$slug', params: { slug: body.slug }, hash: 'offices' }) : navigate({ to: '/admin/bodies', hash: 'at-large' })),
+      () => (body ? navigate({ to: '/editors/bodies/$slug', params: { slug: body.slug }, hash: 'offices' }) : navigate({ to: '/editors/bodies', hash: 'at-large' })),
       (err: unknown) => setError(notSaved(err)),
     )
   }

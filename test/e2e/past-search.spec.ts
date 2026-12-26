@@ -94,7 +94,7 @@ test('a search of past coverage is recorded as an editor’s run with what it se
   const made = page.getByRole('region', { name: 'Searches made for this question' }).getByRole('listitem')
   await expect(made.first()).toContainText('0 read · 0 queued · stopped early')
   await made.first().getByRole('link', { name: 'Steps' }).click()
-  await expect(page).toHaveURL(new RegExp(`/news/runs\\?run=${recorded.id}$`))
+  await expect(page).toHaveURL(new RegExp(`/editors/news-runs\\?run=${recorded.id}$`))
   await expect(page.getByRole('list', { name: 'Runs' }).getByRole('link').first()).toContainText('editor · past coverage')
   await expect(page.getByRole('region', { name: 'News search' })).toContainText('Past coverage: "Fiscal note" Harbor City Council, 1 Sep 2026 to 30 Oct 2026')
 })

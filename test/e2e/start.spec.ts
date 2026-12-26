@@ -66,6 +66,8 @@ test('an editor finds /start in their account menu, by keyboard too', async ({ b
   await page.keyboard.press('Enter')
   await expect(page.getByRole('menuitem', { name: 'Your profile' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitem', { name: 'Review queue' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(page.getByRole('menuitem', { name: 'Getting started' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Getting started' })).toBeVisible()

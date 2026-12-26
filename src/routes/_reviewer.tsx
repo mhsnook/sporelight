@@ -1,5 +1,5 @@
 import { Outlet, createFileRoute } from '@tanstack/react-router'
-import { ClosedPage, EditorFrame, startSearch } from '../components/EditorFrame.tsx'
+import { BackToStart, ClosedPage, startSearch } from '../components/LayoutParts.tsx'
 import { useSession } from '../lib/auth.ts'
 import { useSyncGeneration } from '../lib/db.ts'
 
@@ -18,6 +18,10 @@ function Reviewer() {
       </ClosedPage>
     )
   }
-  const page = <Outlet key={generation} />
-  return role === 'editor' ? <EditorFrame>{page}</EditorFrame> : page
+  return (
+    <>
+      {role === 'editor' && <BackToStart />}
+      <Outlet key={generation} />
+    </>
+  )
 }

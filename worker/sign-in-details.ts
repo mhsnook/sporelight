@@ -4,7 +4,7 @@ const DAY_MS = 86_400_000
 
 // Clears the IP address and browser kept with each sign-in older than the limit.
 // The session stays, so nobody is signed out. Better Auth's own adapter would
-// set updatedAt on every row it cleared, which /admin shows as last seen, so
+// set updatedAt on every row it cleared, which /editors/accounts shows as last seen, so
 // this is SQL. Better Auth deletes a rate-limit count, whose key holds an IP
 // address, only when the same address comes back, so old ones are deleted here.
 export async function clearSignInDetails(db: D1Database, now: Date): Promise<{ sessions: number; rate_limits: number }> {

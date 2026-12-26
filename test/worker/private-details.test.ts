@@ -46,7 +46,7 @@ describe('the scheduled pass on old sign-in details', () => {
     const newer = await signedInAgo('newer@reader.test', SIGN_IN_DETAILS_DAYS - 1)
     const [before, kept] = [await session(older), await session(newer)]
     await run()
-    // updatedAt is what /admin shows as when they were last seen.
+    // updatedAt is what /editors/accounts shows as when they were last seen.
     expect(await session(older)).toEqual({ ipAddress: null, userAgent: null, updatedAt: before.updatedAt })
     expect(await session(newer)).toEqual(kept)
     expect(kept.userAgent).toBe('A Browser')

@@ -7,7 +7,7 @@ import type { Write } from '../lib/review-plan.ts'
 // An editor page's form, with what else is on file beside it on a wide screen and after it on a narrow one.
 export function Columns({ children, side }: { children: ReactNode; side: ReactNode }) {
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-6 @4xl:grid-cols-2">
       <div className="@container min-w-0 space-y-6">{children}</div>
       <div className="@container min-w-0 space-y-6">{side}</div>
     </div>

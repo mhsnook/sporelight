@@ -34,10 +34,10 @@ const begin = (page: Page) => page.getByRole('button', { name: 'Set up this site
 const isCheck = (req: Request) => new URL(req.url()).pathname === '/api/setup'
 const checkSettled = (page: Page) => Promise.race([page.waitForEvent('requestfinished', isCheck), page.waitForEvent('requestfailed', isCheck)])
 
-// Opens /admin as someone who is not an editor, and looks for the offer before and after the check is answered.
-async function adminOffersNothing(page: Page) {
+// Opens /editors as someone who is not an editor, and looks for the offer before and after the check is answered.
+async function editorsAreaOffersNothing(page: Page) {
   const answered = checkSettled(page)
-  await page.goto('/admin')
+  await page.goto('/editors')
   await expect(page.getByRole('heading', { name: 'Editors only' })).toBeVisible()
   await expect(page.getByRole('main')).not.toContainText(OFFER)
   await answered
@@ -46,7 +46,7 @@ async function adminOffersNothing(page: Page) {
 
 const tabComesBack = (page: Page) => page.locator('html').evaluate((html) => html.ownerDocument.dispatchEvent(new Event('visibilitychange')))
 
-async function signInFromAdmin(page: Page, email: string) {
+async function signInFromMain(page: Page, email: string) {
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click()
   await signInWithCode(page, email, { askedForName: 'leave' })
 }
@@ -57,24 +57,24 @@ test('on a site with editors, /setup says so and offers nothing', async ({ page 
   await expect(page.getByLabel('Email address')).toHaveCount(0)
 })
 
-test('on a site with editors, an editor opening /admin signed out is asked to sign in and never offered to be the first', async ({ page }) => {
-  await adminOffersNothing(page)
+test('on a site with editors, an editor opening /editors signed out is asked to sign in and never offered to be the first', async ({ page }) => {
+  await editorsAreaOffersNothing(page)
   await expect(page.getByText('This page is for editors. Sign in to open it.')).toBeVisible()
 
-  await signInFromAdmin(page, secondEditor.email)
-  await expect(page.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible()
+  await signInFromMain(page, secondEditor.email)
+  await expect(page.getByRole('heading', { level: 1, name: 'Editors' })).toBeVisible()
   await expect(page.getByRole('main')).not.toContainText(OFFER)
 })
 
-test('on a site with editors, a member is not offered to be the first on /admin, and a deactivated editor cannot sign in', async ({ page }) => {
-  await adminOffersNothing(page)
+test('on a site with editors, a member is not offered to be the first on /editors, and a deactivated editor cannot sign in', async ({ page }) => {
+  await editorsAreaOffersNothing(page)
   await page.getByRole('main').getByRole('button', { name: 'Sign in' }).click()
   const dialog = await sendCodeBack(page, deactivated.email)
   await expect(dialog.getByText('That code did not work.')).toBeVisible()
   await dialog.getByRole('button', { name: 'Use another address' }).click()
 
   await signInWithCode(page, member.email, { askedForName: 'leave' })
-  await expect(page.getByText('An editor can make you one from the admin page.')).toBeVisible()
+  await expect(page.getByText('An editor can make you one from the Editors area.')).toBeVisible()
   await expect(page.getByRole('main')).not.toContainText(OFFER)
 })
 
@@ -88,7 +88,7 @@ test('neither page offers the first editor’s place when the check is refused, 
   ]
   let fail = failures[0]
   await page.route('**/api/setup', (route) => fail(route))
-  await adminOffersNothing(page)
+  await editorsAreaOffersNothing(page)
   for (fail of failures.slice(1)) {
     const answered = checkSettled(page)
     await tabComesBack(page)
@@ -118,15 +118,15 @@ test('while the check is out, neither page offers the first editor’s place', a
   await expect(page.getByText('Checking this site…')).toBeVisible()
   await expect(page.getByLabel('Email address')).toBeHidden()
   const asked = page.waitForRequest('**/api/setup')
-  await page.goto('/admin')
+  await page.goto('/editors')
   await asked
   await expect(page.getByRole('heading', { name: 'Editors only' })).toBeVisible()
   await expect(page.getByRole('main')).not.toContainText(OFFER)
 })
 
-test('a site with no editor offers it from /admin, and an open /setup withdraws it once there is one', async ({ page }) => {
+test('a site with no editor offers it from /editors, and an open /setup withdraws it once there is one', async ({ page }) => {
   await page.route('**/api/setup', (route) => route.fulfill({ json: { needed: true } }))
-  await page.goto('/admin')
+  await page.goto('/editors')
   await page.getByRole('link', { name: 'Make the first editor' }).click()
   await begin(page)
   await expect(page.getByText('Enter your email and you will be its first editor.')).toBeVisible()

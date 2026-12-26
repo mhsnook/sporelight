@@ -7,7 +7,7 @@ import { PersonForm } from '../components/PersonForm.tsx'
 import { Columns, Section } from '../components/form.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/admin/people/$slug')({ component: EditPerson })
+export const Route = createFileRoute('/_editor/editors/people/$slug')({ component: EditPerson })
 
 function EditPerson() {
   const { formatDate } = useDates()
@@ -27,8 +27,8 @@ function EditPerson() {
     <div className="space-y-6">
       <PageTitle>{`Edit ${decider.name}`}</PageTitle>
       <div className="space-y-2">
-        <Link to="/admin" hash="people" className="link text-sm">
-          ← People
+        <Link to="/editors/people" className="link text-sm">
+          ← People on file
         </Link>
         <h1 className="h-page">{decider.name}</h1>
         <p>
@@ -55,7 +55,7 @@ function EditPerson() {
                           {body && (
                             <>
                               <span className="text-muted"> · </span>
-                              <Link to="/admin/bodies/$slug" params={{ slug: body.slug }} className="link text-muted">
+                              <Link to="/editors/bodies/$slug" params={{ slug: body.slug }} className="link text-muted">
                                 {body.name}
                               </Link>
                             </>
@@ -65,7 +65,7 @@ function EditPerson() {
                             {r.affiliation && ` · ${r.affiliation}`}
                           </span>
                         </span>
-                        <Link to="/admin/roles/$roleId" params={{ roleId: r.id }} className="link shrink-0">
+                        <Link to="/editors/roles/$roleId" params={{ roleId: r.id }} className="link shrink-0">
                           Edit <span className="sr-only">the role on {seat?.label}</span>
                         </Link>
                       </li>
@@ -73,7 +73,7 @@ function EditPerson() {
                   })}
                 </ul>
               )}
-              <Link to="/admin/roles/new" search={{ person: decider.slug }} className="btn btn-sm">
+              <Link to="/editors/roles/new" search={{ person: decider.slug }} className="btn btn-sm">
                 Give them a role on a seat
               </Link>
             </Section>
@@ -89,7 +89,7 @@ function EditPerson() {
                         <span className="text-muted"> · {office.body_id ? tracker.bodyById.get(office.body_id)?.name : 'held at large'}</span>
                         <span className="block text-xs text-muted first-letter:uppercase">{holdingLabel(holder, tracker.asOf, formatDate)}</span>
                       </span>
-                      <Link to="/admin/holdings/$holdingId" params={{ holdingId: holder.id }} className="link shrink-0">
+                      <Link to="/editors/holdings/$holdingId" params={{ holdingId: holder.id }} className="link shrink-0">
                         Edit <span className="sr-only">their holding of {office.label}</span>
                       </Link>
                     </li>

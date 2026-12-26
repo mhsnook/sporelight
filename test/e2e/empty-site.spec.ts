@@ -53,7 +53,7 @@ test('the first editor of an empty site sets it up, and /start follows what is o
 
     await page.goto('/questions/new')
     await page.getByRole('link', { name: 'Add a body' }).click()
-    await expect(page).toHaveURL(/\/admin\/bodies\/new$/)
+    await expect(page).toHaveURL(/\/editors\/bodies\/new$/)
     await page.goto('/start')
     await stage(page, 'Question desk').getByRole('link', { name: 'Add the body that decides' }).click()
     await page.getByLabel('Name', { exact: true }).fill('Lakeview Council')
@@ -147,7 +147,7 @@ test('the first editor of an empty site sets it up, and /start follows what is o
   })
 
   await test.step('archiving the only question brings its stage back', async () => {
-    await page.goto('/admin')
+    await page.goto('/editors/questions')
     await page.getByRole('button', { name: 'Archive', exact: true }).click()
     await page.goto('/start')
     await expect(stage(page, 'Question desk')).toBeVisible()

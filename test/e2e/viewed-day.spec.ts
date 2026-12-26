@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { TODAY, signInAsEditor } from './fixtures.ts'
+import { TODAY, openEditorsPage, signInAsEditor } from './fixtures.ts'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(TODAY)
@@ -17,18 +17,17 @@ test('an address with a day that does not exist shows the page as of today', asy
 
 test('the review queue is worked through as of today, and the day being viewed is kept for the pages after it', async ({ page }) => {
   await signInAsEditor(page)
-  await page.goto('/admin?as=2027-01-03')
+  await page.goto('/editors?as=2027-01-03')
   const viewing = page.getByText(/^Viewing 3 Jan 2027\./)
   await expect(viewing).toBeVisible()
-  const editors = page.getByRole('navigation', { name: 'Editors' })
-  await editors.getByRole('link', { name: 'Review' }).click()
+  await page.getByRole('navigation', { name: 'Editors' }).getByRole('link', { name: 'Review queue' }).click()
   await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible()
   await expect(viewing).toHaveCount(0)
   await page.getByRole('link', { name: /^Fare-free ferry/ }).click()
   await expect(page.getByRole('heading', { name: 'Review Fare-free ferry' })).toBeVisible()
   await expect(viewing).toHaveCount(0)
 
-  await editors.getByRole('link', { name: 'Bodies' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Bodies' })).toBeVisible()
+  await openEditorsPage(page, 'Rosters')
+  await expect(page.getByRole('heading', { level: 1, name: 'Rosters' })).toBeVisible()
   await expect(viewing).toBeVisible()
 })

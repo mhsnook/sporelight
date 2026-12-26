@@ -11,7 +11,7 @@ import { AccountControls, useAccountDates, usePosted } from '../components/Accou
 import { Columns } from '../components/form.tsx'
 import { PageTitle } from '../components/PageTitle.tsx'
 
-export const Route = createFileRoute('/_editor/admin/accounts/$personId')({ component: AccountPosts })
+export const Route = createFileRoute('/_editor/editors/accounts/$personId')({ component: AccountPosts })
 
 function standingText(standing: ReviewStanding) {
   if (standing.counts) return 'Counts toward the reading'
@@ -35,8 +35,8 @@ function AccountPosts() {
     <div className="space-y-8">
       <PageTitle>{person.display_name ?? 'No name yet'}</PageTitle>
       <div className="space-y-2">
-        <Link to="/admin" className="link text-sm">
-          ← Admin
+        <Link to="/editors/accounts" className="link text-sm">
+          ← Accounts
         </Link>
         <h1 className="h-page">
           {person.display_name ?? <span className="font-normal text-faint italic">No name yet</span>}

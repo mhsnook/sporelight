@@ -29,7 +29,7 @@ function NoBodyYet() {
     <div className="space-y-4">
       <h1 className="h-page">{HEADING.question}</h1>
       <p>A question is put to the body that decides it, such as a council, a legislature or a board. None is on file yet.</p>
-      <Link to="/admin/bodies/new" className="btn btn-primary">
+      <Link to="/editors/bodies/new" className="btn btn-primary">
         Add a body
       </Link>
     </div>
