@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alreadyProposed, leadFromHit, rosterMatcher } from './leads.ts'
+import { alreadyProposed, leadFromHit, nameFinder, rosterMatcher } from './leads.ts'
 
 const person = (id: string, name: string, sort_name: string, other_names: string[] = []) => ({ id, name, sort_name, other_names })
 const roster = [
@@ -225,5 +225,42 @@ describe('alreadyProposed', () => {
 
   it('keeps an item the editors turned down turned down when a model reads the same article again', () => {
     expect(alreadyProposed(earlier('turned down'), item, 'model')).toBe(true)
+  })
+})
+
+describe('nameFinder', () => {
+  const people = [person('ann', 'Ann Alpha', 'Alpha, Ann'), person('smith-a', 'Adam Smith', 'Smith, Adam'), person('smith-j', 'Jason Smith', 'Smith, Jason'), person('king', 'Kay King', 'King, Kay'), person('berg', 'Vera van den Berg', 'van den Berg, Vera')]
+  const wordsFound = (text: string, lastNames = true) => nameFinder(people, { lastNames })(text).map(({ id, start, end }) => [id, text.slice(start, end)])
+
+  it('gives each place a person is named, and the words of the name', () => {
+    expect(wordsFound('Ann Alpha spoke. Later Rep. Alpha’s office wrote to Ann B. Alpha.', false)).toEqual([
+      ['ann', 'Ann Alpha'],
+      ['ann', 'Alpha’s'],
+      ['ann', 'Ann B. Alpha'],
+    ])
+  })
+
+  it('takes a last name alone only when asked to, and only for someone the text names in full', () => {
+    const text = 'Ann Alpha spoke. “It will pass,” Alpha said.'
+    expect(wordsFound(text, false)).toEqual([['ann', 'Ann Alpha']])
+    expect(wordsFound(text)).toEqual([['ann', 'Ann Alpha'], ['ann', 'Alpha']])
+    expect(wordsFound('“It will pass,” Alpha said.')).toEqual([])
+    expect(wordsFound('Vera van den Berg spoke. “No,” van den Berg said.')).toEqual([['berg', 'Vera van den Berg'], ['berg', 'van den Berg']])
+  })
+
+  it('does not take a last name two people on the roster have, or a common word', () => {
+    expect(wordsFound('Adam Smith spoke. Smith left.')).toEqual([['smith-a', 'Adam Smith']])
+    expect(wordsFound('Kay King spoke. King Street was closed. King left.')).toEqual([['king', 'Kay King']])
+  })
+
+  it('takes a last name of two letters, and not the same letters as initials', () => {
+    const find = nameFinder([person('wu', 'Cy Wu', 'Wu, Cy')], { lastNames: true })
+    expect(find('Cy Wu spoke. “No,” Wu said.')).toHaveLength(2)
+    expect(find('Cy Wu spoke at W.U. on Monday.')).toHaveLength(1)
+  })
+
+  it('does not take a last name that is part of another name', () => {
+    for (const other of ['Tom Alpha', 'Alpha Street', 'T. Alpha', 'Beta-Alpha', 'alpha']) expect(wordsFound(`Ann Alpha spoke. Then ${other} was named.`)).toEqual([['ann', 'Ann Alpha']])
+    for (const hers of ['Ms Alpha', 'Dr. Alpha', 'as Alpha', 'But Alpha', 'President Alpha', 'Councilwoman Alpha', 'Tuesday Alpha', 'Alpha Jr.', 'Alpha (D-Ohio)', 'Alpha “No” Beta']) expect(wordsFound(`Ann Alpha spoke. Then ${hers} was named.`)).toHaveLength(2)
   })
 })

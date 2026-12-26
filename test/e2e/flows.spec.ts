@@ -260,6 +260,16 @@ async function queueModelRead(
   return ids
 }
 
+// Turns the list of what is waiting from its first page to the one that holds a proposal, and returns its row there.
+async function rowInList(page: Page, sourceTitle: string) {
+  const row = page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle })
+  const turn = (name: string) => page.getByRole('navigation', { name: 'Pages of what is waiting' }).getByRole('button', { name })
+  const canTurn = async (name: string) => (await turn(name).count()) > 0 && (await turn(name).isEnabled())
+  while (!(await row.count()) && (await canTurn('Previous'))) await turn('Previous').click()
+  while (!(await row.count()) && (await canTurn('Next'))) await turn('Next').click()
+  return row
+}
+
 // Opens a waiting proposal: it is the open card already, or in the list beside it, on whichever page.
 async function openCard(page: Page, sourceTitle: string) {
   await signInAsEditor(page)
@@ -269,11 +279,8 @@ async function openCard(page: Page, sourceTitle: string) {
 
 async function openFromList(page: Page, sourceTitle: string) {
   const heading = page.getByRole('heading', { name: sourceTitle })
-  const inList = page.getByRole('complementary').getByRole('button').filter({ hasText: sourceTitle })
-  const next = page.getByRole('navigation', { name: 'Pages of what is waiting' }).getByRole('button', { name: 'Next' })
   await expect(page.getByRole('article').first()).toBeVisible()
-  while (!(await heading.count()) && !(await inList.count()) && (await next.count()) && (await next.isEnabled())) await next.click()
-  if (await inList.count()) await inList.click()
+  if (!(await heading.count())) await (await rowInList(page, sourceTitle)).click()
   await expect(heading).toBeVisible()
 }
 
@@ -423,7 +430,15 @@ test('a reading across from a position editors set makes a decision card, and li
   const decision = page.getByRole('radiogroup', { name: 'Our position' })
   await expect(decision.getByRole('radio', { name: /Keep our position: Supports/ })).toBeChecked()
   await expect(page.getByRole('button', { name: /Publish, keep “Supports”/ })).toBeVisible()
-  await decision.getByRole('radio', { name: /Lift our position: Opposes/ }).click()
+  // The note on lifting is not public, so it is not carried into the reason, which is.
+  const lift = decision.getByRole('radio', { name: /Lift our position: Opposes/ })
+  const liftNote = page.getByLabel('Note on lifting it (anyone signed in can read this)')
+  await lift.click()
+  await liftNote.fill('Ask the others first.')
+  await decision.getByRole('radio', { name: /Keep our position/ }).click()
+  await expect(page.getByLabel(/^Why we keep it/)).toHaveValue('')
+  await lift.click()
+  await expect(liftNote).toHaveValue('Ask the others first.')
   await page.getByRole('button', { name: /Publish, show “Opposes”/ }).click()
   await expect(page.getByRole('status')).toContainText('Published 1 person')
 
@@ -1076,16 +1091,9 @@ test('work on a card is kept while another card is open, and a question added fr
   await entry.getByRole('slider', { name: 'Which way does it point?' }).fill('1')
 
   // Another card, then back: the list marks this one as started, and it is as it was left.
-  const list = page.getByRole('complementary')
-  const pagesNav = page.getByRole('navigation', { name: 'Pages of what is waiting' })
-  const find = async (title: string) => {
-    const row = list.getByRole('button').filter({ hasText: title })
-    while (!(await row.count()) && (await pagesNav.getByRole('button', { name: 'Next' }).isEnabled())) await pagesNav.getByRole('button', { name: 'Next' }).click()
-    return row
-  }
-  await (await find(second)).click()
+  await (await rowInList(page, second)).click()
   await expect(page.getByRole('heading', { name: second })).toBeVisible()
-  const back = await find(first)
+  const back = await rowInList(page, first)
   await expect(back).toContainText('started')
   await back.click()
   await expect(page.getByRole('heading', { name: first })).toBeVisible()

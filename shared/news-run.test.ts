@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { issueText } from './schema.ts'
-import { MAX_PAST_MONTHS, isOnSite, monthSpan, pastMonths, pastSearchSchema } from './news-run.ts'
+import { FREQUENCIES, MAX_PAST_MONTHS, isOnSite, monthSpan, pastMonths, pastSearchSchema, searchHours, searchIsDue, type Frequency } from './news-run.ts'
 
 const asked = (over: Record<string, unknown> = {}) => ({ question_id: 'q', terms: 'Tank Conservation Amendment Bill', from: '2025-08-10', to: '2026-02-18', ...over })
 const problem = (over: Record<string, unknown>) => {
@@ -64,5 +64,40 @@ describe('isOnSite', () => {
     expect(isOnSite('https://city.news.example/a', 'news.example')).toBe(true)
     expect(isOnSite('https://fakenews.example/a', 'news.example')).toBe(false)
     expect(isOnSite('not an address', 'news.example')).toBe(false)
+  })
+})
+
+describe('searchIsDue', () => {
+  const due = (frequency: Frequency, last: string | null, now: string) => searchIsDue(frequency, last, new Date(now))
+
+  it('is due once one of the day’s hours has begun since the last run', () => {
+    expect(due('daily', '2026-11-18T14:17:00Z', '2026-11-19T13:17:00Z')).toBe(false)
+    expect(due('daily', '2026-11-18T14:17:00Z', '2026-11-19T14:17:00Z')).toBe(true)
+    expect(due('daily', '2026-11-19T14:17:00Z', '2026-11-19T15:17:00Z')).toBe(false)
+    expect(due('twice_daily', '2026-11-18T14:17:00Z', '2026-11-19T02:17:00Z')).toBe(true)
+    expect(due('hourly', '2026-11-19T01:17:00Z', '2026-11-19T02:17:00Z')).toBe(true)
+  })
+
+  it('makes up an hour that was missed, and then waits for the next one', () => {
+    expect(due('daily', '2026-11-16T14:17:00Z', '2026-11-19T09:17:00Z')).toBe(true)
+    expect(due('daily', '2026-11-19T09:17:00Z', '2026-11-19T10:17:00Z')).toBe(false)
+    expect(due('daily', null, '2026-11-19T09:17:00Z')).toBe(true)
+  })
+
+  it('is never due when a search runs only when asked', () => {
+    expect(due('asked', null, '2026-11-19T14:17:00Z')).toBe(false)
+    expect(due('asked', '2020-01-01T00:00:00Z', '2026-11-19T14:17:00Z')).toBe(false)
+  })
+
+  it.each(FREQUENCIES)('makes a %s day’s runs at searchHours when fired every hour', (frequency) => {
+    let last: string | null = '2026-11-18T23:59:00Z'
+    const ran: number[] = []
+    for (let hour = 0; hour < 24; hour++) {
+      const now = new Date(Date.UTC(2026, 10, 19, hour, 17))
+      if (!searchIsDue(frequency, last, now)) continue
+      last = now.toISOString()
+      ran.push(hour)
+    }
+    expect(ran).toEqual(searchHours(frequency))
   })
 })

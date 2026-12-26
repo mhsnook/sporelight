@@ -100,7 +100,7 @@ function EditorStart() {
   const text: Record<Stage, StageText> | undefined = start && {
     question: questionText(start),
     roster: rosterText(start),
-    news: { fact: <NewsFact reader={reader} start={start} />, about: 'It searches the news once a day for the questions marked as in the news, and reads what it finds for the people on their rosters.', actions: <NewsActions start={start} onMark={markInNews} /> },
+    news: { fact: <NewsFact reader={reader} start={start} />, about: 'It searches the news for the questions marked as in the news, and reads what it finds for the people on their rosters.', actions: <NewsActions start={start} onMark={markInNews} /> },
     people: peopleText(start),
     partners: PARTNERS,
     reviews: reviewsText(start),
@@ -427,8 +427,8 @@ function NewsFact({ reader: { settings, runs, failure }, start: { question } }: 
         </p>
       )}
       {failure && <p className="font-normal">This was read earlier, and could not be checked again: {failure}</p>}
-      {settings.queue.paused && <p className="font-normal">The daily search is paused. {queueReason(settings.queue, formatTime)}</p>}
-      {question && <p className="font-normal">{question.is_hot ? `“${question.short_title}” is marked as in the news.` : `“${question.short_title}” is not marked as in the news, so the daily search leaves it out.`}</p>}
+      {settings.settings.frequency !== 'asked' && settings.queue.paused && <p className="font-normal">The scheduled search is paused. {queueReason(settings.queue, formatTime)}</p>}
+      {question && <p className="font-normal">{question.is_hot ? `“${question.short_title}” is marked as in the news.` : `“${question.short_title}” is not marked as in the news, so the news search leaves it out.`}</p>}
     </>
   )
 }

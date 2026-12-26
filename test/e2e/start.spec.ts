@@ -135,7 +135,7 @@ test('the stages show before the news reader has answered, and a second visit st
   await expect(tile(page, 'News reader')).toContainText('Checking…')
   await expect(page.getByText('Syncing the record…')).toHaveCount(0)
   // It may be the first stage to do, so it is the one shown, with what is known of it.
-  await expect(stage(page, 'News reader')).toContainText('It searches the news once a day')
+  await expect(stage(page, 'News reader')).toContainText('It searches the news for the questions')
   await expect(stage(page, 'News reader')).toContainText('taking longer than usual', { timeout: 10_000 })
   await tile(page, 'Roster desk').click()
   await expect(stage(page, 'Roster desk')).toContainText('voting seats in')

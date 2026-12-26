@@ -2,10 +2,10 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { framedText } from '../../shared/framing.ts'
 import { useTracker } from '../lib/tracker.tsx'
 import { hemicycleLayout } from '../lib/hemicycle.ts'
-import { SPECTRUM, STANDING_BG, standingLabel, type Standing } from '../lib/position.ts'
-import { DIRECTIONS } from '../../shared/schema.ts'
+import { SPECTRUM, STANDING_BG, WEIGHT_LABEL, standingLabel, type Standing } from '../lib/position.ts'
 import { SeatToken, Star, Syncing, TallyBar, Token } from '../components/bits.tsx'
 import { QuestionCard } from '../components/QuestionCard.tsx'
+import { DirectionSlider, WeightSlider } from '../components/review/StopSlider.tsx'
 
 export const Route = createFileRoute('/')({ component: Home })
 
@@ -17,6 +17,7 @@ const EXAMPLE_KEY_FIGURES = new Set([2, 17, 36])
 const EXAMPLE_MAJORITY = Math.floor(EXAMPLE_SEATS.length / 2) + 1
 const EXAMPLE_LAYOUT = hemicycleLayout(EXAMPLE_SEATS.length)
 const EXAMPLE_ALIGNED = EXAMPLE.aligned + EXAMPLE.lean_aligned
+const doNothing = () => {}
 const EXAMPLE_COUNTS = SPECTRUM.map((standing) => ({ standing, presumed: false, count: EXAMPLE[standing] }))
 
 function Home() {
@@ -163,7 +164,7 @@ function HowItWorks() {
           <Step n={1} numberClass="bg-mixed" title="Find news reports">
             For questions marked as in the news, a regular web search looks for reports of decision-makers taking a stance, and a model reads them for what they record.
           </Step>
-          <div className="flex-1 rounded-2xl border-2 border-line bg-surface p-4 sm:p-5">
+          <div className="rounded-2xl border-2 border-line bg-surface p-4 sm:p-5">
             <p className="tag text-faint">Found by news search · 15 Nov</p>
             <p className="mt-2 mb-1.5 font-display text-[17px] font-extrabold sm:text-[19px]">Priya Nair</p>
             <p className="text-[15px] leading-normal text-muted">“…we have the votes to try this for two years and I intend to…”</p>
@@ -175,16 +176,15 @@ function HowItWorks() {
           <Step n={2} numberClass="bg-lean-support" title="Catalog intent">
             Editors check reports against their sources, find out what the person really said or did, and mark it as support or opposition.
           </Step>
-          <div className="card flex-1 p-4 sm:p-5">
+          <div className="card p-4 sm:p-5">
             <p className="tag text-faint">Checked at the source</p>
             <p className="mt-2 mb-3 text-[15px] leading-normal">“We have the votes to try this for two years and I intend to use them.”</p>
-            <p className="flex flex-wrap gap-1.5 text-[13px] font-bold">
-              {DIRECTIONS.map((s) => (
-                <span key={s} className={`rounded-full border-2 border-ink px-2.5 py-1 ${s === 'aligned' ? 'bg-support text-white shadow-hard-sm' : ''}`}>
-                  {label(s)}
-                </span>
-              ))}
-            </p>
+            <div role="img" aria-label={`Example answers. Which way does it point? ${label('aligned')}. How much does it count? ${WEIGHT_LABEL.clear}.`}>
+              <div inert className="space-y-4">
+                <DirectionSlider question={EXAMPLE_QUESTION} direction="aligned" onPick={doNothing} />
+                <WeightSlider weight="clear" onPick={doNothing} />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -192,7 +192,7 @@ function HowItWorks() {
           <Step n={3} numberClass="bg-support text-white" title="Track decision-making">
             Each question shows where the people it is put to stand, and updates as the record changes.
           </Step>
-          <div className="card flex-1 bg-mint p-4 sm:p-5">
+          <div className="card bg-mint p-4 sm:p-5">
             <p className="flex items-center gap-3">
               <span className="relative flex flex-none">
                 <Token standing="aligned" className="size-7 border-[3px] shadow-hard-sm" />

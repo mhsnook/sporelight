@@ -270,9 +270,11 @@ describe('email addresses in Better Auth’s answers', () => {
     const someone = await reader('private@reader.test')
     expect(adminRoutes.length).toBeGreaterThan(OPEN_TO_EDITORS.length)
     const allowed: string[] = []
+    let cookie = asker.cookie
+    const isSignedIn = async () => (await exports.default.fetch('https://sporelight.test/api/auth/get-session', { headers: { cookie } }).then((res) => res.json())) !== null
     for (const route of served) {
-      // Some routes end the asker's sessions, so each is asked with a new one.
-      const cookie = await signIn(mail, 'asking-editor@reader.test')
+      // Some routes end the asker's session, and a signed-out request would prove nothing about the next one.
+      if (!(await isSignedIn())) cookie = await signIn(mail, 'asking-editor@reader.test')
       const res = await ask(route, someone.personId, cookie)
       const sent = `${await res.text()} ${JSON.stringify([...res.headers])}`
       expect(sent, `${route.method} ${route.path}`).not.toContain('private@reader.test')
