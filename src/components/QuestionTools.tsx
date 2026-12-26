@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { framedText, type FramedQuestion } from '../../shared/framing.ts'
+import { takesEvidenceOn } from '../../shared/schema.ts'
 import { db } from '../lib/db.ts'
 import { errorText } from '../lib/errors.ts'
 import { countPhrases } from '../lib/position.ts'
 import { nounOf } from '../lib/question-form.ts'
-import { useTracker, type Tracker } from '../lib/tracker.tsx'
+import { today, useTracker, type Tracker } from '../lib/tracker.tsx'
 import { AskStatus, StopsUnder, takingUnder } from './Asks.tsx'
 import { ROW_EDIT } from './Holders.tsx'
 import { Modal } from './Modal.tsx'
@@ -97,7 +98,7 @@ function Tools({ question, tag }: { question: FramedQuestion; tag?: ReactNode })
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const archived = question.archived_at !== null
-  const withParent = !archived && isArchived(tracker, question)
+  const withParent = !archived && !takesEvidenceOn(question, tracker.rootOf(question), today())
   const stopsOthers = takingUnder(tracker, question).length > 0
   const name = <span className="sr-only"> {question.short_title}</span>
   function setArchived(on: boolean) {

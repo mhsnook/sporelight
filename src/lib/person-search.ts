@@ -1,4 +1,4 @@
-import type { Decider, Question, Role } from '../../shared/schema.ts'
+import { holdsOn, type Decider, type Question, type Role } from '../../shared/schema.ts'
 import type { Tracker } from './build-tracker.ts'
 import { personChoices } from './role-form.ts'
 
@@ -11,6 +11,8 @@ export type PersonOption = {
   other_names: string[]
   // Their seat and party.
   detail: string
+  // Shown after the detail. The search does not read it.
+  note?: string
 }
 
 const seatsAndParties = (tracker: Pick<Tracker, 'seatById'>, roles: Role[]) => {
@@ -29,16 +31,20 @@ export function rosterOptions(tracker: Pick<Tracker, 'rosterOf' | 'roleIn' | 'se
   })
 }
 
-// Everyone on file, with every seat they have a role on.
-export const everyoneOptions = (tracker: Pick<Tracker, 'deciders' | 'everyRoleByDecider' | 'seatById'>): PersonOption[] =>
-  personChoices(tracker.deciders).map(({ text, decider: { id, slug, sort_name, other_names } }) => ({
-    id,
-    slug,
-    name: text,
-    sort_name,
-    other_names,
-    detail: seatsAndParties(tracker, tracker.everyRoleByDecider.get(id) ?? []) || 'No seat',
-  }))
+// Everyone on file, with every seat they have a role on, and a note on those who hold none of them on the day viewed.
+export const everyoneOptions = (tracker: Pick<Tracker, 'deciders' | 'everyRoleByDecider' | 'seatById' | 'asOf'>): PersonOption[] =>
+  personChoices(tracker.deciders).map(({ text, decider: { id, slug, sort_name, other_names } }) => {
+    const roles = tracker.everyRoleByDecider.get(id) ?? []
+    return {
+      id,
+      slug,
+      name: text,
+      sort_name,
+      other_names,
+      detail: seatsAndParties(tracker, roles) || 'No seat',
+      note: roles.length > 0 && !roles.some((r) => holdsOn(r, tracker.asOf)) ? 'holds no seat' : undefined,
+    }
+  })
 
 const wordsOf = (text: string) =>
   text

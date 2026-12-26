@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { useIsEditor } from '../lib/auth.ts'
 import { everyoneOptions } from '../lib/person-search.ts'
 import { useTracker } from '../lib/tracker.tsx'
-import { Syncing } from '../components/bits.tsx'
+import { SeatLine, Syncing } from '../components/bits.tsx'
 import { Field, Section } from '../components/form.tsx'
 import { OfficeList } from '../components/Holders.tsx'
 import { headTitle } from '../components/PageTitle.tsx'
@@ -62,7 +62,7 @@ function People() {
                   <Link to="/p/$slug" params={{ slug: p.slug }} className="link font-bold">
                     {p.name}
                   </Link>
-                  <span className="block text-sm text-muted">{p.detail}</span>
+                  <Seats personId={p.id} />
                 </li>
               ))}
             </ul>
@@ -79,4 +79,16 @@ function People() {
       </div>
     </div>
   )
+}
+
+// Every claim someone has on a seat, each with how it stands on the day viewed.
+function Seats({ personId }: { personId: string }) {
+  const { tracker } = useTracker()
+  const claims = tracker.seatsAndOfficesOf(personId).bodies.flatMap(({ body, seats }) => seats.map((s) => ({ ...s, body })))
+  if (claims.length === 0) return <span className="block text-sm text-muted">No seat</span>
+  return claims.map(({ role, seat, body }) => (
+    <span key={role.id} className="block text-sm text-muted">
+      {body.name} · <SeatLine role={role} seat={seat} day={tracker.asOf} />
+    </span>
+  ))
 }

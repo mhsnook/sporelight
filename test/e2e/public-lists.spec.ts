@@ -51,6 +51,8 @@ test('a visitor finds someone with no seat, and an office held at large, on the 
   const main = page.getByRole('main')
   await expect(main.getByRole('heading', { level: 1 })).toHaveText(`People ${query<{ n: number }>('SELECT count(*) AS n FROM deciders')[0].n}`)
   await expect(main.getByRole('list', { name: 'Everyone on file' }).getByRole('listitem').filter({ hasText: person.name })).toContainText('No seat')
+  // Someone who holds no seat yet is not shown as if they did.
+  await expect(main.getByRole('listitem').filter({ hasText: 'Renzo Achterberg' })).toContainText(/Harbor City Council · Ward 3.*running in the general election/)
   await expect(main.getByRole('region', { name: 'Offices held at large' }).getByRole('listitem').filter({ hasText: office.label })).toHaveText(new RegExp(`${person.name}\\s*Likely`))
   await expect(main.locator('a[href^="/editors"]')).toHaveCount(0)
 
