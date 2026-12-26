@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { datesIn } from '../../shared/dates.ts'
 import { DEFAULT_DATE_STYLE, dayIn } from '../../shared/schema.ts'
 import { query } from './db.ts'
-import { editorPage, insert, partyWrite, signInWithCode, TODAY } from './fixtures.ts'
+import { editorPage, insert, openAccountMenu, partyWrite, signInWithCode, TODAY } from './fixtures.ts'
 
 test('an editor makes a signed-in member an editor from /admin, and the member then sees the editor links', async ({ page, browser }) => {
   const stamp = Date.now()
@@ -17,7 +17,7 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   const [{ createdAt }] = query<{ createdAt: string }>(`SELECT createdAt FROM auth_users WHERE email = 'promoted-${stamp}@example.org'`)
   const joined = datesIn(DEFAULT_DATE_STYLE).formatDate(createdAt)
   await expect(profile.getByText(joined, { exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
+  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Sign out'])
   await page.goto('/admin')
   await expect(page.getByRole('heading', { name: 'Editors only' })).toBeVisible()
 
@@ -31,14 +31,14 @@ test('an editor makes a signed-in member an editor from /admin, and the member t
   // The room closes the member's socket so it reconnects as an editor; the Worker tests cover that. Under the
   // Vite dev server the browser is not told of the close, so this page is reloaded.
   await page.reload()
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Admin', exact: true })).toBeVisible()
+  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Getting started', 'Review queue', 'Admin', 'Sign out'])
   await page.goto('/profile')
   await expect(profile.getByText('Editors also manage questions and people, and run the news search.')).toBeVisible()
 
   await editor.getByLabel(`Role of ${name}`).selectOption('member')
   await expect(editor.getByLabel(`Role of ${name}`)).toHaveValue('member')
   await page.reload()
-  await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0)
+  await expect((await openAccountMenu(page)).getByRole('menuitem')).toHaveText(['Your profile', 'Sign out'])
   await editor.context().close()
 })
 
@@ -46,7 +46,7 @@ test('an editor reaches a body’s page, a seat’s page and a person’s page f
   const editor = await editorPage(browser)
   const countIn = (table: string) => query<{ n: number }>(`SELECT count(*) AS n FROM ${table}`)[0].n
   await editor.goto('/')
-  await editor.getByRole('banner').getByRole('link', { name: 'Admin', exact: true }).click()
+  await (await openAccountMenu(editor)).getByRole('menuitem', { name: 'Admin' }).click()
   await expect(editor.getByRole('heading', { name: `Bodies ${countIn('bodies')}`, exact: true })).toBeVisible()
   await expect(editor.getByRole('heading', { name: `People ${countIn('deciders')}`, exact: true })).toBeVisible()
 

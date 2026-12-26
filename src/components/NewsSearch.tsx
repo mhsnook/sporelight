@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { NewsRun, NewsStep, ReadOutcome } from '../../shared/news-run.ts'
+import { onReset } from '../lib/db.ts'
 import { pastLine, runStatus, runSummary, traceOf, traceTotals, type TraceRow } from '../lib/news-trace.ts'
 import { plural } from '../lib/position.ts'
 import { createTabState, useTabState } from '../lib/tab-state.ts'
@@ -9,16 +10,23 @@ import { useDates } from '../lib/tracker.tsx'
 
 const POLL_MS = 1500
 
+// The last answer from each path read with `keep`, until the page reloads or someone else signs in.
+const keptAnswers = new Map<string, unknown>()
+onReset(() => keptAnswers.clear())
+
 // Fetches an editor endpoint, and again every `pollMs` for as long as `stillChanging` says the answer may change.
 // A 404 counts as not there yet. A change of `reloadKey` fetches again and keeps what is shown meanwhile.
-export function useEditorJson<T>(path: string | null, pollMs: number, stillChanging: (data: T | undefined) => boolean, reloadKey: string | null = null) {
-  const [data, setData] = useState<T>()
+// With `keep`, a later visit shows the last answer at once while it is fetched again. `isFresh` says that this visit's own request has been answered or has failed.
+export function useEditorJson<T>(path: string | null, pollMs: number, stillChanging: (data: T | undefined) => boolean, reloadKey: string | null = null, keep = false) {
+  const keptAt = (at: string | null) => (keep && at ? (keptAnswers.get(at) as T | undefined) : undefined)
+  const [data, setData] = useState(() => keptAt(path))
   const [failure, setFailure] = useState<string | null>(null)
+  const [isFresh, setIsFresh] = useState(false)
   const changing = useRef(stillChanging)
   changing.current = stillChanging
   const shownPath = useRef(path)
   useEffect(() => {
-    if (shownPath.current !== path) setData(undefined)
+    if (shownPath.current !== path) setData(keptAt(path))
     shownPath.current = path
     setFailure(null)
     if (!path) return
@@ -31,12 +39,15 @@ export function useEditorJson<T>(path: string | null, pollMs: number, stillChang
         if (res.ok) latest = (await res.json()) as T
         else if (res.status !== 404) throw new Error(`${path} answered ${res.status}.`)
         if (stopped) return
+        if (keep) keptAnswers.set(path, latest)
         setData(latest)
         setFailure(null)
       } catch (err) {
         if (!stopped) setFailure(err instanceof Error ? err.message : String(err))
       }
-      if (!stopped && changing.current(latest)) timer = setTimeout(load, pollMs)
+      if (stopped) return
+      setIsFresh(true)
+      if (changing.current(latest)) timer = setTimeout(load, pollMs)
     }
     void load()
     return () => {
@@ -44,7 +55,7 @@ export function useEditorJson<T>(path: string | null, pollMs: number, stillChang
       clearTimeout(timer)
     }
   }, [path, pollMs, reloadKey])
-  return { data, failure }
+  return { data, failure, isFresh }
 }
 
 type RunWithSteps = { run: NewsRun; steps: NewsStep[] }
@@ -57,12 +68,13 @@ const LIST_POLL_MS = 5000
 
 // The latest runs, read again while any of them is unfinished and whenever `reloadKey` changes.
 // With a question, only the searches of past coverage made for it.
-export const useRunList = (pastOfQuestion: string | null = null, reloadKey: string | null = null) =>
+export const useRunList = (pastOfQuestion: string | null = null, reloadKey: string | null = null, keep = false) =>
   useEditorJson<{ runs: NewsRun[] }>(
     `/api/editor/news-runs${pastOfQuestion ? `?past_of=${encodeURIComponent(pastOfQuestion)}` : ''}`,
     LIST_POLL_MS,
     (d) => !d || d.runs.some((r) => !runStatus(r, new Date()).finished),
     reloadKey,
+    keep,
   )
 
 // One run in a list of runs: when it started, who started it and what it added up to.

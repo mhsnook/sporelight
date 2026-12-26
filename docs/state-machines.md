@@ -428,7 +428,7 @@ What each effective state does:
 
 | | Open, or closing ahead | Closed |
 | --- | --- | --- |
-| Proposals and reviews | taken | taken (`refusalOf`, `worker/tracker.ts`, does not read `status`) |
+| Proposals and reviews | taken | taken (`evidenceRefusal`, `src/lib/evidence.ts`, does not read `status`) |
 | Scheduled news search, if in the news (section 6) | searched | not searched (`worker/news.ts`) |
 | Past-coverage search | allowed | allowed (`worker/news.ts`) |
 | MCP `list_questions` | listed | left out; a closed top-level question is left out with everything under it (`worker/mcp.ts`) |
